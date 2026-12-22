@@ -2,6 +2,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from uuid import UUID, uuid4
 
 import httpx2
 import pytest
@@ -15,6 +16,7 @@ from tinkeeper.openfoodfacts import (
     to_product_info,
 )
 
+HOME, NEXT_DOOR = uuid4(), uuid4()
 RECORDED = Path(__file__).parent / "openfoodfacts"
 NUTELLA = "3017620422003"
 JPEG = b"\xff\xd8\xff\xe0" + b"picture" * 100
@@ -235,7 +237,7 @@ def answering(
 
 def test_fetch() -> None:
     client, requests, _ = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
-    assert client.fetch(NUTELLA) == recorded(NUTELLA)["product"]
+    assert client.fetch(NUTELLA, HOME) == recorded(NUTELLA)["product"]
     (request,) = requests
     assert request.url.host == "world.openfoodfacts.org"
     assert request.url.path == f"/api/v2/product/{NUTELLA}"
@@ -247,7 +249,7 @@ def test_fetch() -> None:
 def test_fetch_not_found(status: int) -> None:
     body = recorded("4000000002741")
     client, _, _ = answering(lambda _: httpx2.Response(status, json=body))
-    assert client.fetch("4000000002741") is None
+    assert client.fetch("4000000002741", HOME) is None
 
 
 @pytest.mark.parametrize(
@@ -265,9 +267,9 @@ def test_fetch_not_found(status: int) -> None:
 def test_errors_are_not_answers(response: httpx2.Response) -> None:
     client, requests, _ = answering(lambda _: response)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA)
+        client.fetch(NUTELLA, HOME)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA)
+        client.fetch(NUTELLA, HOME)
     assert len(requests) == 1
 
 
@@ -282,20 +284,20 @@ def test_delays_increase_until_it_works() -> None:
     client, requests, clock = answering(answer)
     for sent, delay in enumerate((10, 20, 40), start=1):
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA)
+            client.fetch(NUTELLA, HOME)
         clock.time += delay - 1
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA)
+            client.fetch(NUTELLA, HOME)
         assert len(requests) == sent
         clock.time += 1
     working = True
-    assert client.fetch(NUTELLA)
+    assert client.fetch(NUTELLA, HOME)
     working = False
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA)
+        client.fetch(NUTELLA, HOME)
     clock.time += 10
     working = True
-    assert client.fetch(NUTELLA)
+    assert client.fetch(NUTELLA, HOME)
 
 
 def test_obeys_retry_after() -> None:
@@ -305,22 +307,40 @@ def test_obeys_retry_after() -> None:
     for seconds, sent in ((0, 1), (119, 1), (1, 2)):
         clock.time += seconds
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA)
+            client.fetch(NUTELLA, HOME)
         assert len(requests) == sent
 
 
 def test_at_most_15_requests_per_minute() -> None:
     client, requests, clock = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
-    times: list[float] = []
-    for _ in range(300):
+    times: list[tuple[float, UUID]] = []
+    for second in range(300):
         clock.time += 1
+        household = (HOME, NEXT_DOOR)[second % 2]
         try:
-            client.fetch(NUTELLA)
-            times.append(clock.time)
+            client.fetch(NUTELLA, household)
+            times.append((clock.time, household))
         except Unavailable:
             pass
     assert len(times) == len(requests) >= 60
-    assert all(later - earlier > 60 for earlier, later in zip(times, times[15:], strict=False))
+    for household, limit in ((None, 15), (HOME, 10), (NEXT_DOOR, 10)):
+        own = [time for time, asker in times if household in (None, asker)]
+        assert all(later - earlier > 60 for earlier, later in zip(own, own[limit:], strict=False))
+
+
+def test_one_household_leaves_some_for_others() -> None:
+    client, requests, clock = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
+    for _ in range(10):
+        assert client.fetch(NUTELLA, HOME)
+    with pytest.raises(Unavailable):
+        client.fetch(NUTELLA, HOME)
+    for _ in range(5):
+        assert client.fetch(NUTELLA, NEXT_DOOR)
+    with pytest.raises(Unavailable):
+        client.fetch(NUTELLA, NEXT_DOOR)
+    assert len(requests) == 15
+    clock.time += 63
+    assert client.fetch(NUTELLA, HOME)
 
 
 @pytest.mark.parametrize(

@@ -12,6 +12,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import BoundedSemaphore, Lock
 from typing import Any, cast
+from uuid import UUID
 
 import httpx2
 
@@ -384,6 +385,8 @@ def _is_trusted(url: str) -> bool:
 
 # The limit is 15 per minute. The extra seconds allow for requests that arrive late.
 REQUESTS = 15
+# Of those, so that one household cannot use up all of them.
+REQUESTS_OF_ONE = 10
 PERIOD = 63.0
 FIRST_DELAY = 10.0
 LONGEST_DELAY = 3600.0
@@ -413,16 +416,19 @@ class Client:
         )
         self._clock = clock
         self._lock = Lock()
-        self._sent: deque[float] = deque(maxlen=REQUESTS)
+        self._sent: deque[tuple[float, UUID]] = deque(maxlen=REQUESTS)
         self._failures = 0
         self._failed_at = -math.inf
         self._blocked_until = -math.inf
         self._picture_slots = BoundedSemaphore(2)
         self._picture_retry: dict[str, float] = {}
 
-    def fetch(self, code: str) -> dict[str, Any] | None:
-        """The record as it is upstream, or ``None`` if there is none."""
-        started = self._take_turn()
+    def fetch(self, code: str, household_id: UUID) -> dict[str, Any] | None:
+        """The record as it is upstream, or ``None`` if there is none.
+
+        The household is only for sharing the limit. Open Food Facts is not told who asks.
+        """
+        started = self._take_turn(household_id)
         try:
             response = self._http.get(f"{API}/{code}", params={"fields": ",".join(FIELDS)})
         except httpx2.HTTPError as error:
@@ -446,14 +452,15 @@ class Client:
         self._failed(started, response.headers.get("Retry-After"))
         raise Unavailable
 
-    def _take_turn(self) -> float:
+    def _take_turn(self, household_id: UUID) -> float:
         with self._lock:
             now = self._clock()
             if now < self._blocked_until:
                 raise Unavailable
-            if len(self._sent) == REQUESTS and now - self._sent[0] < PERIOD:
+            recent = [asker for sent, asker in self._sent if now - sent < PERIOD]
+            if len(recent) >= REQUESTS or recent.count(household_id) >= REQUESTS_OF_ONE:
                 raise Unavailable
-            self._sent.append(now)
+            self._sent.append((now, household_id))
             return now
 
     def _succeeded(self) -> None:

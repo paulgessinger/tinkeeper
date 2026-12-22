@@ -1,6 +1,6 @@
 # Plan: several households on a public server
 
-Status: steps 0 to 2 are done. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
+Status: steps 0 to 3 are done, except for the credit in the apps, which is part of step 5. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
 
 ## Goal
 

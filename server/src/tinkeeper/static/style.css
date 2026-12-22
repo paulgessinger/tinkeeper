@@ -215,6 +215,9 @@ td:last-child { padding-right: 0; text-align: right; }
 .changes a { color: inherit; font-weight: 600; text-decoration-color: var(--shelf); }
 .paging { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
 
+footer { max-width: 46rem; margin: 0 auto; padding: 0 1.25rem 2rem; }
+footer a { color: inherit; }
+
 /* Settings */
 
 .rows { margin: 0.75rem 0 1rem; }

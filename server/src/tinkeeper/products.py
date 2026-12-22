@@ -306,7 +306,7 @@ def look_up(db: Connection, household_id: UUID, settings: Settings, code: str) -
         NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME
     ):
         try:
-            _ask(db, code)
+            _ask(db, household_id, code)
         except openfoodfacts.Unavailable:
             if record is None or record.payload is None:
                 return _lookup(code, LookupStatus.UNAVAILABLE)
@@ -394,10 +394,10 @@ def _store_copied(db: Connection, payloads: Mapping[str, dict[str, Any]]) -> Non
                 )
 
 
-def _ask(db: Connection, code: str) -> None:
+def _ask(db: Connection, household_id: UUID, code: str) -> None:
     """Ask Open Food Facts and store the answer."""
     db.rollback()  # Ends the snapshot, so that nothing is open while waiting
-    _store_record(db, code, openfoodfacts.client.fetch(code))
+    _store_record(db, code, openfoodfacts.client.fetch(code, household_id))
 
 
 def _store_record(db: Connection, code: str, payload: dict[str, Any] | None) -> None:

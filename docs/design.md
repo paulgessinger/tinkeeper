@@ -128,6 +128,8 @@ Every source delivers the same normalised record, `ProductInfo`, in which every 
 
 - **Sources** are ranked: local edits, then the Open Food Facts record. Another database would be one more source, with code to convert its data to `ProductInfo`.
 - **Merging** happens per field when a product is read: the first source that has the field wins. A source can also state that a field is deliberately empty, so a wrong upstream value can be removed without replacing it.
+- **Lookups with the API** are limited to 15 a minute for the whole server, and one household gets at most 10 of them.
+- **Open Food Facts is credited**, with its licence, at the bottom of the web pages and in the settings of the apps.
 - **Open Food Facts records** are stored with their original values and never edited, so they can be converted again if `ProductInfo` changes.
 - **Local edits** therefore survive every refresh, and any field can be reset. A product missing upstream simply has a local record only. They belong to one household, and are never sent to Open Food Facts.
 
