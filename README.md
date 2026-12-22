@@ -1,0 +1,41 @@
+# Tinkeeper
+
+Know what food is at home. Tinkeeper is a self-hosted food inventory for one household: an iPhone app for scanning barcodes, backed by a small server.
+
+<img src="docs/mockups/1-home.png" width="300" alt="Mockup of the home screen: food that expires soon, and the stock drawn as packages on shelves">
+
+*A mockup; the app may differ in details.*
+
+- Put things in and take them out by scanning or tapping, with optional expiry dates
+- Totals by what something is ("Canned tomatoes"), regardless of brand
+- A history in which every change can be undone
+- Product data from Open Food Facts, which can be corrected locally
+- A simple web interface to look at the stock
+- Sign-in with Pocket ID or another OpenID Connect provider
+
+## Status
+
+This is an early version, made for my own household. There is no Docker image yet, and the app has to be built with Xcode.
+
+## Trying it out
+
+The server needs [uv](https://docs.astral.sh/uv/) and [just](https://just.systems):
+
+    just demo     # fill an empty database with example stock
+    just serve    # http://127.0.0.1:8377
+
+`just serve` uses the development login, which lets anyone sign in as an administrator without a password. **Never use it on a server that others can reach.** [server/README.md](server/README.md) explains the settings and how to set up Pocket ID.
+
+The app needs iOS 27, Xcode 27.2, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and xcbeautify. `just build-ios` builds it for the simulator. To run it on an iPhone, set your own team and bundle identifier in `ios/Config/Shared.xcconfig`.
+
+## More
+
+- [docs/design.md](docs/design.md): what it should do and why
+- [api/README.md](api/README.md): the contract between the app and the server
+- [AGENTS.md](AGENTS.md): commands, architecture and conventions
+
+## Licence
+
+The code is under the [MIT licence](LICENSE).
+
+Product data comes from [Open Food Facts](https://world.openfoodfacts.org) and is not covered by it. The database is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), its contents under the [Database Contents License](https://opendatacommons.org/licenses/dbcl/1-0/), and product pictures under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). This repository contains a few of its records as test data in `server/tests/openfoodfacts`.
