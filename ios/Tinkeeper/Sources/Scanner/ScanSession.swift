@@ -1,0 +1,446 @@
+import Foundation
+import Observation
+
+/// Everything that happens between opening and closing the scanner, without the camera and the views.
+///
+/// Work is done one row after the other, in the order of scanning. Each row holds what the user wants
+/// (``ScanRow/target``) and what the server has stored, and sends events until both agree.
+///
+/// Every scan of an unknown product becomes its own inbox item, sent at once. The inbox has no way to
+/// change an item, and waiting to combine scans would lose them if the app was closed.
+@Observable
+final class ScanSession {
+    enum Mode: CaseIterable { case ask, putIn, takeOut }
+
+    /// Shown over the camera for a moment.
+    struct Feedback: Equatable {
+        enum Kind { case counted, problem }
+        let id: Int
+        let kind: Kind
+        let text: String
+    }
+
+    var mode = Mode.ask
+    /// Newest first.
+    private(set) var rows: [ScanRow] = []
+    private(set) var locations: [Location] = []
+    private(set) var feedback: Feedback?
+    /// For VoiceOver. `id` changes even if the text does not.
+    private(set) var announcement: Feedback?
+    /// Goes up with every barcode read.
+    private(set) var scanCount = 0
+
+    let api: any TinkeeperAPI
+    private var parents: [UUID: ParentSummary] = [:]
+    /// What ``undoLast()`` goes back to.
+    private var changes: [(row: ScanRow, before: ScanRow.Target)] = []
+    @ObservationIgnored private var queue: [ScanRow] = []
+    @ObservationIgnored private var worker: Task<Void, Never>?
+
+    init(api: any TinkeeperAPI) {
+        self.api = api
+    }
+
+    // MARK: State for the views
+
+    var itemCount: Int { rows.reduce(0) { $0 + ($1.phase == .counting ? $1.target.count : 0) } }
+    var unsentRows: [ScanRow] { rows.filter(\.isUnsent) }
+    /// The next question about which item to take. The oldest comes first.
+    var rowChoosingLot: ScanRow? { rows.last { $0.phase == .choosingLot } }
+    var canUndo: Bool { changes.contains(where: isUndoable) }
+
+    /// Unknown products of this session that wait in the inbox.
+    var waitingItems: [InboxItem] { rows.reversed().flatMap(waitingItems(of:)) }
+
+    func waitingItems(of row: ScanRow) -> [InboxItem] {
+        guard row.phase == .counting, row.isUnknown else { return [] }
+        return row.inboxItems.map { item in
+            InboxItem(
+                id: item.id, code: item.code, scans: item.scans, locationId: item.locationId, expiresOn: item.expiresOn,
+                info: item.info ?? row.info, userName: item.userName, createdAt: item.createdAt)
+        }
+    }
+
+    func name(ofLocation id: UUID?) -> String? { locations.first { $0.id == id }?.name }
+
+    // MARK: Actions
+
+    func start() async {
+        await loadLocations()
+    }
+
+    func scanned(_ code: String) {
+        scanCount += 1
+        let row = ScanRow(code: code, mode: mode)
+        rows.insert(row, at: 0)
+        enqueue(row)
+    }
+
+    func choose(_ direction: ScanRow.Direction, for row: ScanRow) {
+        guard row.phase == .asking else { return }
+        row.direction = direction
+        // Time may have passed, and the lots have to be current.
+        row.needsLookup = direction == .takeOut && !row.isUnknown
+        row.phase = .lookingUp
+        enqueue(row)
+    }
+
+    func choose(_ lot: Lot, for row: ScanRow) {
+        guard row.phase == .choosingLot else { return }
+        let (counted, rest) = take(from: lot, for: row)
+        enqueue(counted)
+        if let rest { enqueue(rest) }
+    }
+
+    /// The question which item to take was closed without an answer.
+    func cancelLotChoice(for row: ScanRow) {
+        guard row.phase == .choosingLot else { return }
+        if row.mode == .ask, row.leftover == nil {
+            row.direction = nil
+            row.phase = .asking
+        } else {
+            rows.removeAll { $0 === row }
+        }
+    }
+
+    func changeCount(of row: ScanRow, by difference: Int) {
+        let count = max(0, row.target.count + difference)
+        guard row.phase == .counting, count != row.target.count else { return }
+        change(row) { $0.count = count }
+        enqueue(row)
+    }
+
+    func setPlace(of row: ScanRow, to place: ScanRow.Place) {
+        guard row.phase == .counting, row.target.place != nil else { return }
+        if place.expiresOn != nil { row.asksForExpiry = false }
+        guard row.target.place != place else { return }
+        change(row) { $0.place = place }
+        enqueue(row)
+    }
+
+    /// The user does not want to give a date.
+    func skipExpiry(of row: ScanRow) {
+        row.asksForExpiry = false
+        if let place = row.target.place { setPlace(of: row, to: .init(locationId: place.locationId)) }
+    }
+
+    func sendAgain(_ row: ScanRow) {
+        if case .failed = row.phase { row.phase = .lookingUp }
+        row.failure = nil
+        enqueue(row)
+    }
+
+    func sendAllAgain() {
+        for row in rows.reversed() where row.hasFailed { sendAgain(row) }
+    }
+
+    func undoLast() {
+        while let change = changes.popLast() {
+            guard isUndoable(change) else { continue }
+            retarget(change.row, to: change.before)
+            change.row.leavesWhenEmpty = change.before.count == 0
+            announce("Undone, \(ScanText.title(of: change.row))")
+            enqueue(change.row)
+            return
+        }
+    }
+
+    func remove(_ row: ScanRow) {
+        guard row.canBeRemoved else { return }
+        forget(row)
+    }
+
+    /// An unknown product has been sorted out, or a shop's own barcode has been added by hand.
+    func markSorted(_ row: ScanRow, as text: String) {
+        changes.removeAll { $0.row === row }
+        row.inboxItems = []
+        row.phase = .sorted(text)
+    }
+
+    /// Waits until everything sent has been answered.
+    func idle() async {
+        while let worker { await worker.value }
+    }
+
+    // MARK: Work, in order
+
+    private func enqueue(_ row: ScanRow) {
+        if !queue.contains(where: { $0 === row }) { queue.append(row) }
+        guard worker == nil else { return }
+        // Keeps the session alive until everything is sent, even if the scanner is closed.
+        worker = Task {
+            while !queue.isEmpty {
+                let row = queue.removeFirst()
+                switch row.phase {
+                case .lookingUp: await lookUp(row)
+                case .counting: await send(row)
+                default: break
+                }
+            }
+            worker = nil
+        }
+    }
+
+    private func lookUp(_ row: ScanRow) async {
+        do {
+            if row.needsLookup {
+                let lookup = try await api.lookUp(row.code)
+                row.code = lookup.code
+                row.lookup = lookup
+                row.product = lookup.product
+                row.total = nil
+                row.needsLookup = false
+            }
+            if locations.isEmpty { await loadLocations() }
+            if row.lookup?.status == .shopInternal {
+                row.phase = .shopInternal
+                report(.problem, "Shop's own barcode", speech: "This barcode only works in the shop.")
+                return
+            }
+            switch row.direction {
+            case nil: ask(row)
+            case .putIn: try await putIn(row)
+            case .takeOut: await takeOut(row)
+            }
+        } catch {
+            row.phase = .failed(error.localizedDescription)
+            report(.problem, "Not stored", speech: "Not stored. \(error.localizedDescription)")
+        }
+    }
+
+    private func ask(_ row: ScanRow) {
+        if let same = rows.first(where: { $0.phase == .asking && $0.code == row.code }) {
+            same.scans += row.scans
+            replace(row, with: same)
+        } else {
+            row.phase = .asking
+        }
+        announce("\(ScanText.title(of: row)). Put in or take out?")
+    }
+
+    private func putIn(_ row: ScanRow) async throws {
+        var place: ScanRow.Place?
+        if let product = row.product {
+            let parent = try await parent(product.parent.id)
+            place = .init(locationId: parent.defaultLocationId)
+            row.asksForExpiry = parent.asksForExpiry
+        }
+        // A row whose location or date was changed is about other items than this one.
+        let same = rows.first {
+            $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id
+                && (row.product != nil || $0.code == row.code) && $0.target.place == place
+        }
+        let count = row.scannedItems
+        if let same {
+            replace(row, with: same)
+        } else {
+            row.phase = .counting
+            row.target.place = place
+        }
+        let counted = same ?? row
+        change(counted) { $0.count += count }
+        report(.counted, "+\(count)")
+        await send(counted)
+    }
+
+    private func takeOut(_ row: ScanRow) async {
+        let lots = row.product?.lots ?? []
+        if lots.isEmpty {
+            row.phase = .notInStock
+            report(.problem, "Not in stock", speech: "\(ScanText.title(of: row)) is not in stock. Nothing was changed.")
+        } else if let product = row.product, let lot = LotChooser.onlyChoice(in: [product]) {
+            let (counted, rest) = take(from: lot, for: row)
+            await send(counted)
+            if let rest { enqueue(rest) }
+        } else {
+            row.phase = .choosingLot
+        }
+    }
+
+    /// The row that now counts it, and a new one if the lot does not cover everything. That one is looked
+    /// up again, and only after the first was sent.
+    private func take(from lot: Lot, for row: ScanRow) -> (counted: ScanRow, rest: ScanRow?) {
+        let wanted = row.scannedItems
+        let count = min(wanted, lot.count)
+        let same = rows.first { $0.phase == .counting && $0.direction == .takeOut && $0.lot?.id == lot.id }
+        if let same {
+            replace(row, with: same)
+        } else {
+            row.lot = lot
+            row.phase = .counting
+        }
+        let counted = same ?? row
+        change(counted) { $0.count += count }
+        report(.counted, "−\(count)")
+        guard wanted > count else { return (counted, nil) }
+        let rest = ScanRow(code: row.code, mode: row.mode)
+        rest.direction = .takeOut
+        rest.leftover = wanted - count
+        rows.insert(rest, at: 0)
+        return (counted, rest)
+    }
+
+    private func send(_ row: ScanRow) async {
+        row.failure = nil
+        while let step = row.pending ?? row.nextStep() {
+            row.pending = step
+            row.wasRefused = false
+            do {
+                try await perform(step, for: row)
+                row.pending = nil
+            } catch let APIError.rejected(code, message) {
+                if isAlreadyDone(step, code: code) {
+                    settle(step, for: row, lotId: nil)
+                    row.pending = nil
+                } else if takeBack(step, for: row, because: message) {
+                    row.pending = nil
+                } else {
+                    row.wasRefused = true
+                    fail(row, message)
+                    return
+                }
+            } catch {
+                fail(row, error.localizedDescription)
+                return
+            }
+        }
+        if row.leavesWhenEmpty, row.target.count == 0 {
+            forget(row)
+        } else if row.notice == nil {
+            announce(ScanText.outcome(of: row))
+        }
+    }
+
+    private func perform(_ step: ScanRow.Step, for row: ScanRow) async throws {
+        switch step {
+        case let .event(request, _):
+            let result = try await api.send(request)
+            // Only the counts in the answer are used: what was stored is known from the request.
+            let lot = result.lots.first { $0.productId == row.product?.id } ?? result.lots.first
+            settle(step, for: row, lotId: lot?.id)
+            absorb(result)
+            row.total = result.parent.count
+        case let .enterInbox(request):
+            row.inboxItems.append(try await api.addToInbox(request))
+            settle(step, for: row, lotId: nil)
+        case let .leaveInbox(id):
+            try await api.discardInboxItem(id)
+            settle(step, for: row, lotId: nil)
+        }
+    }
+
+    private func settle(_ step: ScanRow.Step, for row: ScanRow, lotId: UUID?) {
+        switch step {
+        case let .event(.undo(_, eventId), _):
+            row.stored.removeAll { $0.id == eventId }
+        case let .event(request, delta):
+            if case let .add(_, _, locationId, expiresOn, _) = request, row.direction == .putIn {
+                row.storedPlace = .init(locationId: locationId, expiresOn: expiresOn)
+            }
+            row.stored.append(.init(id: request.id, delta: delta, lotId: lotId))
+        case let .enterInbox(request):
+            row.stored.append(.init(id: request.id, delta: 1))
+        case let .leaveInbox(id):
+            row.stored.removeAll { $0.id == id }
+            row.inboxItems.removeAll { $0.id == id }
+        }
+    }
+
+    /// Somebody else has undone or removed it.
+    private func isAlreadyDone(_ step: ScanRow.Step, code: String) -> Bool {
+        switch step {
+        case .event(.undo, _): code == "already_undone"
+        case .leaveInbox: code == "not_found" || code == "already_resolved"
+        default: false
+        }
+    }
+
+    /// Gives up a change the server refuses, if what was there before still is. False if items the user
+    /// has put in would be missing, which must stay visible.
+    private func takeBack(_ step: ScanRow.Step, for row: ScanRow, because message: String) -> Bool {
+        if case .event(.undo, _) = step, row.storedPlace != row.target.place {
+            // Items already undone are added again at the old place.
+            row.target.place = row.storedPlace
+        } else if case let .event(_, delta) = step, delta < 0 || (row.direction == .takeOut && row.storedCount > 0) {
+            row.target.count = row.storedCount
+        } else {
+            return false
+        }
+        row.leavesWhenEmpty = false
+        row.notice = message
+        report(.problem, "Not changed", speech: "Not changed. \(message)")
+        return true
+    }
+
+    private func fail(_ row: ScanRow, _ message: String) {
+        row.failure = message
+        report(.problem, "Not stored", speech: "\(ScanText.title(of: row)) is not stored. \(message)")
+    }
+
+    // MARK: Helpers
+
+    private func change(_ row: ScanRow, _ edit: (inout ScanRow.Target) -> Void) {
+        changes.append((row, row.target))
+        var target = row.target
+        edit(&target)
+        row.leavesWhenEmpty = false
+        retarget(row, to: target)
+    }
+
+    private func retarget(_ row: ScanRow, to target: ScanRow.Target) {
+        row.target = target
+        row.notice = nil
+        // What was refused has no effect. Anything else may have arrived and has to be settled first.
+        if row.wasRefused {
+            row.pending = nil
+            row.wasRefused = false
+        }
+    }
+
+    private func isUndoable(_ change: (row: ScanRow, before: ScanRow.Target)) -> Bool {
+        change.row.phase == .counting && change.row.target != change.before && rows.contains { $0 === change.row }
+    }
+
+    private func replace(_ row: ScanRow, with other: ScanRow) {
+        rows.removeAll { $0 === row || $0 === other }
+        rows.insert(other, at: 0)
+    }
+
+    private func forget(_ row: ScanRow) {
+        rows.removeAll { $0 === row }
+        changes.removeAll { $0.row === row }
+    }
+
+    private func loadLocations() async {
+        if let stock = try? await api.stock() { locations = stock.locations }
+    }
+
+    private func parent(_ id: UUID) async throws -> ParentSummary {
+        if let known = parents[id] { return known }
+        let parent = try await api.parent(id).parent
+        parents[id] = parent
+        return parent
+    }
+
+    /// Brings the other rows about the same products up to date.
+    private func absorb(_ result: EventResult) {
+        if parents[result.parent.id] != nil { parents[result.parent.id] = result.parent }
+        for row in rows {
+            if row.product?.parent.id == result.parent.id, row.total != nil { row.total = result.parent.count }
+            for lot in result.lots where lot.productId == row.product?.id {
+                row.product?.lots.removeAll { $0.id == lot.id }
+                if lot.count > 0 { row.product?.lots.append(lot) }
+                if row.lot?.id == lot.id { row.lot = lot }
+            }
+        }
+    }
+
+    private func report(_ kind: Feedback.Kind, _ text: String, speech: String? = nil) {
+        feedback = Feedback(id: (feedback?.id ?? 0) + 1, kind: kind, text: text)
+        if let speech { announce(speech) }
+    }
+
+    private func announce(_ text: String) {
+        announcement = Feedback(id: (announcement?.id ?? 0) + 1, kind: .counted, text: text)
+    }
+}

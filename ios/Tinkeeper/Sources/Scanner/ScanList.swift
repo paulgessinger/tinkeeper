@@ -1,0 +1,305 @@
+import SwiftUI
+
+/// The white panel below the camera.
+struct ScanList: View {
+    let session: ScanSession
+    let isFinishing: Bool
+    let onExpiry: (ScanRow) -> Void
+    let onSort: (ScanRow) -> Void
+    let onDone: () -> Void
+    /// Shows its location and date for changing. The newest one unless another was tapped.
+    @State private var opened: UUID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if session.rows.isEmpty {
+                ContentUnavailableView(
+                    "Nothing scanned yet", systemImage: "barcode.viewfinder", description: Text(session.mode.hint + "."))
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(session.rows) { row in
+                            ScanRowView(
+                                row: row, session: session, isOpen: row.id == (opened ?? session.rows.first?.id),
+                                onExpiry: { onExpiry(row) }, onSort: { onSort(row) },
+                                onOpen: { opened = opened == row.id ? nil : row.id })
+                        }
+                    }
+                    .padding(.bottom, 24)
+                }
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 34, topTrailingRadius: 34)
+                .fill(Theme.background)
+                .shadow(color: .black.opacity(0.18), radius: 15, y: -8)
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: session.rows.map(\.id))
+        .onChange(of: session.rows.first?.id) { opened = nil }
+    }
+
+    private var header: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Text(session.itemCount == 1 ? "1 item scanned" : "\(session.itemCount) items scanned")
+                .font(.title3.bold())
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                Button("Undo", systemImage: "arrow.uturn.backward") { session.undoLast() }
+                    .buttonStyle(PillStyle())
+                    .disabled(!session.canUndo)
+                    .accessibilityHint("Takes back the last change")
+                Button(action: onDone) {
+                    Text("Done").opacity(isFinishing ? 0 : 1).overlay { if isFinishing { ProgressView().tint(Theme.onTint) } }
+                }
+                .buttonStyle(PillStyle(kind: .tint))
+                .disabled(isFinishing)
+            }
+            .fixedSize()
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+    }
+}
+
+private struct ScanRowView: View {
+    let row: ScanRow
+    let session: ScanSession
+    let isOpen: Bool
+    let onExpiry: () -> Void
+    let onSort: () -> Void
+    let onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            PackageView(shape: row.info?.shape ?? .other, productId: row.product?.id ?? row.id, isMissing: isMissing)
+                .frame(width: 40, height: 44, alignment: .bottom)
+            VStack(alignment: .leading, spacing: 8) {
+                summary
+                question
+                if case let .failed(message) = failure { failed(message) }
+                if let notice = row.notice {
+                    Label(notice, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.attention)
+                }
+                if row.phase == .counting { details }
+            }
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
+        .padding(.vertical, 10)
+        .background(isOpen ? Theme.tint.opacity(0.08) : .clear)
+        .overlay(alignment: .bottom) {
+            if !isOpen { Theme.hairline.frame(height: 1).padding(.leading, 20) }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Name and count
+
+    private var summary: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            Button(action: onOpen) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ScanText.title(of: row))
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    HStack(spacing: 5) {
+                        if isBusy { ProgressView().controlSize(.mini) }
+                        Text(subtitle).font(.subheadline).foregroundStyle(Theme.secondary)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .allowsHitTesting(row.phase == .counting)
+            .accessibilityElement(children: .combine)
+            trailing
+        }
+    }
+
+    @ViewBuilder private var trailing: some View {
+        switch row.phase {
+        case .counting where row.isUnknown && !isOpen && row.isUpToDate && !row.inboxItems.isEmpty:
+            sortButton
+        case .counting:
+            CountStepper(
+                count: row.target.count, label: "Count of \(ScanText.title(of: row))", canAdd: row.canAddMore,
+                canTakeAway: row.canTakeAway, fill: isOpen ? Theme.background : Theme.fill
+            ) { session.changeCount(of: row, by: $0) }
+        case .lookingUp, .choosingLot:
+            EmptyView()
+        case .failed, .asking, .notInStock, .shopInternal, .sorted:
+            Button("Remove from list", systemImage: "xmark") { session.remove(row) }
+                .labelStyle(.iconOnly)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(Theme.secondary)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+        }
+    }
+
+    private var sortButton: some View {
+        Button("Choose parent", action: onSort).buttonStyle(PillStyle(kind: .attention)).fixedSize()
+    }
+
+    private var subtitle: String {
+        switch row.phase {
+        case .lookingUp: return "Looking it up"
+        case .failed: return "Not stored"
+        case .asking:
+            let parent = row.product?.parent.name ?? "New product"
+            return row.scannedItems == 1 ? parent : "\(parent), \(row.scannedItems) items"
+        case .choosingLot: return "Which one?"
+        case .notInStock: return "Not in stock, nothing was changed"
+        case .shopInternal: return "This barcode only works in the shop"
+        case let .sorted(parent): return parent.isEmpty ? "Removed" : "Added to \(parent)"
+        case .counting: break
+        }
+        guard let product = row.product else {
+            if row.target.count == 0 { return "New, not waiting any more" }
+            // The stepper is hidden while another row is open.
+            return isOpen || row.target.count == 1 ? "New, no parent product yet" : "New, \(row.target.count) scanned"
+        }
+        var parts = [product.parent.name]
+        if row.direction == .takeOut { parts.append("taken out") }
+        if let total = row.total, row.isUpToDate { parts.append("now \(total)") }
+        if !isOpen || row.direction == .takeOut {
+            let place = row.target.place ?? row.lot.map { .init(locationId: $0.locationId, expiresOn: $0.expiresOn) }
+            if let name = session.name(ofLocation: place?.locationId) { parts.append(name) }
+            if let date = place?.expiresOn { parts.append(ScanText.date(date)) }
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    private var isBusy: Bool {
+        row.phase == .lookingUp || (row.phase == .counting && row.status == .sending)
+    }
+
+    private var isMissing: Bool {
+        switch row.phase {
+        case .failed, .notInStock: true
+        case .counting: row.failure != nil || row.target.count == 0
+        default: false
+        }
+    }
+
+    // MARK: Below the name
+
+    @ViewBuilder private var question: some View {
+        switch row.phase {
+        case .asking:
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                Button("Put in", systemImage: "plus") { session.choose(.putIn, for: row) }
+                    .buttonStyle(PillStyle(kind: .tint, height: 56, isWide: true))
+                Button("Take out", systemImage: "minus") { session.choose(.takeOut, for: row) }
+                    .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet, height: 56, isWide: true))
+            }
+        case .shopInternal where row.mode != .takeOut:
+            Button("Add by hand", systemImage: "square.and.pencil", action: onSort).buttonStyle(PillStyle(kind: .attention))
+        case .shopInternal:
+            Text("Take it out from the page of its parent product.").font(.subheadline).foregroundStyle(Theme.secondary)
+        default:
+            EmptyView()
+        }
+    }
+
+    private var failure: ScanRow.Status {
+        if case let .failed(message) = row.phase { return .failed(message) }
+        return row.phase == .counting ? row.status : .stored
+    }
+
+    private func failed(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label {
+                Text("\(failedHeadline) \(message)")
+            } icon: {
+                Image(systemName: "exclamationmark.triangle.fill")
+            }
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Theme.attention)
+            HStack(spacing: 8) {
+                Button("Send again", systemImage: "arrow.clockwise") { session.sendAgain(row) }
+                    .buttonStyle(PillStyle(kind: .attention))
+                if row.phase == .counting, row.canBeRemoved {
+                    Button("Give up") { session.remove(row) }.buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet))
+                }
+            }
+        }
+    }
+
+    private var failedHeadline: String {
+        guard row.phase == .counting else { return "Not stored." }
+        if row.direction == .takeOut { return "Not taken out." }
+        if row.storedCount == 0 { return "Not stored." }
+        return "Only \(row.storedCount) of \(row.target.count) stored."
+    }
+
+    /// Location and date, or what an unknown product needs.
+    @ViewBuilder private var details: some View {
+        if row.isUnknown {
+            if isOpen, row.isUpToDate, !row.inboxItems.isEmpty { sortButton }
+        } else if let place = row.target.place, row.target.count > 0, isOpen || row.wantsExpiry {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                if isOpen {
+                    Menu {
+                        Picker("Location", selection: location(place)) {
+                            ForEach(session.locations) { Text($0.name).tag($0.id) }
+                        }
+                    } label: {
+                        chip(session.name(ofLocation: place.locationId) ?? "Location")
+                    }
+                    .accessibilityLabel("Location")
+                    .accessibilityValue(session.name(ofLocation: place.locationId) ?? "")
+                }
+                Button(action: onExpiry) {
+                    chip(place.expiresOn.map(ScanText.date) ?? "Add expiry date", isPrompt: row.wantsExpiry)
+                }
+                .buttonStyle(.plain)
+                if row.wantsExpiry {
+                    Button { session.skipExpiry(of: row) } label: { chip("No date") }.buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func location(_ place: ScanRow.Place) -> Binding<UUID> {
+        Binding { place.locationId } set: { new in
+            session.setPlace(of: row, to: .init(locationId: new, expiresOn: place.expiresOn))
+        }
+    }
+
+    private func chip(_ text: String, isPrompt: Bool = false) -> some View {
+        Text(text)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(isPrompt ? Theme.onTag : Theme.ink)
+            .padding(.horizontal, 11)
+            .frame(minHeight: 30)
+            .background(isPrompt ? Theme.tag : Theme.background, in: .capsule)
+            .overlay { if !isPrompt { Capsule().strokeBorder(Theme.hairline) } }
+            .padding(.vertical, 7)
+            .contentShape(.rect)
+    }
+}
