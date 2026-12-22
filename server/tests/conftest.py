@@ -24,6 +24,13 @@ def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_COPY", "false")
 
 
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The day the demo stock was made for, or it would expire while the tests stay the same."""
+    for module in ("stock", "presentation", "routes.web"):
+        monkeypatch.setattr(f"tinkeeper.{module}.today", lambda: TODAY)
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(data_dir=tmp_path, dev_login=True)
