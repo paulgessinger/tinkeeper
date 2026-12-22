@@ -1,0 +1,476 @@
+import Foundation
+import Testing
+@testable import Tinkeeper
+
+@Suite struct ScanSessionTests {
+    private let api = FakeAPI()
+    private let session: ScanSession
+
+    init() {
+        session = ScanSession(api: api)
+    }
+
+    private func scan(_ codes: String..., mode: ScanSession.Mode? = nil) async {
+        if let mode { session.mode = mode }
+        codes.forEach(session.scanned)
+        await session.idle()
+    }
+
+    private func adds() -> Int {
+        api.sent.count { if case .add = $0 { true } else { false } }
+    }
+
+    // MARK: Ask
+
+    @Test func startsWithAsking() async throws {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1")
+        let row = try #require(session.rows.first)
+        #expect(session.mode == .ask)
+        #expect(row.phase == .asking)
+        #expect(api.sent.isEmpty)
+        #expect(session.unsentRows.count == 1)
+
+        session.choose(.putIn, for: row)
+        await session.idle()
+        #expect(api.count(of: tin) == 1)
+        #expect(row.total == 1)
+        #expect(session.unsentRows.isEmpty)
+    }
+
+    @Test func askingTwiceForTheSameKeepsBothScans() async throws {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", "1")
+        #expect(session.rows.count == 1)
+        session.choose(.putIn, for: session.rows[0])
+        await session.idle()
+        #expect(api.count(of: tin) == 2)
+    }
+
+    @Test func askThenTakeOut() async {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 3)])
+        await scan("1")
+        session.choose(.takeOut, for: session.rows[0])
+        await session.idle()
+        #expect(api.count(of: tin) == 2)
+        #expect(session.rows[0].total == 2)
+    }
+
+    @Test func unansweredQuestionDoesNotBlockOthers() async {
+        api.addProduct("A", code: "1")
+        let b = api.addProduct("B", code: "2")
+        await scan("1")
+        await scan("2", mode: .putIn)
+        #expect(api.count(of: b) == 1)
+        #expect(session.rows.map(\.phase) == [.counting, .asking])
+    }
+
+    // MARK: Put in
+
+    @Test func putsInAtOnce() async throws {
+        let tin = api.addProduct("Tin", code: "1", asksForExpiry: true, itemsPerScan: 6)
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        #expect(api.sent == [.add(
+            id: api.sent[0].id, productId: tin.id, locationId: api.pantry.id, expiresOn: nil, count: 6)])
+        #expect(row.status == .stored)
+        #expect(row.wantsExpiry)
+        #expect(session.itemCount == 6)
+        #expect(session.feedback?.text == "+6")
+    }
+
+    @Test func repeatedScansShareARow() async {
+        let tin = api.addProduct("Tin", code: "1")
+        api.addProduct("Jar", code: "2")
+        await scan("1", "2", "1", mode: .putIn)
+        #expect(session.rows.map { $0.target.count } == [2, 1])
+        #expect(session.rows[0].product?.id == tin.id)
+        #expect(api.count(of: tin) == 2)
+        #expect(api.log.count { $0 == .parent } == 1, "The parent's settings are kept for the session")
+    }
+
+    @Test func twoQuickScansWhileTheServerIsSlow() async {
+        let tin = api.addProduct("Tin", code: "1")
+        session.mode = .putIn
+        api.isHeld = true
+        session.scanned("1")
+        session.scanned("1")
+        for _ in 0..<10 { await Task.yield() }
+        #expect(session.rows.count == 2)
+        #expect(api.log.count { $0 == .lookUp } == 1, "One at a time")
+        api.release()
+        await session.idle()
+        #expect(session.rows.count == 1)
+        #expect(api.count(of: tin) == 2)
+        #expect(Set(api.sent.map(\.id)).count == 2)
+    }
+
+    @Test func theModeWhenScannedCounts() async {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 5)])
+        session.mode = .putIn
+        session.scanned("1")
+        session.mode = .takeOut
+        session.scanned("1")
+        await session.idle()
+        #expect(api.count(of: tin) == 5)
+        #expect(session.rows.map(\.direction) == [.takeOut, .putIn])
+    }
+
+    // MARK: Take out
+
+    @Test func takesTheOnlyLot() async {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 2)])
+        await scan("1", "1", mode: .takeOut)
+        #expect(api.count(of: tin) == 0)
+        #expect(session.rows.count == 1)
+        #expect(session.rows[0].target.count == 2)
+        #expect(!session.rows[0].canAddMore)
+        #expect(session.feedback?.text == "−1")
+    }
+
+    @Test func asksWhichLot() async throws {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, "2027-01-01", 1), (api.cellar, nil, 2)])
+        await scan("1", mode: .takeOut)
+        let row = try #require(session.rowChoosingLot)
+        #expect(api.sent.isEmpty)
+        let lot = try #require(row.product?.lots.last)
+        session.choose(lot, for: row)
+        await session.idle()
+        #expect(session.rowChoosingLot == nil)
+        #expect(api.stockLots(of: tin).map(\.count) == [1, 1])
+    }
+
+    @Test func closingTheQuestionTakesNothing() async throws {
+        api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 1), (api.cellar, nil, 2)])
+        await scan("1", mode: .takeOut)
+        session.cancelLotChoice(for: try #require(session.rowChoosingLot))
+        #expect(session.rows.isEmpty)
+
+        await scan("1", mode: .ask)
+        session.choose(.takeOut, for: session.rows[0])
+        await session.idle()
+        session.cancelLotChoice(for: try #require(session.rowChoosingLot))
+        #expect(session.rows[0].phase == .asking)
+        #expect(api.sent.isEmpty)
+    }
+
+    @Test func notInStock() async {
+        api.addProduct("Tin", code: "1")
+        await scan("1", "99", mode: .takeOut)
+        #expect(session.rows.map(\.phase) == [.notInStock, .notInStock])
+        #expect(api.sent.isEmpty)
+        #expect(api.inboxRequests.isEmpty)
+        #expect(session.unsentRows.isEmpty)
+    }
+
+    @Test func aPackLargerThanTheLotAsksForTheRest() async throws {
+        let tin = api.addProduct("Tin", code: "1", itemsPerScan: 3, lots: [(api.pantry, nil, 1), (api.cellar, nil, 5)])
+        await scan("1", mode: .takeOut)
+        let row = try #require(session.rowChoosingLot)
+        session.choose(try #require(row.product?.lots.first { $0.count == 1 }), for: row)
+        await session.idle()
+        #expect(api.count(of: tin) == 3)
+        #expect(session.itemCount == 3)
+    }
+
+    // MARK: Unknown
+
+    @Test(arguments: [BarcodeLookup.Status.found, .notFound, .unavailable])
+    func unknownGoesToTheInbox(status: BarcodeLookup.Status) async {
+        api.unknown("9", status, info: status == .found ? ProductInfo(name: "Oat drink") : nil)
+        await scan("9", "9", mode: .putIn)
+        #expect(session.rows.count == 1)
+        #expect(session.rows[0].target.count == 2)
+        #expect(api.inboxItems.map(\.scans) == [1, 1])
+        #expect(session.waitingItems.map(\.id) == api.inboxItems.map(\.id))
+        #expect(session.unsentRows.isEmpty)
+    }
+
+    @Test func unknownCountCanBeCorrected() async {
+        await scan("9", mode: .putIn)
+        session.changeCount(of: session.rows[0], by: 1)
+        await session.idle()
+        #expect(api.inboxItems.count == 2)
+        session.changeCount(of: session.rows[0], by: -2)
+        await session.idle()
+        #expect(api.inboxItems.isEmpty)
+        #expect(session.waitingItems.isEmpty)
+    }
+
+    @Test func unknownIsSentAgainWithTheSameId() async {
+        api.failures[.addToInbox] = [.answerLost]
+        await scan("9", mode: .putIn)
+        #expect(session.unsentRows.count == 1)
+        session.sendAgain(session.rows[0])
+        await session.idle()
+        #expect(api.inboxRequests.count == 2)
+        #expect(Set(api.inboxRequests.map(\.id)).count == 1)
+        #expect(api.inboxItems.count == 1)
+        #expect(session.waitingItems.count == 1)
+    }
+
+    @Test func unknownAfterAsking() async {
+        await scan("9")
+        #expect(api.inboxRequests.isEmpty)
+        session.choose(.putIn, for: session.rows[0])
+        await session.idle()
+        #expect(api.inboxItems.count == 1)
+    }
+
+    @Test func shopInternal() async {
+        api.unknown("2", .shopInternal)
+        await scan("2", mode: .putIn)
+        #expect(session.rows[0].phase == .shopInternal)
+        #expect(api.inboxRequests.isEmpty)
+        #expect(api.sent.isEmpty)
+    }
+
+    // MARK: Failing
+
+    @Test(arguments: [true, false])
+    func sentAgainWithTheSameId(arrived: Bool) async {
+        let tin = api.addProduct("Tin", code: "1")
+        api.failures[.send] = [arrived ? .answerLost : .lost]
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        guard case .failed = row.status else { Issue.record("Should have failed"); return }
+        #expect(session.unsentRows.count == 1)
+
+        session.sendAgain(row)
+        await session.idle()
+        #expect(row.status == .stored)
+        #expect(api.sent.count == 2)
+        #expect(api.sent[0] == api.sent[1])
+        #expect(api.count(of: tin) == 1)
+    }
+
+    @Test func failedLookupIsTriedAgain() async {
+        let tin = api.addProduct("Tin", code: "1")
+        api.failures[.lookUp] = [.lost]
+        api.failures[.parent] = [.lost]
+        await scan("1", mode: .putIn)
+        #expect(session.rows[0].hasFailed)
+        session.sendAllAgain()
+        await session.idle()
+        #expect(session.rows[0].hasFailed, "The parent could not be loaded")
+        session.sendAllAgain()
+        await session.idle()
+        #expect(api.count(of: tin) == 1)
+        #expect(api.log.count { $0 == .lookUp } == 2)
+    }
+
+    @Test func oneFailureDoesNotStopTheOthers() async {
+        let a = api.addProduct("A", code: "1"), b = api.addProduct("B", code: "2")
+        api.failures[.send] = [.lost]
+        await scan("1", "2", mode: .putIn)
+        #expect(api.count(of: a) == 0)
+        #expect(api.count(of: b) == 1)
+        #expect(session.unsentRows.map { $0.product?.id } == [a.id])
+    }
+
+    @Test func scanningAgainAfterAFailureSettlesBoth() async {
+        let tin = api.addProduct("Tin", code: "1")
+        api.failures[.send] = [.answerLost]
+        await scan("1", mode: .putIn)
+        await scan("1")
+        #expect(api.count(of: tin) == 2)
+        #expect(session.rows.count == 1)
+        #expect(session.unsentRows.isEmpty)
+    }
+
+    @Test func takingOutWhatIsGoneMeanwhile() async throws {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 1), (api.cellar, nil, 1)])
+        await scan("1", mode: .takeOut)
+        let row = try #require(session.rowChoosingLot), lot = try #require(row.product?.lots.first)
+        api.removeAll(of: tin)
+        session.choose(lot, for: row)
+        await session.idle()
+        #expect(row.status == .failed("not_enough_stock"))
+        #expect(row.canBeRemoved)
+        session.remove(row)
+        #expect(session.rows.isEmpty)
+    }
+
+    // MARK: Changing the list
+
+    @Test func plusAndMinus() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        session.changeCount(of: row, by: 1)
+        await session.idle()
+        #expect(api.count(of: tin) == 2)
+        session.changeCount(of: row, by: -1)
+        session.changeCount(of: row, by: -1)
+        session.changeCount(of: row, by: -1)
+        await session.idle()
+        #expect(row.target.count == 0)
+        #expect(api.count(of: tin) == 0)
+        #expect(session.rows.count == 1)
+        session.changeCount(of: row, by: 1)
+        await session.idle()
+        #expect(api.count(of: tin) == 1)
+    }
+
+    @Test func minusOnAPackTakesOneOut() async {
+        let tin = api.addProduct("Tin", code: "1", itemsPerScan: 6, lots: [(api.pantry, nil, 2)])
+        await scan("1", mode: .putIn)
+        session.changeCount(of: session.rows[0], by: -1)
+        await session.idle()
+        #expect(api.count(of: tin) == 7)
+        // Everything can still be undone in reverse.
+        session.changeCount(of: session.rows[0], by: -5)
+        await session.idle()
+        #expect(api.count(of: tin) == 2)
+    }
+
+    @Test func minusOnTakenOutPutsBack() async {
+        let tin = api.addProduct("Tin", code: "1", itemsPerScan: 2, lots: [(api.pantry, "2027-01-01", 3)])
+        await scan("1", mode: .takeOut)
+        session.changeCount(of: session.rows[0], by: -1)
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.count) == [2])
+        session.changeCount(of: session.rows[0], by: -1)
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.count) == [3])
+    }
+
+    @Test func movingIsUndoAndAdd() async throws {
+        let tin = api.addProduct("Tin", code: "1", asksForExpiry: true)
+        await scan("1", "1", mode: .putIn)
+        let row = session.rows[0], date = try #require(LocalDate("2027-03-01"))
+        session.setPlace(of: row, to: .init(locationId: api.cellar.id, expiresOn: date))
+        await session.idle()
+        let lots = api.stockLots(of: tin)
+        #expect(lots.map(\.count) == [2])
+        #expect(lots.first?.locationId == api.cellar.id)
+        #expect(lots.first?.expiresOn == date)
+        #expect(!row.wantsExpiry)
+
+        // The next one is a new item, which has its own date.
+        await scan("1")
+        #expect(session.rows.count == 2)
+        #expect(session.rows[0].wantsExpiry)
+    }
+
+    @Test func movingFailsHalfway() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        api.failures[.send] = [nil, .lost]
+        session.setPlace(of: row, to: .init(locationId: api.cellar.id))
+        await session.idle()
+        #expect(api.count(of: tin) == 0)
+        #expect(row.hasFailed)
+        #expect(row.storedCount == 0)
+        #expect(session.unsentRows.count == 1)
+
+        session.sendAgain(row)
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.locationId) == [api.cellar.id])
+        #expect(api.sent.suffix(2).first == api.sent.last)
+        #expect(!row.hasFailed)
+    }
+
+    @Test func movingRefusedAtTheNewPlaceCanGoBack() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        api.failures[.send] = [nil, .rejected("not_found")]
+        session.setPlace(of: row, to: .init(locationId: UUID()))
+        await session.idle()
+        #expect(row.hasFailed)
+        session.setPlace(of: row, to: .init(locationId: api.pantry.id))
+        await session.idle()
+        #expect(api.count(of: tin) == 1)
+        #expect(!row.hasFailed)
+    }
+
+    @Test func movingWhatIsGoneLeavesItWhereItWas() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        api.removeAll(of: tin)
+        session.setPlace(of: row, to: .init(locationId: api.cellar.id))
+        await session.idle()
+        #expect(row.target.place?.locationId == api.pantry.id)
+        #expect(row.notice != nil)
+        #expect(!row.hasFailed)
+        #expect(api.count(of: tin) == 0)
+    }
+
+    // MARK: Undo
+
+    @Test func undoesInReverseOrder() async {
+        let tin = api.addProduct("Tin", code: "1")
+        let jar = api.addProduct("Jar", code: "2", lots: [(api.pantry, nil, 4)])
+        await scan("1", mode: .putIn)
+        await scan("2", mode: .takeOut)
+        session.setPlace(of: session.rows[1], to: .init(locationId: api.cellar.id))
+        await session.idle()
+
+        session.undoLast()
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.locationId) == [api.pantry.id])
+        session.undoLast()
+        await session.idle()
+        #expect(api.count(of: jar) == 4)
+        #expect(session.rows.count == 1)
+        session.undoLast()
+        await session.idle()
+        #expect(api.count(of: tin) == 0)
+        #expect(session.rows.isEmpty)
+        #expect(!session.canUndo)
+    }
+
+    @Test func undoOfSomethingNotKnownToHaveArrived() async {
+        let tin = api.addProduct("Tin", code: "1")
+        api.failures[.send] = [.answerLost]
+        await scan("1", mode: .putIn)
+        session.undoLast()
+        await session.idle()
+        #expect(api.count(of: tin) == 0)
+        #expect(session.rows.isEmpty)
+    }
+
+    @Test func undoWhileStillSending() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        api.isHeld = true
+        session.changeCount(of: session.rows[0], by: 1)
+        for _ in 0..<5 { await Task.yield() }
+        session.undoLast()
+        api.release()
+        await session.idle()
+        #expect(api.count(of: tin) == 1)
+    }
+
+    @Test func undoOfAnUnknownProduct() async {
+        await scan("9", mode: .putIn)
+        session.undoLast()
+        await session.idle()
+        #expect(api.inboxItems.isEmpty)
+        #expect(session.rows.isEmpty)
+    }
+
+    @Test func undoRefusedKeepsTheRow() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        api.removeAll(of: tin)
+        session.undoLast()
+        await session.idle()
+        #expect(session.rows.count == 1)
+        #expect(session.rows[0].target.count == 1)
+        #expect(session.rows[0].notice != nil)
+    }
+
+    @Test func undoneElsewhere() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        _ = try? await api.send(.undo(id: UUID(), eventId: api.sent[0].id))
+        session.undoLast()
+        await session.idle()
+        #expect(session.rows.isEmpty)
+        #expect(api.count(of: tin) == 0)
+    }
+}
