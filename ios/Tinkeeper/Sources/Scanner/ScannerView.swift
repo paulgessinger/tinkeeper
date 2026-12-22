@@ -243,7 +243,16 @@ struct ScannerView: View {
         }
     }
 
+    /// Waits for what is still being sent, as only that can be sorted out.
     private func sort(_ row: ScanRow) {
+        Task {
+            await session.idle()
+            guard sorting == nil, row.phase == .shopInternal || !session.waitingItems(of: row).isEmpty else { return }
+            openSorting(row)
+        }
+    }
+
+    private func openSorting(_ row: ScanRow) {
         let model = row.phase == .shopInternal
             ? SortingModel(api: api, byHand: row.scans, locations: session.locations)
             : SortingModel(api: api, scanned: session.waitingItems.filter { $0.code == row.code }, locations: session.locations)

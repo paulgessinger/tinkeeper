@@ -107,6 +107,12 @@ final class ScanRow: Identifiable {
     var scannedItems: Int { leftover ?? scans * (product == nil ? 1 : max(1, lookup?.itemsPerScan ?? 1)) }
 
     var storedCount: Int { stored.reduce(0) { $0 + $1.delta } }
+    /// The total once everything is sent, so that it does not come and go with each change.
+    var expectedTotal: Int? {
+        guard let total, failure == nil else { return nil }
+        let open = target.count - storedCount
+        return max(0, direction == .takeOut ? total - open : total + open)
+    }
     var status: Status {
         if let failure { return .failed(failure) }
         return isUpToDate ? .stored : .sending

@@ -11,7 +11,24 @@ struct StockView: View {
     let api: any TinkeeperAPI
     var onOpenInbox: () -> Void = {}
 
+    /// A swipe that needs an answer first.
+    private enum Question: Identifiable {
+        case takeOut(ParentDetail)
+        case putIn(ParentDetail)
+
+        var id: String {
+            switch self {
+            case let .takeOut(detail): "out \(detail.parent.id)"
+            case let .putIn(detail): "in \(detail.parent.id)"
+            }
+        }
+    }
+
     @Environment(AppModel.self) private var model
+    @Environment(StockChanges.self) private var changes
+    @State private var question: Question?
+    @State private var chosen: Lot?
+    @State private var isAsking = false
     @State private var stock = PageLoader<Stock>()
     @State private var found = PageLoader<[ParentSummary]>()
     @State private var filter = StockList.Filter.all
@@ -29,6 +46,7 @@ struct StockView: View {
                     content(stock)
                 }
             }
+            .swipeActionsContainer()
             // An empty scroll view has no width of its own.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { placeholder }
@@ -45,6 +63,20 @@ struct StockView: View {
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar { toolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
+            // Sent only once the sheet has gone, so that an error can be shown.
+            .sheet(item: $question) {
+                if let lot = chosen { use(lot) }
+                chosen = nil
+            } content: { question in
+                switch question {
+                case let .takeOut(detail):
+                    LotChooserSheet(products: detail.products, locations: stock.value?.locations ?? []) { lot in
+                        chosen = lot
+                        self.question = nil
+                    }
+                case let .putIn(detail): AddStockSheet(detail: detail, locations: stock.value?.locations ?? [])
+                }
+            }
             .navigationDestination(for: ParentRoute.self) { route in
                 ParentView(api: api, route: route, locations: stock.value?.locations ?? [])
             }
@@ -119,6 +151,58 @@ struct StockView: View {
                 StockRow(parent: parent, locations: stock.locations, width: width)
             }
             .buttonStyle(.plain)
+            .swipeActions(edge: .trailing) {
+                if parent.count > 0 {
+                    Button("Take out", systemImage: "minus") { takeOut(parent) }.tint(Theme.brand)
+                }
+            }
+            .swipeActions(edge: .leading) {
+                Button("Put in", systemImage: "plus") { putIn(parent) }.tint(Theme.brand)
+            }
+        }
+    }
+
+    // MARK: Swiping
+
+    /// One item. Asks which if there is a choice, as everywhere.
+    private func takeOut(_ parent: ParentSummary) {
+        withDetail(of: parent) { detail in
+            if let lot = LotChooser.onlyChoice(in: detail.products) {
+                use(lot)
+            } else if detail.products.contains(where: { !$0.lots.isEmpty }) {
+                question = .takeOut(detail)
+            } else {
+                changes.fail("There is none left.")
+                model.stockChanged()
+            }
+        }
+    }
+
+    private func putIn(_ parent: ParentSummary) {
+        withDetail(of: parent) { detail in
+            if detail.products.isEmpty {
+                changes.fail("“\(parent.name)” has no products yet. Scan one to add it.")
+            } else {
+                question = .putIn(detail)
+            }
+        }
+    }
+
+    private func use(_ lot: Lot) {
+        changes.perform(.use(id: UUID(), lotId: lot.id, count: 1))
+    }
+
+    /// The list does not know the lots.
+    private func withDetail(of parent: ParentSummary, _ act: @escaping (ParentDetail) -> Void) {
+        guard !isAsking, !changes.isSending else { return }
+        isAsking = true
+        Task {
+            defer { isAsking = false }
+            do {
+                act(try await api.parent(parent.id))
+            } catch {
+                if let message = model.report(error) { changes.fail(message) }
+            }
         }
     }
 
@@ -228,6 +312,7 @@ struct StockRow: View {
                     ShelfLineView(line: ShelfLine(parent: parent, width: packagesWidth))
                         .frame(maxWidth: isStacked ? .infinity : nil, alignment: .trailing)
                     Text("\(parent.count)")
+                        .contentTransition(.numericText(value: Double(parent.count)))
                         .font(.wide(.title))
                         .monospacedDigit()
                         .foregroundStyle(Theme.ink)

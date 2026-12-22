@@ -71,6 +71,28 @@ struct LotChooser: View {
     }
 }
 
+/// The question as a sheet, for taking out one.
+struct LotChooserSheet: View {
+    let products: [Product]
+    let locations: [Location]
+    let onChoose: (Lot) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            LotChooser(products: products, locations: locations, onChoose: onChoose)
+                .navigationTitle("Which one?")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", systemImage: "xmark") { dismiss() }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 nonisolated struct LotChoice: Identifiable, Hashable {
     let product: Product
     let lot: Lot

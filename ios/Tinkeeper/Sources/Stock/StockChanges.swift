@@ -49,6 +49,9 @@ final class StockChanges {
         }
     }
 
+    /// Something could not even be tried.
+    func fail(_ message: String) { problem = Problem(message: message, request: nil) }
+
     func undo(_ eventId: UUID) {
         perform(.undo(id: UUID(), eventId: eventId))
     }

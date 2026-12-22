@@ -132,7 +132,9 @@ struct ParentView: View {
             }
             .buttonStyle(.glassProminent)
             .buttonBorderShape(.capsule)
-            .disabled(lots.isEmpty || changes.isSending)
+            .disabled(lots.isEmpty)
+            // Not disabled while sending, as it would flash.
+            .allowsHitTesting(!changes.isSending)
             Button("Put one more in", systemImage: "plus") { editor = .add(detail, nil) }
                 .labelStyle(.iconOnly)
                 .font(.title2)
@@ -155,20 +157,10 @@ struct ParentView: View {
     }
 
     private var chooser: some View {
-        NavigationStack {
-            LotChooser(products: page.value?.products ?? [], locations: locations) { lot in
-                chosen = lot
-                isChoosing = false
-            }
-            .navigationTitle("Which one?")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { isChoosing = false }
-                }
-            }
+        LotChooserSheet(products: page.value?.products ?? [], locations: locations) { lot in
+            chosen = lot
+            isChoosing = false
         }
-        .presentationDetents([.medium, .large])
     }
 
     // MARK: Content
@@ -222,6 +214,7 @@ struct ParentView: View {
                 : AnyLayout(HStackLayout(alignment: .bottom, spacing: 4))
             layout {
                 Text("\(parent.count)")
+                    .contentTransition(.numericText(value: Double(parent.count)))
                     .font(.system(size: countSize, weight: .bold).width(.expanded))
                     .monospacedDigit()
                     .foregroundStyle(Theme.ink)
@@ -260,6 +253,7 @@ struct ParentView: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(product.count)").font(.wide(.title2)).monospacedDigit()
+                        .contentTransition(.numericText(value: Double(product.count)))
                 }
                 .foregroundStyle(product.count == 0 ? Theme.secondary : Theme.ink)
                 .padding(.bottom, 8)
@@ -378,7 +372,7 @@ private struct LotRow: View {
                     details
                 }
                 .buttonStyle(.plain)
-                .disabled(changes.isSending)
+                .allowsHitTesting(!changes.isSending)
                 .accessibilityLabel(label)
                 .accessibilityHint("Discards or corrects the count")
                 Button(action: onUse) {
@@ -392,7 +386,7 @@ private struct LotRow: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .disabled(changes.isSending)
+                .allowsHitTesting(!changes.isSending)
                 .accessibilityLabel("Use one, \(label)")
             }
         }
@@ -405,6 +399,7 @@ private struct LotRow: View {
         return HStack(spacing: 8) {
             layout {
                 Text("\(lot.count)")
+                    .contentTransition(.numericText(value: Double(lot.count)))
                     .fontWeight(.semibold)
                     .monospacedDigit()
                     .frame(minWidth: 18, alignment: .leading)

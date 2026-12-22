@@ -1,5 +1,5 @@
-import Foundation
 import Observation
+import SwiftUI
 
 /// What a page shows from the server. A failed refresh keeps what was there.
 @Observable
@@ -16,7 +16,10 @@ final class PageLoader<Value> {
             do {
                 let new = try await fetch()
                 guard current == latest else { return }
-                value = new
+                // What is already shown changes smoothly.
+                withAnimation(value == nil || UIAccessibility.isReduceMotionEnabled ? nil : .snappy(duration: 0.3)) {
+                    value = new
+                }
                 problem = nil
             } catch {
                 guard current == latest else { return }

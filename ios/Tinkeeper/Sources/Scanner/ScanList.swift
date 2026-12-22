@@ -12,6 +12,31 @@ struct ScanList: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    private var openRow: UUID? { opened ?? session.rows.first?.id }
+
+    /// Everything that changes the height of a row, so that it does so smoothly.
+    private struct Look: Equatable {
+        let id: UUID
+        let isOpen: Bool
+        let phase: ScanRow.Phase
+        let isEmpty: Bool
+        let hasDate: Bool
+        let wantsExpiry: Bool
+        let failure: String?
+        let notice: String?
+
+        init(_ row: ScanRow, isOpen: Bool) {
+            id = row.id
+            self.isOpen = isOpen
+            phase = row.phase
+            isEmpty = row.target.count == 0
+            hasDate = row.expiresOn != nil
+            wantsExpiry = row.wantsExpiry
+            failure = row.failure
+            notice = row.notice
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -20,12 +45,15 @@ struct ScanList: View {
                     "Nothing scanned yet", systemImage: "barcode.viewfinder", description: Text(session.mode.hint + "."))
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    VStack(spacing: 0) {
                         ForEach(session.rows) { row in
                             ScanRowView(
-                                row: row, session: session, isOpen: row.id == (opened ?? session.rows.first?.id),
+                                row: row, session: session, isOpen: row.id == openRow,
                                 onExpiry: { onExpiry(row) }, onSort: { onSort(row) },
-                                onOpen: { opened = opened == row.id ? nil : row.id })
+                                onOpen: { opened = openRow == row.id ? nil : row.id })
+                                // Moves as one piece while the rows above it change their height.
+                                .geometryGroup()
+                                .transition(.opacity)
                         }
                     }
                     .padding(.bottom, 24)
@@ -40,7 +68,7 @@ struct ScanList: View {
                 .shadow(color: .black.opacity(0.18), radius: 15, y: -8)
                 .ignoresSafeArea(edges: .bottom)
         }
-        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: session.rows.map(\.id))
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: session.rows.map { Look($0, isOpen: $0.id == openRow) })
         .onChange(of: session.rows.first?.id) { opened = nil }
     }
 
@@ -81,6 +109,7 @@ private struct ScanRowView: View {
     let onExpiry: () -> Void
     let onSort: () -> Void
     let onOpen: () -> Void
+    @State private var showsBusy = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -120,8 +149,9 @@ private struct ScanRowView: View {
                         .foregroundStyle(Theme.ink)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     HStack(spacing: 5) {
-                        if isBusy { ProgressView().controlSize(.mini) }
                         Text(subtitle).font(.subheadline).foregroundStyle(Theme.secondary)
+                        // After the text, which would jump otherwise, and not for the usual short moment.
+                        if showsBusy { ProgressView().controlSize(.mini) }
                     }
                 }
                 .multilineTextAlignment(.leading)
@@ -131,6 +161,11 @@ private struct ScanRowView: View {
             .buttonStyle(.plain)
             .allowsHitTesting(row.phase == .counting)
             .accessibilityElement(children: .combine)
+            .task(id: isBusy) {
+                showsBusy = false
+                guard isBusy, (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
+                showsBusy = true
+            }
             trailing
         }
     }
@@ -159,7 +194,7 @@ private struct ScanRowView: View {
         Button("Choose parent", action: onSort)
             .buttonStyle(PillStyle(kind: .attention))
             .fixedSize()
-            .disabled(!row.isUpToDate || row.inboxItems.isEmpty)
+            .disabled(row.failure != nil)
     }
 
     private var subtitle: String {
@@ -183,7 +218,7 @@ private struct ScanRowView: View {
         }
         var parts = [product.parent.name]
         if row.direction == .takeOut { parts.append("taken out") }
-        if let total = row.total, row.isUpToDate { parts.append("now \(total)") }
+        if let total = row.expectedTotal { parts.append("now \(total)") }
         if !isOpen || row.direction == .takeOut {
             let place = row.target.place ?? row.lot.map { .init(locationId: $0.locationId, expiresOn: $0.expiresOn) }
             if let name = session.name(ofLocation: place?.locationId) { parts.append(name) }

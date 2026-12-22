@@ -133,6 +133,7 @@ Shop-internal barcodes (such as weighed produce) are not globally unique and can
 - The mode stays until it is changed or the scanner is closed. It then goes back to Ask, so that a forgotten mode does not cause wrong entries later.
 - Taking out asks which item it is, in every mode, with a list by expiry date and location and the earliest date at the top. If there is only one, or all are identical, there is nothing to choose.
 - Items can also be taken out without scanning, from the parent product's page. It asks which one in the same way, across all its products.
+- On the home screen, swiping a row to the left takes one item out, and asks which one if there is a choice. Swiping to the right opens the form for putting one in.
 - Scanning out something that is not in stock changes nothing and says so.
 - Every change can be undone. Undo adds a reversing event and keeps the history.
 
