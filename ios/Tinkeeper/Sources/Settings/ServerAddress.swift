@@ -30,6 +30,15 @@ nonisolated enum ServerAddress {
         return url
     }
 
+    /// The address in `tinkeeper://connect?server=…`, if it is one that could also be typed.
+    static func inLink(_ link: URL) -> URL? {
+        guard link.scheme?.lowercased() == LoginAttempt.callbackScheme, link.host() == "connect" else { return nil }
+        let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let servers = items.filter { $0.name == "server" }
+        guard servers.count == 1, let text = servers[0].value else { return nil }
+        return try? parse(text)
+    }
+
     /// Without the scheme when it is https, which is what people expect.
     static func display(_ url: URL) -> String {
         let text = url.absoluteString

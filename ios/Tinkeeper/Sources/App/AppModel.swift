@@ -12,6 +12,9 @@ final class AppModel {
     /// Why the user has to sign in again, if it was not their own choice.
     private(set) var signInNotice: String?
 
+    /// From a link of the server's page for new members. Only filled in, never signed in to by itself.
+    private(set) var suggestedServer: URL?
+
     /// Nil if sessions are not kept, as with launch arguments.
     @ObservationIgnored private let store: SessionStore?
 
@@ -24,6 +27,7 @@ final class AppModel {
     func signedIn(with api: any TinkeeperAPI) {
         self.api = api
         signInNotice = nil
+        suggestedServer = nil
     }
 
     /// Keeps the session, so that the next launch starts signed in.
@@ -31,6 +35,12 @@ final class AppModel {
         try store?.save(session, for: server)
         self.server = server
         signedIn(with: ServerAPI(server: server, token: session.token))
+    }
+
+    /// `tinkeeper://connect?server=…`. Does nothing while signed in, so that a link cannot get in the way.
+    func open(_ link: URL) {
+        guard api == nil, let server = ServerAddress.inLink(link) else { return }
+        suggestedServer = server
     }
 
     func signedOut() {

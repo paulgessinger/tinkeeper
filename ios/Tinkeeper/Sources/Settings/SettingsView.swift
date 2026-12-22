@@ -33,6 +33,17 @@ struct SettingsView: View {
                     Button("Sign out", role: .destructive, action: signOut).disabled(isSigningOut)
                 }
                 Section {
+                    Link("Open Food Facts", destination: URL(string: "https://world.openfoodfacts.org")!)
+                    Link("Licence of the data", destination: URL(string: "https://opendatacommons.org/licenses/odbl/1-0/")!)
+                } header: {
+                    Text("Product data")
+                } footer: {
+                    Text("""
+                        What Tinkeeper knows about products comes from Open Food Facts, under the Open Database \
+                        License. The pictures are under CC BY-SA.
+                        """)
+                }
+                Section {
                     LabeledContent("Version", value: Self.version)
                 } footer: {
                     HStack {

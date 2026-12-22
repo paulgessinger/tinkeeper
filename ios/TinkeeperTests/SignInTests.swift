@@ -36,6 +36,20 @@ import Testing
         #expect(ServerAddress.display(try ServerAddress.parse("example.org")) == "example.org")
         #expect(ServerAddress.display(try ServerAddress.parse("http://nas")) == "http://nas")
     }
+
+    @Test(arguments: [
+        ("tinkeeper://connect?server=https%3A%2F%2Ffood.example.org", "https://food.example.org"),
+        ("tinkeeper://connect?server=https://food.example.org:8443/", "https://food.example.org:8443"),
+        ("tinkeeper://connect?server=http%3A%2F%2Ffood.example.org", nil),
+        ("tinkeeper://connect?server=", nil),
+        ("tinkeeper://connect", nil),
+        ("tinkeeper://connect?server=a.example.org&server=b.example.org", nil),
+        ("tinkeeper://login?server=food.example.org", nil),
+        ("https://connect?server=food.example.org", nil),
+    ])
+    func link(link: String, server: String?) throws {
+        #expect(ServerAddress.inLink(try #require(URL(string: link)))?.absoluteString == server)
+    }
 }
 
 @Suite struct LoginAttemptTests {
@@ -100,6 +114,19 @@ import Testing
     private func session(expires: Date) throws -> Session {
         let example: Session = try ExampleAPI.load("session")
         return Session(token: example.token, expiresAt: expires, user: example.user)
+    }
+
+    @Test func connectLink() throws {
+        let link = try #require(URL(string: "tinkeeper://connect?server=https://food.example.org"))
+        let model = AppModel()
+        model.open(link)
+        #expect(model.suggestedServer?.absoluteString == "https://food.example.org")
+        #expect(model.api == nil)
+
+        model.signedIn(with: ExampleAPI())
+        #expect(model.suggestedServer == nil)
+        model.open(link)
+        #expect(model.suggestedServer == nil)
     }
 
     @Test func survivesALaunch() throws {

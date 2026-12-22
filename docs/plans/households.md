@@ -1,6 +1,6 @@
 # Plan: several households on a public server
 
-Status: steps 0 to 4 are done, as far as they concern the code. Open are the deployment itself (domain, proxy, nightly backup to another machine, trying to restore one), and step 5. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
+Status: steps 0 to 4 are done, as far as they concern the code. Open are the deployment itself (domain, proxy, nightly backup to another machine, trying to restore one), and step 5 for Android. The `connect` link and the credit are done on the iPhone. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
 
 ## Goal
 
@@ -149,7 +149,7 @@ The server goes to `tundra` through the ansible repository, which needs the owne
 
 **iPhone:** the `connect` link, the credit for Open Food Facts, and a TestFlight build. TestFlight needs a review by Apple, and a build stops working after 90 days, so new ones have to be published regularly.
 
-**Android:** the same changes as on the iPhone. The app exists by now.
+**Android:** the same changes as on the iPhone. The app exists by now. The manifest needs a second intent filter for `tinkeeper://connect`, the address goes into the sign-in page as in `ServerAddress.swift` and `AppModel.swift`, and the settings need the section about product data.
 
 - Signing in uses the same page in a browser tab. To be tried early: that Chrome passes the redirect to `tinkeeper://` on to the app after a passkey.
 - The API needs nothing for a second app. `api/` with its examples is the contract for it as well.

@@ -39,6 +39,12 @@ struct SignInView: View {
         .animation(.snappy, value: isAddressFocused)
         .environment(\.colorScheme, .light)
         .onAppear { problem = model.signInNotice }
+        .onChange(of: model.suggestedServer, initial: true) { _, suggested in
+            guard let suggested, !isSigningIn else { return }
+            address = ServerAddress.display(suggested)
+            isEditing = true
+            problem = nil
+        }
     }
 
     private var controls: some View {

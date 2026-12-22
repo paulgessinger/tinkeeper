@@ -9,6 +9,7 @@ struct TinkeeperApp: App {
             RootView()
                 .environment(model)
                 .tint(Theme.tint)
+                .onOpenURL { model.open($0) }
         }
     }
 }
