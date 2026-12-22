@@ -62,7 +62,6 @@ struct ParentView: View {
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .toolbar(.hidden, for: .tabBar)
         .safeAreaBar(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 ChangeConfirmation()

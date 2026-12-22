@@ -26,6 +26,7 @@ struct StockView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(StockChanges.self) private var changes
+    @State private var path: [ParentRoute] = []
     @State private var question: Question?
     @State private var chosen: Lot?
     @State private var isAsking = false
@@ -40,7 +41,7 @@ struct StockView: View {
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 if let stock = stock.value {
                     content(stock)
@@ -81,6 +82,10 @@ struct StockView: View {
                 ParentView(api: api, route: route, locations: stock.value?.locations ?? [])
             }
         }
+        // Hidden from here and not by the page itself: then the bar would only come back, without an animation,
+        // once the page has gone.
+        .toolbarVisibility(path.isEmpty ? .visible : .hidden, for: .tabBar)
+        .animation(.default, value: path.isEmpty)
     }
 
     // MARK: Loading
