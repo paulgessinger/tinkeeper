@@ -268,6 +268,38 @@ td:last-child { padding-right: 0; text-align: right; }
 .package.sage { --c: #8ba58b; --l: #f3f6ea; --k: #57735a; }
 .package.slate { --c: #74889a; --l: #eef3f6; --k: #495c6c; }
 .package.clay { --c: #be7257; --l: #faebe1; --k: #874630; }
+.package.cola { --c: #b3262b; --l: #f6f1ea; --k: #222222; }
+.package.lemon { --c: #c9c53a; --l: #2f6b3a; --k: #f7f3d0; }
+.package.energy { --c: #2b3c66; --l: #c8d2dc; --k: #e2b23a; }
+.package.sparkle { --c: #3f9aa3; --l: #f1f7f6; --k: #1f5a60; }
+.package.soup { --c: #d97a2b; --l: #fdf0de; --k: #8c4614; }
+.package.rice { --c: #e6d6b0; --l: #5e7a3c; --k: #a6894e; }
+.package.baby { --c: #8cb4cf; --l: #ffffff; --k: #e07f6a; }
+.package.lentil { --c: #7a5a3a; --l: #f0e3cf; --k: #c79a52; }
+.package.salt { --c: #3f6fa8; --l: #f3f6fa; --k: #2a4c78; }
+.package.pepper { --c: #3b3a38; --l: #e6e1d6; --k: #8a6b3f; }
+.package.paprika { --c: #b8402a; --l: #fbebd9; --k: #6e2416; }
+.package.herbs { --c: #5c7f3c; --l: #f1f4e4; --k: #3a5525; }
+.package.strawberry { --c: #d2352f; --l: #d7e6da; --k: #5c8a4a; }
+.package.blueberry { --c: #3d4f8c; --l: #e4e9e2; --k: #7a8f6a; }
+.package.raspberry { --c: #c03458; --l: #f0e2e6; --k: #8e5068; }
+.package.cherry-tomato { --c: #da4a2a; --l: #d9c29a; --k: #9c7a44; }
+.package.milk-chocolate { --c: #6b3f2a; --l: #ebd3a8; --k: #c9a04e; }
+.package.dark-chocolate { --c: #2e2420; --l: #c94f3d; --k: #8e8a86; }
+.package.butter { --c: #f1d27a; --l: #fffdf4; --k: #2f5d9a; }
+.package.nut { --c: #355f96; --l: #f4e1b5; --k: #b98a4a; }
+.package.wheat { --c: #c98a43; --l: #fbf3e2; --k: #8e5a22; }
+.package.rye { --c: #6e4a30; --l: #efe2cf; --k: #3f2a1b; }
+.package.white-bread { --c: #e2b77a; --l: #ffffff; --k: #b07e3e; }
+.package.seeded { --c: #9c6a3a; --l: #f3e8d2; --k: #e8d7a6; }
+.package.gouda { --c: #f2c64e; --l: #d9a42e; --k: #c0392b; }
+.package.emmental { --c: #f4de8a; --l: #dcc06a; --k: #c9a44a; }
+.package.blue-cheese { --c: #efeadb; --l: #6f87a6; --k: #c7bfa8; }
+.package.cheddar { --c: #e9922e; --l: #c8761e; --k: #2f2b28; }
+.package.onion { --c: #c98b3a; --l: #f4e6cc; --k: #b33a2e; }
+.package.potato { --c: #c9a46a; --l: #f1e7d2; --k: #5a4a36; }
+.package.lemon-net { --c: #e6c229; --l: #ffffff; --k: #3f7d3a; }
+.package.red-onion { --c: #8e3b5a; --l: #f6e5ec; --k: #d9a441; }
 
 @media (forced-colors: active) {
   .filters a[aria-current], .top nav a[aria-current] { outline: 2px solid; }

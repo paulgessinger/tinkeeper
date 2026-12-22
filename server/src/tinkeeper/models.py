@@ -76,14 +76,22 @@ class Size(BaseModel):
 
 class PackageShape(StrEnum):
     TIN = "tin"
+    CAN = "can"
     JAR = "jar"
     BOTTLE = "bottle"
     CARTON = "carton"
     BOX = "box"
     BAG = "bag"
+    POUCH = "pouch"
     TUB = "tub"
     TUBE = "tube"
+    SHAKER = "shaker"
     TRAY = "tray"
+    PUNNET = "punnet"
+    BAR = "bar"
+    LOAF = "loaf"
+    WEDGE = "wedge"
+    NET = "net"
     OTHER = "other"
 
 

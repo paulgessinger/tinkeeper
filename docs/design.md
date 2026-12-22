@@ -193,4 +193,4 @@ Login, a read-only list of stock with search, and a page for each parent product
 
 ## Package drawings (proposed)
 
-The Shelf look needs a shape for each product. About ten shapes cover most food: tin, jar, bottle, carton, box, bag, tub, tube, tray, plus a plain fallback. The shape is guessed from Open Food Facts packaging and category data and can be changed. The colour comes from the product picture.
+The Shelf look needs a shape for each product. About twenty shapes cover most food: tin, drink can, jar, bottle, carton, box, bag, stand-up pouch, tub, tube, spice shaker, egg tray, punnet, bar, loaf, cheese wedge, net, plus a plain fallback. The shape is guessed from Open Food Facts packaging and category data and can be changed. The colour comes from the product picture.

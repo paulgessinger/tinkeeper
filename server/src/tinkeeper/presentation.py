@@ -29,6 +29,14 @@ DRAWING_SIZES = {
     "tub": (26, 18),
     "tube": (14, 38),
     "tray": (44, 22),
+    "can": (14, 28),
+    "pouch": (24, 32),
+    "shaker": (12, 30),
+    "punnet": (30, 20),
+    "bar": (36, 12),
+    "loaf": (36, 22),
+    "wedge": (30, 18),
+    "net": (26, 30),
     "other": (20, 26),
 }
 # Classes in the style sheet. The same as in the app's PackageArt.swift, so that a product
@@ -44,6 +52,14 @@ PALETTES = {
     "tub": ["cream", "mint", "blush", "milk"],
     "tube": ["paste", "mustard", "mint", "milk"],
     "tray": ["dark-eggs", "eggs", "blue-eggs"],
+    "can": ["cola", "lemon", "energy", "sparkle"],
+    "pouch": ["soup", "rice", "baby", "lentil"],
+    "shaker": ["salt", "pepper", "paprika", "herbs"],
+    "punnet": ["strawberry", "blueberry", "raspberry", "cherry-tomato"],
+    "bar": ["milk-chocolate", "dark-chocolate", "butter", "nut"],
+    "loaf": ["wheat", "rye", "white-bread", "seeded"],
+    "wedge": ["gouda", "emmental", "blue-cheese", "cheddar"],
+    "net": ["onion", "potato", "lemon-net", "red-onion"],
     "other": ["kraft", "sage", "slate", "clay"],
 }
 GAP = 3

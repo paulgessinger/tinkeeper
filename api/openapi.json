@@ -1615,14 +1615,22 @@
         "type": "string",
         "enum": [
           "tin",
+          "can",
           "jar",
           "bottle",
           "carton",
           "box",
           "bag",
+          "pouch",
           "tub",
           "tube",
+          "shaker",
           "tray",
+          "punnet",
+          "bar",
+          "loaf",
+          "wedge",
+          "net",
           "other"
         ],
         "title": "PackageShape"
