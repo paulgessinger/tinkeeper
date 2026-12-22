@@ -195,4 +195,4 @@ Login, a read-only list of stock with search, and a page for each parent product
 
 ## Package drawings (proposed)
 
-The Shelf look needs a shape for each product. About ten shapes cover most food: tin, jar, bottle, carton, box, bag, tub, tube, tray, plus a plain fallback. The shape is guessed from Open Food Facts packaging and category data and can be changed. The colour comes from the product picture.
+The Shelf look needs a shape for each product. About forty shapes cover most food, from tins, jars, bottles and boxes to fresh produce, fridge packs and drinks; `PackageShape` in `server/src/tinkeeper/models.py` lists them, plus a plain fallback. The shape is guessed from Open Food Facts packaging and category data and can be changed. The colour comes from the product picture.
