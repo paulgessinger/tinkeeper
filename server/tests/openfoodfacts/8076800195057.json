@@ -1,0 +1,53 @@
+{
+  "code": "8076800195057",
+  "product": {
+    "brands": "Barilla, BARILLA NORGE ASbarilla",
+    "categories_tags": [
+      "en:plant-based-foods-and-beverages",
+      "en:plant-based-foods",
+      "en:cereals-and-potatoes",
+      "en:cereals-and-their-products",
+      "en:pastas-and-dumplings",
+      "en:pastas",
+      "en:cereal-pastas",
+      "en:durum-wheat-pasta",
+      "en:dry-pastas",
+      "en:spaghetti",
+      "en:durum-wheat-spaghetti",
+      "en:dry-durum-wheat-pasta"
+    ],
+    "code": "8076800195057",
+    "image_front_small_url": "https://images.openfoodfacts.org/images/products/807/680/019/5057/front_en.3881.200.jpg",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/807/680/019/5057/front_en.3881.400.jpg",
+    "lang": "en",
+    "packaging_tags": [
+      "en:film",
+      "en:wrapper"
+    ],
+    "packagings": [
+      {
+        "food_contact": 1,
+        "material": "en:non-corrugated-cardboard",
+        "number_of_units": 1,
+        "quantity_per_unit": "500 g",
+        "quantity_per_unit_unit": "g",
+        "quantity_per_unit_value": 500,
+        "recycling": "en:recycle-in-sorting-bin",
+        "shape": "en:brick",
+        "weight_measured": 15.88
+      },
+      {
+        "shape": "en:film"
+      }
+    ],
+    "product_name": "Spaghetti Nº5",
+    "product_name_de": "Spaghetti N°5",
+    "product_name_en": "Spaghetti Nº5",
+    "product_name_fr": "Spaghetti n°5",
+    "product_quantity": 500,
+    "product_quantity_unit": "g",
+    "quantity": "500 g"
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}

@@ -1,0 +1,53 @@
+{
+  "code": "3017620422003",
+  "product": {
+    "brands": "Ferrero, Nutella",
+    "categories_tags": [
+      "en:breakfasts",
+      "en:desserts",
+      "en:spreads",
+      "en:sweet-spreads",
+      "fr:pates-a-tartiner",
+      "en:chocolate-spreads",
+      "en:hazelnut-spreads",
+      "en:cocoa-and-hazelnuts-spreads",
+      "en:confectionary-based-spreads"
+    ],
+    "code": "3017620422003",
+    "image_front_small_url": "https://images.openfoodfacts.org/images/products/301/762/042/2003/front_en.879.200.jpg",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/301/762/042/2003/front_en.879.400.jpg",
+    "lang": "en",
+    "packaging_tags": [
+      "en:jar: clear glass (recycle)",
+      "en:lid: plastic (recycle in sorting bin)",
+      "en:pot: clear glass (recycle in glass bin)",
+      "en:seal: aluminium (recycle in sorting bin)"
+    ],
+    "packagings": [
+      {
+        "food_contact": 1,
+        "material": "en:plastic",
+        "number_of_units": 6,
+        "quantity_per_unit": "25 cl",
+        "quantity_per_unit_unit": "cl",
+        "quantity_per_unit_value": 25,
+        "recycling": "en:recycle",
+        "shape": "en:bottle",
+        "weight_measured": 10
+      },
+      {
+        "food_contact": 1,
+        "shape": "en:jar"
+      }
+    ],
+    "product_name": "Nutella",
+    "product_name_de": "Nutella",
+    "product_name_en": "Nutella",
+    "product_name_fr": "Nutella",
+    "product_quantity": 400,
+    "product_quantity_unit": "g",
+    "quantity": "400 g e"
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}

@@ -1,0 +1,46 @@
+{
+  "code": "3083680085304",
+  "product": {
+    "brands": "Cassegrain",
+    "categories_tags": [
+      "en:plant-based-foods-and-beverages",
+      "en:plant-based-foods",
+      "en:legumes-and-their-products",
+      "en:fruits-and-vegetables-based-foods",
+      "en:legumes",
+      "en:vegetable-based-foods-and-beverages",
+      "en:canned-foods",
+      "en:vegetables-based-foods",
+      "en:canned-plant-based-foods",
+      "en:processed-vegetables",
+      "en:vegetables",
+      "en:canned-vegetables",
+      "en:canned-legumes",
+      "en:green-peas",
+      "en:canned-peas"
+    ],
+    "code": "3083680085304",
+    "image_front_small_url": "https://images.openfoodfacts.org/images/products/308/368/008/5304/front_fr.7.200.jpg",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/308/368/008/5304/front_fr.7.400.jpg",
+    "lang": "fr",
+    "packaging_tags": [
+      "en:canned",
+      "fr:boite-metal",
+      "fr:conserve-appertisee"
+    ],
+    "packagings": [
+      {
+        "food_contact": 1,
+        "material": "en:metal",
+        "shape": "en:box"
+      }
+    ],
+    "product_name": "Petits Pois sélection 'tendres et fondants'",
+    "product_name_fr": "Petits Pois sélection 'tendres et fondants'",
+    "product_quantity": "400",
+    "product_quantity_unit": "g",
+    "quantity": "400 g (280 g net égoutté)"
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}

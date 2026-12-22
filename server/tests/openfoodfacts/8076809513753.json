@@ -1,0 +1,70 @@
+{
+  "code": "8076809513753",
+  "product": {
+    "brands": "Barilla",
+    "categories_tags": [
+      "en:condiments",
+      "en:sauces",
+      "en:pasta-sauces",
+      "en:pestos",
+      "en:cooking-sauces",
+      "en:green-pestos"
+    ],
+    "code": "8076809513753",
+    "image_front_small_url": "https://images.openfoodfacts.org/images/products/807/680/951/3753/front_en.347.200.jpg",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/807/680/951/3753/front_en.347.400.jpg",
+    "lang": "en",
+    "packaging_tags": [
+      "en:glass",
+      "en:bocal"
+    ],
+    "packagings": [
+      {
+        "food_contact": 1,
+        "material": "en:clear-glass",
+        "number_of_units": 1,
+        "quantity_per_unit": "190 g",
+        "quantity_per_unit_unit": "g",
+        "quantity_per_unit_value": 190,
+        "recycling": "en:recycle-in-glass-bin",
+        "shape": "en:pot",
+        "weight_measured": 142.56
+      },
+      {
+        "food_contact": 1,
+        "material": "en:metal",
+        "number_of_units": 1,
+        "quantity_per_unit": "190 g",
+        "quantity_per_unit_unit": "g",
+        "quantity_per_unit_value": 190,
+        "recycling": "en:recycle",
+        "shape": "en:lid",
+        "weight_measured": 9.56
+      },
+      {
+        "food_contact": 0,
+        "material": "en:paper",
+        "number_of_units": 1,
+        "quantity_per_unit": "190 g",
+        "quantity_per_unit_unit": "g",
+        "quantity_per_unit_value": 190,
+        "recycling": "en:recycle-in-glass-bin",
+        "shape": "en:label",
+        "weight_measured": 1.15
+      },
+      {
+        "food_contact": 1,
+        "shape": "en:jar"
+      }
+    ],
+    "product_name": "Barilla PESTO alla GENOVESE",
+    "product_name_de": "Grünes Pesto alla Genovese",
+    "product_name_en": "Barilla PESTO alla GENOVESE",
+    "product_name_fr": "Sauce pesto avec basilic",
+    "product_quantity": 190,
+    "product_quantity_unit": "g",
+    "quantity": "190 g"
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}
