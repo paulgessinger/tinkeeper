@@ -1,13 +1,16 @@
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from tinkeeper.config import Settings
 from tinkeeper.db import migrate, open_database
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import ErrorDetail, ErrorResponse
-from tinkeeper.routes import api
+from tinkeeper.routes import api, web
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -24,6 +27,8 @@ def build_app() -> FastAPI:
     """The routes alone, without settings or a database, to generate the API description."""
     app = FastAPI(title="Tinkeeper", version="1")
     app.include_router(api.router)
+    app.include_router(web.router)
+    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
 
     @app.exception_handler(TinkeeperError)
     def tinkeeper_error(request: Request, error: TinkeeperError) -> JSONResponse:
