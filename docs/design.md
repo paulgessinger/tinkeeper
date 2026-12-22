@@ -1,6 +1,6 @@
 # Tinkeeper design
 
-Status: draft. Nothing is built yet. "Decided" was chosen by the owner. "Proposed" is a suggestion until confirmed.
+Status: draft. The first version is being built. "Decided" was chosen by the owner. "Proposed" is a suggestion until confirmed.
 
 ## Goal
 
@@ -30,6 +30,11 @@ Know what food is at home. Track individual items, and total them by what they a
 - The server runs in Docker on an x86 machine, reachable over Tailscale. Memory target 256 MB, never more than 512 MB.
 - We shop in Switzerland, Germany and France.
 - Login is OIDC only (Pocket ID). Adding password login later must not require a redesign.
+- Until Pocket ID login is built, a development login is allowed. It is off by default.
+- Pocket ID sends groups, and an OIDC group can be mapped to administrators. This matters for the web interface. Everyone is a regular user in the iOS app for now.
+- The web interface shows stock read-only. Only administrators can change anything there.
+- The server is written in Python.
+- Where this document leaves an iOS question open, follow the owner's other apps, Parton and Obelisk.
 
 ## Terms
 
@@ -65,11 +70,15 @@ With an amount, only products with a known size of the same kind (weight or volu
 
 ## Layout (proposed)
 
-    server/   Rust server, SQLite, Dockerfile, simple web pages
+    server/   Python server, SQLite, Dockerfile, simple web pages
     ios/      SwiftUI app, generated with XcodeGen
+    api/      API description generated from the server, and example responses
+    brand/    icon and web icons
     docs/     design notes and mockups
 
-Rust (axum) with SQLite, as one small binary. A minimal test server used about 5 MB of memory in Rust and about 80 MB in Python (FastAPI), measured on a Mac after 300 requests. The real server will use more in either language.
+FastAPI with Pydantic, and SQLite through the standard `sqlite3` module with plain SQL. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import runs as a separate process that ends when it is done.
+
+A minimal test server used about 80 MB of memory in Python (FastAPI) and about 5 MB in Rust, measured on a Mac after 300 requests. Python was chosen because it fits the 256 MB target, is quicker to change, and generates the API description from the code. Memory has to be measured again with the real server and an import running together.
 
 ## Product data (proposed)
 
@@ -99,7 +108,7 @@ Expected size: about 3 GB for 5.0 million products, without pictures. This is an
 - **First import**: starts by itself when the server first runs, in the background. It reads the daily CSV export (1.6 GB compressed) as a stream so that memory use stays low. Until it finishes, lookups go to the API. In a test, the download ran at 1.9 MB/s, which makes about 14 minutes; processing adds little. A repeated full import updates the existing file in batches, so it does not need space for a second copy.
 - **Updates**: the daily change files (about 50 MB each, kept for about two weeks). If the server was off for longer than that, it imports the full export again.
 - **Barcodes not in the copy**: asked for from the API and added to the copy. "Not found" is remembered and tried again after 7 days. Errors and rate limiting are not remembered as "not found" and are retried with increasing delays.
-- **Control**: the web interface shows the state of the copy and has an "Import now" button. Nothing has to be done there for normal use.
+- **Control**: the web interface shows administrators the state of the copy and has an "Import now" button. Nothing has to be done there for normal use.
 - **Not in the Docker image**: it would be out of date at once, make the image much larger, and publishing the image would mean publishing the Open Food Facts data under its licence.
 - **Pictures**: fetched when a product is first used, in the small size, and stored on the server.
 
@@ -125,6 +134,14 @@ Shop-internal barcodes (such as weighed produce) are not globally unique and can
 - Scanning out something that is not in stock changes nothing and says so.
 - Every change can be undone. Undo adds a reversing event and keeps the history.
 
+Rules for lots and events:
+
+- A lot is unique by product, location and expiry date. Adding more of the same increases its count. An empty lot is kept, so that history and undo can refer to it, but it is not shown.
+- An event that would take more than the lot holds is rejected as a whole.
+- Sending an event again returns the event first stored, with the current counts. The same id with different content is an error.
+- An event can be undone once. An undo cannot itself be undone. Undoing an "add" is refused if some of those items are already gone.
+- Changing the location or date of an item just scanned is an undo followed by a new "add".
+
 ### Connection
 
 The app needs the server for every change. If sending fails, the item stays in the scan list and can be sent again.
@@ -144,9 +161,19 @@ Users and login methods are separate tables: a user has one or more identities, 
 
 An account is created at first login. Who may log in is controlled in Pocket ID by limiting the client to a user group.
 
+### Administrators
+
+- The server asks for the `groups` scope and reads the `groups` claim. The names of the administrator groups are a server setting. If none is set, nobody is an administrator.
+- The mapping is applied again at every login, so removing someone from the group takes effect at their next login. Web sessions therefore last 12 hours. App sessions last longer.
+- Administrator actions need a web session of an administrator. An app session never has these rights, even if its user is an administrator. The API does tell the app whether the user is one, so this can change later.
+
+### Development login
+
+A page on the server that asks for a name and whether to be an administrator, instead of going to Pocket ID. Everything after it (one-time code, exchange, sessions) is the real flow, so the app does not change when Pocket ID is added. It must be switched on by a setting, and the server refuses to start if both it and OIDC are configured.
+
 ## Web interface (proposed)
 
-Login, a read-only list of stock with search, and a settings page for the Open Food Facts copy. It uses the same Pocket ID login as the app. There is no separate admin login: everyone in the household can use the settings page. Plain HTML from the server, no JavaScript build.
+Login, a read-only list of stock with search, and a page for each parent product. Administrators also get a settings page: state of the Open Food Facts copy, "Import now", locations and users. It uses the same Pocket ID login as the app. Plain HTML from the server, no JavaScript build.
 
 ## Package drawings (proposed)
 
