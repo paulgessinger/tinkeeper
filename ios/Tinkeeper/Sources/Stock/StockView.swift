@@ -41,7 +41,8 @@ struct StockView: View {
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var showsTabBar: Bool { path.isEmpty || isLeavingPage }
+    /// Also while going back to it.
+    private var isHome: Bool { path.isEmpty || isLeavingPage }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -59,10 +60,7 @@ struct StockView: View {
             .refreshable { await load() }
             .task(id: model.stockRevision) { await load() }
             .task(id: SearchKey(query: trimmedQuery, revision: model.stockRevision)) { await search() }
-            .searchable(
-                text: $query, isPresented: $isSearching, placement: .toolbar, prompt: "Search all products")
-            .searchToolbarBehavior(.minimize)
-            .autocorrectionDisabled()
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("At home")
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar { toolbar }
@@ -87,10 +85,22 @@ struct StockView: View {
                 }
             }
         }
+        // Over the navigation bar, which stays there without its buttons: the list would jump without it.
+        .overlay(alignment: .top) {
+            if isSearching, isHome {
+                SearchBar(prompt: "Search all products", text: $query) {
+                    withAnimation {
+                        isSearching = false
+                        query = ""
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
         // Hidden from here and not by the page itself: then the bar would only come back, without an animation,
         // once the page has gone.
-        .toolbarVisibility(showsTabBar ? .visible : .hidden, for: .tabBar)
-        .animation(.default, value: showsTabBar)
+        .toolbarVisibility(isHome ? .visible : .hidden, for: .tabBar)
+        .animation(.default, value: isHome)
         .onChange(of: path) { isLeavingPage = false }
     }
 
@@ -116,17 +126,22 @@ struct StockView: View {
     // MARK: Content
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if !isSearching { PageTitle(text: "At home") }
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu("Sort", systemImage: "line.3.horizontal.decrease") {
-                Picker("Sort by", selection: $order) {
-                    ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
+        PageTitle(text: "At home", isHidden: isSearching)
+        if !isSearching {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Sort", systemImage: "line.3.horizontal.decrease") {
+                    Picker("Sort by", selection: $order) {
+                        ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
+                    }
                 }
+                .tint(Theme.ink)
             }
-            .tint(Theme.ink)
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Search", systemImage: "magnifyingglass") { withAnimation { isSearching = true } }
+                    .tint(Theme.ink)
+            }
         }
-        ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
     }
 
     @ViewBuilder private func content(_ stock: Stock) -> some View {
