@@ -298,7 +298,7 @@ final class SortingModel {
         guard let product = entry.product, let location = entry.locationId else { return }
         for item in entry.items where !entry.resolved.contains(item.id) {
             let request = entry.resolveRequests[item.id] ?? InboxResolve(
-                eventId: UUID(), productId: product.id, locationId: location, expiresOn: entry.expiresOn)
+                eventId: UUID(), productId: product.id, locationId: location, expiresOn: entry.expiry(of: item))
             entry.resolveRequests[item.id] = request
             do {
                 entry.lotId = try await api.resolveInboxItem(item.id, request).lots.first?.id ?? entry.lotId

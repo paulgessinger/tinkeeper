@@ -76,7 +76,9 @@ final class SortEntry: Identifiable {
     var itemsPerScan = 1
     var locationId: UUID?
     var hasChosenLocation = false
-    var expiresOn: LocalDate?
+    /// For all items, once the user has chosen one. Until then each keeps the date it was scanned with.
+    private(set) var expiresOn: LocalDate?
+    private var hasChosenExpiry = false
 
     // How far it got. Requests are kept until answered, since they may have arrived.
     let newProductId = UUID()
@@ -100,7 +102,7 @@ final class SortEntry: Identifiable {
         scans = items.reduce(0) { $0 + $1.scans }
         locationId = items.lazy.compactMap(\.locationId).first
         hasChosenLocation = locationId != nil
-        expiresOn = items.lazy.compactMap(\.expiresOn).first
+        expiresOn = Set(items.map(\.expiresOn)).count == 1 ? items[0].expiresOn : nil
         details = Details(info)
     }
 
@@ -112,6 +114,17 @@ final class SortEntry: Identifiable {
         self.scans = scans
         isPrepared = true
     }
+
+    var hasSeveralDates: Bool { !hasChosenExpiry && Set(items.map(\.expiresOn)).count > 1 }
+    /// Lowering the count would not say which date is meant.
+    var minimumScans: Int { hasSeveralDates ? items.reduce(0) { $0 + $1.scans } : 1 }
+
+    func chooseExpiry(_ date: LocalDate?) {
+        expiresOn = date
+        hasChosenExpiry = true
+    }
+
+    func expiry(of item: InboxItem) -> LocalDate? { hasChosenExpiry ? expiresOn : item.expiresOn }
 
     /// The product it belongs to, or will once it is saved.
     var finalProductId: UUID { attachTo?.id ?? product?.id ?? newProductId }

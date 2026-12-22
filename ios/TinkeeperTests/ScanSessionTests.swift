@@ -409,6 +409,130 @@ import Testing
         #expect(api.count(of: tin) == 0)
     }
 
+    // MARK: Dates read by the camera
+
+    private var date: LocalDate { LocalDate("2027-03-12")! }
+    private var otherDate: LocalDate { LocalDate("2028-01-31")! }
+
+    @Test func dateBelongsToTheLastScan() async {
+        let tin = api.addProduct("Tin", code: "1"), jar = api.addProduct("Jar", code: "2")
+        await scan("1", mode: .putIn)
+        await scan("2")
+        #expect(session.awaitsDate)
+        session.dateRead(date)
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [nil])
+        #expect(api.stockLots(of: jar).map(\.expiresOn) == [date])
+
+        // Only the first one counts, until the next barcode.
+        #expect(!session.awaitsDate)
+        session.dateRead(otherDate)
+        await scan("1")
+        session.dateRead(otherDate)
+        await session.idle()
+        #expect(api.stockLots(of: jar).map(\.expiresOn) == [date])
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [otherDate])
+    }
+
+    @Test func sameProductWithAnotherDate() async {
+        let tin = api.addProduct("Tin", code: "1")
+        for day in [date, otherDate] {
+            await scan("1", mode: .putIn)
+            session.dateRead(day)
+            await session.idle()
+        }
+        #expect(session.rows.count == 2)
+        #expect(Set(api.stockLots(of: tin).map(\.expiresOn)) == [date, otherDate])
+        #expect(api.count(of: tin) == 2)
+    }
+
+    @Test func dateBeforeTheAnswerArrives() async {
+        let tin = api.addProduct("Tin", code: "1", asksForExpiry: true)
+        session.mode = .putIn
+        session.scanned("1")
+        session.dateRead(date)
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [date])
+        #expect(!session.rows[0].wantsExpiry)
+        #expect(adds() == 1, "Stored with its date at once")
+    }
+
+    @Test func dateWhileAsking() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1")
+        session.dateRead(date)
+        #expect(session.rows[0].phase == .asking)
+        session.choose(.putIn, for: session.rows[0])
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [date])
+    }
+
+    @Test func noDateWhenTakingOut() async {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 3)])
+        await scan("1", mode: .takeOut)
+        #expect(!session.awaitsDate)
+        session.dateRead(date)
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [nil])
+    }
+
+    @Test func undoOfADate() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        session.dateRead(date)
+        await session.idle()
+        session.undoLast()
+        await session.idle()
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [nil])
+        #expect(api.count(of: tin) == 1)
+        #expect(!session.awaitsDate, "It may still be in view")
+    }
+
+    @Test func refusedDateIsNotReadAgain() async {
+        _ = api.addProduct("Tin", code: "1", asksForExpiry: true)
+        await scan("1", mode: .putIn)
+        session.setExpiry(of: session.rows[0], to: nil)
+        #expect(!session.awaitsDate)
+        #expect(!session.rows[0].wantsExpiry)
+    }
+
+    @Test func dateOfAnUnknownProduct() async {
+        await scan("9", "9", mode: .putIn)
+        session.dateRead(date)
+        await session.idle()
+        #expect(api.inboxItems.map(\.expiresOn) == [date, date])
+        #expect(session.unsentRows.isEmpty)
+        #expect(session.waitingItems.count == 2)
+        session.undoLast()
+        await session.idle()
+        #expect(api.inboxItems.map(\.expiresOn) == [nil, nil])
+        await scan("9")
+        #expect(session.rows.count == 1)
+    }
+
+    @Test func dateOfAnUnknownProductSortedMeanwhile() async {
+        await scan("9", mode: .putIn)
+        api.failures[.discard] = [.rejected("already_resolved")]
+        session.dateRead(date)
+        await session.idle()
+        #expect(session.rows[0].target.count == 0)
+        #expect(session.rows[0].notice != nil)
+        #expect(session.unsentRows.isEmpty)
+        #expect(api.inboxRequests.count == 1)
+    }
+
+    @Test func rowsOfOneBarcodeAreSortedTogether() async {
+        for day in [date, otherDate] {
+            await scan("9", mode: .putIn)
+            session.dateRead(day)
+            await session.idle()
+        }
+        #expect(session.rows.count == 2)
+        session.markSorted(session.rows[0], as: "Oat drink", count: 2, productId: UUID())
+        #expect(session.waitingItems.isEmpty)
+        #expect(session.itemCount == 2)
+    }
+
     // MARK: Undo
 
     @Test func undoesInReverseOrder() async {

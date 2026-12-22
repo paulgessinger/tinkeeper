@@ -62,7 +62,7 @@ struct SortEntryView: View {
         }
         .sheet(isPresented: $choosesParent) { ParentPicker(entry: entry, model: model) }
         .sheet(isPresented: $choosesDate) {
-            ExpirySheet(title: entry.title, date: entry.expiresOn) { entry.expiresOn = $0 }
+            ExpirySheet(title: entry.title, date: entry.expiresOn) { entry.chooseExpiry($0) }
         }
         .task { await model.prepare(entry) }
         .onChange(of: entry.details.name) { old, new in
@@ -299,13 +299,19 @@ struct SortEntryView: View {
         }
     }
 
+    private var expiryText: String? {
+        entry.hasSeveralDates ? "As scanned" : entry.expiresOn.map(ScanText.date)
+    }
+
     private var stockSection: some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         return VStack(alignment: .leading, spacing: 18) {
             layout {
                 column("Count") {
-                    CountStepper(count: entry.scans, minimum: 1) { entry.scans = max(1, entry.scans + $0) }
+                    CountStepper(count: entry.scans, minimum: entry.minimumScans) {
+                        entry.scans = max(entry.minimumScans, entry.scans + $0)
+                    }
                         .padding(.vertical, 3)
                 }
                 column("Location", hasLine: true) {
@@ -313,15 +319,15 @@ struct SortEntryView: View {
                 }
                 column("Expiry", hasLine: true) {
                     Button { choosesDate = true } label: {
-                        Text(entry.expiresOn.map(ScanText.date) ?? "Add date")
+                        Text(expiryText ?? "Add date")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(
-                                entry.expiresOn != nil ? Theme.ink : asksForExpiry ? Theme.attention : Theme.tint)
+                                expiryText != nil ? Theme.ink : asksForExpiry ? Theme.attention : Theme.tint)
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Expiry date")
-                    .accessibilityValue(entry.expiresOn.map(ScanText.date) ?? "None")
+                    .accessibilityValue(expiryText ?? "None")
                 }
             }
             if entry.olderScans > 0 {

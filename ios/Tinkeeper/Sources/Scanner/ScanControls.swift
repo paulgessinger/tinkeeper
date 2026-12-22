@@ -102,6 +102,8 @@ struct ExpirySheet: View {
     let choose: (LocalDate?) -> Void
     private let hadDate: Bool
     @State private var date: Date
+    @State private var text = ""
+    @FocusState private var isTyping: Bool
     @Environment(\.dismiss) private var dismiss
 
     init(title: String, date: LocalDate?, choose: @escaping (LocalDate?) -> Void) {
@@ -111,11 +113,26 @@ struct ExpirySheet: View {
         _date = State(initialValue: date?.date ?? .now)
     }
 
+    private var typed: LocalDate? { PrintedDate.typed(text, today: LocalDate(.now)) }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
                     Text(title).font(.headline).multilineTextAlignment(.center)
+                    TextField("Type it, such as 120327 or 0327", text: $text)
+                        .keyboardType(.numberPad)
+                        .font(.title3.weight(.semibold).monospacedDigit())
+                        .multilineTextAlignment(.center)
+                        .focused($isTyping)
+                        .frame(minHeight: 48)
+                        .background(Theme.fill, in: .capsule)
+                        .accessibilityLabel("Expiry date as digits")
+                    if !text.isEmpty {
+                        Text(typed.map(ScanText.date) ?? "Day, month and year, or month and year")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(typed == nil ? Theme.secondary : Theme.ink)
+                    }
                     DatePicker("Expiry date", selection: $date, displayedComponents: .date)
                         .datePickerStyle(.graphical)
                     Button(hadDate ? "Remove date" : "No date") {
@@ -137,8 +154,13 @@ struct ExpirySheet: View {
                         choose(LocalDate(date))
                         dismiss()
                     }
+                    .disabled(!text.isEmpty && typed == nil)
                 }
             }
+            .onChange(of: text) { if let typed { date = typed.date } }
+            // Another choice in the calendar replaces what was typed.
+            .onChange(of: date) { if typed != LocalDate(date) { text = "" } }
+            .onAppear { isTyping = true }
         }
         .presentationDetents([.fraction(0.75), .large])
         .presentationBackground(Theme.background)

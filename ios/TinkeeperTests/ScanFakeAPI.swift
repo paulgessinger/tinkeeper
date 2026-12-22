@@ -64,9 +64,9 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         return parent
     }
 
-    func addWaiting(_ code: String, scans: Int = 1, info: ProductInfo? = nil) {
+    func addWaiting(_ code: String, scans: Int = 1, info: ProductInfo? = nil, expiresOn: LocalDate? = nil) {
         inboxItems.append(InboxItem(
-            id: UUID(), code: code, scans: scans, locationId: nil, expiresOn: nil, info: info, userName: "A", createdAt: .now))
+            id: UUID(), code: code, scans: scans, locationId: nil, expiresOn: expiresOn, info: info, userName: "A", createdAt: .now))
     }
 
     func unknown(_ code: String, _ status: BarcodeLookup.Status, info: ProductInfo? = nil, suggested: ParentSummary? = nil) {

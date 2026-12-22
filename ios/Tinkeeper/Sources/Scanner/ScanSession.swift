@@ -32,6 +32,8 @@ final class ScanSession {
 
     let api: any TinkeeperAPI
     private var parents: [UUID: ParentSummary] = [:]
+    /// Where the last scan went, until a date was read or refused for it.
+    private var datedNext: ScanRow?
     /// What ``undoLast()`` goes back to.
     private var changes: [(row: ScanRow, before: ScanRow.Target)] = []
     @ObservationIgnored private var queue: [ScanRow] = []
@@ -47,6 +49,8 @@ final class ScanSession {
     var unsentRows: [ScanRow] { rows.filter(\.isUnsent) }
     /// The next question about which item to take. The oldest comes first.
     var rowChoosingLot: ScanRow? { rows.last { $0.phase == .choosingLot } }
+    /// The last scan, if a date the camera sees now belongs to it.
+    var awaitsDate: Bool { datedNext?.canGetDate == true }
     var canUndo: Bool { changes.contains(where: isUndoable) }
 
     /// Unknown products of this session that wait in the inbox.
@@ -73,7 +77,22 @@ final class ScanSession {
         scanCount += 1
         let row = ScanRow(code: code, mode: mode)
         rows.insert(row, at: 0)
+        datedNext = row
         enqueue(row)
+    }
+
+    /// The camera has read an expiry date. It belongs to the last scan, and only the first one counts,
+    /// so that nothing else printed on the package can replace it.
+    func dateRead(_ date: LocalDate) {
+        guard let row = datedNext, row.canGetDate else { return }
+        datedNext = nil
+        if row.phase == .counting {
+            setExpiry(of: row, to: date)
+        } else {
+            row.readDate = date
+        }
+        let text = ScanText.date(date)
+        report(.counted, text, speech: "Expires \(text)")
     }
 
     func choose(_ direction: ScanRow.Direction, for row: ScanRow) {
@@ -118,10 +137,17 @@ final class ScanSession {
         enqueue(row)
     }
 
-    /// The user does not want to give a date.
-    func skipExpiry(of row: ScanRow) {
-        row.asksForExpiry = false
-        if let place = row.target.place { setPlace(of: row, to: .init(locationId: place.locationId)) }
+    /// Nil if the user does not want to give a date.
+    func setExpiry(of row: ScanRow, to date: LocalDate?) {
+        if datedNext === row { datedNext = nil }
+        guard row.phase == .counting, row.direction == .putIn else { return }
+        if date == nil { row.asksForExpiry = false }
+        if let place = row.target.place {
+            setPlace(of: row, to: .init(locationId: place.locationId, expiresOn: date))
+        } else if row.isUnknown, row.target.waitingExpiry != date {
+            change(row) { $0.waitingExpiry = date }
+            enqueue(row)
+        }
     }
 
     func sendAgain(_ row: ScanRow) {
@@ -151,8 +177,20 @@ final class ScanSession {
     }
 
     /// An unknown product has been sorted out, or a shop's own barcode has been added by hand.
-    /// `count` is what went into the stock, and `productId` the product it went to.
+    /// `count` is what went into the stock, and `productId` the product it went to. Rows with the same
+    /// barcode, which have other dates, were sorted out together with it.
     func markSorted(_ row: ScanRow, as text: String, count: Int = 0, productId: UUID? = nil) {
+        for other in rows where other !== row && !row.inboxItems.isEmpty && isWaiting(other, code: row.code) {
+            finish(other, as: text, count: 0, productId: productId)
+        }
+        finish(row, as: text, count: count, productId: productId)
+    }
+
+    private func isWaiting(_ row: ScanRow, code: String) -> Bool {
+        row.phase == .counting && row.isUnknown && row.code == code
+    }
+
+    private func finish(_ row: ScanRow, as text: String, count: Int, productId: UUID?) {
         changes.removeAll { $0.row === row }
         row.inboxItems = []
         row.target.count = count
@@ -212,7 +250,9 @@ final class ScanSession {
     }
 
     private func ask(_ row: ScanRow) {
-        if let same = rows.first(where: { $0.phase == .asking && $0.code == row.code }) {
+        if let same = rows.first(where: {
+            $0.phase == .asking && $0.code == row.code && $0.readDate == row.readDate
+        }) {
             same.scans += row.scans
             replace(row, with: same)
         } else {
@@ -225,13 +265,15 @@ final class ScanSession {
         var place: ScanRow.Place?
         if let product = row.product {
             let parent = try await parent(product.parent.id)
-            place = .init(locationId: parent.defaultLocationId)
-            row.asksForExpiry = parent.asksForExpiry
+            place = .init(locationId: parent.defaultLocationId, expiresOn: row.readDate)
+            row.asksForExpiry = parent.asksForExpiry && row.readDate == nil
         }
+        let waitingExpiry = row.product == nil ? row.readDate : nil
         // A row whose location or date was changed is about other items than this one.
         let same = rows.first {
             $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id
                 && (row.product != nil || $0.code == row.code) && $0.target.place == place
+                && $0.target.waitingExpiry == waitingExpiry
         }
         let count = row.scannedItems
         if let same {
@@ -239,6 +281,7 @@ final class ScanSession {
         } else {
             row.phase = .counting
             row.target.place = place
+            row.target.waitingExpiry = waitingExpiry
         }
         let counted = same ?? row
         change(counted) { $0.count += count }
@@ -293,6 +336,11 @@ final class ScanSession {
                 row.pending = nil
             } catch let APIError.rejected(code, message) {
                 if isAlreadyDone(step, code: code) {
+                    if case .leaveInbox = step, code == "already_resolved", row.storedCount <= row.target.count {
+                        // It was to get another date, but is in the stock by now. Do not add it twice.
+                        row.target.count -= 1
+                        row.notice = "Somebody has sorted this out already."
+                    }
                     settle(step, for: row, lotId: nil)
                     row.pending = nil
                 } else if takeBack(step, for: row, because: message) {
@@ -342,6 +390,7 @@ final class ScanSession {
             }
             row.stored.append(.init(id: request.id, delta: delta, lotId: lotId))
         case let .enterInbox(request):
+            row.storedWaitingExpiry = request.expiresOn
             row.stored.append(.init(id: request.id, delta: 1))
         case let .leaveInbox(id):
             row.stored.removeAll { $0.id == id }
@@ -405,6 +454,7 @@ final class ScanSession {
     }
 
     private func replace(_ row: ScanRow, with other: ScanRow) {
+        if datedNext === row { datedNext = other }
         rows.removeAll { $0 === row || $0 === other }
         rows.insert(other, at: 0)
     }

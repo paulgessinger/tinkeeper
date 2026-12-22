@@ -36,6 +36,32 @@ import Testing
         #expect(entry.clearedFields.isEmpty)
     }
 
+    @Test func itemsKeepTheirDates() async throws {
+        let early = try #require(LocalDate("2027-03-12")), late = try #require(LocalDate("2028-01-31"))
+        api.addWaiting("9", scans: 1, expiresOn: early)
+        api.addWaiting("9", scans: 2, expiresOn: late)
+        let (model, entry) = try await opened(scans: [])
+        #expect(entry.hasSeveralDates)
+        model.chooseNewParent(for: entry)
+        entry.newParent.name = "Oat milk"
+        #expect(await model.save(entry))
+        let lots = api.stockLots(of: try product())
+        #expect(Dictionary(uniqueKeysWithValues: lots.map { ($0.expiresOn, $0.count) }) == [early: 1, late: 2])
+    }
+
+    @Test func oneDateForAll() async throws {
+        let early = try #require(LocalDate("2027-03-12")), late = try #require(LocalDate("2028-01-31"))
+        api.addWaiting("9", scans: 1, expiresOn: early)
+        api.addWaiting("9", scans: 1, expiresOn: nil)
+        let (model, entry) = try await opened(scans: [])
+        entry.chooseExpiry(late)
+        #expect(!entry.hasSeveralDates)
+        model.chooseNewParent(for: entry)
+        entry.newParent.name = "Oat milk"
+        #expect(await model.save(entry))
+        #expect(api.stockLots(of: try product()).map(\.expiresOn) == [late])
+    }
+
     @Test func newParentAndProduct() async throws {
         let (model, entry) = try await opened(scans: [1, 1])
         #expect(entry.problem != nil)

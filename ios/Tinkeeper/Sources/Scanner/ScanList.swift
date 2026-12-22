@@ -137,8 +137,6 @@ private struct ScanRowView: View {
 
     @ViewBuilder private var trailing: some View {
         switch row.phase {
-        case .counting where row.isUnknown && !isOpen && row.isUpToDate && !row.inboxItems.isEmpty:
-            sortButton
         case .counting:
             CountStepper(
                 count: row.target.count, label: "Count of \(ScanText.title(of: row))", canAdd: row.canAddMore,
@@ -158,7 +156,10 @@ private struct ScanRowView: View {
     }
 
     private var sortButton: some View {
-        Button("Choose parent", action: onSort).buttonStyle(PillStyle(kind: .attention)).fixedSize()
+        Button("Choose parent", action: onSort)
+            .buttonStyle(PillStyle(kind: .attention))
+            .fixedSize()
+            .disabled(!row.isUpToDate || row.inboxItems.isEmpty)
     }
 
     private var subtitle: String {
@@ -166,8 +167,10 @@ private struct ScanRowView: View {
         case .lookingUp: return "Looking it up"
         case .failed: return "Not stored"
         case .asking:
-            let parent = row.product?.parent.name ?? "New product"
-            return row.scannedItems == 1 ? parent : "\(parent), \(row.scannedItems) items"
+            var parts = [row.product?.parent.name ?? "New product"]
+            if row.scannedItems > 1 { parts.append("\(row.scannedItems) items") }
+            if let date = row.readDate { parts.append(ScanText.date(date)) }
+            return parts.joined(separator: ", ")
         case .choosingLot: return "Which one?"
         case .notInStock: return "Not in stock, nothing was changed"
         case .shopInternal: return "This barcode only works in the shop"
@@ -176,8 +179,7 @@ private struct ScanRowView: View {
         }
         guard let product = row.product else {
             if row.target.count == 0 { return "New, not waiting any more" }
-            // The stepper is hidden while another row is open.
-            return isOpen || row.target.count == 1 ? "New, no parent product yet" : "New, \(row.target.count) scanned"
+            return "New, no parent product yet"
         }
         var parts = [product.parent.name]
         if row.direction == .takeOut { parts.append("taken out") }
@@ -258,7 +260,14 @@ private struct ScanRowView: View {
     /// Location and date, or what an unknown product needs.
     @ViewBuilder private var details: some View {
         if row.isUnknown {
-            if isOpen, row.isUpToDate, !row.inboxItems.isEmpty { sortButton }
+            if row.target.count > 0 {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    sortButton
+                    if isOpen || row.expiresOn != nil { expiryButton(row.expiresOn) }
+                }
+            }
         } else if let place = row.target.place, row.target.count > 0, isOpen || row.wantsExpiry {
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
@@ -274,15 +283,21 @@ private struct ScanRowView: View {
                     .accessibilityLabel("Location")
                     .accessibilityValue(session.name(ofLocation: place.locationId) ?? "")
                 }
-                Button(action: onExpiry) {
-                    chip(place.expiresOn.map(ScanText.date) ?? "Add expiry date", isPrompt: row.wantsExpiry)
-                }
-                .buttonStyle(.plain)
+                expiryButton(place.expiresOn)
                 if row.wantsExpiry {
-                    Button { session.skipExpiry(of: row) } label: { chip("No date") }.buttonStyle(.plain)
+                    Button { session.setExpiry(of: row, to: nil) } label: { chip("No date") }.buttonStyle(.plain)
                 }
             }
         }
+    }
+
+    private func expiryButton(_ date: LocalDate?) -> some View {
+        Button(action: onExpiry) {
+            chip(date.map(ScanText.date) ?? "Add expiry date", isPrompt: row.wantsExpiry)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Expiry date")
+        .accessibilityValue(date.map(ScanText.date) ?? "None")
     }
 
     private func location(_ place: ScanRow.Place) -> Binding<UUID> {

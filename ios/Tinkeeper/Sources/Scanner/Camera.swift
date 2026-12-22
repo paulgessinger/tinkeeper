@@ -1,6 +1,9 @@
 import AVFoundation
+import CoreImage
 import Observation
 import SwiftUI
+import Synchronization
+import Vision
 
 /// The scanner's camera as the views see it.
 @Observable
@@ -13,6 +16,7 @@ final class Camera {
 
     @ObservationIgnored let capture = CameraCapture()
     @ObservationIgnored private var filter = RepeatFilter()
+    @ObservationIgnored private var vote = DateVote()
     @ObservationIgnored private var shouldRun = false
     private let clock = ContinuousClock()
 
@@ -22,6 +26,24 @@ final class Camera {
             scanned(code)
         }
     }
+
+    /// Reads printed dates until cancelled, while ``readsDates`` is set.
+    func dates(_ read: (LocalDate) -> Void) async {
+        for await lines in capture.texts where state == .running && readsDates {
+            if let date = vote.add(PrintedDate.find(in: lines, today: LocalDate(.now))) { read(date) }
+        }
+    }
+
+    /// Reading text takes power, so it is only done while a date is of use.
+    var readsDates = false {
+        didSet {
+            vote.reset()
+            capture.reader.readsText = readsDates
+        }
+    }
+
+    /// What was seen so far belongs to the item before.
+    func forgetDate() { vote.reset() }
 
     func run(_ on: Bool) async {
         shouldRun = on
@@ -61,7 +83,12 @@ actor CameraCapture {
     nonisolated(unsafe) let session = AVCaptureSession()
     nonisolated let codes: AsyncStream<String>
 
+    /// The lines of text in one picture, from top to bottom.
+    nonisolated let texts: AsyncStream<[String]>
+    nonisolated let reader: TextReader
+
     private let output = AVCaptureMetadataOutput()
+    private let pictures = AVCaptureVideoDataOutput()
     private let receiver: CodeReceiver
     private var device: AVCaptureDevice?
 
@@ -69,6 +96,9 @@ actor CameraCapture {
         let (codes, continuation) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .bufferingNewest(64))
         self.codes = codes
         receiver = CodeReceiver(continuation: continuation)
+        let (texts, textContinuation) = AsyncStream.makeStream(of: [String].self, bufferingPolicy: .bufferingNewest(1))
+        self.texts = texts
+        reader = TextReader(continuation: textContinuation)
     }
 
     static nonisolated var isAvailable: Bool { bestDevice != nil }
@@ -104,7 +134,9 @@ actor CameraCapture {
     /// Only what is visible is read, not what the list covers.
     func limit(to area: CGRect) {
         let area = area.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-        if !area.isEmpty { output.rectOfInterest = area }
+        guard !area.isEmpty else { return }
+        output.rectOfInterest = area
+        reader.area = area
     }
 
     private func configure() {
@@ -117,6 +149,12 @@ actor CameraCapture {
         output.setMetadataObjectsDelegate(receiver, queue: queue)
         let wanted: [AVMetadataObject.ObjectType] = [.ean13, .ean8, .upce, .itf14]
         output.metadataObjectTypes = wanted.filter(output.availableMetadataObjectTypes.contains)
+        // Barcodes work without it.
+        if session.canAddOutput(pictures) {
+            session.addOutput(pictures)
+            pictures.alwaysDiscardsLateVideoFrames = true
+            pictures.setSampleBufferDelegate(reader, queue: queue)
+        }
 
         if (try? camera.lockForConfiguration()) != nil {
             // A camera with several lenses starts at the widest one. Go to the ordinary view.
@@ -146,6 +184,72 @@ private nonisolated final class CodeReceiver: NSObject, AVCaptureMetadataOutputO
                 continuation.yield(code)
             }
         }
+    }
+}
+
+/// Recognizes the text in the camera's pictures, one at a time. All of it happens on the phone.
+nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, Sendable {
+    private struct State {
+        var readsText = false
+        var isBusy = false
+        /// The visible part, in the sensor's own orientation with the origin at the top left.
+        var area = CGRect(x: 0, y: 0, width: 1, height: 1)
+    }
+
+    private let state = Mutex(State())
+    private let continuation: AsyncStream<[String]>.Continuation
+
+    init(continuation: AsyncStream<[String]>.Continuation) {
+        self.continuation = continuation
+    }
+
+    var readsText: Bool {
+        get { state.withLock(\.readsText) }
+        set { state.withLock { $0.readsText = newValue } }
+    }
+
+    var area: CGRect {
+        get { state.withLock(\.area) }
+        set { state.withLock { $0.area = newValue } }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard let pixels = CMSampleBufferGetImageBuffer(buffer) else { return }
+        let area: CGRect? = state.withLock {
+            guard $0.readsText, !$0.isBusy else { return nil }
+            $0.isBusy = true
+            return $0.area
+        }
+        guard let area else { return }
+        let image = Self.visiblePart(of: CIImage(cvPixelBuffer: pixels), area: area)
+        Task {
+            let lines = await Self.lines(in: image)
+            if !lines.isEmpty { continuation.yield(lines) }
+            // A short rest keeps the phone cool.
+            try? await Task.sleep(for: .milliseconds(80))
+            state.withLock { $0.isBusy = false }
+        }
+    }
+
+    /// Cut out and turned upright. The app only runs in portrait.
+    static func visiblePart(of image: CIImage, area: CGRect) -> CIImage {
+        let size = image.extent.size
+        // Core Image counts from the bottom.
+        let part = CGRect(
+            x: area.minX * size.width, y: (1 - area.maxY) * size.height,
+            width: area.width * size.width, height: area.height * size.height)
+        return image.cropped(to: part).oriented(.right)
+    }
+
+    static func lines(in image: CIImage) async -> [String] {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        // Would turn dates into words.
+        request.usesLanguageCorrection = false
+        request.recognitionLanguages = [Locale.Language(identifier: "de-DE"), Locale.Language(identifier: "en-US")]
+        guard let found = try? await request.perform(on: image) else { return [] }
+        return found.sorted { $0.boundingBox.origin.y > $1.boundingBox.origin.y }
+            .compactMap { $0.topCandidates(1).first?.string }
     }
 }
 

@@ -17,6 +17,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - Food only.
 - Items are taken out by scanning or by tapping.
 - Expiry dates are optional. The app asks for one only where that is switched on.
+- After a barcode, the scanner also looks for a printed expiry date and sets it on the item just scanned. The next barcode starts the next item. Dates can also be typed.
 - Opened and partly used items are not tracked. An item counts until it is gone.
 - Unknown products do not interrupt scanning. They are sorted out at the end of the session.
 - When an item is taken out, the app asks which one.
@@ -142,6 +143,19 @@ Rules for lots and events:
 - Sending an event again returns the event first stored, with the current counts. The same id with different content is an error.
 - An event can be undone once. An undo cannot itself be undone. Undoing the "add" of an item sorted out from the inbox puts it back there. Undoing an "add" is refused if some of those items are already gone.
 - Changing the location or date of an item just scanned is an undo followed by a new "add".
+
+### Expiry dates while scanning
+
+Decided: the order is barcode, date, next barcode, with no tap in between. The details are proposed:
+
+- The date goes to the last scan, whether the product is known or not, and whether or not its parent product asks for dates. If that line counts several items, all of them get it. The same product with another date becomes a line of its own.
+- It is set without asking, shown over the camera for a moment, and can be undone. Only the first date after a barcode counts, so that nothing else on the package can replace it.
+- Because a wrong date is worse than none, it is only used if two readings in a row agree and it is at most ten years ahead. Dates that have passed are ignored, as they are usually production dates; those have to be typed. If several dates are visible, one has to be marked, for example with "MHD" or "best before".
+- "03/2027" means the last day of March. A date without a year, such as "05.01.", is used if it is at most 180 days ahead.
+- In Ask mode the date can be read before choosing Put in. Taking out does not use dates.
+- **Typing**: tapping the date of an item opens a number field, where `120327`, `12032027`, `0327` and `032027` all work, above a calendar.
+- Unknown products keep the date in the inbox. Items of one product with different dates keep their own when they are sorted out together, unless a date is chosen there for all.
+- The text is recognized on the phone. No picture is stored or sent.
 
 ### Connection
 

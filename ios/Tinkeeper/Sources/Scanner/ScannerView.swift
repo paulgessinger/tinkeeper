@@ -52,6 +52,9 @@ struct ScannerView: View {
         .background(Theme.background)
         .task { await session.start() }
         .task { await camera.codes(session.scanned) }
+        .task { await camera.dates(session.dateRead) }
+        .onChange(of: session.scanCount) { camera.forgetDate() }
+        .onChange(of: session.awaitsDate) { _, new in camera.readsDates = new }
         .task(id: runsCamera) { await camera.run(runsCamera) }
         .onDisappear { Task { [camera] in await camera.run(false) } }
         .sensoryFeedback(.impact(weight: .medium), trigger: session.scanCount)
@@ -61,14 +64,7 @@ struct ScannerView: View {
         }
         .sheet(item: choosing) { row in lotChooser(row) }
         .sheet(item: $editsExpiryOf) { row in
-            ExpirySheet(title: ScanText.title(of: row), date: row.target.place?.expiresOn) { date in
-                guard let place = row.target.place else { return }
-                if let date {
-                    session.setPlace(of: row, to: .init(locationId: place.locationId, expiresOn: date))
-                } else {
-                    session.skipExpiry(of: row)
-                }
-            }
+            ExpirySheet(title: ScanText.title(of: row), date: row.expiresOn) { session.setExpiry(of: row, to: $0) }
         }
         .sheet(item: $sorting) { sorting in
             SortingFlow(model: sorting.model) { closed(sorting) }
@@ -109,8 +105,11 @@ struct ScannerView: View {
             .padding(.bottom, 46)
         }
         .overlay(alignment: .bottomTrailing) {
-            if camera.state == .running && !isTyping {
-                roundButton("Type a barcode", icon: "keyboard") { isTyping = true }
+            if camera.state == .running {
+                // Goes back in the place where it was opened.
+                roundButton(isTyping ? "Use the camera" : "Type a barcode", icon: isTyping ? "camera.fill" : "keyboard") {
+                    isTyping.toggle()
+                }
                     .padding(.trailing, 16).padding(.bottom, 50)
             }
         }
@@ -135,11 +134,25 @@ struct ScannerView: View {
             BarcodeField(scanned: session.scanned)
         case .off, .starting, .running:
             if isTyping {
-                BarcodeField(scanned: session.scanned) { isTyping = false }
+                BarcodeField(scanned: { code in
+                    isTyping = false
+                    session.scanned(code)
+                }, isFocusedAtOnce: true)
             } else {
-                ScanFrame().stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .frame(width: 170, height: 112)
-                    .accessibilityHidden(true)
+                VStack(spacing: 12) {
+                    Text("Now the expiry date, or the next barcode")
+                        .font(.subheadline.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: 0x1E2421).opacity(0.6), in: .capsule)
+                        .opacity(session.awaitsDate ? 1 : 0)
+                        .accessibilityHidden(!session.awaitsDate)
+                    ScanFrame().stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .frame(width: 170, height: 112)
+                        .accessibilityHidden(true)
+                }
             }
         }
     }
@@ -233,7 +246,7 @@ struct ScannerView: View {
     private func sort(_ row: ScanRow) {
         let model = row.phase == .shopInternal
             ? SortingModel(api: api, byHand: row.scans, locations: session.locations)
-            : SortingModel(api: api, scanned: session.waitingItems(of: row), locations: session.locations)
+            : SortingModel(api: api, scanned: session.waitingItems.filter { $0.code == row.code }, locations: session.locations)
         sorting = Sorting(model: model, row: row)
     }
 
@@ -356,7 +369,7 @@ private struct ScanBadge: View {
 /// Typing a barcode, for damaged ones and where there is no camera.
 private struct BarcodeField: View {
     let scanned: (String) -> Void
-    var close: (() -> Void)?
+    var isFocusedAtOnce = false
     @State private var text = ""
     @State private var isWrong = false
     @FocusState private var isFocused: Bool
@@ -381,12 +394,6 @@ private struct BarcodeField: View {
                     .foregroundStyle(Theme.onTint)
                     .background(Theme.tint, in: .capsule)
                     .buttonStyle(.plain)
-                if let close {
-                    Button("Use the camera", systemImage: "camera", action: close)
-                        .labelStyle(.iconOnly)
-                        .frame(width: 44, height: 48)
-                        .foregroundStyle(.white)
-                }
             }
             if isWrong {
                 Text("This is not a complete barcode. Check the digits.")
@@ -396,7 +403,7 @@ private struct BarcodeField: View {
             }
         }
         .onChange(of: text) { isWrong = false }
-        .onAppear { if close != nil { isFocused = true } }
+        .onAppear { if isFocusedAtOnce { isFocused = true } }
     }
 
     private func send() {
@@ -405,9 +412,9 @@ private struct BarcodeField: View {
             AccessibilityNotification.Announcement("This is not a complete barcode").post()
             return
         }
-        scanned(code)
         text = ""
         isFocused = false
+        scanned(code)
     }
 }
 

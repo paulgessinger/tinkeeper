@@ -32,6 +32,8 @@ final class ScanRow: Identifiable {
         var count = 0
         /// Only for known products being put in.
         var place: Place?
+        /// Only for unknown products, which have no place yet.
+        var waitingExpiry: LocalDate?
     }
 
     /// An event, or an inbox item, that the server has and that has not been undone.
@@ -68,11 +70,14 @@ final class ScanRow: Identifiable {
     /// The one being taken from.
     var lot: Lot?
     var asksForExpiry = false
+    /// Read from the package before it was put in.
+    var readDate: LocalDate?
     /// The parent product's total, as of the last answer.
     var total: Int?
 
     var stored: [Stored] = []
     var storedPlace: Place?
+    var storedWaitingExpiry: LocalDate?
     var inboxItems: [InboxItem] = []
     /// Where it went once it was sorted out.
     var sortedProductId: UUID?
@@ -108,7 +113,8 @@ final class ScanRow: Identifiable {
     }
 
     var isUpToDate: Bool {
-        pending == nil && storedCount == target.count && (stored.isEmpty || storedPlace == target.place)
+        pending == nil && storedCount == target.count
+            && (stored.isEmpty || (storedPlace == target.place && storedWaitingExpiry == target.waitingExpiry))
     }
 
     var isCounted: Bool {
@@ -149,6 +155,17 @@ final class ScanRow: Identifiable {
     }
 
     var canTakeAway: Bool { phase == .counting && failure == nil && target.count > 0 }
+    var expiresOn: LocalDate? { target.place?.expiresOn ?? target.waitingExpiry ?? lot?.expiresOn ?? readDate }
+
+    /// Whether a date the camera sees next is meant for it.
+    var canGetDate: Bool {
+        switch phase {
+        case .lookingUp, .asking: direction != .takeOut && readDate == nil
+        case .counting: direction == .putIn && target.count > 0 && expiresOn == nil
+        default: false
+        }
+    }
+
     var wantsExpiry: Bool { phase == .counting && direction == .putIn && asksForExpiry && target.count > 0 }
 
     /// The next thing to send, or nil if the server has what the user wants.
@@ -158,8 +175,12 @@ final class ScanRow: Identifiable {
     func nextStep() -> Step? {
         let difference = target.count - storedCount
         guard let product else {
-            if difference > 0 { return .enterInbox(InboxCreate(id: UUID(), code: code, scans: 1)) }
-            return difference < 0 ? stored.last.map { .leaveInbox($0.id) } : nil
+            // An inbox item cannot be changed, so another date means another item.
+            if let last = stored.last, difference < 0 || storedWaitingExpiry != target.waitingExpiry {
+                return .leaveInbox(last.id)
+            }
+            guard difference > 0 else { return nil }
+            return .enterInbox(InboxCreate(id: UUID(), code: code, scans: 1, expiresOn: target.waitingExpiry))
         }
         if let last = stored.last {
             let moves = storedPlace != target.place
