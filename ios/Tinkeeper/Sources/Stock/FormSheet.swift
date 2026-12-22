@@ -1,0 +1,148 @@
+import SwiftUI
+
+enum FormOutcome {
+    case saved, ignored
+    case failed(String)
+}
+
+/// A form in a sheet that is sent to the server and stays open if that fails.
+struct FormSheet<Fields: View>: View {
+    let title: String
+    let saveTitle: String
+    let canSave: Bool
+    /// While it is unknown whether the first attempt arrived, only the same content may be sent.
+    var isLocked = false
+    var onCancel: () -> Void = {}
+    let save: () async -> FormOutcome
+    @ViewBuilder let fields: Fields
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var isSaving = false
+    @State private var problem: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let problem {
+                    Section {
+                        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
+                    } footer: {
+                        if isLocked { Text("It may have been saved already. Trying again will not count it twice.") }
+                    }
+                }
+                fields.disabled(isSaving || isLocked)
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") {
+                        onCancel()
+                        dismiss()
+                    }
+                    .disabled(isSaving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    let isEnabled = canSave && !isSaving
+                    Button(action: submit) {
+                        Text(isLocked ? "Try again" : saveTitle)
+                            .foregroundStyle(isEnabled ? Theme.onTint : Theme.secondary)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(!isEnabled)
+                }
+            }
+        }
+        .interactiveDismissDisabled(isSaving || isLocked)
+    }
+
+    private func submit() {
+        isSaving = true
+        Task {
+            switch await save() {
+            case .saved: dismiss()
+            case .ignored: isSaving = false
+            case let .failed(message):
+                isSaving = false
+                problem = message
+                AccessibilityNotification.Announcement(message).post()
+            }
+        }
+    }
+}
+
+/// A form for one stock change. It keeps the change, with its id, until it is known what became of it.
+struct ChangeSheet<Fields: View>: View {
+    let title: String
+    let saveTitle: String
+    /// Nil while the form is incomplete.
+    let request: EventRequest?
+    @ViewBuilder let fields: Fields
+
+    @Environment(AppModel.self) private var model
+    @Environment(StockChanges.self) private var changes
+    @State private var unsure: EventRequest?
+
+    var body: some View {
+        FormSheet(
+            title: title, saveTitle: saveTitle, canSave: (unsure ?? request) != nil && !changes.isSending,
+            isLocked: unsure != nil, onCancel: { if unsure != nil { model.stockChanged() } }, save: send
+        ) { fields }
+    }
+
+    private func send() async -> FormOutcome {
+        guard let request = unsure ?? request else { return .ignored }
+        switch await changes.send(request) {
+        case .done: return .saved
+        case .ignored: return .ignored
+        case let .refused(message):
+            unsure = nil
+            return .failed(message)
+        case let .unsure(message):
+            unsure = request
+            return .failed(message)
+        }
+    }
+}
+
+/// A number to type or to step.
+struct CountField: View {
+    let title: String
+    @Binding var count: Int
+    let range: ClosedRange<Int>
+
+    /// Follows every key, because the number pad has no return key to finish with.
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).accessibilityHidden(true)
+            TextField(title, text: $text)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.trailing)
+                .font(.wide(.title3))
+                .foregroundStyle(Theme.ink)
+                .focused($isFocused)
+            Stepper(title, value: $count, in: range).labelsHidden()
+        }
+        .onChange(of: count, initial: true) { if Int(text) != count { text = "\(count)" } }
+        .onChange(of: text) {
+            if let typed = Int(text) { count = min(max(typed, range.lowerBound), range.upperBound) }
+        }
+        .onChange(of: isFocused) { if !isFocused { text = "\(count)" } }
+    }
+}
+
+struct LocationPicker: View {
+    let title: String
+    let locations: [Location]
+    @Binding var selection: UUID
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            ForEach(locations) { Text($0.name).tag($0.id) }
+        }
+    }
+}

@@ -1,0 +1,19 @@
+import SwiftUI
+
+/// The large title of a tab in the wide face, on one line with the buttons.
+struct PageTitle: ToolbarContent {
+    let text: String
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .largeTitle) {
+            Text(text)
+                .font(.wide(.largeTitle))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.leading, 3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}

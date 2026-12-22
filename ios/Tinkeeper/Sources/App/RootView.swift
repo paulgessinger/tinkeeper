@@ -5,7 +5,7 @@ struct RootView: View {
 
     var body: some View {
         if let api = model.api {
-            MainView(api: api)
+            MainView(api: api, model: model)
         } else {
             SignInView()
         }
@@ -16,18 +16,24 @@ private struct MainView: View {
     private enum Page: Hashable { case stock, history, settings, scan }
 
     let api: any TinkeeperAPI
+    let model: AppModel
+    @State private var changes: StockChanges
     @State private var page = Page.stock
     @State private var isScanning = false
-    /// Changes when the scanner closes, so that the pages behind it load again.
-    @State private var scanSessions = 0
+
+    init(api: any TinkeeperAPI, model: AppModel) {
+        self.api = api
+        self.model = model
+        _changes = State(initialValue: StockChanges(api: api, model: model))
+    }
 
     var body: some View {
         TabView(selection: selection) {
             Tab("Stock", systemImage: "square.stack.3d.up", value: .stock) {
-                StockView(api: api).id(scanSessions)
+                StockView(api: api, onOpenInbox: { isScanning = true })
             }
             Tab("History", systemImage: "clock", value: .history) {
-                HistoryView(api: api).id(scanSessions)
+                HistoryView(api: api)
             }
             Tab("Settings", systemImage: "slider.horizontal.3", value: .settings) {
                 SettingsView(api: api)
@@ -36,8 +42,10 @@ private struct MainView: View {
                 Color.clear
             }
         }
+        .environment(changes)
+        .stockChangeProblem(changes)
         .fullScreenCover(isPresented: $isScanning) {
-            scanSessions += 1
+            model.stockChanged()
         } content: {
             ScannerView(api: api)
         }

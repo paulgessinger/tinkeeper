@@ -1,0 +1,445 @@
+import SwiftUI
+
+/// Everything about one parent product: its products, their lots, and changes to them.
+struct ParentView: View {
+    let api: any TinkeeperAPI
+    let route: ParentRoute
+    let locations: [Location]
+
+    private enum Editor: Identifiable {
+        case parent(ParentSummary)
+        case product(Product)
+        case add(ParentDetail, Product?)
+        case correct(Lot, String)
+
+        var id: String {
+            switch self {
+            case .parent: "parent"
+            case let .product(product): "product \(product.id)"
+            case .add: "add"
+            case let .correct(lot, _): "correct \(lot.id)"
+            }
+        }
+    }
+
+    @Environment(AppModel.self) private var model
+    @Environment(StockChanges.self) private var changes
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 64
+    @State private var page = PageLoader<ParentDetail>()
+    @State private var editor: Editor?
+    @State private var isChoosing = false
+    @State private var chosen: Lot?
+    @State private var width: CGFloat = 0
+    @State private var isScrolled = false
+
+    private var name: String { page.value?.parent.name ?? route.name }
+
+    var body: some View {
+        ScrollView {
+            if let detail = page.value {
+                content(detail)
+            }
+        }
+        // An empty scroll view has no width of its own.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
+            if page.value == nil {
+                if let problem = page.problem {
+                    LoadingFailed(message: problem) { await load() }
+                } else {
+                    ProgressView().controlSize(.large)
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 40 } action: {
+            isScrolled = $1
+        }
+        .background(Theme.background)
+        .refreshable { await load() }
+        .task(id: model.stockRevision) { await load() }
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar }
+        .toolbar(.hidden, for: .tabBar)
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            VStack(spacing: 0) {
+                ChangeConfirmation()
+                if let detail = page.value { actions(detail) }
+            }
+        }
+        .sheet(item: $editor) { editor in
+            switch editor {
+            case let .parent(parent): ParentEditor(api: api, parent: parent, locations: locations)
+            case let .product(product): ProductEditor(api: api, product: product)
+            case let .add(detail, product): AddStockSheet(detail: detail, locations: locations, product: product)
+            case let .correct(lot, name): CorrectCountSheet(lot: lot, name: name)
+            }
+        }
+        // Sent only once the sheet has gone, so that an error can be shown.
+        .sheet(isPresented: $isChoosing) {
+            if let lot = chosen { use(lot) }
+            chosen = nil
+        } content: {
+            chooser
+        }
+    }
+
+    private func load() async {
+        await page.load(model) { try await api.parent(route.id) }
+    }
+
+    private func use(_ lot: Lot) {
+        changes.perform(.use(id: UUID(), lotId: lot.id, count: 1))
+    }
+
+    // MARK: Bars
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Text(name).font(.headline).lineLimit(1).opacity(isScrolled ? 1 : 0).accessibilityHidden(!isScrolled)
+        }
+        if let detail = page.value {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("More", systemImage: "ellipsis") {
+                    Button("Edit \(detail.parent.name)", systemImage: "pencil") { editor = .parent(detail.parent) }
+                    if !detail.products.isEmpty {
+                        Section("Edit product") {
+                            ForEach(detail.products) { product in
+                                Button(StockText.name(of: product)) { editor = .product(product) }
+                            }
+                        }
+                    }
+                }
+                .tint(Theme.ink)
+            }
+        }
+    }
+
+    private func actions(_ detail: ParentDetail) -> some View {
+        let lots = LotChoice.all(in: detail.products)
+        return HStack(spacing: 10) {
+            Button {
+                if let lot = LotChooser.onlyChoice(in: detail.products) { use(lot) } else { isChoosing = true }
+            } label: {
+                VStack(spacing: 0) {
+                    Text("Take out").font(.body.weight(.semibold))
+                    Text(takeOutHint(lots)).font(.footnote.weight(.medium)).lineLimit(1)
+                }
+                .foregroundStyle(lots.isEmpty ? Theme.secondary : Theme.onTint)
+                .frame(maxWidth: .infinity, minHeight: 46)
+            }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.capsule)
+            .disabled(lots.isEmpty || changes.isSending)
+            Button("Put one more in", systemImage: "plus") { editor = .add(detail, nil) }
+                .labelStyle(.iconOnly)
+                .font(.title2)
+                .foregroundStyle(Theme.tint)
+                .frame(width: 60, height: 60)
+                .contentShape(.circle)
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .disabled(detail.products.isEmpty)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+    }
+
+    private func takeOutHint(_ lots: [LotChoice]) -> String {
+        guard let first = lots.first else { return "None at home" }
+        if lots.count > 1 { return "Choose which one" }
+        guard let date = first.lot.expiresOn else { return StockText.name(of: first.product) }
+        return "Expires \(date.date.formatted(.dateTime.day().month().year()))"
+    }
+
+    private var chooser: some View {
+        NavigationStack {
+            LotChooser(products: page.value?.products ?? [], locations: locations) { lot in
+                chosen = lot
+                isChoosing = false
+            }
+            .navigationTitle("Which one?")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark") { isChoosing = false }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    // MARK: Content
+
+    @ViewBuilder private func content(_ detail: ParentDetail) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let problem = page.problem {
+                RefreshProblem(message: problem) { await load() }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(detail.parent.name)
+                    .font(.wide(.largeTitle))
+                    .foregroundStyle(Theme.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if let total = StockText.totalSize(of: detail.products), detail.parent.count > 1 {
+                    Text("\(StockText.size(total)) in total").font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
+            .padding(.horizontal, 20)
+            shelf(detail.parent).padding(.top, 18)
+
+            ForEach(products(of: detail)) { product in
+                section(product).padding(.top, 20)
+            }
+            if detail.products.isEmpty {
+                Text("There are no products yet. Scan one to add it here.")
+                    .foregroundStyle(Theme.secondary)
+                    .padding(20)
+            }
+            if let event = detail.lastEvent { lastChange(event).padding(.top, 26) }
+        }
+        .padding(.bottom, 24)
+    }
+
+    /// Those at home first.
+    private func products(of detail: ParentDetail) -> [Product] {
+        detail.products.filter { $0.count > 0 } + detail.products.filter { $0.count == 0 }
+    }
+
+    private func shelf(_ parent: ParentSummary) -> some View {
+        // Under large text the number needs the shelf for itself.
+        let isStacked = textSize.isAccessibilitySize
+        let countWidth = isStacked ? 0 : max(70, CGFloat("\(parent.count)".count) * countSize * 0.8)
+        let start = isStacked ? 0 : countWidth + 4
+        let line = ShelfLine(parent: parent, width: max(0, width - 40 - start), scale: 1.85, smallest: 1)
+        let mark = parent.minimum.flatMap { line.end(of: $0) }.map { start + $0 }
+
+        return VStack(alignment: .leading, spacing: 0) {
+            let layout = isStacked
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(alignment: .bottom, spacing: 4))
+            layout {
+                Text("\(parent.count)")
+                    .font(.system(size: countSize, weight: .bold).width(.expanded))
+                    .monospacedDigit()
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize()
+                    .frame(height: countSize * 0.85, alignment: .bottom)
+                    .frame(minWidth: isStacked ? nil : countWidth, alignment: .leading)
+                ShelfLineView(line: line, labelLeads: false)
+            }
+            .frame(minHeight: 60, alignment: .bottom)
+            .padding(.trailing, 20)
+            ShelfBoard()
+            MinimumMark(minimum: parent.minimum, mark: mark, isStacked: isStacked)
+                .padding(.trailing, 20)
+        }
+        .padding(.leading, 20)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            "\(parent.count) at home" + (parent.minimum.map { ", keep at least \($0)" } ?? ""))
+    }
+
+    private func section(_ product: Product) -> some View {
+        let art = PackageArt(shape: product.info.shape ?? .other, productId: product.id)
+        return VStack(spacing: 0) {
+            Button {
+                editor = .product(product)
+            } label: {
+                HStack(alignment: .bottom, spacing: 12) {
+                    PackageDrawing(art: art, scale: art.scale(filling: CGSize(width: 44, height: 44), limit: 1.6))
+                        .frame(minWidth: 30)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(StockText.name(of: product)).font(.body.weight(.semibold))
+                        if let size = product.info.size {
+                            Text(StockText.size(size)).font(.subheadline).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("\(product.count)").font(.wide(.title2)).monospacedDigit()
+                }
+                .foregroundStyle(product.count == 0 ? Theme.secondary : Theme.ink)
+                .padding(.bottom, 8)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Edits the product")
+            ForEach(LotChoice.all(in: [product])) { choice in
+                LotRow(
+                    lot: choice.lot, place: StockText.names(of: [choice.lot.locationId], in: locations).first ?? "",
+                    onUse: { use(choice.lot) },
+                    onDiscard: { changes.perform(.discard(id: UUID(), lotId: choice.lot.id, count: $0)) },
+                    onCorrect: { editor = .correct(choice.lot, StockText.name(of: product)) })
+                    .padding(.leading, textSize.isAccessibilitySize ? 0 : 42)
+            }
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private func lastChange(_ event: StockEvent) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Last change").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(StockText.sentence(for: event)).lineLimit(1)
+                    Spacer(minLength: 12)
+                    lastChangeDetail(event)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(StockText.sentence(for: event))
+                    lastChangeDetail(event)
+                }
+            }
+        }
+        .foregroundStyle(Theme.ink)
+        .padding(.horizontal, 20)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func lastChangeDetail(_ event: StockEvent) -> some View {
+        Text("\(event.userName), \(event.createdAt.formatted(.dateTime.weekday().day().month()))")
+            .font(.subheadline).foregroundStyle(Theme.secondary)
+    }
+}
+
+/// "at home" and "Keep at least 4" under the shelf, with a tick below the fourth package.
+private struct MinimumMark: View {
+    let minimum: Int?
+    /// From the start of the shelf. Nil if the package is not drawn.
+    let mark: CGFloat?
+    let isStacked: Bool
+
+    var body: some View {
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(MarkLayout(mark: mark))
+        layout {
+            Text("at home").foregroundStyle(Theme.secondary)
+            if let minimum {
+                Text("Keep at least \(minimum)").fontWeight(.semibold).foregroundStyle(Theme.ink)
+                if mark != nil, !isStacked { Rectangle().fill(Theme.ink).frame(width: 2, height: 12) }
+            }
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, isStacked ? 7 : 0)
+    }
+
+    /// The text stands before the tick if there is room, otherwise after it.
+    private struct MarkLayout: Layout {
+        let mark: CGFloat?
+        private let top: CGFloat = 7
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+            return CGSize(width: proposal.width ?? 0, height: top + height)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let home = subviews[0].sizeThatFits(.unspecified).width
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + top), proposal: .unspecified)
+            guard subviews.count > 1 else { return }
+            let text = subviews[1].sizeThatFits(.unspecified).width
+            var x = bounds.width - text
+            if let mark, subviews.count > 2 {
+                subviews[2].place(at: CGPoint(x: bounds.minX + mark - 1, y: bounds.minY), proposal: .unspecified)
+                x = mark - 8 - text
+                if x < home + 12 { x = min(max(mark + 8, home + 12), bounds.width - text) }
+            }
+            subviews[1].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + top), proposal: .unspecified)
+        }
+    }
+}
+
+private struct LotRow: View {
+    let lot: Lot
+    let place: String
+    let onUse: () -> Void
+    let onDiscard: (Int) -> Void
+    let onCorrect: () -> Void
+
+    @Environment(StockChanges.self) private var changes
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            HStack(spacing: 8) {
+                Menu {
+                    Button("Discard one", systemImage: "trash") { onDiscard(1) }
+                    if lot.count > 1 {
+                        Button("Discard all \(lot.count)", systemImage: "trash") { onDiscard(lot.count) }
+                    }
+                    Button("Correct count…", systemImage: "number", action: onCorrect)
+                } label: {
+                    details
+                }
+                .buttonStyle(.plain)
+                .disabled(changes.isSending)
+                .accessibilityLabel(label)
+                .accessibilityHint("Discards or corrects the count")
+                Button(action: onUse) {
+                    Text("Use")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.tint)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 7)
+                        .background(Theme.fill, in: .capsule)
+                        .frame(minWidth: 44, minHeight: 48)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(changes.isSending)
+                .accessibilityLabel("Use one, \(label)")
+            }
+        }
+    }
+
+    private var details: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return HStack(spacing: 8) {
+            layout {
+                Text("\(lot.count)")
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .frame(minWidth: 18, alignment: .leading)
+                Text(place).foregroundStyle(Theme.secondary).frame(minWidth: 66, alignment: .leading)
+                if let date = lot.expiresOn {
+                    Text("by \(date.date.formatted(.dateTime.day().month().year()))")
+                        .foregroundStyle(date < LocalDate(.now) ? Theme.attention : Theme.ink)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "ellipsis").font(.footnote).foregroundStyle(Theme.secondary)
+        }
+        .font(.callout)
+        .foregroundStyle(Theme.ink)
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, 6)
+        .frame(minHeight: 48)
+        .contentShape(.rect)
+    }
+
+    private var label: String {
+        let date = lot.expiresOn.map { "use by \($0.date.formatted(.dateTime.day().month(.wide).year()))" }
+        return ["\(lot.count)", place, date].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+#if DEBUG
+#Preview {
+    let model = AppModel(api: ExampleAPI())
+    NavigationStack {
+        ParentView(
+            api: ExampleAPI(), route: ParentRoute(id: UUID(), name: "Canned tomatoes"),
+            locations: (try? ExampleAPI.load("stock", as: Stock.self).locations) ?? [])
+    }
+    .environment(model)
+    .environment(StockChanges(api: ExampleAPI(), model: model))
+}
+#endif
