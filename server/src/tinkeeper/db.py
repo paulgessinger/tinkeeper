@@ -77,7 +77,7 @@ def migrate(path: Path) -> None:
             if current is not None:
                 if current not in {revision.revision for revision in script.walk_revisions()}:
                     raise RuntimeError(
-                        f"{path} was made by a newer version of Tinkeeper (schema {current})"
+                        f"{path} was made by another version of Tinkeeper (schema {current})"
                     )
                 _back_up(path, current)
             with transaction(db):

@@ -11,7 +11,7 @@ from sqlalchemy import Connection, func, insert, select
 
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
-from tinkeeper.demo import CELLAR, FREEZER, PANTRY, demo_id
+from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, demo_id
 from tinkeeper.schema import event_changes, lots, products
 
 JUICE = demo_id("Rauch Apple juice")
@@ -309,6 +309,11 @@ def test_product_without_name_or_brand(client: TestClient, db: Connection) -> No
     product_id = uuid4()
     with transaction(db):
         db.execute(
-            insert(products).values(id=product_id, parent_id=demo_id("Eggs"), created_at=now())
+            insert(products).values(
+                household_id=HOUSEHOLD_ID,
+                id=product_id,
+                parent_id=demo_id("Eggs"),
+                created_at=now(),
+            )
         )
     assert send(client, add(product_id))["event"]["product_name"] == "Eggs"

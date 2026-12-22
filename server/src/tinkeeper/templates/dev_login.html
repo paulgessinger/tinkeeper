@@ -8,6 +8,10 @@
 <form class="stacked" method="post">
   <label for="name">Name</label>
   <input id="name" name="name" required maxlength="200" autocomplete="username" autofocus>
+  <label for="household">Household</label>
+  <input id="household" name="household" required maxlength="200" value="{{ households[0] }}" list="households" autocomplete="off" aria-describedby="household-hint">
+  <datalist id="households">{% for name in households %}<option>{{ name }}</option>{% endfor %}</datalist>
+  <p class="secondary" id="household-hint">A new name makes a new household.</p>
   <label class="check"><input type="checkbox" name="is_admin" value="true"> Administrator</label>
   <button>Sign in</button>
 </form>

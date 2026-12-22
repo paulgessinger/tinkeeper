@@ -1,24 +1,24 @@
-"""initial"""
+"""initial
 
-from uuid import UUID
+The revision is not just 0001, so that a database from before there were households is refused.
+"""
 
 import sqlalchemy as sa
 from alembic import op
 
 from tinkeeper import schema
 
-revision = "0001"
+revision = "households_0001"
 down_revision = None
 
 
 def upgrade() -> None:
-    locations = op.create_table(
-        "locations",
+    op.create_table(
+        "households",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("name", sa.String(), nullable=False),
-        sa.Column("name_key", sa.String(), nullable=False),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_locations")),
-        sa.UniqueConstraint("name_key", name=op.f("uq_locations_name_key")),
+        sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_households")),
     )
     op.create_table(
         "source_records",
@@ -29,12 +29,31 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("source", "code", name=op.f("pk_source_records")),
     )
     op.create_table(
+        "locations",
+        sa.Column("household_id", sa.Uuid(), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(), nullable=False),
+        sa.Column("name_key", sa.String(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["household_id"], ["households.id"], name=op.f("fk_locations_household_id")
+        ),
+        sa.PrimaryKeyConstraint("household_id", "id", name=op.f("pk_locations")),
+        sa.UniqueConstraint(
+            "household_id", "name_key", name=op.f("uq_locations_household_id_name_key")
+        ),
+    )
+    op.create_table(
         "users",
         sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("name", sa.String(), nullable=False),
         sa.Column("is_admin", sa.Boolean(), nullable=False),
         sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["household_id"], ["households.id"], name=op.f("fk_users_household_id")
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_users")),
+        sa.UniqueConstraint("household_id", "id", name=op.f("uq_users_household_id_id")),
     )
     op.create_table(
         "identities",
@@ -55,6 +74,7 @@ def upgrade() -> None:
     )
     op.create_table(
         "parents",
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("name", sa.String(), nullable=False),
         sa.Column("name_key", sa.String(), nullable=False),
@@ -70,10 +90,14 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("minimum_value > 0", name=op.f("ck_parents_minimum_value")),
         sa.ForeignKeyConstraint(
-            ["default_location_id"], ["locations.id"], name=op.f("fk_parents_default_location_id")
+            ["household_id", "default_location_id"],
+            ["locations.household_id", "locations.id"],
+            name=op.f("fk_parents_household_id_default_location_id"),
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_parents")),
-        sa.UniqueConstraint("name_key", name=op.f("uq_parents_name_key")),
+        sa.PrimaryKeyConstraint("household_id", "id", name=op.f("pk_parents")),
+        sa.UniqueConstraint(
+            "household_id", "name_key", name=op.f("uq_parents_household_id_name_key")
+        ),
     )
     op.create_table(
         "sessions",
@@ -87,31 +111,45 @@ def upgrade() -> None:
     )
     op.create_table(
         "products",
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("parent_id", sa.Uuid(), nullable=False),
         sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
-        sa.ForeignKeyConstraint(["parent_id"], ["parents.id"], name=op.f("fk_products_parent_id")),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_products")),
+        sa.ForeignKeyConstraint(
+            ["household_id", "parent_id"],
+            ["parents.household_id", "parents.id"],
+            name=op.f("fk_products_household_id_parent_id"),
+        ),
+        sa.PrimaryKeyConstraint("household_id", "id", name=op.f("pk_products")),
     )
     with op.batch_alter_table("products", schema=None) as batch_op:
-        batch_op.create_index(batch_op.f("ix_products_parent_id"), ["parent_id"], unique=False)
+        batch_op.create_index("ix_products_parent", ["household_id", "parent_id"], unique=False)
 
     op.create_table(
         "barcodes",
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("code", sa.String(), nullable=False),
         sa.Column("product_id", sa.Uuid(), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False),
         sa.Column("items_per_scan", sa.Integer(), nullable=False),
         sa.CheckConstraint("items_per_scan > 0", name=op.f("ck_barcodes_items_per_scan")),
         sa.ForeignKeyConstraint(
-            ["product_id"], ["products.id"], name=op.f("fk_barcodes_product_id")
+            ["household_id", "product_id"],
+            ["products.household_id", "products.id"],
+            name=op.f("fk_barcodes_household_id_product_id"),
         ),
-        sa.PrimaryKeyConstraint("code", name=op.f("pk_barcodes")),
-        sa.UniqueConstraint("product_id", "position", name=op.f("uq_barcodes_product_id_position")),
+        sa.PrimaryKeyConstraint("household_id", "code", name=op.f("pk_barcodes")),
+        sa.UniqueConstraint(
+            "household_id",
+            "product_id",
+            "position",
+            name=op.f("uq_barcodes_household_id_product_id_position"),
+        ),
     )
     op.create_table(
         "events",
         sa.Column("seq", sa.Integer(), nullable=False),
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("type", sa.String(), nullable=False),
         sa.Column("product_id", sa.Uuid(), nullable=False),
@@ -124,18 +162,34 @@ def upgrade() -> None:
             "type IN ('add', 'use', 'discard', 'move', 'correct', 'undo')",
             name=op.f("ck_events_type"),
         ),
-        sa.ForeignKeyConstraint(["product_id"], ["products.id"], name=op.f("fk_events_product_id")),
-        sa.ForeignKeyConstraint(["undoes"], ["events.id"], name=op.f("fk_events_undoes")),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_events_user_id")),
+        sa.ForeignKeyConstraint(
+            ["household_id", "product_id"],
+            ["products.household_id", "products.id"],
+            name=op.f("fk_events_household_id_product_id"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["household_id", "undoes"],
+            ["events.household_id", "events.id"],
+            name=op.f("fk_events_household_id_undoes"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["users.household_id", "users.id"],
+            name=op.f("fk_events_household_id_user_id"),
+        ),
         sa.PrimaryKeyConstraint("seq", name=op.f("pk_events")),
-        sa.UniqueConstraint("id", name=op.f("uq_events_id")),
-        sa.UniqueConstraint("undoes", name=op.f("uq_events_undoes")),
+        sa.UniqueConstraint("household_id", "id", name=op.f("uq_events_household_id_id")),
+        sa.UniqueConstraint("household_id", "undoes", name=op.f("uq_events_household_id_undoes")),
     )
     with op.batch_alter_table("events", schema=None) as batch_op:
-        batch_op.create_index("ix_events_product_id_seq", ["product_id", "seq"], unique=False)
+        batch_op.create_index("ix_events_household", ["household_id", "seq"], unique=False)
+        batch_op.create_index(
+            "ix_events_product", ["household_id", "product_id", "seq"], unique=False
+        )
 
     op.create_table(
         "lots",
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("product_id", sa.Uuid(), nullable=False),
         sa.Column("location_id", sa.Uuid(), nullable=False),
@@ -143,21 +197,28 @@ def upgrade() -> None:
         sa.Column("count", sa.Integer(), nullable=False),
         sa.CheckConstraint("count >= 0", name=op.f("ck_lots_count")),
         sa.ForeignKeyConstraint(
-            ["location_id"], ["locations.id"], name=op.f("fk_lots_location_id")
+            ["household_id", "location_id"],
+            ["locations.household_id", "locations.id"],
+            name=op.f("fk_lots_household_id_location_id"),
         ),
-        sa.ForeignKeyConstraint(["product_id"], ["products.id"], name=op.f("fk_lots_product_id")),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_lots")),
+        sa.ForeignKeyConstraint(
+            ["household_id", "product_id"],
+            ["products.household_id", "products.id"],
+            name=op.f("fk_lots_household_id_product_id"),
+        ),
+        sa.PrimaryKeyConstraint("household_id", "id", name=op.f("pk_lots")),
         sa.UniqueConstraint(
+            "household_id",
             "product_id",
             "location_id",
             "expires_on",
-            name=op.f("uq_lots_product_id_location_id_expires_on"),
+            name=op.f("uq_lots_household_id_product_id_location_id_expires_on"),
         ),
     )
     with op.batch_alter_table("lots", schema=None) as batch_op:
         batch_op.create_index(
             "ix_lots_without_date",
-            ["product_id", "location_id"],
+            ["household_id", "product_id", "location_id"],
             unique=True,
             sqlite_where=sa.text("expires_on IS NULL"),
             postgresql_where=sa.text("expires_on IS NULL"),
@@ -165,31 +226,46 @@ def upgrade() -> None:
 
     op.create_table(
         "product_edits",
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("product_id", sa.Uuid(), nullable=False),
         sa.Column("field", sa.String(), nullable=False),
         sa.Column("value", sa.JSON(), nullable=False),
         sa.ForeignKeyConstraint(
-            ["product_id"], ["products.id"], name=op.f("fk_product_edits_product_id")
+            ["household_id", "product_id"],
+            ["products.household_id", "products.id"],
+            name=op.f("fk_product_edits_household_id_product_id"),
         ),
-        sa.PrimaryKeyConstraint("product_id", "field", name=op.f("pk_product_edits")),
+        sa.PrimaryKeyConstraint(
+            "household_id", "product_id", "field", name=op.f("pk_product_edits")
+        ),
     )
     op.create_table(
         "event_changes",
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("event_id", sa.Uuid(), nullable=False),
         sa.Column("lot_id", sa.Uuid(), nullable=False),
         sa.Column("delta", sa.Integer(), nullable=False),
         sa.CheckConstraint("delta <> 0", name=op.f("ck_event_changes_delta")),
         sa.ForeignKeyConstraint(
-            ["event_id"], ["events.id"], name=op.f("fk_event_changes_event_id")
+            ["household_id", "event_id"],
+            ["events.household_id", "events.id"],
+            name=op.f("fk_event_changes_household_id_event_id"),
         ),
-        sa.ForeignKeyConstraint(["lot_id"], ["lots.id"], name=op.f("fk_event_changes_lot_id")),
-        sa.PrimaryKeyConstraint("event_id", "lot_id", name=op.f("pk_event_changes")),
+        sa.ForeignKeyConstraint(
+            ["household_id", "lot_id"],
+            ["lots.household_id", "lots.id"],
+            name=op.f("fk_event_changes_household_id_lot_id"),
+        ),
+        sa.PrimaryKeyConstraint(
+            "household_id", "event_id", "lot_id", name=op.f("pk_event_changes")
+        ),
     )
     with op.batch_alter_table("event_changes", schema=None) as batch_op:
-        batch_op.create_index(batch_op.f("ix_event_changes_lot_id"), ["lot_id"], unique=False)
+        batch_op.create_index("ix_event_changes_lot", ["household_id", "lot_id"], unique=False)
 
     op.create_table(
         "inbox",
+        sa.Column("household_id", sa.Uuid(), nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("code", sa.String(), nullable=False),
         sa.Column("scans", sa.Integer(), nullable=False),
@@ -200,23 +276,23 @@ def upgrade() -> None:
         sa.Column("event_id", sa.Uuid(), nullable=True),
         sa.Column("discarded_at", schema.UtcDateTime(timezone=True), nullable=True),
         sa.CheckConstraint("scans > 0", name=op.f("ck_inbox_scans")),
-        sa.ForeignKeyConstraint(["event_id"], ["events.id"], name=op.f("fk_inbox_event_id")),
         sa.ForeignKeyConstraint(
-            ["location_id"], ["locations.id"], name=op.f("fk_inbox_location_id")
+            ["household_id", "event_id"],
+            ["events.household_id", "events.id"],
+            name=op.f("fk_inbox_household_id_event_id"),
         ),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_inbox_user_id")),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_inbox")),
-        sa.UniqueConstraint("event_id", name=op.f("uq_inbox_event_id")),
-    )
-
-    op.bulk_insert(
-        locations,
-        [
-            {
-                "id": UUID(f"7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a0{number}"),
-                "name": name,
-                "name_key": name.casefold(),
-            }
-            for number, name in enumerate(["Pantry", "Cellar", "Freezer", "Fridge"], start=1)
-        ],
+        sa.ForeignKeyConstraint(
+            ["household_id", "location_id"],
+            ["locations.household_id", "locations.id"],
+            name=op.f("fk_inbox_household_id_location_id"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["users.household_id", "users.id"],
+            name=op.f("fk_inbox_household_id_user_id"),
+        ),
+        sa.PrimaryKeyConstraint("household_id", "id", name=op.f("pk_inbox")),
+        sa.UniqueConstraint(
+            "household_id", "event_id", name=op.f("uq_inbox_household_id_event_id")
+        ),
     )

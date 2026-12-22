@@ -6,6 +6,7 @@ from typing import cast
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from household_guard import refuse_unscoped_statements
 from sqlalchemy import Connection, Engine, insert
 
 from tinkeeper import auth, demo
@@ -22,6 +23,12 @@ TOKEN = "app-token-of-the-demo-user"
 @pytest.fixture(autouse=True)
 def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_COPY", "false")
+
+
+@pytest.fixture(autouse=True)
+def household_guard() -> Generator[None]:
+    with refuse_unscoped_statements():
+        yield
 
 
 @pytest.fixture(autouse=True)

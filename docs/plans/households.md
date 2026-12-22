@@ -1,6 +1,6 @@
 # Plan: several households on a public server
 
-Status: step 0 is done, nothing else is built yet. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
+Status: steps 0 and 1 are done. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
 
 ## Goal
 
@@ -61,7 +61,7 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 
 **Migration**
 
-`0001_initial.py` is replaced, not followed by a second one. It creates no locations any more. An old database has to be deleted by hand. Its revision is also called `0001`, so the server would take it for a current one: the new file gets another revision id, which makes the server refuse the old database instead.
+`0001_initial.py` is replaced, not followed by a second one. It creates no locations any more. An old database has to be deleted by hand. Its revision is also called `0001`, so the server would take it for a current one: the new file has the revision `households_0001`, which makes the server refuse the old database instead.
 
 **Tests against leaks**
 

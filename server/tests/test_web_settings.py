@@ -15,7 +15,7 @@ from tinkeeper.app import create_app
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
-from tinkeeper.demo import CELLAR, FREEZER, PANTRY, USER_ID
+from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, USER_ID
 
 FRIDGE = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a04")
 SAME_SITE = {"Origin": "http://testserver"}
@@ -29,7 +29,7 @@ FORMS: list[tuple[str, dict[str, str]]] = [
 
 
 def sign_in(client: TestClient, name: str, is_admin: bool) -> None:
-    data = {"name": name} | ({"is_admin": "true"} if is_admin else {})
+    data = {"name": name, "household": "Demo"} | ({"is_admin": "true"} if is_admin else {})
     assert client.post("/login", data=data, headers=SAME_SITE).status_code == 303
 
 
@@ -202,6 +202,7 @@ def test_delete_location_of_the_inbox(admin: TestClient, db: Connection) -> None
     with transaction(db):
         db.execute(
             insert(schema.inbox).values(
+                household_id=HOUSEHOLD_ID,
                 id=uuid4(),
                 code="4000000000990",
                 scans=1,

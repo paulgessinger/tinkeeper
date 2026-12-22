@@ -7,7 +7,7 @@ from math import ceil
 from typing import Any, NoReturn
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, Connection, delete, func, insert, or_, select, update
+from sqlalchemy import ColumnElement, Connection, Table, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from tinkeeper import barcodes as barcode_rules
@@ -47,14 +47,16 @@ from tinkeeper.models import (
     User,
 )
 from tinkeeper.names import fold
-from tinkeeper.products import get_products, rename_product, stored_info
+from tinkeeper.products import all_product_ids, get_products, rename_product, stored_info
 from tinkeeper.schema import (
     barcodes,
     event_changes,
     events,
+    in_household,
     inbox,
     locations,
     lots,
+    one,
     parents,
     products,
     users,
@@ -62,16 +64,22 @@ from tinkeeper.schema import (
 
 USE_SOON = timedelta(days=14)
 
-_IN_STOCK = products.c.id.in_(select(lots.c.product_id).where(lots.c.count > 0))
 _WAITING = inbox.c.event_id.is_(None) & inbox.c.discarded_at.is_(None)
 
 
 # Locations and parent products
 
 
-def get_stock(db: Connection) -> Stock:
-    in_stock = select(products.c.parent_id).where(_IN_STOCK).correlate(None)
-    shelves = _shelves(db, or_(parents.c.minimum_unit.is_not(None), parents.c.id.in_(in_stock)))
+def get_stock(db: Connection, household_id: UUID) -> Stock:
+    in_stock = (
+        select(products.c.parent_id)
+        .join_from(products, lots)
+        .where(in_household(products, household_id), lots.c.count > 0)
+    )
+    shelves = _shelves(
+        db, household_id, or_(parents.c.minimum_unit.is_not(None), parents.c.id.in_(in_stock))
+    )
+    rows = db.execute(select(locations).where(in_household(locations, household_id)))
     last_day = today() + USE_SOON
     use_soon = [
         ExpiringLot(
@@ -94,19 +102,23 @@ def get_stock(db: Connection) -> Stock:
         use_soon=use_soon,
         locations=[
             Location(id=row.id, name=row.name)
-            for row in sorted(db.execute(select(locations)), key=lambda row: fold(row.name))
+            for row in sorted(rows, key=lambda row: fold(row.name))
         ],
         inbox_count=db.execute(
-            select(func.count()).select_from(inbox).where(_WAITING)
+            select(func.count())
+            .select_from(inbox)
+            .where(in_household(inbox, household_id), _WAITING)
         ).scalar_one(),
     )
 
 
-def create_location(db: Connection, request: LocationCreate) -> Location:
+def create_location(db: Connection, household_id: UUID, request: LocationCreate) -> Location:
     """Sent again, it returns the location as it is now."""
 
     def find() -> Location | None:
-        row = db.execute(select(locations).where(locations.c.id == request.id)).one_or_none()
+        row = db.execute(
+            select(locations).where(one(locations, household_id, request.id))
+        ).one_or_none()
         return None if row is None else Location(id=row.id, name=row.name)
 
     with transaction(db):
@@ -116,108 +128,124 @@ def create_location(db: Connection, request: LocationCreate) -> Location:
             with db.begin_nested():
                 db.execute(
                     insert(locations).values(
-                        id=request.id, name=request.name, name_key=request.name.casefold()
+                        household_id=household_id,
+                        id=request.id,
+                        name=request.name,
+                        name_key=request.name.casefold(),
                     )
                 )
         except IntegrityError:
             if location := find():
                 return location
-            _check_name(db, locations.c.name_key, request.name)
+            _check_name(db, household_id, locations, request.name)
             raise
     return Location(id=request.id, name=request.name)
 
 
-def search_parents(db: Connection, query: str) -> list[ParentSummary]:
+def search_parents(db: Connection, household_id: UUID, query: str) -> list[ParentSummary]:
     """By their name, or the name or brand of their products, also without stock.
 
     An empty query returns all of them.
     """
     # In Python, because the names of products are merged from several sources.
     wanted = fold(query.strip())
-    found = {row.id for row in db.execute(select(parents)) if wanted in fold(row.name)}
+    rows = db.execute(select(parents).where(in_household(parents, household_id)))
+    found = {row.id for row in rows if wanted in fold(row.name)}
     if wanted:
-        for product in get_products(db, db.scalars(select(products.c.id)).all()):
+        for product in get_products(db, household_id, all_product_ids(db, household_id)):
             if wanted in fold(f"{product.info.brand or ''} {product.display_name}"):
                 found.add(product.parent.id)
-    return [summary for summary, _ in _shelves(db, parents.c.id.in_(found))]
+    return [summary for summary, _ in _shelves(db, household_id, parents.c.id.in_(found))]
 
 
-def create_parent(db: Connection, request: ParentCreate) -> ParentSummary:
+def create_parent(db: Connection, household_id: UUID, request: ParentCreate) -> ParentSummary:
     """Sent again, it returns the parent product as it is now."""
 
     def is_stored() -> bool:
         return (
-            db.execute(select(parents.c.id).where(parents.c.id == request.id)).first() is not None
+            db.execute(select(parents.c.id).where(one(parents, household_id, request.id))).first()
+            is not None
         )
 
     with transaction(db):
         if not is_stored():
-            _check_location(db, request.default_location_id)
+            _check_location(db, household_id, request.default_location_id)
             try:
                 with db.begin_nested():
-                    db.execute(insert(parents).values(id=request.id, **_parent_values(request)))
+                    db.execute(
+                        insert(parents).values(
+                            household_id=household_id, id=request.id, **_parent_values(request)
+                        )
+                    )
             except IntegrityError:
                 if not is_stored():
-                    _check_name(db, parents.c.name_key, request.name)
+                    _check_name(db, household_id, parents, request.name)
                     raise
-        return _summary(db, request.id)
+        return _summary(db, household_id, request.id)
 
 
-def get_parent(db: Connection, parent_id: UUID) -> ParentDetail:
-    summary = _summary(db, parent_id)
-    in_parent = products.c.parent_id == parent_id
+def get_parent(db: Connection, household_id: UUID, parent_id: UUID) -> ParentDetail:
+    summary = _summary(db, household_id, parent_id)
+    in_parent = in_household(products, household_id) & (products.c.parent_id == parent_id)
     ids = db.scalars(
         select(products.c.id).where(in_parent).order_by(products.c.created_at, products.c.id)
     ).all()
-    last = find_events(db, events.c.product_id.in_(select(products.c.id).where(in_parent)), limit=1)
+    last = find_events(
+        db, household_id, events.c.product_id.in_(select(products.c.id).where(in_parent)), limit=1
+    )
     return ParentDetail(
-        parent=summary, products=get_products(db, ids), last_event=last[0] if last else None
+        parent=summary,
+        products=get_products(db, household_id, ids),
+        last_event=last[0] if last else None,
     )
 
 
-def update_parent(db: Connection, parent_id: UUID, request: ParentUpdate) -> ParentSummary:
+def update_parent(
+    db: Connection, household_id: UUID, parent_id: UUID, request: ParentUpdate
+) -> ParentSummary:
     with transaction(db):
-        _check_location(db, request.default_location_id)
+        _check_location(db, household_id, request.default_location_id)
         try:
             with db.begin_nested():
                 db.execute(
                     update(parents)
-                    .where(parents.c.id == parent_id)
+                    .where(one(parents, household_id, parent_id))
                     .values(**_parent_values(request))
                 )
         except IntegrityError:
-            _check_name(db, parents.c.name_key, request.name)
+            _check_name(db, household_id, parents, request.name)
             raise
-        return _summary(db, parent_id)
+        return _summary(db, household_id, parent_id)
 
 
-def merge_parent(db: Connection, parent_id: UUID, request: ParentMerge) -> ParentSummary:
+def merge_parent(
+    db: Connection, household_id: UUID, parent_id: UUID, request: ParentMerge
+) -> ParentSummary:
     """Sent again, the parent product is gone already and nothing changes."""
     if parent_id == request.into_id:
         raise TinkeeperError(ErrorCode.INVALID_REQUEST, "These are the same parent product")
     with transaction(db):
-        into = _summary(db, request.into_id)
-        source = db.execute(select(parents).where(parents.c.id == parent_id)).one_or_none()
+        into = _summary(db, household_id, request.into_id)
+        source = db.execute(
+            select(parents).where(one(parents, household_id, parent_id))
+        ).one_or_none()
         if source is None:
             return into
-        ids = db.scalars(select(products.c.id).where(products.c.parent_id == parent_id)).all()
-        for product in get_products(db, ids):
+        in_parent = in_household(products, household_id) & (products.c.parent_id == parent_id)
+        ids = db.scalars(select(products.c.id).where(in_parent)).all()
+        for product in get_products(db, household_id, ids):
             # It is shown with its parent's name, which would change what it is.
             if product.info.name is None:
-                rename_product(db, product.id, source.name)
-        db.execute(
-            update(products)
-            .where(products.c.parent_id == parent_id)
-            .values(parent_id=request.into_id)
-        )
+                rename_product(db, household_id, product.id, source.name)
+        db.execute(update(products).where(in_parent).values(parent_id=request.into_id))
         if into.minimum is None and source.minimum_unit is not None:
             db.execute(
                 update(parents)
-                .where(parents.c.id == request.into_id)
+                .where(one(parents, household_id, request.into_id))
                 .values(minimum_value=source.minimum_value, minimum_unit=source.minimum_unit)
             )
-        db.execute(delete(parents).where(parents.c.id == parent_id))
-        return _summary(db, request.into_id)
+        db.execute(delete(parents).where(one(parents, household_id, parent_id)))
+        return _summary(db, household_id, request.into_id)
 
 
 def _parent_values(request: ParentCreate | ParentUpdate) -> dict[str, Any]:
@@ -232,9 +260,10 @@ def _parent_values(request: ParentCreate | ParentUpdate) -> dict[str, Any]:
 
 
 def _shelves(
-    db: Connection, condition: ColumnElement[bool]
+    db: Connection, household_id: UUID, condition: ColumnElement[bool]
 ) -> list[tuple[ParentSummary, list[Product]]]:
     """Parents by name, each with its products in stock. The number of queries is fixed."""
+    condition = in_household(parents, household_id) & condition
     rows = db.execute(select(parents).where(condition)).all()
     ids = db.scalars(
         select(products.c.id)
@@ -243,7 +272,7 @@ def _shelves(
         .order_by(products.c.created_at, products.c.id)
     ).all()
     products_of: defaultdict[UUID, list[Product]] = defaultdict(list)
-    for product in get_products(db, ids):
+    for product in get_products(db, household_id, ids):
         products_of[product.parent.id].append(product)
 
     result: list[tuple[ParentSummary, list[Product]]] = []
@@ -308,8 +337,8 @@ def _missing(
     return Package(product_id=model.id, shape=_shape(model), count=count)
 
 
-def _summary(db: Connection, parent_id: UUID) -> ParentSummary:
-    shelves = _shelves(db, parents.c.id == parent_id)
+def _summary(db: Connection, household_id: UUID, parent_id: UUID) -> ParentSummary:
+    shelves = _shelves(db, household_id, parents.c.id == parent_id)
     if not shelves:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This parent product does not exist")
     return shelves[0][0]
@@ -319,13 +348,17 @@ def _shape(product: Product) -> PackageShape:
     return product.info.shape or PackageShape.OTHER
 
 
-def _check_location(db: Connection, location_id: UUID) -> None:
-    if db.execute(select(locations.c.id).where(locations.c.id == location_id)).first() is None:
+def _check_location(db: Connection, household_id: UUID, location_id: UUID) -> None:
+    if (
+        db.execute(select(locations.c.id).where(one(locations, household_id, location_id))).first()
+        is None
+    ):
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This location does not exist")
 
 
-def _check_name(db: Connection, column: ColumnElement[str], name: str) -> None:
-    if db.execute(select(column).where(column == name.casefold())).first() is not None:
+def _check_name(db: Connection, household_id: UUID, table: Table, name: str) -> None:
+    same = in_household(table, household_id) & (table.c.name_key == name.casefold())
+    if db.execute(select(table.c.name_key).where(same)).first() is not None:
         raise TinkeeperError(ErrorCode.NAME_TAKEN, f"“{name}” exists already")
 
 
@@ -336,12 +369,15 @@ def _reused() -> NoReturn:
 # Events
 
 
-def record_event(db: Connection, user: User, request: EventRequest) -> EventResult:
+def record_event(
+    db: Connection, household_id: UUID, user: User, request: EventRequest
+) -> EventResult:
     def change() -> None:
         match request:
             case AddRequest():
                 _add(
                     db,
+                    household_id,
                     user,
                     request.id,
                     content,
@@ -351,40 +387,46 @@ def record_event(db: Connection, user: User, request: EventRequest) -> EventResu
                     count=request.count,
                 )
             case TakeRequest():
-                _change_lot(db, user, request, content, -request.count)
+                _change_lot(db, household_id, user, request, content, -request.count)
             case MoveRequest():
-                _move(db, user, request, content)
+                _move(db, household_id, user, request, content)
             case CorrectRequest():
                 if request.delta == 0:
                     raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The count is unchanged")
-                _change_lot(db, user, request, content, request.delta)
+                _change_lot(db, household_id, user, request, content, request.delta)
             case UndoRequest():
-                _undo(db, user, request, content)
+                _undo(db, household_id, user, request, content)
 
     content = request.model_dump(mode="json")
-    return _record_once(db, request.id, content, change)
+    return _record_once(db, household_id, request.id, content, change)
 
 
 def _record_once(
-    db: Connection, event_id: UUID, content: dict[str, Any], change: Callable[[], None]
+    db: Connection,
+    household_id: UUID,
+    event_id: UUID,
+    content: dict[str, Any],
+    change: Callable[[], None],
 ) -> EventResult:
     """Make a change that stores this event, unless it has been stored before."""
     with transaction(db):
-        replayed = _is_stored(db, event_id, content)
+        replayed = _is_stored(db, household_id, event_id, content)
         if not replayed:
             try:
                 with db.begin_nested():
                     change()
             except IntegrityError, TinkeeperError:
                 # The same request may have been handled at the same time.
-                if not _is_stored(db, event_id, content):
+                if not _is_stored(db, household_id, event_id, content):
                     raise
                 replayed = True
-        return _event_result(db, event_id, replayed=replayed)
+        return _event_result(db, household_id, event_id, replayed=replayed)
 
 
-def _is_stored(db: Connection, event_id: UUID, content: dict[str, Any]) -> bool:
-    row = db.execute(select(events.c.request).where(events.c.id == event_id)).one_or_none()
+def _is_stored(db: Connection, household_id: UUID, event_id: UUID, content: dict[str, Any]) -> bool:
+    row = db.execute(
+        select(events.c.request).where(one(events, household_id, event_id))
+    ).one_or_none()
     if row is None:
         return False
     if _without_nulls(row.request) != _without_nulls(content):
@@ -398,6 +440,7 @@ def _without_nulls(content: dict[str, Any]) -> dict[str, Any]:
 
 def _store_event(
     db: Connection,
+    household_id: UUID,
     user: User,
     event_id: UUID,
     kind: EventType,
@@ -408,6 +451,7 @@ def _store_event(
 ) -> None:
     db.execute(
         insert(events).values(
+            household_id=household_id,
             id=event_id,
             type=kind.value,
             product_id=product_id,
@@ -419,12 +463,16 @@ def _store_event(
     )
     db.execute(
         insert(event_changes),
-        [{"event_id": event_id, "lot_id": lot, "delta": delta} for lot, delta in changes.items()],
+        [
+            {"household_id": household_id, "event_id": event_id, "lot_id": lot, "delta": delta}
+            for lot, delta in changes.items()
+        ],
     )
 
 
 def _add(
     db: Connection,
+    household_id: UUID,
     user: User,
     event_id: UUID,
     content: dict[str, Any],
@@ -434,18 +482,26 @@ def _add(
     expires_on: date | None,
     count: int,
 ) -> None:
-    _check_product(db, product_id)
-    _check_location(db, location_id)
-    lot_id = _put(db, product_id, location_id, expires_on, count)
-    _store_event(db, user, event_id, EventType.ADD, product_id, content, {lot_id: count})
+    _check_product(db, household_id, product_id)
+    _check_location(db, household_id, location_id)
+    lot_id = _put(db, household_id, product_id, location_id, expires_on, count)
+    _store_event(
+        db, household_id, user, event_id, EventType.ADD, product_id, content, {lot_id: count}
+    )
 
 
 def _put(
-    db: Connection, product_id: UUID, location_id: UUID, expires_on: date | None, count: int
+    db: Connection,
+    household_id: UUID,
+    product_id: UUID,
+    location_id: UUID,
+    expires_on: date | None,
+    count: int,
 ) -> UUID:
     """Increases the lot, or creates it. Returns its id."""
     this_lot = (
-        (lots.c.product_id == product_id)
+        in_household(lots, household_id)
+        & (lots.c.product_id == product_id)
         & (lots.c.location_id == location_id)
         & (lots.c.expires_on == expires_on)  # IS NULL without a date
     )
@@ -459,6 +515,7 @@ def _put(
             with db.begin_nested():
                 db.execute(
                     insert(lots).values(
+                        household_id=household_id,
                         id=uuid4(),
                         product_id=product_id,
                         location_id=location_id,
@@ -473,42 +530,54 @@ def _put(
     return db.execute(select(lots.c.id).where(this_lot)).scalar_one()
 
 
-def _move(db: Connection, user: User, request: MoveRequest, content: dict[str, Any]) -> None:
-    lot = db.execute(select(lots).where(lots.c.id == request.lot_id)).one_or_none()
+def _move(
+    db: Connection, household_id: UUID, user: User, request: MoveRequest, content: dict[str, Any]
+) -> None:
+    lot = db.execute(select(lots).where(one(lots, household_id, request.lot_id))).one_or_none()
     if lot is None:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
-    _check_location(db, request.location_id)
+    _check_location(db, household_id, request.location_id)
     if lot.location_id == request.location_id:
         raise TinkeeperError(ErrorCode.INVALID_REQUEST, "It is there already")
-    if not _change_count(db, lot.id, -request.count):
+    if not _change_count(db, household_id, lot.id, -request.count):
         raise TinkeeperError(ErrorCode.NOT_ENOUGH_STOCK, "There are not that many left")
-    target = _put(db, lot.product_id, request.location_id, lot.expires_on, request.count)
+    target = _put(
+        db, household_id, lot.product_id, request.location_id, lot.expires_on, request.count
+    )
     changes = {lot.id: -request.count, target: request.count}
-    _store_event(db, user, request.id, EventType.MOVE, lot.product_id, content, changes)
+    _store_event(
+        db, household_id, user, request.id, EventType.MOVE, lot.product_id, content, changes
+    )
 
 
 def _change_lot(
     db: Connection,
+    household_id: UUID,
     user: User,
     request: TakeRequest | CorrectRequest,
     content: dict[str, Any],
     delta: int,
 ) -> None:
-    lot = db.execute(select(lots).where(lots.c.id == request.lot_id)).one_or_none()
+    lot = db.execute(select(lots).where(one(lots, household_id, request.lot_id))).one_or_none()
     if lot is None:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
-    if not _change_count(db, lot.id, delta):
+    if not _change_count(db, household_id, lot.id, delta):
         raise TinkeeperError(ErrorCode.NOT_ENOUGH_STOCK, "There are not that many left")
     kind = EventType(request.type)
-    _store_event(db, user, request.id, kind, lot.product_id, content, {lot.id: delta})
+    _store_event(db, household_id, user, request.id, kind, lot.product_id, content, {lot.id: delta})
 
 
-def _undo(db: Connection, user: User, request: UndoRequest, content: dict[str, Any]) -> None:
+def _undo(
+    db: Connection, household_id: UUID, user: User, request: UndoRequest, content: dict[str, Any]
+) -> None:
     def check_not_undone() -> None:
-        if db.execute(select(events.c.id).where(events.c.undoes == request.event_id)).first():
+        undoing = in_household(events, household_id) & (events.c.undoes == request.event_id)
+        if db.execute(select(events.c.id).where(undoing)).first():
             raise TinkeeperError(ErrorCode.ALREADY_UNDONE, "This was undone already")
 
-    event = db.execute(select(events).where(events.c.id == request.event_id)).one_or_none()
+    event = db.execute(
+        select(events).where(one(events, household_id, request.event_id))
+    ).one_or_none()
     if event is None:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This change does not exist")
     if event.type == EventType.UNDO:
@@ -518,64 +587,83 @@ def _undo(db: Connection, user: User, request: UndoRequest, content: dict[str, A
         row.lot_id: -row.delta
         for row in db.execute(
             select(event_changes)
-            .where(event_changes.c.event_id == event.id)
+            .where(in_household(event_changes, household_id), event_changes.c.event_id == event.id)
             .order_by(event_changes.c.lot_id)
         )
     }
     for lot_id, delta in changes.items():
-        if not _change_count(db, lot_id, delta):
+        if not _change_count(db, household_id, lot_id, delta):
             raise TinkeeperError(ErrorCode.CANNOT_UNDO, "Some of these items are gone already")
     try:
         with db.begin_nested():
             _store_event(
-                db, user, request.id, EventType.UNDO, event.product_id, content, changes, event.id
+                db,
+                household_id,
+                user,
+                request.id,
+                EventType.UNDO,
+                event.product_id,
+                content,
+                changes,
+                event.id,
             )
     except IntegrityError:
         # A resend violates the same constraint and must not be reported as an error.
-        if not _is_stored(db, request.id, content):
+        if not _is_stored(db, household_id, request.id, content):
             check_not_undone()
         raise
     # What was sorted out waits in the inbox again, so that nobody has to scan it again.
-    db.execute(update(inbox).where(inbox.c.event_id == event.id).values(event_id=None))
+    resolved = in_household(inbox, household_id) & (inbox.c.event_id == event.id)
+    db.execute(update(inbox).where(resolved).values(event_id=None))
 
 
-def _change_count(db: Connection, lot_id: UUID, delta: int) -> bool:
+def _change_count(db: Connection, household_id: UUID, lot_id: UUID, delta: int) -> bool:
     """Whether the lot held enough. If not, nothing was changed."""
     changed = db.execute(
         update(lots)
-        .where(lots.c.id == lot_id, lots.c.count + delta >= 0)
+        .where(one(lots, household_id, lot_id), lots.c.count + delta >= 0)
         .values(count=lots.c.count + delta)
     )
     return changed.rowcount == 1
 
 
-def _check_product(db: Connection, product_id: UUID) -> None:
-    if db.execute(select(products.c.id).where(products.c.id == product_id)).first() is None:
+def _check_product(db: Connection, household_id: UUID, product_id: UUID) -> None:
+    if (
+        db.execute(select(products.c.id).where(one(products, household_id, product_id))).first()
+        is None
+    ):
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This product does not exist")
 
 
-def _event_result(db: Connection, event_id: UUID, *, replayed: bool) -> EventResult:
-    (event,) = find_events(db, events.c.id == event_id, limit=1)
+def _event_result(
+    db: Connection, household_id: UUID, event_id: UUID, *, replayed: bool
+) -> EventResult:
+    (event,) = find_events(db, household_id, events.c.id == event_id, limit=1)
     changed = db.execute(
         select(lots)
         .join_from(lots, event_changes)
-        .where(event_changes.c.event_id == event_id)
+        .where(in_household(event_changes, household_id), event_changes.c.event_id == event_id)
         .order_by(lots.c.id)
     )
     return EventResult(
         event=event,
         replayed=replayed,
         lots=[Lot.model_validate(row, from_attributes=True) for row in changed],
-        parent=_summary(db, event.parent.id),
+        parent=_summary(db, household_id, event.parent.id),
     )
 
 
-def find_events(db: Connection, condition: ColumnElement[bool] | None, limit: int) -> list[Event]:
+def find_events(
+    db: Connection, household_id: UUID, condition: ColumnElement[bool] | None, limit: int
+) -> list[Event]:
     """Newest first."""
     undo = events.alias("undo")
     delta = (
         select(func.coalesce(func.sum(event_changes.c.delta), 0))
-        .where(event_changes.c.event_id == events.c.id)
+        .where(
+            event_changes.c.household_id == events.c.household_id,
+            event_changes.c.event_id == events.c.id,
+        )
         .scalar_subquery()
     )
     query = (
@@ -589,8 +677,11 @@ def find_events(db: Connection, condition: ColumnElement[bool] | None, limit: in
             undo.c.id.label("undone_by"),
             delta.label("delta"),
         )
-        .join_from(events, users, events.c.user_id == users.c.id)
-        .outerjoin(undo, undo.c.undoes == events.c.id)
+        .join_from(events, users)
+        .outerjoin(
+            undo, (undo.c.household_id == events.c.household_id) & (undo.c.undoes == events.c.id)
+        )
+        .where(in_household(events, household_id))
         .order_by(events.c.seq.desc())
         .limit(limit)
     )
@@ -598,7 +689,8 @@ def find_events(db: Connection, condition: ColumnElement[bool] | None, limit: in
         query = query.where(condition)
     rows = db.execute(query).all()
     product_of = {
-        product.id: product for product in get_products(db, list({row.product_id for row in rows}))
+        product.id: product
+        for product in get_products(db, household_id, list({row.product_id for row in rows}))
     }
     # Of the changes of a move, the positive one says where the items are now.
     moved_of = {
@@ -608,6 +700,7 @@ def find_events(db: Connection, condition: ColumnElement[bool] | None, limit: in
             .join_from(event_changes, lots)
             .join(locations)
             .where(
+                in_household(event_changes, household_id),
                 event_changes.c.event_id.in_([row.id for row in rows if row.delta == 0]),
                 event_changes.c.delta > 0,
             )
@@ -639,14 +732,16 @@ def full_name(product: Product) -> str:
     return f"{brand} {name}"
 
 
-def get_history(db: Connection, before: UUID | None, limit: int) -> History:
+def get_history(db: Connection, household_id: UUID, before: UUID | None, limit: int) -> History:
     condition = None
     if before is not None:
-        seq = db.execute(select(events.c.seq).where(events.c.id == before)).scalar_one_or_none()
+        seq = db.execute(
+            select(events.c.seq).where(one(events, household_id, before))
+        ).scalar_one_or_none()
         if seq is None:
             raise TinkeeperError(ErrorCode.NOT_FOUND, "This change does not exist")
         condition = events.c.seq < seq
-    found = find_events(db, condition, limit + 1)
+    found = find_events(db, household_id, condition, limit + 1)
     page = found[:limit]
     return History(events=page, next_before=page[-1].id if len(found) > limit else None)
 
@@ -654,12 +749,12 @@ def get_history(db: Connection, before: UUID | None, limit: int) -> History:
 # Inbox
 
 
-def list_inbox(db: Connection) -> list[InboxItem]:
+def list_inbox(db: Connection, household_id: UUID) -> list[InboxItem]:
     """Oldest first."""
-    return _inbox_items(db, _WAITING)
+    return _inbox_items(db, household_id, _WAITING)
 
 
-def add_to_inbox(db: Connection, user: User, request: InboxCreate) -> InboxItem:
+def add_to_inbox(db: Connection, household_id: UUID, user: User, request: InboxCreate) -> InboxItem:
     code = barcode_rules.normalise(request.code)
     if barcode_rules.is_shop_internal(code):
         raise TinkeeperError(
@@ -673,7 +768,7 @@ def add_to_inbox(db: Connection, user: User, request: InboxCreate) -> InboxItem:
     }
 
     def is_stored() -> bool:
-        found = db.execute(select(inbox).where(inbox.c.id == request.id))
+        found = db.execute(select(inbox).where(one(inbox, household_id, request.id)))
         row = found.mappings().one_or_none()
         if row is not None and any(row[key] != value for key, value in values.items()):
             _reused()
@@ -682,34 +777,40 @@ def add_to_inbox(db: Connection, user: User, request: InboxCreate) -> InboxItem:
     with transaction(db):
         if not is_stored():
             if request.location_id is not None:
-                _check_location(db, request.location_id)
+                _check_location(db, household_id, request.location_id)
             try:
                 with db.begin_nested():
                     db.execute(
                         insert(inbox).values(
-                            id=request.id, user_id=user.id, created_at=now(), **values
+                            household_id=household_id,
+                            id=request.id,
+                            user_id=user.id,
+                            created_at=now(),
+                            **values,
                         )
                     )
             except IntegrityError:
                 if not is_stored():
                     raise
-        (item,) = _inbox_items(db, inbox.c.id == request.id)
+        (item,) = _inbox_items(db, household_id, inbox.c.id == request.id)
         return item
 
 
 def resolve_inbox_item(
-    db: Connection, user: User, item_id: UUID, request: InboxResolve
+    db: Connection, household_id: UUID, user: User, item_id: UUID, request: InboxResolve
 ) -> EventResult:
     def change() -> None:
-        item = db.execute(select(inbox).where(inbox.c.id == item_id)).one_or_none()
+        item = db.execute(select(inbox).where(one(inbox, household_id, item_id))).one_or_none()
         if item is None:
             _no_inbox_item()
         if item.event_id is not None or item.discarded_at is not None:
             _already_resolved()
-        _check_product(db, request.product_id)
+        _check_product(db, household_id, request.product_id)
         items_per_scan = db.execute(
             select(barcodes.c.items_per_scan).where(
-                barcodes.c.code == item.code, barcodes.c.product_id == request.product_id
+                in_household(barcodes, household_id),
+                barcodes.c.code == item.code,
+                barcodes.c.product_id == request.product_id,
             )
         ).scalar_one_or_none()
         if items_per_scan is None:
@@ -718,6 +819,7 @@ def resolve_inbox_item(
             )
         _add(
             db,
+            household_id,
             user,
             request.event_id,
             content,
@@ -727,7 +829,9 @@ def resolve_inbox_item(
             count=item.scans * items_per_scan,
         )
         marked = db.execute(
-            update(inbox).where(inbox.c.id == item_id, _WAITING).values(event_id=request.event_id)
+            update(inbox)
+            .where(one(inbox, household_id, item_id), _WAITING)
+            .values(event_id=request.event_id)
         )
         if marked.rowcount != 1:
             _already_resolved()
@@ -738,28 +842,32 @@ def resolve_inbox_item(
         "inbox_item_id": str(item_id),
         **request.model_dump(mode="json"),
     }
-    return _record_once(db, request.event_id, content, change)
+    return _record_once(db, household_id, request.event_id, content, change)
 
 
-def discard_inbox_item(db: Connection, item_id: UUID) -> None:
+def discard_inbox_item(db: Connection, household_id: UUID, item_id: UUID) -> None:
     with transaction(db):
         discarded = db.execute(
-            update(inbox).where(inbox.c.id == item_id, _WAITING).values(discarded_at=now())
+            update(inbox)
+            .where(one(inbox, household_id, item_id), _WAITING)
+            .values(discarded_at=now())
         )
         if discarded.rowcount == 1:
             return
-        item = db.execute(select(inbox).where(inbox.c.id == item_id)).one_or_none()
+        item = db.execute(select(inbox).where(one(inbox, household_id, item_id))).one_or_none()
         if item is None:
             _no_inbox_item()
         if item.event_id is not None:
             _already_resolved()
 
 
-def _inbox_items(db: Connection, condition: ColumnElement[bool]) -> list[InboxItem]:
+def _inbox_items(
+    db: Connection, household_id: UUID, condition: ColumnElement[bool]
+) -> list[InboxItem]:
     rows = db.execute(
         select(inbox, users.c.name.label("user_name"))
         .join_from(inbox, users)
-        .where(condition)
+        .where(in_household(inbox, household_id), condition)
         .order_by(inbox.c.created_at, inbox.c.id)
     ).all()
     info_of = stored_info(db, {row.code for row in rows})

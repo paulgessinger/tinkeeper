@@ -26,13 +26,13 @@ def test_migrating_again_changes_nothing(db: Connection, settings: Settings) -> 
     assert db.execute(select(users)).one().name == "Demo"
 
 
-def test_refuses_a_newer_database(tmp_path: Path) -> None:
+def test_refuses_the_database_of_another_version(tmp_path: Path) -> None:
     path = tmp_path / "newer.sqlite3"
     migrate(path)
     with sqlite3.connect(path) as raw:
         raw.execute("UPDATE alembic_version SET version_num = '9999'")
     raw.close()
-    with pytest.raises(RuntimeError, match="newer"):
+    with pytest.raises(RuntimeError, match="another version"):
         migrate(path)
 
 
@@ -50,13 +50,14 @@ def test_backs_up_before_migrating(tmp_path: Path, monkeypatch: pytest.MonkeyPat
             migrate(path)
     (backup,) = (tmp_path / "backups").iterdir()
     with sqlite3.connect(backup) as raw:
-        assert raw.execute("SELECT count(*) FROM locations").fetchone() == (4,)
+        assert raw.execute("SELECT count(*) FROM households").fetchone() == (0,)
     raw.close()
 
 
 @pytest.mark.parametrize("expires_on", [None, date(2027, 1, 15)])
 def test_lots_are_unique(db: Connection, expires_on: date | None) -> None:
     lot = {
+        "household_id": demo.HOUSEHOLD_ID,
         "product_id": demo.demo_id("Rauch Apple juice"),
         "location_id": demo.PANTRY,
         "expires_on": expires_on,

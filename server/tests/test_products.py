@@ -7,7 +7,7 @@ from sqlalchemy import Connection, func, insert, select
 
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
-from tinkeeper.demo import demo_id
+from tinkeeper.demo import HOUSEHOLD_ID, demo_id
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
     Barcode,
@@ -35,7 +35,7 @@ def test_merge() -> None:
 
 def test_get_products(db: Connection) -> None:
     ids = [demo_id("Rauch Apple juice"), demo_id("Mutti Peeled tomatoes")]
-    juice, tomatoes = get_products(db, ids)
+    juice, tomatoes = get_products(db, HOUSEHOLD_ID, ids)
     assert (juice.display_name, juice.count) == ("Apple juice", 6)
     assert tomatoes.parent.name == "Canned tomatoes"
     assert [lot.count for lot in tomatoes.lots] == [1, 3]
@@ -44,7 +44,7 @@ def test_get_products(db: Connection) -> None:
 
 def test_unknown_product(db: Connection) -> None:
     with pytest.raises(TinkeeperError):
-        get_products(db, [uuid4()])
+        get_products(db, HOUSEHOLD_ID, [uuid4()])
 
 
 CODE = "3017620422003"
@@ -80,7 +80,7 @@ def test_create_product(db: Connection) -> None:
                 fetched_at=now(),
             )
         )
-    product = create_product(db, request(uuid4(), code=f"0{CODE}"))
+    product = create_product(db, HOUSEHOLD_ID, request(uuid4(), code=f"0{CODE}"))
     assert product.info == ProductInfo(name="Mine", brand="Ferrero")
     assert product.edited_fields == ["name"]
     assert product.barcodes == [Barcode(code=CODE, items_per_scan=6)]
@@ -88,21 +88,21 @@ def test_create_product(db: Connection) -> None:
 
 
 def test_name_falls_back_to_parent(db: Connection) -> None:
-    product = create_product(db, request(uuid4(), code=None, name=None))
+    product = create_product(db, HOUSEHOLD_ID, request(uuid4(), code=None, name=None))
     assert (product.info.name, product.display_name) == (None, "Eggs")
 
 
 def test_create_product_again(db: Connection) -> None:
     product_id = uuid4()
-    first = create_product(db, request(product_id))
-    assert create_product(db, request(product_id, code=f"0{CODE}")) == first
+    first = create_product(db, HOUSEHOLD_ID, request(product_id))
+    assert create_product(db, HOUSEHOLD_ID, request(product_id, code=f"0{CODE}")) == first
     for other in (
         request(product_id, name="Other"),
         request(product_id, code=None),
         request(product_id, parent_id=demo_id("Spaghetti")),
     ):
-        assert create_product(db, other) == first
-    assert get_products(db, [product_id]) == [first]
+        assert create_product(db, HOUSEHOLD_ID, other) == first
+    assert get_products(db, HOUSEHOLD_ID, [product_id]) == [first]
 
 
 def test_failed_create_leaves_nothing(db: Connection) -> None:
@@ -117,7 +117,7 @@ def test_failed_create_leaves_nothing(db: Connection) -> None:
             ProductCreate(id=uuid4(), parent_id=EGGS, edits=ProductInfo(picture="/x")),
         ),
     ):
-        fails(code, lambda bad=bad: create_product(db, bad))
+        fails(code, lambda bad=bad: create_product(db, HOUSEHOLD_ID, bad))
     assert db.scalar(select(func.count()).select_from(products)) == before
 
 
@@ -128,11 +128,11 @@ def test_update_product(db: Connection) -> None:
         clear=[ProductField.BRAND, ProductField.CATEGORIES],
         reset=[ProductField.SIZE],
     )
-    product = update_product(db, TOMATOES, change)
+    product = update_product(db, HOUSEHOLD_ID, TOMATOES, change)
     assert product.info == ProductInfo(name="New", shape=PackageShape.JAR)
     assert product.edited_fields == ["name", "brand", "categories", "shape"]
     assert product.parent.id == EGGS
-    assert update_product(db, TOMATOES, change) == product
+    assert update_product(db, HOUSEHOLD_ID, TOMATOES, change) == product
     # A JSON null, not an SQL NULL.
     row = db.execute(
         select(product_edits).where(
@@ -141,7 +141,7 @@ def test_update_product(db: Connection) -> None:
     ).one()
     assert row.value is None
 
-    product = update_product(db, TOMATOES, ProductUpdate(reset=[ProductField.BRAND]))
+    product = update_product(db, HOUSEHOLD_ID, TOMATOES, ProductUpdate(reset=[ProductField.BRAND]))
     assert "brand" not in product.edited_fields
     assert product.parent.id == EGGS
 
@@ -156,25 +156,33 @@ def test_update_product(db: Connection) -> None:
     ],
 )
 def test_invalid_update(db: Connection, change: ProductUpdate) -> None:
-    before = get_products(db, [TOMATOES])
-    fails(ErrorCode.INVALID_REQUEST, lambda: update_product(db, TOMATOES, change))
-    assert get_products(db, [TOMATOES]) == before
+    before = get_products(db, HOUSEHOLD_ID, [TOMATOES])
+    fails(ErrorCode.INVALID_REQUEST, lambda: update_product(db, HOUSEHOLD_ID, TOMATOES, change))
+    assert get_products(db, HOUSEHOLD_ID, [TOMATOES]) == before
 
 
 def test_update_needs_product_and_parent(db: Connection) -> None:
-    fails(ErrorCode.NOT_FOUND, lambda: update_product(db, uuid4(), ProductUpdate()))
+    fails(ErrorCode.NOT_FOUND, lambda: update_product(db, HOUSEHOLD_ID, uuid4(), ProductUpdate()))
     change = ProductUpdate(parent_id=uuid4(), edits=ProductInfo(name="A"))
-    fails(ErrorCode.NOT_FOUND, lambda: update_product(db, TOMATOES, change))
+    fails(ErrorCode.NOT_FOUND, lambda: update_product(db, HOUSEHOLD_ID, TOMATOES, change))
 
 
 def test_add_barcode(db: Connection) -> None:
     first = Barcode(code="4000000000044")
     for items in (1, 6, 6):
-        product = add_barcode(db, TOMATOES, Barcode(code=f"0{CODE}", items_per_scan=items))
+        product = add_barcode(
+            db, HOUSEHOLD_ID, TOMATOES, Barcode(code=f"0{CODE}", items_per_scan=items)
+        )
         assert product.barcodes == [first, Barcode(code=CODE, items_per_scan=items)]
-    fails(ErrorCode.BARCODE_TAKEN, lambda: add_barcode(db, JUICE, Barcode(code=CODE)))
-    fails(ErrorCode.NOT_FOUND, lambda: add_barcode(db, uuid4(), Barcode(code="96385074")))
-    fails(ErrorCode.INVALID_BARCODE, lambda: add_barcode(db, JUICE, Barcode(code="2012345678903")))
+    fails(ErrorCode.BARCODE_TAKEN, lambda: add_barcode(db, HOUSEHOLD_ID, JUICE, Barcode(code=CODE)))
+    fails(
+        ErrorCode.NOT_FOUND,
+        lambda: add_barcode(db, HOUSEHOLD_ID, uuid4(), Barcode(code="96385074")),
+    )
+    fails(
+        ErrorCode.INVALID_BARCODE,
+        lambda: add_barcode(db, HOUSEHOLD_ID, JUICE, Barcode(code="2012345678903")),
+    )
 
 
 def test_infinite_size(client: TestClient) -> None:

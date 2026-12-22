@@ -36,7 +36,7 @@ def sign_in(
     admin: bool = False,
     params: dict[str, str] | None = None,
 ) -> Response:
-    data = {"name": name} | ({"is_admin": "true"} if admin else {})
+    data = {"name": name, "household": "Demo"} | ({"is_admin": "true"} if admin else {})
     return browser.post("/login", params=params, data=data, headers=SAME_SITE)
 
 
@@ -137,7 +137,8 @@ def test_same_name_is_the_same_user(browser: TestClient, db: Connection) -> None
     assert second == {"id": first["id"], "name": "ZOË", "is_admin": False}
     db.rollback()
     subjects = db.scalars(select(identities.c.subject).where(identities.c.issuer == "dev")).all()
-    assert sorted(subjects) == ["demo", "zoë"]
+    assert {subject.split("/")[1] for subject in subjects} == {"demo", "zoë"}
+    assert len(subjects) == 2
     assert db.scalar(select(func.count()).select_from(users)) == 2
 
 
@@ -165,7 +166,9 @@ def test_web_login(browser: TestClient, db: Connection) -> None:
 def test_cookie_is_secure_over_https(app: FastAPI, db: Connection) -> None:
     with TestClient(app, base_url="https://testserver", follow_redirects=False) as browser:
         response = browser.post(
-            "/login", data={"name": "Ada"}, headers={"Origin": "https://testserver"}
+            "/login",
+            data={"name": "Ada", "household": "Demo"},
+            headers={"Origin": "https://testserver"},
         )
     assert "Secure" in response.headers["set-cookie"]
 
@@ -182,7 +185,7 @@ def test_cookie_is_secure_over_https(app: FastAPI, db: Connection) -> None:
 )
 def test_forms_from_other_sites(browser: TestClient, headers: dict[str, str]) -> None:
     for path in ("/login", "/logout"):
-        response = browser.post(path, data={"name": "Ada"}, headers=headers)
+        response = browser.post(path, data={"name": "Ada", "household": "Demo"}, headers=headers)
         assert response.status_code == 403
         assert "set-cookie" not in response.headers
 
@@ -211,7 +214,7 @@ def test_invalid_app_parameters(browser: TestClient, change: dict[str, str]) -> 
 def test_invalid_names(browser: TestClient, name: str) -> None:
     response = sign_in(browser, name)
     assert response.status_code == 422
-    assert "Enter a name" in response.text
+    assert "Enter names" in response.text
 
 
 def test_login_not_configured(settings: Settings) -> None:

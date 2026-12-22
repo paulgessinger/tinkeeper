@@ -9,11 +9,8 @@ from sqlalchemy import Connection, insert
 from tinkeeper import schema
 from tinkeeper.auth import DEV_ISSUER
 from tinkeeper.clock import now
+from tinkeeper.households import DEFAULT_LOCATIONS
 from tinkeeper.models import AddRequest
-
-PANTRY = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01")
-CELLAR = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02")
-FREEZER = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03")
 
 
 def demo_id(name: str) -> UUID:
@@ -22,6 +19,13 @@ def demo_id(name: str) -> UUID:
 
 
 USER_ID = demo_id("user")
+HOUSEHOLD_ID = demo_id("household")
+HOUSEHOLD = "Demo"
+
+PANTRY = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01")
+CELLAR = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02")
+FREEZER = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03")
+FRIDGE = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a04")
 
 
 @dataclass(frozen=True)
@@ -65,17 +69,36 @@ PRODUCTS = (
 )
 
 
-def fill(db: Connection, today: date) -> None:
+def fill(
+    db: Connection, today: date, household_id: UUID = HOUSEHOLD_ID, user_id: UUID = USER_ID
+) -> None:
     """Call this in a transaction. Barcodes are made up, with the mockups' 4 000000 prefix."""
     created_at = now()
+    here = {"household_id": household_id}
     db.execute(
-        insert(schema.users).values(id=USER_ID, name="Demo", is_admin=False, created_at=created_at)
+        insert(schema.households).values(id=household_id, name=HOUSEHOLD, created_at=created_at)
     )
-    db.execute(insert(schema.identities).values(issuer=DEV_ISSUER, subject="demo", user_id=USER_ID))
+    for location_id, name in zip((PANTRY, CELLAR, FREEZER, FRIDGE), DEFAULT_LOCATIONS, strict=True):
+        db.execute(
+            insert(schema.locations).values(
+                **here, id=location_id, name=name, name_key=name.casefold()
+            )
+        )
+    db.execute(
+        insert(schema.users).values(
+            **here, id=user_id, name="Demo", is_admin=False, created_at=created_at
+        )
+    )
+    db.execute(
+        insert(schema.identities).values(
+            issuer=DEV_ISSUER, subject=f"{household_id}/demo", user_id=user_id
+        )
+    )
     first_lots = {product.parent: product.lots[0] for product in reversed(PRODUCTS)}
     for name, (_, location_id, days) in first_lots.items():
         db.execute(
             insert(schema.parents).values(
+                **here,
                 id=demo_id(name),
                 name=name,
                 name_key=name.casefold(),
@@ -89,12 +112,12 @@ def fill(db: Connection, today: date) -> None:
         product_id = demo_id(f"{product.brand} {product.name}")
         db.execute(
             insert(schema.products).values(
-                id=product_id, parent_id=demo_id(product.parent), created_at=created_at
+                **here, id=product_id, parent_id=demo_id(product.parent), created_at=created_at
             )
         )
         db.execute(
             insert(schema.barcodes).values(
-                code=_barcode(number), product_id=product_id, position=0, items_per_scan=1
+                **here, code=_barcode(number), product_id=product_id, position=0, items_per_scan=1
             )
         )
         edits = {
@@ -105,7 +128,7 @@ def fill(db: Connection, today: date) -> None:
         }
         db.execute(
             insert(schema.product_edits),
-            [{"product_id": product_id, "field": f, "value": v} for f, v in edits.items()],
+            [here | {"product_id": product_id, "field": f, "value": v} for f, v in edits.items()],
         )
         for index, (count, location_id, days) in enumerate(product.lots):
             expires_on = None if days is None else today + timedelta(days=days)
@@ -120,6 +143,7 @@ def fill(db: Connection, today: date) -> None:
             )
             db.execute(
                 insert(schema.lots).values(
+                    **here,
                     id=lot_id,
                     product_id=product_id,
                     location_id=location_id,
@@ -129,16 +153,19 @@ def fill(db: Connection, today: date) -> None:
             )
             db.execute(
                 insert(schema.events).values(
+                    **here,
                     id=request.id,
                     type="add",
                     product_id=product_id,
-                    user_id=USER_ID,
+                    user_id=user_id,
                     request=request.model_dump(mode="json"),
                     created_at=created_at,
                 )
             )
             db.execute(
-                insert(schema.event_changes).values(event_id=request.id, lot_id=lot_id, delta=count)
+                insert(schema.event_changes).values(
+                    **here, event_id=request.id, lot_id=lot_id, delta=count
+                )
             )
 
 

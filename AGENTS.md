@@ -6,7 +6,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, and photo recognition is missing. Reading expiry dates with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. `docs/design.md`, "Next steps", lists what is planned and what was put off.
 
-Next come several households on one public server, with passkeys and invites. `docs/design.md` describes them already, but the code still has one household and OIDC login for everyone. `docs/plans/households.md` has the steps.
+Next come several households on one public server, with passkeys and invites. `docs/design.md` describes them already, but the code still has OIDC login for everyone. `docs/plans/households.md` has the steps.
 
 ## Commands
 
@@ -42,6 +42,7 @@ Monorepo:
 
 Ideas that shape the code in several places:
 
+- **Households are isolated from each other.** `household_id` is part of every key of a household table, also of those that refer to it. Functions take it right after `db`, always from the session and never from the request. Something of another household is "not found", exactly like an id that does not exist. `tests/household_guard.py` fails every test in which the server runs a statement that is not limited to one household; the few that are not, on purpose, say so with `ALL_HOUSEHOLDS`. `tests/test_households.py` has a list of all routes: a new one has to be added there.
 - **Two product levels, in separate tables.** A parent product ("Canned tomatoes") holds the minimum, default location and expiry setting, but never a barcode or stock. A child product is a specific thing you can buy. Every child has exactly one parent, and a parent's total is the sum of its children.
 - **Package drawings have one source**, the SVGs in `brand/packages/`. Never draw a package in code: change the SVG and run `just drawings`. See "Package drawings" in `brand/README.md`.
 - **Stock changes are events.** Events are relative ("add 2", not "set to 5") and carry an id created on the phone, so resending is harmless and simultaneous changes both count. Undo adds a reversing event and never deletes history. The first version is online-only, but offline use is meant to build on this.
@@ -58,7 +59,7 @@ Server:
 - Do not rely on SQLite's single writer. Put the condition in the statement (`UPDATE lots SET count = count - 2 WHERE id = ? AND count >= 2`, then check the row count), and let unique constraints detect repeated ids.
 - Route functions stay thin; the logic is in `stock.py`, `products.py` and `auth.py`. Expected failures raise `TinkeeperError`.
 - Times come from `clock.now()`. Names are compared by their casefolded `*_key` column, so that it works the same way in every database.
-- After changing `schema.py`, run `just migration "<what changed>"` and check the Alembic file it drafts. Migrations run when the server starts, after a backup. Until the first real installation `0001_initial.py` may be replaced instead; keep its default locations.
+- After changing `schema.py`, run `just migration "<what changed>"` and check the Alembic file it drafts. Migrations run when the server starts, after a backup. Until the first real installation `0001_initial.py` may be replaced instead; keep its revision id.
 - `pyright` runs in strict mode. Typer arguments use `Annotated`.
 
 iOS:

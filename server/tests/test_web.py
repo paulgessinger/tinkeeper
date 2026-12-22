@@ -16,7 +16,7 @@ from sqlalchemy import Connection, delete, insert, update
 from tinkeeper import presentation, schema
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
-from tinkeeper.demo import CELLAR, FREEZER, PANTRY, USER_ID, demo_id
+from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, USER_ID, demo_id
 from tinkeeper.models import (
     AddRequest,
     CorrectRequest,
@@ -50,7 +50,12 @@ BRAND = REPOSITORY / "brand/web"
 def browser(app: FastAPI, db: Connection) -> Generator[TestClient]:
     """Signed in as a regular user."""
     with TestClient(app, follow_redirects=False) as client:
-        assert client.post("/login", data={"name": "Ada"}, headers=SAME_SITE).status_code == 303
+        assert (
+            client.post(
+                "/login", data={"name": "Ada", "household": "Demo"}, headers=SAME_SITE
+            ).status_code
+            == 303
+        )
         yield client
 
 
@@ -70,7 +75,7 @@ def rows(html: str) -> dict[str, str]:
 
 
 def change(db: Connection, request: EventRequest) -> None:
-    record_event(db, DEMO, request)
+    record_event(db, HOUSEHOLD_ID, DEMO, request)
     db.rollback()
 
 
@@ -146,7 +151,9 @@ def test_filters(browser: TestClient) -> None:
 
 
 def test_search(browser: TestClient, db: Connection) -> None:
-    create_parent(db, ParentCreate(id=uuid4(), name="Müsli", default_location_id=PANTRY))
+    create_parent(
+        db, HOUSEHOLD_ID, ParentCreate(id=uuid4(), name="Müsli", default_location_id=PANTRY)
+    )
     assert "Müsli" not in browser.get("/").text
     found = browser.get("/", params={"q": " MÜS "}).text
     assert text(rows(found)["Müsli"]) == "Müsli None left 0 at home"
@@ -163,7 +170,12 @@ def test_inbox_count(browser: TestClient, db: Connection) -> None:
         with transaction(db):
             db.execute(
                 insert(schema.inbox).values(
-                    id=uuid4(), code="4000000000990", scans=5, user_id=USER_ID, created_at=now()
+                    household_id=HOUSEHOLD_ID,
+                    id=uuid4(),
+                    code="4000000000990",
+                    scans=5,
+                    user_id=USER_ID,
+                    created_at=now(),
                 )
             )
         assert expected in browser.get("/").text
@@ -264,7 +276,7 @@ def test_minimum_as_an_amount(browser: TestClient, db: Connection) -> None:
         minimum=Minimum(value=2500, unit=MinimumUnit.GRAM),
         asks_for_expiry=True,
     )
-    update_parent(db, demo_id("Spaghetti"), settings)
+    update_parent(db, HOUSEHOLD_ID, demo_id("Spaghetti"), settings)
     assert "keep 2.5 kg" in text(browser.get("/").text)
     page = browser.get(f"/parents/{demo_id('Spaghetti')}").text
     assert "Keep at least 2.5 kg" in text(page)
@@ -274,7 +286,7 @@ def test_minimum_as_an_amount(browser: TestClient, db: Connection) -> None:
 
 def test_parent_without_products(browser: TestClient, db: Connection) -> None:
     parent = ParentCreate(id=uuid4(), name="Rice", default_location_id=PANTRY, minimum=THREE)
-    create_parent(db, parent)
+    create_parent(db, HOUSEHOLD_ID, parent)
     page = browser.get(f"/parents/{parent.id}").text
     assert "Rice 0 at home Keep at least 3" in text(page)
     assert "no products of this kind" in page

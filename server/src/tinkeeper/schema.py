@@ -2,24 +2,34 @@
 
 Written to work on PostgreSQL as well, although only SQLite is used and tested. The
 ``*_key`` columns hold the casefolded name, to compare names the same way everywhere.
+
+What belongs to a household has its ``household_id`` in every key, also in those that refer
+to it. The database itself then refuses a link between two households, and an id or a name
+used in one of them is free in all others. Every query has to name the household, see
+``in_household``. The tests check that.
 """
 
 from datetime import UTC, datetime
-from typing import Any, override
+from typing import Any, Final, override
+from uuid import UUID
 
 from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
     Column,
+    ColumnElement,
     Date,
     DateTime,
     Dialect,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
+    FromClause,
     Index,
     Integer,
     MetaData,
+    PrimaryKeyConstraint,
     String,
     Table,
     TypeDecorator,
@@ -59,13 +69,50 @@ metadata = MetaData(
     }
 )
 
+households = Table(
+    "households",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("name", String, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False),
+)
+
+
+ALL_HOUSEHOLDS: Final = {"all_households": True}
+"""Execution options for the few statements that are not about one household on purpose,
+such as finding out whose session this is."""
+
+
+def in_household(table: FromClause, household_id: UUID) -> ColumnElement[bool]:
+    return table.c.household_id == household_id
+
+
+def one(table: FromClause, household_id: UUID, row_id: UUID) -> ColumnElement[bool]:
+    """The condition for one row. The id alone could be one of another household."""
+    return in_household(table, household_id) & (table.c.id == row_id)
+
+
+def _household() -> Column[UUID]:
+    return Column("household_id", Uuid, nullable=False)
+
+
+def _refers_to(table: str, column: str, target: str = "id") -> ForeignKeyConstraint:
+    """To something in the same household."""
+    return ForeignKeyConstraint(
+        ["household_id", column], [f"{table}.household_id", f"{table}.{target}"]
+    )
+
+
+# User ids are unique on the whole server, because sessions and identities refer to them.
 users = Table(
     "users",
     metadata,
     Column("id", Uuid, primary_key=True),
+    Column("household_id", Uuid, ForeignKey("households.id"), nullable=False),
     Column("name", String, nullable=False),
     Column("is_admin", Boolean, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
+    UniqueConstraint("household_id", "id"),
 )
 
 identities = Table(
@@ -98,21 +145,28 @@ login_codes = Table(
 locations = Table(
     "locations",
     metadata,
-    Column("id", Uuid, primary_key=True),
+    Column("household_id", Uuid, ForeignKey("households.id"), nullable=False),
+    Column("id", Uuid, nullable=False),
     Column("name", String, nullable=False),
-    Column("name_key", String, nullable=False, unique=True),
+    Column("name_key", String, nullable=False),
+    PrimaryKeyConstraint("household_id", "id"),
+    UniqueConstraint("household_id", "name_key"),
 )
 
 parents = Table(
     "parents",
     metadata,
-    Column("id", Uuid, primary_key=True),
+    _household(),
+    Column("id", Uuid, nullable=False),
     Column("name", String, nullable=False),
-    Column("name_key", String, nullable=False, unique=True),
-    Column("default_location_id", Uuid, ForeignKey("locations.id"), nullable=False),
+    Column("name_key", String, nullable=False),
+    Column("default_location_id", Uuid, nullable=False),
     Column("asks_for_expiry", Boolean, nullable=False),
     Column("minimum_value", Float),
     Column("minimum_unit", String),
+    PrimaryKeyConstraint("household_id", "id"),
+    UniqueConstraint("household_id", "name_key"),
+    _refers_to("locations", "default_location_id"),
     CheckConstraint("minimum_value > 0", name="minimum_value"),
     CheckConstraint("minimum_unit IN ('items', 'g', 'ml')", name="minimum_unit"),
     CheckConstraint("(minimum_value IS NULL) = (minimum_unit IS NULL)", name="minimum"),
@@ -121,34 +175,45 @@ parents = Table(
 products = Table(
     "products",
     metadata,
-    Column("id", Uuid, primary_key=True),
-    Column("parent_id", Uuid, ForeignKey("parents.id"), nullable=False, index=True),
+    _household(),
+    Column("id", Uuid, nullable=False),
+    Column("parent_id", Uuid, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
+    PrimaryKeyConstraint("household_id", "id"),
+    _refers_to("parents", "parent_id"),
+    Index("ix_products_parent", "household_id", "parent_id"),
 )
 
 # The first barcode of a product is the one with the lowest position.
 barcodes = Table(
     "barcodes",
     metadata,
-    Column("code", String, primary_key=True),
-    Column("product_id", Uuid, ForeignKey("products.id"), nullable=False),
+    _household(),
+    Column("code", String, nullable=False),
+    Column("product_id", Uuid, nullable=False),
     Column("position", Integer, nullable=False),
     Column("items_per_scan", Integer, nullable=False),
+    PrimaryKeyConstraint("household_id", "code"),
+    UniqueConstraint("household_id", "product_id", "position"),
+    _refers_to("products", "product_id"),
     CheckConstraint("items_per_scan > 0", name="items_per_scan"),
-    UniqueConstraint("product_id", "position"),
 )
 
 # No row: no local edit. A row with None, stored as a JSON null: deliberately empty.
 product_edits = Table(
     "product_edits",
     metadata,
-    Column("product_id", Uuid, ForeignKey("products.id"), primary_key=True),
-    Column("field", String, primary_key=True),
+    _household(),
+    Column("product_id", Uuid, nullable=False),
+    Column("field", String, nullable=False),
     Column("value", JSON, nullable=False),
+    PrimaryKeyConstraint("household_id", "product_id", "field"),
+    _refers_to("products", "product_id"),
 )
 
 # What a source said about a barcode, with its original values. No payload: not found.
 # Records of products in use stay here even when the Open Food Facts copy is rebuilt.
+# They are about barcodes, not about what anybody has, and all households share them.
 source_records = Table(
     "source_records",
     metadata,
@@ -163,16 +228,21 @@ source_records = Table(
 lots = Table(
     "lots",
     metadata,
-    Column("id", Uuid, primary_key=True),
-    Column("product_id", Uuid, ForeignKey("products.id"), nullable=False),
-    Column("location_id", Uuid, ForeignKey("locations.id"), nullable=False),
+    _household(),
+    Column("id", Uuid, nullable=False),
+    Column("product_id", Uuid, nullable=False),
+    Column("location_id", Uuid, nullable=False),
     Column("expires_on", Date),
     Column("count", Integer, nullable=False),
+    PrimaryKeyConstraint("household_id", "id"),
+    UniqueConstraint("household_id", "product_id", "location_id", "expires_on"),
+    _refers_to("products", "product_id"),
+    _refers_to("locations", "location_id"),
     CheckConstraint("count >= 0", name="count"),
-    UniqueConstraint("product_id", "location_id", "expires_on"),
 )
 Index(
     "ix_lots_without_date",
+    lots.c.household_id,
     lots.c.product_id,
     lots.c.location_id,
     unique=True,
@@ -185,25 +255,37 @@ events = Table(
     "events",
     metadata,
     Column("seq", Integer, primary_key=True),
-    Column("id", Uuid, nullable=False, unique=True),
+    _household(),
+    Column("id", Uuid, nullable=False),
     Column("type", String, nullable=False),
-    Column("product_id", Uuid, ForeignKey("products.id"), nullable=False),
-    Column("user_id", Uuid, ForeignKey("users.id"), nullable=False),
-    Column("undoes", Uuid, ForeignKey("events.id"), unique=True),
+    Column("product_id", Uuid, nullable=False),
+    Column("user_id", Uuid, nullable=False),
+    Column("undoes", Uuid),
     Column("request", JSON, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
+    UniqueConstraint("household_id", "id"),
+    UniqueConstraint("household_id", "undoes"),
+    _refers_to("products", "product_id"),
+    _refers_to("users", "user_id"),
+    _refers_to("events", "undoes"),
     CheckConstraint("type IN ('add', 'use', 'discard', 'move', 'correct', 'undo')", name="type"),
     CheckConstraint("(type = 'undo') = (undoes IS NOT NULL)", name="undo"),
-    Index("ix_events_product_id_seq", "product_id", "seq"),
+    Index("ix_events_household", "household_id", "seq"),
+    Index("ix_events_product", "household_id", "product_id", "seq"),
 )
 
 # A lot's count is always the sum of its changes. A move has two of them.
 event_changes = Table(
     "event_changes",
     metadata,
-    Column("event_id", Uuid, ForeignKey("events.id"), primary_key=True),
-    Column("lot_id", Uuid, ForeignKey("lots.id"), primary_key=True, index=True),
+    _household(),
+    Column("event_id", Uuid, nullable=False),
+    Column("lot_id", Uuid, nullable=False),
     Column("delta", Integer, nullable=False),
+    PrimaryKeyConstraint("household_id", "event_id", "lot_id"),
+    _refers_to("events", "event_id"),
+    _refers_to("lots", "lot_id"),
+    Index("ix_event_changes_lot", "household_id", "lot_id"),
     CheckConstraint("delta <> 0", name="delta"),
 )
 
@@ -211,14 +293,20 @@ event_changes = Table(
 inbox = Table(
     "inbox",
     metadata,
-    Column("id", Uuid, primary_key=True),
+    _household(),
+    Column("id", Uuid, nullable=False),
     Column("code", String, nullable=False),
     Column("scans", Integer, nullable=False),
-    Column("location_id", Uuid, ForeignKey("locations.id")),
+    Column("location_id", Uuid),
     Column("expires_on", Date),
-    Column("user_id", Uuid, ForeignKey("users.id"), nullable=False),
+    Column("user_id", Uuid, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
-    Column("event_id", Uuid, ForeignKey("events.id"), unique=True),
+    Column("event_id", Uuid),
     Column("discarded_at", UtcDateTime),
+    PrimaryKeyConstraint("household_id", "id"),
+    UniqueConstraint("household_id", "event_id"),
+    _refers_to("locations", "location_id"),
+    _refers_to("users", "user_id"),
+    _refers_to("events", "event_id"),
     CheckConstraint("scans > 0", name="scans"),
 )

@@ -53,61 +53,61 @@ def get_me(session: ApiSession) -> User:
 
 @router.get("/stock")
 def get_stock(db: Db, session: ApiSession) -> Stock:
-    return stock.get_stock(db)
+    return stock.get_stock(db, session.household_id)
 
 
 @router.post("/locations")
 def create_location(db: Db, session: ApiSession, body: LocationCreate) -> Location:
-    return stock.create_location(db, body)
+    return stock.create_location(db, session.household_id, body)
 
 
 @router.get("/parents")
 def search_parents(
     db: Db, session: ApiSession, query: Annotated[str, Query(max_length=200)] = ""
 ) -> list[ParentSummary]:
-    return stock.search_parents(db, query)
+    return stock.search_parents(db, session.household_id, query)
 
 
 @router.post("/parents")
 def create_parent(db: Db, session: ApiSession, body: ParentCreate) -> ParentSummary:
-    return stock.create_parent(db, body)
+    return stock.create_parent(db, session.household_id, body)
 
 
 @router.get("/parents/{parent_id}")
 def get_parent(db: Db, session: ApiSession, parent_id: UUID) -> ParentDetail:
-    return stock.get_parent(db, parent_id)
+    return stock.get_parent(db, session.household_id, parent_id)
 
 
 @router.put("/parents/{parent_id}")
 def update_parent(
     db: Db, session: ApiSession, parent_id: UUID, body: ParentUpdate
 ) -> ParentSummary:
-    return stock.update_parent(db, parent_id, body)
+    return stock.update_parent(db, session.household_id, parent_id, body)
 
 
 @router.post("/parents/{parent_id}/merge")
 def merge_parent(db: Db, session: ApiSession, parent_id: UUID, body: ParentMerge) -> ParentSummary:
-    return stock.merge_parent(db, parent_id, body)
+    return stock.merge_parent(db, session.household_id, parent_id, body)
 
 
 @router.post("/products")
 def create_product(db: Db, session: ApiSession, body: ProductCreate) -> Product:
-    return products.create_product(db, body)
+    return products.create_product(db, session.household_id, body)
 
 
 @router.patch("/products/{product_id}")
 def update_product(db: Db, session: ApiSession, product_id: UUID, body: ProductUpdate) -> Product:
-    return products.update_product(db, product_id, body)
+    return products.update_product(db, session.household_id, product_id, body)
 
 
 @router.post("/products/{product_id}/barcodes")
 def add_barcode(db: Db, session: ApiSession, product_id: UUID, body: Barcode) -> Product:
-    return products.add_barcode(db, product_id, body)
+    return products.add_barcode(db, session.household_id, product_id, body)
 
 
 @router.get("/barcodes/{code}")
 def look_up_barcode(db: Db, settings: AppSettings, session: ApiSession, code: str) -> BarcodeLookup:
-    return products.look_up(db, settings, code)
+    return products.look_up(db, session.household_id, settings, code)
 
 
 @router.get("/pictures/{code}", response_class=FileResponse)
@@ -117,7 +117,7 @@ def get_picture(db: Db, settings: AppSettings, session: ApiSession, code: str) -
 
 @router.post("/events")
 def record_event(db: Db, session: ApiSession, body: EventRequest) -> EventResult:
-    return stock.record_event(db, session.user, body)
+    return stock.record_event(db, session.household_id, session.user, body)
 
 
 @router.get("/events")
@@ -127,26 +127,26 @@ def get_history(
     before: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> History:
-    return stock.get_history(db, before, limit)
+    return stock.get_history(db, session.household_id, before, limit)
 
 
 @router.get("/inbox")
 def list_inbox(db: Db, session: ApiSession) -> list[InboxItem]:
-    return stock.list_inbox(db)
+    return stock.list_inbox(db, session.household_id)
 
 
 @router.post("/inbox")
 def add_to_inbox(db: Db, session: ApiSession, body: InboxCreate) -> InboxItem:
-    return stock.add_to_inbox(db, session.user, body)
+    return stock.add_to_inbox(db, session.household_id, session.user, body)
 
 
 @router.post("/inbox/{item_id}/resolve")
 def resolve_inbox_item(
     db: Db, session: ApiSession, item_id: UUID, body: InboxResolve
 ) -> EventResult:
-    return stock.resolve_inbox_item(db, session.user, item_id, body)
+    return stock.resolve_inbox_item(db, session.household_id, session.user, item_id, body)
 
 
 @router.delete("/inbox/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def discard_inbox_item(db: Db, session: ApiSession, item_id: UUID) -> None:
-    stock.discard_inbox_item(db, item_id)
+    stock.discard_inbox_item(db, session.household_id, item_id)

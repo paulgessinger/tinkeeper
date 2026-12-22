@@ -1,0 +1,136 @@
+"""Refuses statements that could touch the data of another household.
+
+Every household table in a statement has to be tied to one household: by comparing its
+``household_id`` with a value, or with that of another table that is tied to one. Inserts are
+not checked, because the column cannot be empty.
+"""
+
+import sys
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, cast
+
+from sqlalchemy import BindParameter, Engine, event
+from sqlalchemy.sql import operators
+from sqlalchemy.sql.elements import BinaryExpression, BooleanClauseList, ColumnClause, Grouping
+from sqlalchemy.sql.selectable import Alias, FromClause, Join, Select, TableClause
+from sqlalchemy.sql.visitors import Visitable
+
+import tinkeeper
+from tinkeeper.schema import ALL_HOUSEHOLDS
+
+SOURCE = str(Path(tinkeeper.__file__).parent)
+TESTS = str(Path(__file__).parent)
+
+
+class Unscoped(AssertionError):
+    pass
+
+
+def check(statement: Any) -> None:
+    if not isinstance(statement, Visitable) or ALL_HOUSEHOLDS.items() <= _options(statement):
+        return
+    _walk(statement, frozenset())
+
+
+def _options(statement: Any) -> Any:
+    return statement.get_execution_options().items()
+
+
+def _walk(element: Any, outer: frozenset[FromClause]) -> None:
+    tables, conditions = _parts(element)
+    # A subquery can refer to tables around it, which are checked there.
+    own = (tables - outer) or tables
+    if own:
+        _check_tables(element, own, conditions, outer)
+    for child in element.get_children():
+        _walk(child, outer | tables)
+
+
+def _parts(element: Any) -> tuple[frozenset[FromClause], list[Any]]:
+    if isinstance(element, Select):
+        select = cast(Select[Any], element)
+        sources, where = list(select.get_final_froms()), select.whereclause
+    elif getattr(element, "is_update", False) or getattr(element, "is_delete", False):
+        sources, where = [element.table], element.whereclause
+    else:
+        return frozenset(), []
+    tables: set[FromClause] = set()
+    conditions = list(_conjuncts(where))
+    while sources:
+        source = sources.pop()
+        if isinstance(source, Join):
+            sources += [source.left, source.right]
+            # The condition of an outer join limits its right side only. The left side has to
+            # be tied by something else, which it is, or it would not be tied to the right.
+            conditions += _conjuncts(source.onclause)
+        elif isinstance(source, TableClause | Alias):
+            tables.add(cast(FromClause, source))
+    return frozenset(tables), conditions
+
+
+def _conjuncts(condition: Any) -> Iterator[Any]:
+    """What always has to be true. Something inside an OR does not count."""
+    if isinstance(condition, Grouping):
+        yield from _conjuncts(cast(Any, condition).element)
+    elif isinstance(condition, BooleanClauseList) and condition.operator is operators.and_:
+        for clause in condition.clauses:
+            yield from _conjuncts(clause)
+    elif condition is not None:
+        yield condition
+
+
+def _check_tables(
+    element: Any, tables: frozenset[FromClause], conditions: list[Any], outer: frozenset[FromClause]
+) -> None:
+    waiting = {table for table in tables if "household_id" in table.c}
+    pairs: list[tuple[FromClause, object]] = []
+    for condition in conditions:
+        if isinstance(condition, BinaryExpression) and condition.operator is operators.eq:
+            sides = [cast(Any, condition).left, cast(Any, condition).right]
+            for this, other in (sides, sides[::-1]):
+                if _is_household(this):
+                    tied = other.table if _is_household(other) else None
+                    if tied is not None or isinstance(other, BindParameter):
+                        pairs.append((this.table, tied))
+    done = True
+    while done:
+        done = {
+            table
+            for table, tied in pairs
+            if table in waiting
+            and (tied is None or (tied not in waiting and tied in tables | outer))
+        }
+        waiting -= done
+    if waiting:
+        names = ", ".join(sorted(str(table) for table in waiting))
+        raise Unscoped(f"Not limited to one household: {names}\n{element}")
+
+
+def _is_household(side: Any) -> bool:
+    return isinstance(side, ColumnClause) and side.name == "household_id"
+
+
+def _is_from_the_server() -> bool:
+    """Tests may look at everything."""
+    frame = sys._getframe(1)  # pyright: ignore[reportPrivateUsage]
+    while frame is not None:
+        name = frame.f_code.co_filename
+        if name != __file__ and name.startswith((SOURCE, TESTS)):
+            return name.startswith(SOURCE)
+        frame = frame.f_back
+    return False
+
+
+@contextmanager
+def refuse_unscoped_statements() -> Generator[None]:
+    def before_execute(_db: object, statement: Any, *_: object) -> None:
+        if _is_from_the_server():
+            check(statement)
+
+    event.listen(Engine, "before_execute", before_execute)
+    try:
+        yield
+    finally:
+        event.remove(Engine, "before_execute", before_execute)

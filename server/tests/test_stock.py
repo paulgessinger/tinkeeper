@@ -11,7 +11,7 @@ from sqlalchemy import Connection, event, insert, update
 
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
-from tinkeeper.demo import CELLAR, FREEZER, PANTRY, demo_id
+from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, demo_id
 from tinkeeper.schema import lots, parents, products
 
 
@@ -120,6 +120,7 @@ def test_number_of_queries_is_fixed(
             name = f"parent {number}"
             db.execute(
                 insert(parents).values(
+                    household_id=HOUSEHOLD_ID,
                     id=parent_id,
                     name=name,
                     name_key=name,
@@ -128,10 +129,18 @@ def test_number_of_queries_is_fixed(
                 )
             )
             db.execute(
-                insert(products).values(id=product_id, parent_id=parent_id, created_at=now())
+                insert(products).values(
+                    household_id=HOUSEHOLD_ID, id=product_id, parent_id=parent_id, created_at=now()
+                )
             )
             db.execute(
-                insert(lots).values(id=uuid4(), product_id=product_id, location_id=PANTRY, count=1)
+                insert(lots).values(
+                    household_id=HOUSEHOLD_ID,
+                    id=uuid4(),
+                    product_id=product_id,
+                    location_id=PANTRY,
+                    count=1,
+                )
             )
     statements.clear()
     assert len(client.get("/api/v1/stock").json()["parents"]) == 29
@@ -322,7 +331,12 @@ def test_products_named_after_their_parent_keep_the_name(
     product_id = uuid4()
     with transaction(db):
         db.execute(
-            insert(products).values(id=product_id, parent_id=demo_id("Eggs"), created_at=now())
+            insert(products).values(
+                household_id=HOUSEHOLD_ID,
+                id=product_id,
+                parent_id=demo_id("Eggs"),
+                created_at=now(),
+            )
         )
     merge(client, "Eggs", "Chickpeas")
     detail = client.get(f"/api/v1/parents/{demo_id('Chickpeas')}").json()

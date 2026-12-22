@@ -14,11 +14,12 @@ from pydantic import ValidationError
 from sqlalchemy import Connection
 
 from tinkeeper import admin, auth, offcopy, presentation, stock
-from tinkeeper.auth import DEV_ISSUER, SESSION_COOKIE, Identity, SignedIn, WebAdmin, WebSession
+from tinkeeper.auth import SESSION_COOKIE, SignedIn, WebAdmin, WebSession
 from tinkeeper.clock import local, today
 from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.households import household_names
 from tinkeeper.models import LocationCreate, Package, PackageShape, Product
 from tinkeeper.oidc import LoginAttempt, Oidc
 from tinkeeper.schema import events
@@ -125,15 +126,15 @@ def finish_login(
     db: Connection,
     settings: Settings,
     target: AppLogin | None,
-    identity: Identity,
+    user_id: UUID,
 ) -> Response:
     """The end of every login method, once it is known who is signing in."""
     if target is not None:
-        code = auth.start_app_login(db, identity, target.code_challenge)
+        code = auth.start_app_login(db, user_id, target.code_challenge)
         query = urlencode({"code": code, "state": target.state})
         response = RedirectResponse(f"{APP_CALLBACK}?{query}", status.HTTP_303_SEE_OTHER)
     else:
-        token = auth.start_web_session(db, identity, settings.web_session_lifetime)
+        token = auth.start_web_session(db, user_id, settings.web_session_lifetime)
         response = RedirectResponse("/", status.HTTP_303_SEE_OTHER)
         response.set_cookie(
             SESSION_COOKIE,
@@ -148,11 +149,11 @@ def finish_login(
 
 
 @router.get("/login")
-def login_page(request: Request, settings: AppSettings, target: LoginTarget) -> Response:
+def login_page(request: Request, db: Db, settings: AppSettings, target: LoginTarget) -> Response:
     if problem := _login_problem(request, settings, target):
         return problem
     if settings.dev_login:
-        return _dev_login_page(request)
+        return _dev_login_page(request, db)
     if target is not None:
         # The app has its own button, so nobody has to press another one.
         return RedirectResponse(f"/login/start?{request.url.query}", status.HTTP_303_SEE_OTHER)
@@ -212,7 +213,8 @@ def oidc_callback(request: Request, db: Db, settings: AppSettings, oidc: Oidc) -
         except TinkeeperError as error:
             response = _login_page(request, settings, error.message, attempt)
         else:
-            response = finish_login(request, db, settings, _app_login(attempt), identity)
+            user_id = auth.oidc_user(db, identity)
+            response = finish_login(request, db, settings, _app_login(attempt), user_id)
     response.delete_cookie(LOGIN_COOKIE, path="/login", httponly=True, samesite="lax")
     return response
 
@@ -235,6 +237,7 @@ def dev_login(
     settings: AppSettings,
     target: LoginTarget,
     name: Annotated[str, Form()] = "",
+    household: Annotated[str, Form()] = "",
     is_admin: Annotated[bool, Form()] = False,
 ) -> Response:
     if problem := _login_problem(request, settings, target):
@@ -242,11 +245,11 @@ def dev_login(
     if not settings.dev_login:
         raise HTTPException(status.HTTP_405_METHOD_NOT_ALLOWED, "This login is switched off")
     assert not isinstance(target, InvalidLogin)
-    name = name.strip()
-    if not 1 <= len(name) <= 200:
-        return _dev_login_page(request, "Enter a name of up to 200 characters.")
-    identity = Identity(DEV_ISSUER, name.casefold(), name, is_admin)
-    return finish_login(request, db, settings, target, identity)
+    name, household = name.strip(), household.strip()
+    if not 1 <= len(name) <= 200 or not 1 <= len(household) <= 200:
+        return _dev_login_page(request, db, "Enter names of up to 200 characters.")
+    user_id = auth.dev_user(db, name, household, is_admin=is_admin)
+    return finish_login(request, db, settings, target, user_id)
 
 
 @router.post("/logout", dependencies=FROM_THIS_SITE)
@@ -268,12 +271,12 @@ def home(
     location: UUID | None = None,
 ) -> Response:
     """Search, low stock or one location. Search comes first, because it covers everything."""
-    everything = stock.get_stock(db)
+    everything = stock.get_stock(db, session.household_id)
     names = {place.id: place.name for place in everything.locations}
     query = q.strip()
     parents = everything.parents
     if query:
-        parents = stock.search_parents(db, query)
+        parents = stock.search_parents(db, session.household_id, query)
     elif low:
         parents = [parent for parent in parents if parent.is_low]
     elif location is not None:
@@ -300,14 +303,14 @@ def home(
 
 @router.get("/parents/{parent_id}")
 def parent_page(request: Request, db: Db, session: WebSession, parent_id: UUID) -> Response:
-    detail = stock.get_parent(db, parent_id)
+    detail = stock.get_parent(db, session.household_id, parent_id)
     in_parent = events.c.product_id.in_([product.id for product in detail.products])
     context: dict[str, object] = {
         "parent": detail.parent,
         "products": [_product_view(product) for product in detail.products],
         "total_size": presentation.total_size(detail.products),
-        "names": {place.id: place.name for place in admin.list_locations(db)},
-        "changes": stock.find_events(db, in_parent, LATEST_CHANGES),
+        "names": {place.id: place.name for place in admin.list_locations(db, session.household_id)},
+        "changes": stock.find_events(db, session.household_id, in_parent, LATEST_CHANGES),
         "today": today(),
     }
     return _page(request, "parent.html", context, session=session)
@@ -317,7 +320,7 @@ def parent_page(request: Request, db: Db, session: WebSession, parent_id: UUID) 
 def history_page(
     request: Request, db: Db, session: WebSession, before: UUID | None = None
 ) -> Response:
-    history = stock.get_history(db, before, HISTORY_PAGE)
+    history = stock.get_history(db, session.household_id, before, HISTORY_PAGE)
     context: dict[str, object] = {
         "days": presentation.by_day(history.events),
         "next_before": history.next_before,
@@ -360,7 +363,7 @@ def add_location(
     name: Annotated[str, Form()] = "",
 ) -> Response:
     try:
-        stock.create_location(db, _location(uuid4(), name))
+        stock.create_location(db, session.household_id, _location(uuid4(), name))
     except TinkeeperError as error:
         return _settings_page(request, db, settings, session, _Problem(error, None, name))
     return _done("location-added")
@@ -376,7 +379,9 @@ def rename_location(
     name: Annotated[str, Form()] = "",
 ) -> Response:
     try:
-        admin.rename_location(db, location_id, _location(location_id, name).name)
+        admin.rename_location(
+            db, session.household_id, location_id, _location(location_id, name).name
+        )
     except TinkeeperError as error:
         if error.code == ErrorCode.NOT_FOUND:
             raise
@@ -389,7 +394,7 @@ def delete_location(
     request: Request, db: Db, settings: AppSettings, session: WebAdmin, location_id: UUID
 ) -> Response:
     try:
-        admin.delete_location(db, location_id)
+        admin.delete_location(db, session.household_id, location_id)
     except admin.LocationInUse as error:
         return _settings_page(request, db, settings, session, _Problem(error))
     return _done("location-deleted")
@@ -397,7 +402,7 @@ def delete_location(
 
 @router.post("/settings/users/{user_id}/end-sessions", dependencies=FROM_THIS_SITE)
 def end_sessions(db: Db, session: WebAdmin, user_id: UUID) -> Response:
-    admin.end_sessions(db, user_id)
+    admin.end_sessions(db, session.household_id, user_id)
     return _done("sessions-ended")
 
 
@@ -441,8 +446,8 @@ def _settings_page(
     done: str | None = None,
 ) -> Response:
     context: dict[str, object] = {
-        "locations": admin.list_locations(db),
-        "users": admin.list_users(db),
+        "locations": admin.list_locations(db, session.household_id),
+        "users": admin.list_users(db, session.household_id),
         "admin_groups": sorted(settings.oidc_admin_groups),
         "dev_login": settings.dev_login,
         "copy": offcopy.read_status(settings) if settings.openfoodfacts_copy else None,
@@ -522,8 +527,9 @@ def _login_page(
     return _page(request, "login.html", context, status_code or (400 if message else 200))
 
 
-def _dev_login_page(request: Request, error: str | None = None) -> Response:
-    return _page(request, "dev_login.html", {"error": error}, 422 if error else 200)
+def _dev_login_page(request: Request, db: Connection, error: str | None = None) -> Response:
+    context: dict[str, object] = {"error": error, "households": household_names(db) or ["Home"]}
+    return _page(request, "dev_login.html", context, 422 if error else 200)
 
 
 def _page(

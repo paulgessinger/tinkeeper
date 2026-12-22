@@ -14,7 +14,7 @@ from tinkeeper import demo, openfoodfacts
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import open_database, transaction
-from tinkeeper.demo import demo_id
+from tinkeeper.demo import HOUSEHOLD_ID, demo_id
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
     Barcode,
@@ -75,6 +75,7 @@ def add_parent(db: Connection, name: str) -> UUID:
     with transaction(db):
         db.execute(
             insert(parents).values(
+                household_id=HOUSEHOLD_ID,
                 id=parent_id,
                 name=name,
                 name_key=name.casefold(),
@@ -86,7 +87,7 @@ def add_parent(db: Connection, name: str) -> UUID:
 
 
 def test_known(db: Connection, settings: Settings, upstream: Upstream) -> None:
-    result = look_up(db, settings, KNOWN)
+    result = look_up(db, HOUSEHOLD_ID, settings, KNOWN)
     assert result.status == LookupStatus.KNOWN
     assert result.product and result.product.display_name == "Peeled tomatoes"
     assert result.info is None
@@ -95,7 +96,7 @@ def test_known(db: Connection, settings: Settings, upstream: Upstream) -> None:
 
 def test_found_is_stored(db: Connection, settings: Settings, upstream: Upstream) -> None:
     for scanned in (NUTELLA, f"0{NUTELLA}"):
-        result = look_up(db, settings, scanned)
+        result = look_up(db, HOUSEHOLD_ID, settings, scanned)
         assert (result.code, result.status) == (NUTELLA, LookupStatus.FOUND)
         assert result.info and result.info.name == "Nutella"
         assert result.suggested_parent is None
@@ -106,9 +107,9 @@ def test_found_is_stored(db: Connection, settings: Settings, upstream: Upstream)
 
 
 def test_shop_internal(db: Connection, settings: Settings, upstream: Upstream) -> None:
-    assert look_up(db, settings, "2012345678903").status == LookupStatus.SHOP_INTERNAL
+    assert look_up(db, HOUSEHOLD_ID, settings, "2012345678903").status == LookupStatus.SHOP_INTERNAL
     with pytest.raises(TinkeeperError) as error:
-        look_up(db, settings, "123")
+        look_up(db, HOUSEHOLD_ID, settings, "123")
     assert error.value.code == ErrorCode.INVALID_BARCODE
     assert upstream.requests == []
     assert db.execute(select(source_records)).all() == []
@@ -119,42 +120,42 @@ def test_not_found_is_asked_again_after_a_week(
 ) -> None:
     for days, requests in ((0, 1), (6, 1), (7, 2)):
         age(db, days)
-        assert look_up(db, settings, UNKNOWN).status == LookupStatus.NOT_FOUND
+        assert look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).status == LookupStatus.NOT_FOUND
         assert len(upstream.requests) == requests
     age(db, 7)
     upstream.answers[UNKNOWN] = {"status": 1, "product": {"product_name": "New"}}
-    assert look_up(db, settings, UNKNOWN).status == LookupStatus.FOUND
+    assert look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).status == LookupStatus.FOUND
 
 
 def test_record_without_information(db: Connection, settings: Settings, upstream: Upstream) -> None:
     upstream.answers[UNKNOWN] = {"status": 1, "product": {"code": UNKNOWN}}
-    assert look_up(db, settings, UNKNOWN).status == LookupStatus.NOT_FOUND
+    assert look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).status == LookupStatus.NOT_FOUND
 
 
 def test_errors_are_not_stored(db: Connection, settings: Settings, upstream: Upstream) -> None:
     upstream.down = True
-    assert look_up(db, settings, NUTELLA).status == LookupStatus.UNAVAILABLE
+    assert look_up(db, HOUSEHOLD_ID, settings, NUTELLA).status == LookupStatus.UNAVAILABLE
     assert db.execute(select(source_records)).all() == []
 
 
 def test_records_are_refreshed(db: Connection, settings: Settings, upstream: Upstream) -> None:
-    look_up(db, settings, NUTELLA)
+    look_up(db, HOUSEHOLD_ID, settings, NUTELLA)
     age(db, 29)
-    look_up(db, settings, NUTELLA)
+    look_up(db, HOUSEHOLD_ID, settings, NUTELLA)
     assert len(upstream.requests) == 1
 
     age(db, 30)
     upstream.answers[NUTELLA] = {"status": 1, "product": {"product_name": "Renamed"}}
-    result = look_up(db, settings, NUTELLA)
+    result = look_up(db, HOUSEHOLD_ID, settings, NUTELLA)
     assert result.info == ProductInfo(name="Renamed")
 
     # Neither a failure nor a removal upstream loses what is stored.
     age(db, 30)
     upstream.answers[NUTELLA] = {"status": 0}
-    assert look_up(db, settings, NUTELLA).info == result.info
+    assert look_up(db, HOUSEHOLD_ID, settings, NUTELLA).info == result.info
     age(db, 30)
     upstream.down = True
-    assert look_up(db, settings, NUTELLA).info == result.info
+    assert look_up(db, HOUSEHOLD_ID, settings, NUTELLA).info == result.info
     assert len(upstream.requests) == 4
 
 
@@ -169,57 +170,62 @@ def test_database_is_free_while_waiting(
         with engine.connect() as other:
             create_product(
                 other,
+                HOUSEHOLD_ID,
                 ProductCreate(id=uuid4(), parent_id=demo_id("Eggs"), barcode=Barcode(code=NUTELLA)),
             )
 
     upstream.meanwhile = create
-    result = look_up(db, settings, NUTELLA)
+    result = look_up(db, HOUSEHOLD_ID, settings, NUTELLA)
     engine.dispose()
     assert result.status == LookupStatus.KNOWN
     assert result.product and result.product.info.name == "Nutella"
 
 
 def test_suggests_parent_by_category(db: Connection, settings: Settings) -> None:
-    parent = look_up(db, settings, SPAGHETTI).suggested_parent
+    parent = look_up(db, HOUSEHOLD_ID, settings, SPAGHETTI).suggested_parent
     assert parent == ParentRef(id=demo_id("Spaghetti"), name="Spaghetti")
 
 
 def test_suggests_parent_by_name(db: Connection, settings: Settings) -> None:
     add_parent(db, "Hazelnut spreads")
     parent_id = add_parent(db, "NUTELLA")
-    parent = look_up(db, settings, NUTELLA).suggested_parent
+    parent = look_up(db, HOUSEHOLD_ID, settings, NUTELLA).suggested_parent
     assert parent and parent.id == parent_id
 
 
 def test_suggests_parent_of_similar_product(
     db: Connection, settings: Settings, upstream: Upstream
 ) -> None:
-    look_up(db, settings, NUTELLA)
+    look_up(db, HOUSEHOLD_ID, settings, NUTELLA)
     parent_id = add_parent(db, "Breakfast")
     request = ProductCreate(id=uuid4(), parent_id=parent_id, barcode=Barcode(code=NUTELLA))
-    create_product(db, request)
+    create_product(db, HOUSEHOLD_ID, request)
     tags = json.loads((RECORDED / f"{NUTELLA}.json").read_text("utf-8"))["product"][
         "categories_tags"
     ]
     upstream.answers[UNKNOWN] = {"status": 1, "product": {"categories_tags": tags}}
-    parent = look_up(db, settings, UNKNOWN).suggested_parent
+    parent = look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).suggested_parent
     assert parent and parent.id == parent_id
 
     # Two parents with such products: in doubt.
-    info = look_up(db, settings, UNKNOWN).info
+    info = look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).info
     assert info
     edits = ProductInfo(categories=info.categories)
-    create_product(db, ProductCreate(id=uuid4(), parent_id=demo_id("Eggs"), edits=edits))
-    assert look_up(db, settings, UNKNOWN).suggested_parent is None
+    create_product(
+        db, HOUSEHOLD_ID, ProductCreate(id=uuid4(), parent_id=demo_id("Eggs"), edits=edits)
+    )
+    assert look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).suggested_parent is None
 
 
 def test_wide_category_suggests_nothing(
     db: Connection, settings: Settings, upstream: Upstream
 ) -> None:
     edits = ProductInfo(categories=["Beverages"])
-    create_product(db, ProductCreate(id=uuid4(), parent_id=demo_id("Eggs"), edits=edits))
+    create_product(
+        db, HOUSEHOLD_ID, ProductCreate(id=uuid4(), parent_id=demo_id("Eggs"), edits=edits)
+    )
     upstream.answers[UNKNOWN] = {"status": 1, "product": {"categories_tags": ["en:beverages"]}}
-    assert look_up(db, settings, UNKNOWN).suggested_parent is None
+    assert look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).suggested_parent is None
 
 
 def test_picture(client: TestClient, settings: Settings, upstream: Upstream) -> None:

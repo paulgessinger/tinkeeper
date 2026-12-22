@@ -28,7 +28,16 @@ from tinkeeper.models import (
     ProductInfo,
     ProductUpdate,
 )
-from tinkeeper.schema import barcodes, lots, parents, product_edits, products, source_records
+from tinkeeper.schema import (
+    barcodes,
+    in_household,
+    lots,
+    one,
+    parents,
+    product_edits,
+    products,
+    source_records,
+)
 
 # How long an answer of Open Food Facts is used before asking again.
 RECORD_LIFETIME = timedelta(days=30)
@@ -59,20 +68,22 @@ def stored_info(db: Connection, codes: Collection[str]) -> dict[str, ProductInfo
     return {row.code: openfoodfacts.to_product_info(row.code, row.payload) for row in rows}
 
 
-def get_products(db: Connection, product_ids: Collection[UUID]) -> list[Product]:
+def get_products(
+    db: Connection, household_id: UUID, product_ids: Collection[UUID]
+) -> list[Product]:
     """In the order given. Only reads what is stored here, never asks a source."""
     parent_of = {
         row.id: ParentRef(id=row.parent_id, name=row.parent_name)
         for row in db.execute(
             select(products.c.id, products.c.parent_id, parents.c.name.label("parent_name"))
             .join_from(products, parents)
-            .where(products.c.id.in_(product_ids))
+            .where(in_household(products, household_id), products.c.id.in_(product_ids))
         )
     }
     barcodes_of: defaultdict[UUID, list[Barcode]] = defaultdict(list)
     for row in db.execute(
         select(barcodes)
-        .where(barcodes.c.product_id.in_(product_ids))
+        .where(in_household(barcodes, household_id), barcodes.c.product_id.in_(product_ids))
         .order_by(barcodes.c.product_id, barcodes.c.position)
     ):
         barcodes_of[row.product_id].append(
@@ -81,12 +92,20 @@ def get_products(db: Connection, product_ids: Collection[UUID]) -> list[Product]
     lots_of: defaultdict[UUID, list[Lot]] = defaultdict(list)
     for row in db.execute(
         select(lots)
-        .where(lots.c.product_id.in_(product_ids), lots.c.count > 0)
+        .where(
+            in_household(lots, household_id),
+            lots.c.product_id.in_(product_ids),
+            lots.c.count > 0,
+        )
         .order_by(lots.c.expires_on.is_(None), lots.c.expires_on, lots.c.id)
     ):
         lots_of[row.product_id].append(Lot.model_validate(row, from_attributes=True))
     edits_of: defaultdict[UUID, dict[str, Any]] = defaultdict(dict)
-    for row in db.execute(select(product_edits).where(product_edits.c.product_id.in_(product_ids))):
+    for row in db.execute(
+        select(product_edits).where(
+            in_household(product_edits, household_id), product_edits.c.product_id.in_(product_ids)
+        )
+    ):
         edits_of[row.product_id][row.field] = row.value
     source_of = stored_info(db, [codes[0].code for codes in barcodes_of.values()])
 
@@ -114,28 +133,37 @@ def get_products(db: Connection, product_ids: Collection[UUID]) -> list[Product]
     return result
 
 
-def create_product(db: Connection, request: ProductCreate) -> Product:
+def all_product_ids(db: Connection, household_id: UUID) -> Sequence[UUID]:
+    return db.scalars(select(products.c.id).where(in_household(products, household_id))).all()
+
+
+def create_product(db: Connection, household_id: UUID, request: ProductCreate) -> Product:
     edits = _edits(request.edits)
     barcode = _checked(request.barcode) if request.barcode else None
     with transaction(db):
-        _require_parent(db, request.parent_id)
+        _require_parent(db, household_id, request.parent_id)
         try:
             with db.begin_nested():
                 db.execute(
                     insert(products).values(
-                        id=request.id, parent_id=request.parent_id, created_at=now()
+                        household_id=household_id,
+                        id=request.id,
+                        parent_id=request.parent_id,
+                        created_at=now(),
                     )
                 )
         except IntegrityError:
             # Sent again. The product may have been changed since, so do not compare it.
-            return get_products(db, [request.id])[0]
-        _store_edits(db, request.id, edits)
+            return get_products(db, household_id, [request.id])[0]
+        _store_edits(db, household_id, request.id, edits)
         if barcode:
-            _store_barcode(db, request.id, barcode)
-        return get_products(db, [request.id])[0]
+            _store_barcode(db, household_id, request.id, barcode)
+        return get_products(db, household_id, [request.id])[0]
 
 
-def update_product(db: Connection, product_id: UUID, request: ProductUpdate) -> Product:
+def update_product(
+    db: Connection, household_id: UUID, product_id: UUID, request: ProductUpdate
+) -> Product:
     edits = _edits(request.edits)
     clear, reset = set(request.clear), set(request.reset)
     if clear & reset or (clear | reset) & set(edits):
@@ -143,47 +171,54 @@ def update_product(db: Connection, product_id: UUID, request: ProductUpdate) -> 
             ErrorCode.INVALID_REQUEST, "A field can only be set, cleared or reset, not several"
         )
     with transaction(db):
-        _require_product(db, product_id)
+        _require_product(db, household_id, product_id)
         if request.parent_id is not None:
-            _require_parent(db, request.parent_id)
+            _require_parent(db, household_id, request.parent_id)
             db.execute(
                 update(products)
-                .where(products.c.id == product_id)
+                .where(one(products, household_id, product_id))
                 .values(parent_id=request.parent_id)
             )
         changed = [*edits, *clear, *reset]
         db.execute(
             delete(product_edits).where(
-                product_edits.c.product_id == product_id, product_edits.c.field.in_(changed)
+                in_household(product_edits, household_id),
+                product_edits.c.product_id == product_id,
+                product_edits.c.field.in_(changed),
             )
         )
-        _store_edits(db, product_id, edits | dict.fromkeys(clear))
-        return get_products(db, [product_id])[0]
+        _store_edits(db, household_id, product_id, edits | dict.fromkeys(clear))
+        return get_products(db, household_id, [product_id])[0]
 
 
-def rename_product(db: Connection, product_id: UUID, name: str) -> None:
+def rename_product(db: Connection, household_id: UUID, product_id: UUID, name: str) -> None:
     """Within the caller's transaction."""
-    this = (product_edits.c.product_id == product_id) & (product_edits.c.field == ProductField.NAME)
-    db.execute(delete(product_edits).where(this))
-    _store_edits(db, product_id, {ProductField.NAME.value: name})
+    db.execute(
+        delete(product_edits).where(
+            in_household(product_edits, household_id),
+            product_edits.c.product_id == product_id,
+            product_edits.c.field == ProductField.NAME,
+        )
+    )
+    _store_edits(db, household_id, product_id, {ProductField.NAME.value: name})
 
 
-def add_barcode(db: Connection, product_id: UUID, barcode: Barcode) -> Product:
+def add_barcode(db: Connection, household_id: UUID, product_id: UUID, barcode: Barcode) -> Product:
     """Adding a barcode the product already has updates ``items_per_scan``."""
     barcode = _checked(barcode)
     with transaction(db):
-        _require_product(db, product_id)
-        _store_barcode(db, product_id, barcode)
-        return get_products(db, [product_id])[0]
+        _require_product(db, household_id, product_id)
+        _store_barcode(db, household_id, product_id, barcode)
+        return get_products(db, household_id, [product_id])[0]
 
 
-def _require_parent(db: Connection, parent_id: UUID) -> None:
-    if db.scalar(select(parents.c.id).where(parents.c.id == parent_id)) is None:
+def _require_parent(db: Connection, household_id: UUID, parent_id: UUID) -> None:
+    if db.scalar(select(parents.c.id).where(one(parents, household_id, parent_id))) is None:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This parent product does not exist")
 
 
-def _require_product(db: Connection, product_id: UUID) -> None:
-    if db.scalar(select(products.c.id).where(products.c.id == product_id)) is None:
+def _require_product(db: Connection, household_id: UUID, product_id: UUID) -> None:
+    if db.scalar(select(products.c.id).where(one(products, household_id, product_id))) is None:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This product does not exist")
 
 
@@ -194,11 +229,16 @@ def _edits(info: ProductInfo) -> dict[str, Any]:
     return info.model_dump(mode="json", exclude_none=True)
 
 
-def _store_edits(db: Connection, product_id: UUID, edits: Mapping[str, Any]) -> None:
+def _store_edits(
+    db: Connection, household_id: UUID, product_id: UUID, edits: Mapping[str, Any]
+) -> None:
     for field, value in edits.items():
         db.execute(
             insert(product_edits).values(
-                product_id=product_id, field=field, value=JSON.NULL if value is None else value
+                household_id=household_id,
+                product_id=product_id,
+                field=field,
+                value=JSON.NULL if value is None else value,
             )
         )
 
@@ -212,16 +252,19 @@ def _checked(barcode: Barcode) -> Barcode:
     return Barcode(code=code, items_per_scan=barcode.items_per_scan)
 
 
-def _store_barcode(db: Connection, product_id: UUID, barcode: Barcode) -> None:
-    owner = _owner(db, barcode.code)
+def _store_barcode(db: Connection, household_id: UUID, product_id: UUID, barcode: Barcode) -> None:
+    owner = _owner(db, household_id, barcode.code)
     if owner is None:
         last = db.scalar(
-            select(func.max(barcodes.c.position)).where(barcodes.c.product_id == product_id)
+            select(func.max(barcodes.c.position)).where(
+                in_household(barcodes, household_id), barcodes.c.product_id == product_id
+            )
         )
         try:
             with db.begin_nested():
                 db.execute(
                     insert(barcodes).values(
+                        household_id=household_id,
                         code=barcode.code,
                         product_id=product_id,
                         position=0 if last is None else last + 1,
@@ -230,28 +273,29 @@ def _store_barcode(db: Connection, product_id: UUID, barcode: Barcode) -> None:
                 )
             return
         except IntegrityError:
-            owner = _owner(db, barcode.code)
+            owner = _owner(db, household_id, barcode.code)
             if owner is None:
                 raise
     if owner != product_id:
         raise TinkeeperError(ErrorCode.BARCODE_TAKEN, "Another product has this barcode")
     db.execute(
         update(barcodes)
-        .where(barcodes.c.code == barcode.code)
+        .where(in_household(barcodes, household_id), barcodes.c.code == barcode.code)
         .values(items_per_scan=barcode.items_per_scan)
     )
 
 
-def _owner(db: Connection, code: str) -> UUID | None:
-    return db.scalar(select(barcodes.c.product_id).where(barcodes.c.code == code))
+def _owner(db: Connection, household_id: UUID, code: str) -> UUID | None:
+    this = in_household(barcodes, household_id) & (barcodes.c.code == code)
+    return db.scalar(select(barcodes.c.product_id).where(this))
 
 
-def look_up(db: Connection, settings: Settings, code: str) -> BarcodeLookup:
+def look_up(db: Connection, household_id: UUID, settings: Settings, code: str) -> BarcodeLookup:
     """May ask Open Food Facts. Must not be called in a transaction, see ``_ask``."""
     code = normalise(code)
     if is_shop_internal(code):
         return _lookup(code, LookupStatus.SHOP_INTERNAL)
-    if known := _look_up_here(db, code):
+    if known := _look_up_here(db, household_id, code):
         return known
 
     record = _record(db, code)
@@ -267,13 +311,18 @@ def look_up(db: Connection, settings: Settings, code: str) -> BarcodeLookup:
             if record is None or record.payload is None:
                 return _lookup(code, LookupStatus.UNAVAILABLE)
         # Someone else may have created the product in the meantime.
-        if known := _look_up_here(db, code):
+        if known := _look_up_here(db, household_id, code):
             return known
 
     info = stored_info(db, [code]).get(code)
     if info is None or info == ProductInfo():
         return _lookup(code, LookupStatus.NOT_FOUND)
-    return _lookup(code, LookupStatus.FOUND, info=info, suggested_parent=_suggest_parent(db, info))
+    return _lookup(
+        code,
+        LookupStatus.FOUND,
+        info=info,
+        suggested_parent=_suggest_parent(db, household_id, info),
+    )
 
 
 def _lookup(
@@ -295,11 +344,11 @@ def _lookup(
     )
 
 
-def _look_up_here(db: Connection, code: str) -> BarcodeLookup | None:
-    owner = _owner(db, code)
+def _look_up_here(db: Connection, household_id: UUID, code: str) -> BarcodeLookup | None:
+    owner = _owner(db, household_id, code)
     if owner is None:
         return None
-    product = get_products(db, [owner])[0]
+    product = get_products(db, household_id, [owner])[0]
     items = next(b.items_per_scan for b in product.barcodes if b.code == code)
     return _lookup(code, LookupStatus.KNOWN, items_per_scan=items, product=product)
 
@@ -373,14 +422,18 @@ def _store_record(db: Connection, code: str, payload: dict[str, Any] | None) -> 
             db.execute(change)
 
 
-def _suggest_parent(db: Connection, info: ProductInfo) -> ParentRef | None:
+def _suggest_parent(db: Connection, household_id: UUID, info: ProductInfo) -> ParentRef | None:
     """Only a clear match, because a wrong suggestion is easily accepted."""
     categories = info.categories or []
     # The product's name first, then the most specific category.
     names = [name.casefold() for name in (info.name, *reversed(categories)) if name]
     by_key = {
         row.name_key: ParentRef(id=row.id, name=row.name)
-        for row in db.execute(select(parents).where(parents.c.name_key.in_(names)))
+        for row in db.execute(
+            select(parents).where(
+                in_household(parents, household_id), parents.c.name_key.in_(names)
+            )
+        )
     }
     for name in names:
         if name in by_key:
@@ -392,7 +445,7 @@ def _suggest_parent(db: Connection, info: ProductInfo) -> ParentRef | None:
         return None
     alike = {
         product.parent.id: product.parent
-        for product in get_products(db, db.scalars(select(products.c.id)).all())
+        for product in get_products(db, household_id, all_product_ids(db, household_id))
         if (product.info.categories or [])[-2:] == categories[-2:]
     }
     return next(iter(alike.values())) if len(alike) == 1 else None

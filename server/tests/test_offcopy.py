@@ -17,6 +17,7 @@ from tinkeeper import offcopy, openfoodfacts
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
+from tinkeeper.demo import HOUSEHOLD_ID
 from tinkeeper.models import LookupStatus, PackageShape, Size, SizeUnit
 from tinkeeper.offcopy import Status, UpdateFailed, find, next_update, read_status, run_update
 from tinkeeper.products import look_up, refresh_records
@@ -368,12 +369,12 @@ def test_lookup_does_not_ask_the_api(
     api = openfoodfacts.Client(httpx2.MockTransport(answer))
     monkeypatch.setattr(openfoodfacts, "client", api)
     # Not found is remembered, but the copy may know it later.
-    assert look_up(db, settings, NUTELLA).status == LookupStatus.NOT_FOUND
+    assert look_up(db, HOUSEHOLD_ID, settings, NUTELLA).status == LookupStatus.NOT_FOUND
     run_update(settings, http)
-    result = look_up(db, settings, NUTELLA)
+    result = look_up(db, HOUSEHOLD_ID, settings, NUTELLA)
     assert result.status == LookupStatus.FOUND
     assert result.info and result.info.name == "Nutella"
-    assert look_up(db, settings, UNKNOWN).status == LookupStatus.NOT_FOUND
+    assert look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).status == LookupStatus.NOT_FOUND
     assert asked == [NUTELLA, UNKNOWN]
 
 
@@ -471,7 +472,7 @@ def test_settings_page(
     monkeypatch.setattr(offcopy.Updater, "_update", lambda self: False)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     origin = {"Origin": "http://testserver"}
     with TestClient(create_app(settings), headers=origin) as admin:
-        admin.post("/login", data={"name": "Ada", "is_admin": "true"})
+        admin.post("/login", data={"name": "Ada", "household": "Demo", "is_admin": "true"})
         page = admin.get("/settings").text
         assert "There is no complete local copy yet" in page and "Import now" in page
         run_update(settings, http)
