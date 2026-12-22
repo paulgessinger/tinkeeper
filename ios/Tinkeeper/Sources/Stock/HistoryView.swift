@@ -3,7 +3,222 @@ import SwiftUI
 struct HistoryView: View {
     let api: any TinkeeperAPI
 
+    @Environment(AppModel.self) private var model
+    @Environment(StockChanges.self) private var changes
+    @State private var history: HistoryPages
+
+    init(api: any TinkeeperAPI) {
+        self.api = api
+        _history = State(initialValue: HistoryPages(api: api))
+    }
+
     var body: some View {
-        ContentUnavailableView("History", systemImage: "clock", description: Text("Not built yet"))
+        NavigationStack {
+            List {
+                if let problem = history.problem, !history.events.isEmpty {
+                    RefreshProblem(message: problem) { await history.reload(model) }
+                        .listRowInsets(.init())
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
+                ForEach(HistoryDay.days(of: history.events)) { day in
+                    Section {
+                        ForEach(day.events) { row($0) }
+                    } header: {
+                        Text(day.title()).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                            .listRowInsets(.init(top: 8, leading: 20, bottom: 4, trailing: 20))
+                    }
+                }
+                if history.hasMore { more }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Theme.background)
+            .overlay { placeholder }
+            .refreshable { await history.reload(model) }
+            .task(id: model.stockRevision) { await history.reload(model) }
+            .navigationTitle("History")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar { PageTitle(text: "History") }
+            .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
+        }
+    }
+
+    private func row(_ event: StockEvent) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: event.type.symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(event.isUndone || event.type == .undo ? Theme.secondary : Theme.tint)
+                .frame(width: 24)
+                .padding(.top, 2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(StockText.sentence(for: event))
+                    .strikethrough(event.isUndone)
+                    .foregroundStyle(event.isUndone || event.type == .undo ? Theme.secondary : Theme.ink)
+                Text(detail(event)).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if event.canBeUndone {
+                Menu("More", systemImage: "ellipsis") { undoButton(event) }
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(Theme.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 2)
+        .frame(minHeight: 48)
+        .listRowInsets(.init(top: 4, leading: 20, bottom: 4, trailing: 12))
+        .listRowBackground(Color.clear)
+        .listRowSeparatorTint(Theme.hairline)
+        .accessibilityElement(children: .combine)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if event.canBeUndone { undoButton(event).tint(Theme.brand) }
+        }
+    }
+
+    private func undoButton(_ event: StockEvent) -> some View {
+        Button("Undo", systemImage: "arrow.uturn.backward") { changes.undo(event.id) }
+            .disabled(changes.isSending)
+    }
+
+    private func detail(_ event: StockEvent) -> String {
+        let time = event.createdAt.formatted(date: .omitted, time: .shortened)
+        return "\(event.userName), \(time)" + (event.isUndone ? ", undone" : "")
+    }
+
+    private var more: some View {
+        HStack {
+            if history.moreProblem != nil {
+                Button("Older changes could not be loaded. Try again") { Task { await history.loadMore(model) } }
+                    .font(.subheadline)
+            } else {
+                ProgressView().task(id: history.next) { await history.loadMore(model) }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+    }
+
+    @ViewBuilder private var placeholder: some View {
+        if history.events.isEmpty {
+            if let problem = history.problem {
+                LoadingFailed(message: problem) { await history.reload(model) }
+            } else if history.isLoaded {
+                ContentUnavailableView(
+                    "No changes yet", systemImage: "clock",
+                    description: Text("Everything that is put in or taken out is listed here."))
+            } else {
+                ProgressView().controlSize(.large)
+            }
+        }
+    }
+}
+
+/// The events loaded so far, newest first.
+@Observable
+final class HistoryPages {
+    private(set) var events: [StockEvent] = []
+    private(set) var next: UUID?
+    private(set) var isLoaded = false
+    private(set) var problem: String?
+    private(set) var moreProblem: String?
+    var hasMore: Bool { next != nil }
+
+    private let api: any TinkeeperAPI
+    @ObservationIgnored private var latest = 0
+
+    init(api: any TinkeeperAPI) {
+        self.api = api
+    }
+
+    /// As far back as before, because older events may have been undone since.
+    func reload(_ model: AppModel) async {
+        latest += 1
+        let current = latest
+        let count = events.count
+        await Task {
+            do {
+                var page = try await api.history(before: nil)
+                var loaded = page.events
+                while loaded.count < count, let before = page.nextBefore {
+                    page = try await api.history(before: before)
+                    loaded += page.events
+                }
+                guard current == latest else { return }
+                events = loaded
+                next = page.nextBefore
+                isLoaded = true
+                problem = nil
+                moreProblem = nil
+            } catch {
+                guard current == latest else { return }
+                problem = model.report(error)
+            }
+        }.value
+    }
+
+    func loadMore(_ model: AppModel) async {
+        guard let before = next else { return }
+        let current = latest
+        do {
+            let page = try await api.history(before: before)
+            guard current == latest, next == before else { return }
+            events += page.events
+            next = page.nextBefore
+            moreProblem = nil
+        } catch {
+            guard current == latest else { return }
+            moreProblem = model.report(error)
+        }
+    }
+}
+
+nonisolated struct HistoryDay: Identifiable, Equatable {
+    let day: LocalDate
+    var events: [StockEvent]
+
+    var id: LocalDate { day }
+
+    /// Keeps the order of the events, newest first.
+    static func days(of events: [StockEvent], calendar: Calendar = .current) -> [HistoryDay] {
+        var days: [HistoryDay] = []
+        for event in events {
+            let day = LocalDate(event.createdAt, calendar: calendar)
+            if days.last?.day == day {
+                days[days.count - 1].events.append(event)
+            } else {
+                days.append(HistoryDay(day: day, events: [event]))
+            }
+        }
+        return days
+    }
+
+    func title(now: Date = .now) -> String {
+        if day == LocalDate(now) { return "Today" }
+        if day == LocalDate(now.addingTimeInterval(-86_400)) { return "Yesterday" }
+        let format = Date.FormatStyle.dateTime.weekday().day().month()
+        return day.date.formatted(day.year == LocalDate(now).year ? format : format.year())
+    }
+}
+
+nonisolated extension StockEvent {
+    var isUndone: Bool { undoneBy != nil }
+    var canBeUndone: Bool { type != .undo && !isUndone }
+}
+
+private extension StockEvent.Kind {
+    var symbol: String {
+        switch self {
+        case .add: "plus"
+        case .use: "minus"
+        case .discard: "trash"
+        case .move: "arrow.right"
+        case .correct: "number"
+        case .undo: "arrow.uturn.backward"
+        }
     }
 }

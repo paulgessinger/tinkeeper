@@ -4,7 +4,7 @@ import re
 from collections.abc import Generator
 from datetime import timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from conftest import TODAY
@@ -410,3 +410,28 @@ def test_icons_equal_the_originals(app: FastAPI) -> None:
 )
 def test_size(value: float, unit: SizeUnit, expected: str) -> None:
     assert presentation.size(Size(value=value, unit=unit)) == expected
+
+
+def test_products_look_the_same_as_in_the_app() -> None:
+    folder = Path(__file__).parents[2] / "ios/Tinkeeper/Sources/Design"
+    swift = (folder / "PackageArt.swift").read_text("utf-8")
+    style = (Path(presentation.__file__).parent / "static/style.css").read_text("utf-8")
+
+    def css_name(name: str) -> str:
+        return re.sub("[A-Z]", lambda match: "-" + match[0].lower(), name)
+
+    names = {"tall-box": "box", "parcel": "other"}
+    palettes = {
+        names.get(css_name(drawing), css_name(drawing)): [css_name(c) for c in colours.split(", ")]
+        for drawing, colours in re.findall(r"case \.(\w+): \[([\w, ]+)\]", swift)
+    }
+    assert palettes == presentation.PALETTES
+    colours = re.findall(
+        r"let (\w+) = PackageColors\(body: 0x(\w+), label: 0x(\w+), detail: 0x(\w+)\)", swift
+    )
+    assert len(colours) > 20
+    for name, body, label, detail in colours:
+        rule = f".package.{css_name(name)} {{ --c: #{body}; --l: #{label}; --k: #{detail}; }}"
+        assert rule.lower() in style
+    # The same number as in the app's tests.
+    assert presentation.stable_hash(UUID(int=0)) == 0x88201FB960FF6465

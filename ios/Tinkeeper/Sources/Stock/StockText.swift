@@ -1,0 +1,69 @@
+import Foundation
+
+/// How stock is put into words, on screen and for VoiceOver.
+nonisolated enum StockText {
+    static func size(_ size: Size) -> String {
+        let isLarge = size.value >= 1000
+        let unit = switch size.unit {
+        case .gram: isLarge ? "kg" : "g"
+        case .millilitre: isLarge ? "l" : "ml"
+        }
+        let value = isLarge ? size.value / 1000 : size.value
+        return "\(value.formatted(.number.precision(.fractionLength(0...2)))) \(unit)"
+    }
+
+    /// "Mutti Peeled tomatoes"
+    static func name(of product: Product) -> String {
+        guard let brand = product.info.brand, !brand.isEmpty,
+              product.displayName.range(of: brand, options: [.anchored, .caseInsensitive]) == nil
+        else { return product.displayName }
+        return "\(brand) \(product.displayName)"
+    }
+
+    static func names(of ids: [UUID], in locations: [Location]) -> [String] {
+        ids.compactMap { id in locations.first { $0.id == id }?.name }
+    }
+
+    /// "Canned tomatoes, 7, Pantry and Cellar"
+    static func label(for parent: ParentSummary, locations: [Location]) -> String {
+        var parts = [parent.name, parent.count == 0 ? "none" : "\(parent.count)"]
+        let places = names(of: parent.locationIds, in: locations)
+        if !places.isEmpty { parts.append(places.formatted(.list(type: .and))) }
+        if parent.isLow, let minimum = parent.minimum { parts.append("low, keep \(minimum)") }
+        return parts.joined(separator: ", ")
+    }
+
+    static func label(for lot: ExpiringLot, today: LocalDate = LocalDate(.now)) -> String {
+        let date = lot.expiresOn.date.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        let state = lot.expiresOn < today ? "expired on" : "use by"
+        return "\(lot.parent.name), \(lot.count), \(state) \(date)"
+    }
+
+    /// Everything at home together, if the size of each item is known and they are of one kind.
+    static func totalSize(of products: [Product]) -> Size? {
+        let stock = products.filter { $0.count > 0 }
+        let sizes = stock.compactMap(\.info.size)
+        guard let unit = sizes.first?.unit, sizes.count == stock.count, sizes.allSatisfy({ $0.unit == unit })
+        else { return nil }
+        return Size(value: stock.reduce(0) { $0 + Double($1.count) * ($1.info.size?.value ?? 0) }, unit: unit)
+    }
+
+    /// "Used 1 Cirio Chopped tomatoes"
+    static func sentence(for event: StockEvent) -> String {
+        let count = abs(event.delta)
+        let name = event.productName
+        return switch event.type {
+        case .add: "Put in \(count) \(name)"
+        case .use: "Used \(count) \(name)"
+        case .discard: "Discarded \(count) \(name)"
+        case .move: "Moved \(name)"
+        case .correct: "Corrected \(name) by \(signed(event.delta))"
+        case .undo where event.delta == 0: "Undid a change to \(name)"
+        case .undo: "Undid a change: \(signed(event.delta)) \(name)"
+        }
+    }
+
+    private static func signed(_ delta: Int) -> String {
+        delta < 0 ? "−\(-delta)" : "+\(delta)"
+    }
+}

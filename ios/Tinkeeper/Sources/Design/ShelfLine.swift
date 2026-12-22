@@ -1,0 +1,110 @@
+import SwiftUI
+
+/// The packages that fit side by side on one shelf, missing ones last.
+nonisolated struct ShelfLine: Hashable {
+    struct Item: Hashable {
+        let productId: UUID
+        let shape: PackageShape
+        var isMissing = false
+
+        var width: CGFloat { PackageArt(shape: shape, productId: productId).size.width }
+    }
+
+    private(set) var items: [Item] = []
+    /// Items at home that did not fit.
+    private(set) var hidden = 0
+    let scale: CGFloat
+    static let gap: CGFloat = 3
+    /// Room for "+123" next to the packages.
+    static let labelWidth: CGFloat = 38
+
+    /// - Parameter smallest: Drawings shrink down to this scale before items are left out.
+    init(parent: ParentSummary, width: CGFloat, scale: CGFloat = 1, smallest: CGFloat? = nil) {
+        let stock = parent.packages.filter { $0.count > 0 }
+        let missing = max(0, (parent.minimum ?? 0) - parent.count)
+        // Missing items look like the last product, which they stand next to.
+        let model = parent.packages.last
+        let ghost = Item(
+            productId: model?.productId ?? parent.id, shape: model?.shape ?? .other, isMissing: true)
+
+        // Every width includes the gap after it, so the line may be one gap longer.
+        func space(_ scale: CGFloat) -> CGFloat { width / scale + Self.gap }
+        let stockWidth = stock.reduce(0) { $0 + CGFloat($1.count) * ($1.item.width + Self.gap) }
+        let ghostWidth = ghost.width + Self.gap
+        let fullWidth = stockWidth + CGFloat(missing) * ghostWidth
+        self.scale = min(scale, max(smallest ?? scale, width / max(1, fullWidth - Self.gap)))
+
+        var room = space(self.scale)
+        if fullWidth > room + 0.01 {
+            // One outline always stays, to show that something is missing.
+            let reserved = missing > 0 ? ghostWidth : 0
+            if stockWidth > room - reserved { room -= Self.labelWidth / self.scale }
+            room -= reserved
+            fill: for package in stock {
+                for _ in 0..<package.count {
+                    guard package.item.width + Self.gap <= room else { break fill }
+                    items.append(package.item)
+                    room -= package.item.width + Self.gap
+                }
+            }
+            hidden = stock.reduce(0) { $0 + $1.count } - items.count
+            let ghosts = missing > 0 ? 1 + Int(max(0, room) / ghostWidth) : 0
+            items += Array(repeating: ghost, count: min(missing, ghosts))
+        } else {
+            items = stock.flatMap { Array(repeating: $0.item, count: $0.count) }
+                + Array(repeating: ghost, count: missing)
+        }
+    }
+
+    /// Where the first `count` packages end, or nil if they are not all drawn.
+    func end(of count: Int) -> CGFloat? {
+        guard count > 0, hidden == 0, count <= items.count else { return nil }
+        return items.prefix(count).reduce(-Self.gap) { $0 + $1.width + Self.gap } * scale
+    }
+}
+
+nonisolated private extension Package {
+    var item: ShelfLine.Item { ShelfLine.Item(productId: productId, shape: shape) }
+}
+
+struct ShelfLineView: View {
+    let line: ShelfLine
+    /// Whether the number of items left out comes before the packages or after them.
+    var labelLeads = true
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: ShelfLine.gap * line.scale) {
+            if labelLeads { label }
+            packages(line.items.filter { !$0.isMissing })
+            if !labelLeads { label }
+            packages(line.items.filter(\.isMissing))
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func packages(_ items: [ShelfLine.Item]) -> some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            PackageView(
+                shape: item.shape, productId: item.productId, isMissing: item.isMissing, scale: line.scale)
+        }
+    }
+
+    @ViewBuilder private var label: some View {
+        if line.hidden > 0 {
+            Text("+\(line.hidden)")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(width: ShelfLine.labelWidth - ShelfLine.gap * line.scale, alignment: labelLeads ? .trailing : .leading)
+                .padding(.bottom, 2)
+        }
+    }
+}
+
+/// The board that things stand on.
+struct ShelfBoard: View {
+    var body: some View {
+        Rectangle().fill(Theme.shelf).frame(height: 3).accessibilityHidden(true)
+    }
+}

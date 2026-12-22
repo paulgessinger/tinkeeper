@@ -140,7 +140,7 @@ Rules for lots and events:
 - A lot is unique by product, location and expiry date. Adding more of the same increases its count. An empty lot is kept, so that history and undo can refer to it, but it is not shown.
 - An event that would take more than the lot holds is rejected as a whole.
 - Sending an event again returns the event first stored, with the current counts. The same id with different content is an error.
-- An event can be undone once. An undo cannot itself be undone. Undoing an "add" is refused if some of those items are already gone.
+- An event can be undone once. An undo cannot itself be undone. Undoing the "add" of an item sorted out from the inbox puts it back there. Undoing an "add" is refused if some of those items are already gone.
 - Changing the location or date of an item just scanned is an undo followed by a new "add".
 
 ### Connection

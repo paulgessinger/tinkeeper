@@ -3,6 +3,7 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
+from uuid import UUID
 
 from tinkeeper.clock import local, today
 from tinkeeper.models import (
@@ -18,36 +19,66 @@ from tinkeeper.models import (
 
 # Width and height of the drawings in templates/packages.html.
 DRAWING_SIZES = {
-    PackageShape.TIN: (18, 24),
-    PackageShape.JAR: (20, 25),
-    PackageShape.BOTTLE: (15, 42),
-    PackageShape.CARTON: (17, 38),
-    PackageShape.BOX: (12, 42),
-    PackageShape.BAG: (34, 34),
-    PackageShape.TUB: (26, 18),
-    PackageShape.TUBE: (14, 38),
-    PackageShape.TRAY: (44, 22),
-    PackageShape.OTHER: (20, 26),
+    "tin": (18, 24),
+    "jar": (20, 25),
+    "bottle": (15, 42),
+    "carton": (17, 38),
+    "box": (12, 42),
+    "flat-box": (34, 23),
+    "bag": (34, 34),
+    "tub": (26, 18),
+    "tube": (14, 38),
+    "tray": (44, 22),
+    "other": (20, 26),
+}
+# Classes in the style sheet. The same as in the app's PackageArt.swift, so that a product
+# looks the same in both.
+PALETTES = {
+    "tin": ["teal", "tomato", "plum", "amber", "navy", "basil"],
+    "jar": ["apricot", "honey", "berry", "olive"],
+    "bottle": ["wine", "bottle-green", "amber-glass", "sea-glass"],
+    "carton": ["apple", "milk", "orange", "blush"],
+    "box": ["pasta", "brick", "forest", "ochre"],
+    "flat-box": ["brick", "forest", "ice", "ochre"],
+    "bag": ["wrap", "coffee", "pea", "frost"],
+    "tub": ["cream", "mint", "blush", "milk"],
+    "tube": ["paste", "mustard", "mint", "milk"],
+    "tray": ["dark-eggs", "eggs", "blue-eggs"],
+    "other": ["kraft", "sage", "slate", "clay"],
 }
 GAP = 3
 SHELF_WIDTH = 150
 """Seven tins, as in the mockup. Leaves room for the name on a phone."""
-COLOURS = 8
-"""Of the classes ``colour-0`` and so on in the style sheet."""
 
 
 @dataclass(frozen=True)
 class Drawing:
-    shape: PackageShape
+    symbol: str
     width: int
     height: int
-    colour: int | None
+    colour: str | None
     """None for the outline of a missing item."""
 
 
 def draw(package: Package) -> Drawing:
-    width, height = DRAWING_SIZES[package.shape]
-    return Drawing(package.shape, width, height, package.product_id.int % COLOURS)
+    look = stable_hash(package.product_id)
+    symbol = _symbol(package.shape, package.product_id)
+    palette = PALETTES[symbol]
+    return Drawing(symbol, *DRAWING_SIZES[symbol], palette[look % len(palette)])
+
+
+def _symbol(shape: PackageShape, product_id: UUID) -> str:
+    if shape == PackageShape.BOX and stable_hash(product_id) >> 35 & 1:
+        return "flat-box"
+    return shape.value
+
+
+def stable_hash(product_id: UUID) -> int:
+    """FNV-1a, as in the app."""
+    result = 0xCBF29CE484222325
+    for byte in product_id.bytes:
+        result = (result ^ byte) * 0x100000001B3 % 2**64
+    return result
 
 
 def shelf(parent: ParentSummary) -> list[Drawing]:
@@ -64,8 +95,9 @@ def shelf(parent: ParentSummary) -> list[Drawing]:
     for package in parent.packages:
         put(draw(package), package.count)
     if parent.minimum is not None and parent.count < parent.minimum:
-        shape = parent.packages[-1].shape if parent.packages else PackageShape.OTHER
-        put(Drawing(shape, *DRAWING_SIZES[shape], None), parent.minimum - parent.count)
+        last = parent.packages[-1] if parent.packages else None
+        symbol = _symbol(last.shape, last.product_id) if last else PackageShape.OTHER.value
+        put(Drawing(symbol, *DRAWING_SIZES[symbol], None), parent.minimum - parent.count)
     return result
 
 

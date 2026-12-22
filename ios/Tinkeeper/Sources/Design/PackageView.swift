@@ -10,10 +10,6 @@ struct PackageView: View {
     var scale: CGFloat = 1
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 3 * scale)
-            .fill(isMissing ? .clear : Theme.shelf)
-            .strokeBorder(Theme.ghost, style: StrokeStyle(lineWidth: 1, dash: isMissing ? [3, 2.5] : []))
-            .frame(width: 20 * scale, height: 32 * scale)
-            .accessibilityHidden(true)
+        PackageDrawing(art: PackageArt(shape: shape, productId: productId), isMissing: isMissing, scale: scale)
     }
 }

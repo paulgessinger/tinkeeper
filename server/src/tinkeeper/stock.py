@@ -442,6 +442,8 @@ def _undo(db: Connection, user: User, request: UndoRequest, content: dict[str, A
         if not _is_stored(db, request.id, content):
             check_not_undone()
         raise
+    # What was sorted out waits in the inbox again, so that nobody has to scan it again.
+    db.execute(update(inbox).where(inbox.c.event_id == event.id).values(event_id=None))
 
 
 def _change_count(db: Connection, lot_id: UUID, delta: int) -> bool:

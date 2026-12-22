@@ -1,7 +1,7 @@
 {# The package shapes of the Shelf mockups. Their sizes are in presentation.py, their colours
    in the style sheet: --c is the package, --l the label, --k the lid and details. #}
 {% macro package(drawing, scale=1) -%}
-<svg class="package {{ 'missing' if drawing.colour is none else 'colour-%d' % drawing.colour }}" width="{{ drawing.width * scale }}" height="{{ drawing.height * scale }}" viewBox="0 0 {{ drawing.width }} {{ drawing.height }}" preserveAspectRatio="xMidYMax" aria-hidden="true" focusable="false"><use href="#{{ drawing.shape.value }}{{ '-missing' if drawing.colour is none }}"/></svg>
+<svg class="package {{ 'missing' if drawing.colour is none else drawing.colour }}" width="{{ drawing.width * scale }}" height="{{ drawing.height * scale }}" viewBox="0 0 {{ drawing.width }} {{ drawing.height }}" preserveAspectRatio="xMidYMax" aria-hidden="true" focusable="false"><use href="#{{ drawing.symbol }}{{ '-missing' if drawing.colour is none }}"/></svg>
 {%- endmacro %}
 
 {% macro symbols() %}
@@ -11,6 +11,7 @@
 <g id="bottle"><rect x="5" width="5" height="4.4" rx="1" fill="var(--k)"/><path d="M5.3 4h4.4v7.4c0 2.6 4.8 3.6 4.8 8.2V39a3 3 0 0 1-3 3h-8a3 3 0 0 1-3-3V19.6c0-4.6 4.8-5.6 4.8-8.2z" fill="var(--c)"/><rect x=".5" y="22" width="14" height="13" fill="var(--l)"/><rect x="3.5" y="25.5" width="8" height="1.8" rx=".9" fill="var(--c)"/><rect x="3.5" y="29" width="5" height="1.8" rx=".9" fill="var(--c)"/></g>
 <g id="carton"><path d="M3 0h11v4H3z" fill="var(--k)"/><path d="M3 4h11l3 6v28H0V10z" fill="var(--c)"/><path d="M3 4h11l3 6H0z" fill="#000" opacity=".14"/><rect y="17" width="17" height="11" fill="var(--l)"/><circle cx="8.5" cy="22.5" r="3" fill="var(--k)"/></g>
 <g id="box"><rect width="12" height="42" rx="1.2" fill="var(--c)"/><path d="M0 1.2A1.2 1.2 0 0 1 1.2 0h9.6A1.2 1.2 0 0 1 12 1.2V3H0zM0 39h12v1.8a1.2 1.2 0 0 1-1.2 1.2H1.2A1.2 1.2 0 0 1 0 40.8z" fill="#000" opacity=".16"/><rect x="2.2" y="17" width="7.6" height="19" rx="1" fill="var(--l)"/><path d="M4.2 17v19M6 17v19M7.8 17v19" stroke="var(--k)" stroke-width=".7"/><rect x="2.2" y="8" width="7.6" height="4" rx="2" fill="#fff"/></g>
+<g id="flat-box"><rect width="34" height="23" rx="1.5" fill="var(--c)"/><rect y="14" width="34" height="9" rx="1.5" fill="var(--l)"/><rect x="6" y="16.5" width="13" height="4" rx="1" fill="var(--k)"/><rect x="4" y="4" width="14" height="2.6" rx="1.3" fill="#fff"/></g>
 <g id="bag"><rect x=".25" y=".25" width="33.5" height="33.5" rx="4.75" fill="var(--l)" stroke="var(--c)" stroke-width=".5"/><circle cx="17" cy="20.5" r="9.5" fill="var(--k)" opacity=".55"/><path d="M0 5a5 5 0 0 1 5-5h24a5 5 0 0 1 5 5v3H0z" fill="var(--c)"/></g>
 <g id="tub"><path d="M1.5 4h23l-2 12.200A2 2 0 0 1 20.500 18h-15a2 2 0 0 1-2-1.800z" fill="var(--c)"/><path d="M2.200 8h21.600l-.9 5.500H3.100z" fill="var(--l)"/><rect width="26" height="4.400" rx="1.400" fill="var(--k)"/></g>
 <g id="tube"><path d="M0 0h14l-1.500 32h-11z" fill="var(--c)"/><path d="M0 0h14l-.1 3H.1z" fill="#000" opacity=".16"/><path d="M.9 9h12.200l-.6 14h-11z" fill="var(--l)"/><rect x="2.500" y="32" width="9" height="6" rx="1" fill="var(--k)"/></g>
@@ -22,6 +23,7 @@
 <path id="bottle-missing" d="M5.500 1h4v10.4c0 2.6 4.5 3.6 4.5 8.2V38.5a2.5 2.5 0 0 1-2.5 2.5h-8a2.5 2.5 0 0 1-2.5-2.5V19.6c0-4.6 4.5-5.6 4.5-8.2z"/>
 <path id="carton-missing" d="M4 1h9v3.500l3 6V37H1V10.500l3-6z"/>
 <rect id="box-missing" x="1" y="1" width="10" height="40" rx="1.5"/>
+<rect id="flat-box-missing" x="1" y="1" width="32" height="21" rx="1.5"/>
 <rect id="bag-missing" x="1" y="1" width="32" height="32" rx="4"/>
 <path id="tub-missing" d="M1 1h24v3l-2.300 13H3.300L1 4z"/>
 <path id="tube-missing" d="M1 1h12l-1.500 31v5h-9v-5z"/>

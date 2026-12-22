@@ -105,7 +105,11 @@ def test_resolve(client: TestClient, db: Connection, oil_code: str) -> None:
 
     undone = send(client, undo(result["event"]))
     assert undone["parent"]["count"] == 1
+    # It waits again, and can be sorted out once more.
+    assert client.get("/api/v1/inbox").json() == [created]
+    assert resolve(client, created["id"], resolution()).status_code == 200
     assert client.get("/api/v1/inbox").json() == []
+    assert_counts_add_up(db)
 
 
 def test_event_id_used_elsewhere(client: TestClient, oil_code: str) -> None:

@@ -1,0 +1,144 @@
+import SwiftUI
+
+/// Sends stock changes one at a time and remembers the last one for the confirmation.
+@Observable
+final class StockChanges {
+    enum Outcome: Equatable {
+        case done
+        /// It may have arrived. Send the same request again, with the same id.
+        case unsure(String)
+        case refused(String)
+        /// Signed out, or another change was still being sent.
+        case ignored
+    }
+
+    struct Confirmation: Equatable, Identifiable {
+        let id: UUID
+        let text: String
+        /// Nil after an undo, which cannot itself be undone.
+        let undoes: UUID?
+    }
+
+    struct Problem {
+        let message: String
+        /// Nil if sending it again would not help.
+        let request: EventRequest?
+    }
+
+    private(set) var isSending = false
+    var confirmation: Confirmation?
+    /// Of a change made with ``perform(_:)``.
+    var problem: Problem?
+
+    private let api: any TinkeeperAPI
+    private let model: AppModel
+
+    init(api: any TinkeeperAPI, model: AppModel) {
+        self.api = api
+        self.model = model
+    }
+
+    /// For pages without their own place for errors.
+    func perform(_ request: EventRequest) {
+        Task {
+            switch await send(request) {
+            case .done, .ignored: break
+            case let .unsure(message): problem = Problem(message: message, request: request)
+            case let .refused(message): problem = Problem(message: message, request: nil)
+            }
+        }
+    }
+
+    func undo(_ eventId: UUID) {
+        perform(.undo(id: UUID(), eventId: eventId))
+    }
+
+    func send(_ request: EventRequest) async -> Outcome {
+        guard !isSending else { return .ignored }
+        isSending = true
+        defer { isSending = false }
+        do {
+            let event = try await api.send(request).event
+            let isUndo = event.type == .undo
+            confirmation = Confirmation(
+                id: event.id, text: StockText.sentence(for: event), undoes: isUndo ? nil : event.id)
+            model.stockChanged()
+            return .done
+        } catch {
+            guard let message = model.report(error) else { return .ignored }
+            guard case .rejected = error as? APIError else { return .unsure(message) }
+            // What is on the screen is out of date, for example after `not_enough_stock`.
+            model.stockChanged()
+            return .refused(message)
+        }
+    }
+
+    /// The user gave up on a change that may have arrived, so look at what is there.
+    func giveUp() {
+        problem = nil
+        model.stockChanged()
+    }
+}
+
+extension View {
+    /// Reports what went wrong with changes made by ``StockChanges/perform(_:)``.
+    func stockChangeProblem(_ changes: StockChanges) -> some View {
+        alert(
+            changes.problem?.request == nil ? "Nothing was changed" : "Not saved yet",
+            isPresented: Binding { changes.problem != nil } set: { if !$0 { changes.problem = nil } },
+            presenting: changes.problem
+        ) { problem in
+            if let request = problem.request {
+                Button("Try again") { changes.perform(request) }
+                Button("Cancel", role: .cancel) { changes.giveUp() }
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: { problem in
+            Text(problem.message)
+        }
+    }
+}
+
+/// Says what was just changed and offers to undo it, for a few seconds.
+struct ChangeConfirmation: View {
+    @Environment(StockChanges.self) private var changes
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        ZStack {
+            if let confirmation = changes.confirmation {
+                HStack(spacing: 12) {
+                    Text(confirmation.text)
+                        .font(.subheadline.weight(.medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if let eventId = confirmation.undoes {
+                        Button("Undo") { changes.undo(eventId) }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.tint)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                            .buttonStyle(.plain)
+                            .disabled(changes.isSending)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 4)
+                .frame(minHeight: 52)
+                .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
+                .transition(reducesMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                .task(id: confirmation.id) {
+                    AccessibilityNotification.Announcement(confirmation.text).post()
+                    try? await Task.sleep(for: .seconds(isVoiceOverOn ? 20 : 6))
+                    guard !Task.isCancelled, changes.confirmation?.id == confirmation.id else { return }
+                    changes.confirmation = nil
+                }
+            }
+        }
+        .animation(.snappy, value: changes.confirmation)
+        .sensoryFeedback(trigger: changes.confirmation) { _, new in new == nil ? nil : .success }
+    }
+}

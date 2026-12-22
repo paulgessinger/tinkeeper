@@ -230,14 +230,44 @@ td:last-child { padding-right: 0; text-align: right; }
 .rows .text { flex: 1; min-width: 14rem; }
 
 /* Packages, with the colours of the mockups. */
-.colour-0 { --c: #c23b2b; --l: #f7e9d2; --k: #7c2117; }
-.colour-1 { --c: #2f7350; --l: #f3ead0; --k: #1c4a32; }
-.colour-2 { --c: #d39b35; --l: #fff2d2; --k: #8a5a12; }
-.colour-3 { --c: #4c8f9b; --l: #e3eff1; --k: #2a5a63; }
-.colour-4 { --c: #24508f; --l: #f6e3ae; --k: #cf9d3a; }
-.colour-5 { --c: #8fae3a; --l: #fbf7e4; --k: #5f7a1f; }
-.colour-6 { --c: #b5532f; --l: #f6ddcf; --k: #e9c78d; }
-.colour-7 { --c: #7f9db3; --l: #f4f1e8; --k: #37505f; }
+.package.tomato { --c: #c23b2b; --l: #f7e9d2; --k: #222222; }
+.package.basil { --c: #2f7350; --l: #e8583d; --k: #222222; }
+.package.teal { --c: #4c8f9b; --l: #ffffff; --k: #222222; }
+.package.amber { --c: #d39b35; --l: #fff2d2; --k: #222222; }
+.package.plum { --c: #7d4a70; --l: #f4dde9; --k: #222222; }
+.package.navy { --c: #355f96; --l: #f6e3ae; --k: #222222; }
+.package.apricot { --c: #e08a2c; --l: #fdf3df; --k: #4b5a53; }
+.package.honey { --c: #d8a021; --l: #fff6dc; --k: #8a5a12; }
+.package.berry { --c: #a83a4e; --l: #fbebe6; --k: #5e6b65; }
+.package.olive { --c: #7c8b3a; --l: #f7f3dc; --k: #4a5426; }
+.package.bottle-green { --c: #4b6b2a; --l: #f3ead0; --k: #2f3a22; }
+.package.wine { --c: #7a3344; --l: #f5e9dc; --k: #4a1d29; }
+.package.amber-glass { --c: #9a5f24; --l: #faefd6; --k: #5c3711; }
+.package.sea-glass { --c: #4f8a80; --l: #f1f5ec; --k: #2c534c; }
+.package.apple { --c: #8fae3a; --l: #fbf7e4; --k: #5f7a1f; }
+.package.milk { --c: #7f9db3; --l: #f4f1e8; --k: #37505f; }
+.package.orange { --c: #e39a3b; --l: #fff5e0; --k: #a8601a; }
+.package.blush { --c: #cf7f78; --l: #fcf0ea; --k: #8e423f; }
+.package.pasta { --c: #24508f; --l: #f6e3ae; --k: #cf9d3a; }
+.package.ice { --c: #2c6ea6; --l: #cfe6f5; --k: #d98f35; }
+.package.brick { --c: #b8452f; --l: #f8e6c8; --k: #d39b35; }
+.package.forest { --c: #33704f; --l: #edf0d2; --k: #b99a3e; }
+.package.ochre { --c: #c78a2b; --l: #fff1cf; --k: #9a5f24; }
+.package.wrap { --c: #b5532f; --l: #f6ddcf; --k: #e9c78d; }
+.package.coffee { --c: #5e4636; --l: #e9dccb; --k: #a87b52; }
+.package.pea { --c: #4f8046; --l: #dfebcb; --k: #9cc069; }
+.package.frost { --c: #3e7ca8; --l: #dcebf4; --k: #f0d9a8; }
+.package.cream { --c: #e3c77e; --l: #fff9e8; --k: #b0842b; }
+.package.mint { --c: #6fa894; --l: #f2f8f2; --k: #3d7463; }
+.package.paste { --c: #c23b2b; --l: #f7e9d2; --k: #2f7350; }
+.package.mustard { --c: #ddae34; --l: #fff7dd; --k: #a33b26; }
+.package.eggs { --c: #93a39d; --l: #d9a066; --k: #73857e; }
+.package.dark-eggs { --c: #a99c88; --l: #e8cda8; --k: #857861; }
+.package.blue-eggs { --c: #8197a8; --l: #e0b184; --k: #637a8b; }
+.package.kraft { --c: #c09a6b; --l: #f8eedc; --k: #8a673c; }
+.package.sage { --c: #8ba58b; --l: #f3f6ea; --k: #57735a; }
+.package.slate { --c: #74889a; --l: #eef3f6; --k: #495c6c; }
+.package.clay { --c: #be7257; --l: #faebe1; --k: #874630; }
 
 @media (forced-colors: active) {
   .filters a[aria-current], .top nav a[aria-current] { outline: 2px solid; }

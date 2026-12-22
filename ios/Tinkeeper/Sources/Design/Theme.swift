@@ -20,6 +20,10 @@ enum Theme {
     /// Outlines of what is missing.
     static let ghost = color(light: 0x7D8A84, dark: 0x82908A)
 
+    /// The sign-in page is green in both appearances.
+    static let brand = Color(hex: 0x0F5B46)
+    static let brandShelf = Color(hex: 0x2F7A63)
+
     /// SwiftUI also resolves colours outside the main actor, while it draws animations.
     nonisolated private static func color(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { @Sendable traits in

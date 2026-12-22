@@ -1,9 +1,376 @@
 import SwiftUI
 
+/// A parent product's page. The name is shown until the page has loaded.
+nonisolated struct ParentRoute: Hashable {
+    let id: UUID
+    let name: String
+}
+
+/// Home: everything there is, standing on shelves.
 struct StockView: View {
     let api: any TinkeeperAPI
+    var onOpenInbox: () -> Void = {}
+
+    @Environment(AppModel.self) private var model
+    @State private var stock = PageLoader<Stock>()
+    @State private var found = PageLoader<[ParentSummary]>()
+    @State private var filter = StockList.Filter.all
+    @AppStorage("stockOrder") private var order = StockList.Order.name
+    @State private var query = ""
+    @State private var isSearching = false
+    @State private var width: CGFloat = 0
+
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        ContentUnavailableView("Stock", systemImage: "square.stack.3d.up", description: Text("Not built yet"))
+        NavigationStack {
+            ScrollView {
+                if let stock = stock.value {
+                    content(stock)
+                }
+            }
+            // An empty scroll view has no width of its own.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay { placeholder }
+            .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+            .background(Theme.background)
+            .refreshable { await load() }
+            .task(id: model.stockRevision) { await load() }
+            .task(id: SearchKey(query: trimmedQuery, revision: model.stockRevision)) { await search() }
+            .searchable(
+                text: $query, isPresented: $isSearching, placement: .toolbar, prompt: "Search all products")
+            .searchToolbarBehavior(.minimize)
+            .autocorrectionDisabled()
+            .navigationTitle("At home")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar { toolbar }
+            .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
+            .navigationDestination(for: ParentRoute.self) { route in
+                ParentView(api: api, route: route, locations: stock.value?.locations ?? [])
+            }
+        }
+    }
+
+    // MARK: Loading
+
+    private struct SearchKey: Hashable {
+        let query: String
+        let revision: Int
+    }
+
+    private func load() async {
+        await stock.load(model) { try await api.stock() }
+        if let stock = stock.value { filter = StockList.valid(filter, in: stock) }
+    }
+
+    private func search() async {
+        let query = trimmedQuery
+        guard !query.isEmpty else { return found = PageLoader() }
+        do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        await found.load(model) { try await api.parents(matching: query) }
+    }
+
+    // MARK: Content
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if !isSearching { PageTitle(text: "At home") }
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu("Sort", systemImage: "line.3.horizontal.decrease") {
+                Picker("Sort by", selection: $order) {
+                    ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
+                }
+            }
+            .tint(Theme.ink)
+        }
+        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+        DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
+    }
+
+    @ViewBuilder private func content(_ stock: Stock) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if let problem = self.stock.problem {
+                RefreshProblem(message: problem) { await load() }
+            }
+            if trimmedQuery.isEmpty {
+                if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon) }
+                if stock.inboxCount > 0 { inbox(stock.inboxCount) }
+                let parents = StockList.parents(in: stock, filter: filter, order: order)
+                if !parents.isEmpty || filter != .all { filters(stock) }
+                rows(parents, in: stock)
+            } else {
+                if let problem = found.problem {
+                    RefreshProblem(message: problem) { await search() }
+                }
+                rows(results(in: stock), in: stock)
+            }
+        }
+        .padding(.bottom, 24)
+    }
+
+    /// What is already here answers at once, the server adds what is not in stock.
+    private func results(in stock: Stock) -> [ParentSummary] {
+        let parents = found.value ?? stock.parents.filter { $0.name.localizedStandardContains(trimmedQuery) }
+        return StockList.sorted(parents, by: order)
+    }
+
+    private func rows(_ parents: [ParentSummary], in stock: Stock) -> some View {
+        ForEach(parents) { parent in
+            NavigationLink(value: ParentRoute(id: parent.id, name: parent.name)) {
+                StockRow(parent: parent, locations: stock.locations, width: width)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func filters(_ stock: Stock) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 7) {
+                chip("All", .all)
+                let low = StockList.lowCount(in: stock)
+                if low > 0 { chip("Low \(low)", .low) }
+                ForEach(StockList.locations(in: stock)) { chip($0.name, .location($0.id)) }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.top, 8)
+    }
+
+    private func chip(_ title: String, _ value: StockList.Filter) -> some View {
+        let isOn = filter == value
+        return Button {
+            filter = value
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(isOn ? Theme.background : Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(isOn ? Theme.ink : Theme.fill, in: .capsule)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func inbox(_ count: Int) -> some View {
+        Button(action: onOpenInbox) {
+            HStack(spacing: 12) {
+                Image(systemName: "tray.full").foregroundStyle(Theme.tint).accessibilityHidden(true)
+                Text(count == 1 ? "1 scanned item waits to be sorted" : "\(count) scanned items wait to be sorted")
+                    .font(.subheadline.weight(.medium))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(minHeight: 48)
+            .background(Theme.fill, in: .rect(cornerRadius: 16))
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+    }
+
+    @ViewBuilder private var placeholder: some View {
+        if let stock = stock.value {
+            if !trimmedQuery.isEmpty {
+                // Nothing is said until the server has answered.
+                if found.value != nil, results(in: stock).isEmpty { ContentUnavailableView.search(text: trimmedQuery) }
+            } else if StockList.parents(in: stock, filter: .all, order: order).isEmpty, stock.useSoon.isEmpty {
+                ContentUnavailableView(
+                    "Nothing at home yet", systemImage: "square.stack.3d.up",
+                    description: Text("Scan something with the button below to put it on the shelf."))
+            }
+        } else if let problem = stock.problem {
+            LoadingFailed(message: problem) { await load() }
+        } else {
+            ProgressView().controlSize(.large)
+        }
     }
 }
+
+/// One parent product on its own shelf.
+struct StockRow: View {
+    let parent: ParentSummary
+    let locations: [Location]
+    /// Of the whole list.
+    let width: CGFloat
+
+    @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .title) private var digitWidth: CGFloat = 23
+
+    private var isStacked: Bool { textSize.isAccessibilitySize }
+    /// With room between the packages and the number.
+    private var countWidth: CGFloat { max(46, digitWidth * CGFloat("\(parent.count)".count) + 12) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            let layout = isStacked
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(alignment: .bottom, spacing: 10))
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(parent.name)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(isStacked ? 4 : 2)
+                    subtitle.font(.subheadline).lineLimit(isStacked ? 4 : 2)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 9)
+                HStack(alignment: .bottom, spacing: 0) {
+                    ShelfLineView(line: ShelfLine(parent: parent, width: packagesWidth))
+                        .frame(maxWidth: isStacked ? .infinity : nil, alignment: .trailing)
+                    Text("\(parent.count)")
+                        .font(.wide(.title))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
+                        .padding(.leading, 12)
+                        .frame(width: countWidth, alignment: .trailing)
+                        .padding(.bottom, 6)
+                }
+            }
+            .padding(.trailing, 20)
+            .frame(minHeight: 63, alignment: .bottom)
+            ShelfBoard()
+        }
+        .padding(.leading, 20)
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(StockText.label(for: parent, locations: locations))
+    }
+
+    /// Names keep about half of the row, whatever is in stock.
+    private var packagesWidth: CGFloat {
+        let row = max(0, width - 40 - countWidth)
+        return isStacked ? row : min(row * 0.52, 220)
+    }
+
+    private var subtitle: Text {
+        let places = StockText.names(of: StockList.locations(of: parent), in: locations).joined(separator: ", ")
+        let place = Text(places).foregroundStyle(Theme.secondary)
+        guard parent.isLow, let minimum = parent.minimum else { return place }
+        let keep = Text("keep \(minimum)").foregroundStyle(Theme.attention).fontWeight(.semibold)
+        return places.isEmpty ? keep : Text("\(place)\(Text(", ").foregroundStyle(Theme.secondary))\(keep)")
+    }
+}
+
+/// What to use first, with its date hanging from the shelf.
+private struct UseSoonShelf: View {
+    let lots: [ExpiringLot]
+
+    @ScaledMetric(relativeTo: .subheadline) private var itemWidth: CGFloat = 123
+    private let standHeight: CGFloat = 48
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Use soon")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 20)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 0) {
+                    ForEach(lots) { lot in
+                        NavigationLink(value: ParentRoute(id: lot.parent.id, name: lot.parent.name)) { item(lot) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.leading, 20)
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .background(alignment: .top) { ShelfBoard().padding(.top, standHeight) }
+        }
+        .padding(.top, 4)
+    }
+
+    private func item(_ lot: ExpiringLot) -> some View {
+        let art = PackageArt(shape: lot.shape, productId: lot.productId)
+        return VStack(alignment: .leading, spacing: 0) {
+            PackageDrawing(art: art, scale: art.scale(filling: CGSize(width: 55, height: 42)))
+                .frame(height: standHeight, alignment: .bottom)
+            Text(lot.expiresOn.date, format: .dateTime.weekday().day().month())
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.onTag)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Theme.tag, in: .rect(bottomLeadingRadius: 5, bottomTrailingRadius: 5))
+                .padding(.top, 3)
+            Text(lot.parent.name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .padding(.top, 4)
+                .padding(.trailing, 10)
+        }
+        .frame(width: itemWidth, alignment: .leading)
+        .contentShape(.rect)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(StockText.label(for: lot))
+    }
+}
+
+/// The page still shows what was loaded before.
+struct RefreshProblem: View {
+    let message: String
+    let retry: () async -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle")
+                .foregroundStyle(Theme.attention)
+                .accessibilityHidden(true)
+            Text("This may be out of date. \(message)")
+                .font(.footnote)
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Retry") { Task { await retry() } }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.tint)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(Theme.fill, in: .rect(cornerRadius: 16))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+    }
+}
+
+struct LoadingFailed: View {
+    let message: String
+    let retry: () async -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Could not load", systemImage: "wifi.exclamationmark")
+        } description: {
+            Text(message)
+        } actions: {
+            Button { Task { await retry() } } label: { Text("Try again").foregroundStyle(Theme.onTint) }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+        }
+    }
+}
+
+#if DEBUG
+#Preview {
+    let model = AppModel(api: ExampleAPI())
+    StockView(api: ExampleAPI())
+        .environment(model)
+        .environment(StockChanges(api: ExampleAPI(), model: model))
+}
+#endif
