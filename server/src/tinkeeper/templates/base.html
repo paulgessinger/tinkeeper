@@ -4,11 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0a0e0c" media="(prefers-color-scheme: dark)">
   <title>{% block title %}Tinkeeper{% endblock %}</title>
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-  <main>
+  {% if user %}
+  <a class="skip" href="#content">Skip to the content</a>
+  <header class="top">
+    <nav aria-label="Pages">
+      <img src="/favicon.svg" alt="" width="32" height="32">
+      {% for path, label in [("/", "Stock"), ("/history", "History")] + ([("/settings", "Settings")] if user.is_admin else []) %}
+      <a href="{{ path }}"{% if request.url.path == path %} aria-current="page"{% elif path != "/" and request.url.path.startswith(path) %} aria-current="true"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <form class="account" method="post" action="/logout">
+      <span class="secondary"><span class="hidden">Signed in as </span>{{ user.name }}{% if user.is_admin %} (administrator){% endif %}</span>
+      <button class="quiet">Sign out</button>
+    </form>
+  </header>
+  {% endif %}
+  <main id="content">
     {% block content %}{% endblock %}
   </main>
 </body>

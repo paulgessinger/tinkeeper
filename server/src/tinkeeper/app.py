@@ -1,10 +1,12 @@
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 
 from tinkeeper.config import Settings
 from tinkeeper.db import migrate, open_database
@@ -31,19 +33,38 @@ def build_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
 
     @app.exception_handler(TinkeeperError)
-    def tinkeeper_error(request: Request, error: TinkeeperError) -> JSONResponse:
-        return _error_response(error)
+    def tinkeeper_error(request: Request, error: TinkeeperError) -> Response:
+        return _error_response(request, error)
 
     @app.exception_handler(RequestValidationError)
-    def validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+    def validation_error(request: Request, error: RequestValidationError) -> Response:
+        if web.is_page(request):
+            if any(e["loc"][0] == "path" for e in error.errors()):
+                return web.error_page(request, 404, "This page does not exist.")
+            return web.error_page(request, 422, "This link or form is not valid.")
         problems = "; ".join(
             f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}" for e in error.errors()
         )
-        return _error_response(TinkeeperError(ErrorCode.INVALID_REQUEST, problems))
+        return _error_response(request, TinkeeperError(ErrorCode.INVALID_REQUEST, problems))
 
     @app.exception_handler(NotImplementedError)
-    def not_implemented(request: Request, error: NotImplementedError) -> JSONResponse:
-        return _error_response(TinkeeperError(ErrorCode.NOT_IMPLEMENTED, "Not built yet"))
+    def not_implemented(request: Request, error: NotImplementedError) -> Response:
+        return _error_response(request, TinkeeperError(ErrorCode.NOT_IMPLEMENTED, "Not built yet"))
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request: Request, error: HTTPException) -> Response:
+        if not web.is_page(request):
+            return await http_exception_handler(request, error)
+        message = "This page does not exist." if error.status_code == 404 else error.detail
+        response = web.error_page(request, error.status_code, message)
+        response.headers.update(error.headers or {})
+        return response
+
+    @app.exception_handler(Exception)
+    def unexpected_error(request: Request, error: Exception) -> Response:
+        if web.is_page(request):
+            return web.error_page(request, 500, "Something went wrong on the server.")
+        return PlainTextResponse("Internal Server Error", 500)
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:
@@ -52,6 +73,8 @@ def build_app() -> FastAPI:
     return app
 
 
-def _error_response(error: TinkeeperError) -> JSONResponse:
+def _error_response(request: Request, error: TinkeeperError) -> Response:
+    if web.is_page(request):
+        return web.error_page(request, error.status, error.message)
     body = ErrorResponse(error=ErrorDetail(code=error.code, message=error.message))
     return JSONResponse(jsonable_encoder(body), status_code=error.status)
