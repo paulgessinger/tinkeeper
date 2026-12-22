@@ -138,8 +138,6 @@ def test_locations(client: TestClient) -> None:
     request = {"id": str(uuid4()), "name": "Übersee"}
     assert client.post("/api/v1/locations", json=request).json() == request
     assert client.post("/api/v1/locations", json=request).json() == request
-    other = request | {"name": "Shed"}
-    assert error(client.post("/api/v1/locations", json=other)) == "id_reused"
     taken = {"id": str(uuid4()), "name": " übersee "}
     assert error(client.post("/api/v1/locations", json=taken)) == "name_taken"
 
@@ -155,7 +153,9 @@ def test_create_parent(client: TestClient) -> None:
         "packages": [],
     }
     assert client.post("/api/v1/parents", json=request).json() == created
-    assert error(client.post("/api/v1/parents", json=request | {"minimum": 3})) == "id_reused"
+    change = {key: request.get(key) for key in ("name", "default_location_id", "asks_for_expiry")}
+    client.put(f"/api/v1/parents/{request['id']}", json=change | {"minimum": 3})
+    assert client.post("/api/v1/parents", json=request).json() == created | {"minimum": 3}
     assert error(client.post("/api/v1/parents", json=parent("MÜESLI"))) == "name_taken"
     nowhere = parent("Rice", default_location_id=str(uuid4()))
     assert error(client.post("/api/v1/parents", json=nowhere)) == "not_found"
@@ -171,7 +171,12 @@ def test_search(client: TestClient) -> None:
     assert names(client, "/") == []
     assert names(client, " JUICE ") == ["100% juice", "Apple juice"]
     assert len(names(client, "")) == 13
-    assert names(client, "")[-1] == "Äpfel"
+    assert names(client, "")[:4] == ["100% juice", "a_b", "Äpfel", "Apple juice"]
+    assert names(client, "apfel") == ["Äpfel"]
+    assert names(client, "mutti") == ["Canned tomatoes"]
+    assert names(client, "Cirio chopped") == ["Canned tomatoes"]
+    too_long = client.get("/api/v1/parents", params={"query": "x" * 201})
+    assert error(too_long) == "invalid_request"
 
 
 def test_get_parent(client: TestClient) -> None:

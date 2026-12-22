@@ -101,7 +101,7 @@ def test_create_product_again(db: Connection) -> None:
         request(product_id, code=None),
         request(product_id, parent_id=demo_id("Spaghetti")),
     ):
-        fails(ErrorCode.ID_REUSED, lambda other=other: create_product(db, other))
+        assert create_product(db, other) == first
     assert get_products(db, [product_id]) == [first]
 
 

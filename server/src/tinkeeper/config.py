@@ -2,7 +2,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Self
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     dev_login: bool = False
     oidc_issuer: str | None = None
     oidc_client_id: str | None = None
-    oidc_client_secret: str | None = None
+    oidc_client_secret: SecretStr | None = None
     # Names of the OIDC groups whose members are administrators, as a JSON list.
     # Empty means that nobody is one.
     oidc_admin_groups: frozenset[str] = frozenset()
@@ -34,6 +34,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def check_login(self) -> Self:
-        if self.dev_login and self.oidc_issuer:
+        oidc = (self.oidc_issuer, self.oidc_client_id, self.oidc_client_secret)
+        # An empty value is a mistake too, such as an unset variable in a compose file.
+        if self.dev_login and any(value is not None for value in oidc):
             raise ValueError("The development login cannot be used together with OIDC")
+        if any(value is not None for value in oidc) and not all(
+            value.get_secret_value() if isinstance(value, SecretStr) else value for value in oidc
+        ):
+            raise ValueError("OIDC needs an issuer, a client id and a client secret")
         return self

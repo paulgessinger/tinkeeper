@@ -45,8 +45,9 @@ def test_backs_up_before_migrating(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
     monkeypatch.setattr("tinkeeper.db.ScriptDirectory.get_current_head", lambda self: "0002")  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     monkeypatch.setattr("tinkeeper.db.command.upgrade", pretend_to_upgrade)
-    with pytest.raises(RuntimeError, match="Broken"):
-        migrate(path)
+    for _ in range(2):  # As if the container was restarted
+        with pytest.raises(RuntimeError, match="Broken"):
+            migrate(path)
     (backup,) = (tmp_path / "backups").iterdir()
     with sqlite3.connect(backup) as raw:
         assert raw.execute("SELECT count(*) FROM locations").fetchone() == (4,)

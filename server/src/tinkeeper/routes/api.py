@@ -61,7 +61,9 @@ def create_location(db: Db, session: ApiSession, body: LocationCreate) -> Locati
 
 
 @router.get("/parents")
-def search_parents(db: Db, session: ApiSession, query: str = "") -> list[ParentSummary]:
+def search_parents(
+    db: Db, session: ApiSession, query: Annotated[str, Query(max_length=200)] = ""
+) -> list[ParentSummary]:
     return stock.search_parents(db, query)
 
 

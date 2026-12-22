@@ -9,11 +9,36 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 
+from tinkeeper import names
 from tinkeeper.errors import ErrorCode
 
-type Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+type Name = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+    AfterValidator(names.clean),
+]
+
+
+def _only_text(value: object) -> object:
+    # Pydantic would read a number as a time stamp.
+    if isinstance(value, int | float) or (isinstance(value, str) and "-" not in value):
+        raise ValueError("A date is written as YYYY-MM-DD")
+    return value
+
+
+type ExpiryDate = Annotated[
+    date, BeforeValidator(_only_text), Field(ge=date(2000, 1, 1), lt=date(2200, 1, 1))
+]
 type Count = Annotated[int, Field(ge=1, le=10_000)]
 
 
@@ -220,7 +245,7 @@ class AddRequest(Request):
     id: UUID
     product_id: UUID
     location_id: UUID
-    expires_on: date | None = None
+    expires_on: ExpiryDate | None = None
     count: Count
 
 
@@ -327,7 +352,7 @@ class InboxCreate(Request):
     code: str
     scans: Count
     location_id: UUID | None = None
-    expires_on: date | None = None
+    expires_on: ExpiryDate | None = None
 
 
 class InboxResolve(Request):
@@ -336,7 +361,7 @@ class InboxResolve(Request):
     event_id: UUID
     product_id: UUID
     location_id: UUID
-    expires_on: date | None = None
+    expires_on: ExpiryDate | None = None
 
 
 # Users
@@ -349,7 +374,7 @@ class User(Response):
 
 
 class LoginExchange(Request):
-    code: str
+    code: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,200}$")]
     code_verifier: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._~-]{43,128}$")]
 
 

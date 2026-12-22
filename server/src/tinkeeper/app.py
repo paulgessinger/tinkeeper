@@ -6,9 +6,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from tinkeeper import auth
 from tinkeeper.config import Settings
 from tinkeeper.db import migrate, open_database
 from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.limits import LimitBody
 from tinkeeper.models import ErrorDetail, ErrorResponse
 from tinkeeper.routes import api, web
 
@@ -19,13 +21,17 @@ def create_app(settings: Settings) -> FastAPI:
 
     app = build_app()
     app.state.settings = settings
-    app.state.engine = open_database(settings.database_path)
+    engine = app.state.engine = open_database(settings.database_path)
+    if not settings.dev_login:
+        with engine.connect() as db:
+            auth.end_dev_sessions(db)
     return app
 
 
 def build_app() -> FastAPI:
     """The routes alone, without settings or a database, to generate the API description."""
     app = FastAPI(title="Tinkeeper", version="1")
+    app.add_middleware(LimitBody, limit=1_000_000)
     app.include_router(api.router)
     app.include_router(web.router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))

@@ -40,6 +40,7 @@ from tinkeeper.models import (
     UndoRequest,
     User,
 )
+from tinkeeper.names import fold
 from tinkeeper.products import get_products, stored_info
 from tinkeeper.schema import (
     barcodes,
@@ -88,7 +89,7 @@ def get_stock(db: Connection) -> Stock:
         use_soon=use_soon,
         locations=[
             Location(id=row.id, name=row.name)
-            for row in sorted(db.execute(select(locations)), key=lambda row: row.name_key)
+            for row in sorted(db.execute(select(locations)), key=lambda row: fold(row.name))
         ],
         inbox_count=db.execute(
             select(func.count()).select_from(inbox).where(_WAITING)
@@ -97,52 +98,59 @@ def get_stock(db: Connection) -> Stock:
 
 
 def create_location(db: Connection, request: LocationCreate) -> Location:
-    location = Location(id=request.id, name=request.name)
+    """Sent again, it returns the location as it is now."""
 
-    def is_stored() -> bool:
+    def find() -> Location | None:
         row = db.execute(select(locations).where(locations.c.id == request.id)).one_or_none()
-        if row is not None and row.name != request.name:
-            _reused()
-        return row is not None
+        return None if row is None else Location(id=row.id, name=row.name)
 
     with transaction(db):
-        if not is_stored():
-            try:
-                with db.begin_nested():
-                    db.execute(
-                        insert(locations).values(
-                            id=request.id, name=request.name, name_key=request.name.casefold()
-                        )
+        if location := find():
+            return location
+        try:
+            with db.begin_nested():
+                db.execute(
+                    insert(locations).values(
+                        id=request.id, name=request.name, name_key=request.name.casefold()
                     )
-            except IntegrityError:
-                if not is_stored():
-                    _check_name(db, locations.c.name_key, request.name)
-                    raise
-    return location
+                )
+        except IntegrityError:
+            if location := find():
+                return location
+            _check_name(db, locations.c.name_key, request.name)
+            raise
+    return Location(id=request.id, name=request.name)
 
 
 def search_parents(db: Connection, query: str) -> list[ParentSummary]:
-    """Includes parents without stock. An empty query returns all of them."""
-    matches = parents.c.name_key.contains(query.strip().casefold(), autoescape=True)
-    return [summary for summary, _ in _shelves(db, matches)]
+    """By their name, or the name or brand of their products, also without stock.
+
+    An empty query returns all of them.
+    """
+    # In Python, because the names of products are merged from several sources.
+    wanted = fold(query.strip())
+    found = {row.id for row in db.execute(select(parents)) if wanted in fold(row.name)}
+    if wanted:
+        for product in get_products(db, db.scalars(select(products.c.id)).all()):
+            if wanted in fold(f"{product.info.brand or ''} {product.display_name}"):
+                found.add(product.parent.id)
+    return [summary for summary, _ in _shelves(db, parents.c.id.in_(found))]
 
 
 def create_parent(db: Connection, request: ParentCreate) -> ParentSummary:
-    values = _parent_values(request)
+    """Sent again, it returns the parent product as it is now."""
 
     def is_stored() -> bool:
-        found = db.execute(select(parents).where(parents.c.id == request.id))
-        row = found.mappings().one_or_none()
-        if row is not None and any(row[key] != value for key, value in values.items()):
-            _reused()
-        return row is not None
+        return (
+            db.execute(select(parents.c.id).where(parents.c.id == request.id)).first() is not None
+        )
 
     with transaction(db):
         if not is_stored():
             _check_location(db, request.default_location_id)
             try:
                 with db.begin_nested():
-                    db.execute(insert(parents).values(id=request.id, **values))
+                    db.execute(insert(parents).values(id=request.id, **_parent_values(request)))
             except IntegrityError:
                 if not is_stored():
                     _check_name(db, parents.c.name_key, request.name)
@@ -205,7 +213,7 @@ def _shelves(
         stocked[product.parent.id].append(product)
 
     result: list[tuple[ParentSummary, list[Product]]] = []
-    for row in sorted(rows, key=lambda row: row.name_key):
+    for row in sorted(rows, key=lambda row: fold(row.name)):
         children = stocked[row.id]
         count = sum(product.count for product in children)
         # Minimums by weight or volume are not supported yet.
@@ -295,7 +303,7 @@ def _record_once(
             try:
                 with db.begin_nested():
                     change()
-            except IntegrityError:
+            except IntegrityError, TinkeeperError:
                 # The same request may have been handled at the same time.
                 if not _is_stored(db, event_id, content):
                     raise

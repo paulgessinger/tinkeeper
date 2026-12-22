@@ -127,15 +127,8 @@ def create_product(db: Connection, request: ProductCreate) -> Product:
                     )
                 )
         except IntegrityError:
-            # The request itself is not kept, so compare it with what it would have made.
-            product = get_products(db, [request.id])[0]
-            stored = _stored_edits(db, request.id)
-            first = product.barcodes[0] if product.barcodes else None
-            if (product.parent.id, stored, first) != (request.parent_id, edits, barcode):
-                raise TinkeeperError(
-                    ErrorCode.ID_REUSED, "Another product was created with this id"
-                ) from None
-            return product
+            # Sent again. The product may have been changed since, so do not compare it.
+            return get_products(db, [request.id])[0]
         _store_edits(db, request.id, edits)
         if barcode:
             _store_barcode(db, request.id, barcode)
@@ -192,11 +185,6 @@ def _edits(info: ProductInfo) -> dict[str, Any]:
     if info.picture is not None:
         raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The picture cannot be edited")
     return info.model_dump(mode="json", exclude_none=True)
-
-
-def _stored_edits(db: Connection, product_id: UUID) -> dict[str, Any]:
-    rows = db.execute(select(product_edits).where(product_edits.c.product_id == product_id))
-    return {row.field: row.value for row in rows}
 
 
 def _store_edits(db: Connection, product_id: UUID, edits: Mapping[str, Any]) -> None:

@@ -136,7 +136,8 @@ def test_same_name_is_the_same_user(browser: TestClient, db: Connection) -> None
     second = exchange(browser, app_code(browser, " ZOË ")).json()["user"]
     assert second == {"id": first["id"], "name": "ZOË", "is_admin": False}
     db.rollback()
-    assert db.execute(select(identities.c.issuer, identities.c.subject)).all() == [("dev", "zoë")]
+    subjects = db.scalars(select(identities.c.subject).where(identities.c.issuer == "dev")).all()
+    assert sorted(subjects) == ["demo", "zoë"]
     assert db.scalar(select(func.count()).select_from(users)) == 2
 
 
@@ -225,3 +226,25 @@ def test_login_not_configured(settings: Settings) -> None:
 
 def test_style_sheet(browser: TestClient) -> None:
     assert browser.get("/static/style.css").headers["content-type"].startswith("text/css")
+
+
+def test_development_sessions_end_with_the_development_login(
+    browser: TestClient, settings: Settings
+) -> None:
+    token = exchange(browser, app_code(browser, admin=True)).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert browser.get("/api/v1/me", headers=headers).status_code == 200
+    with TestClient(create_app(settings)) as restarted:
+        assert restarted.get("/api/v1/me", headers=headers).status_code == 200
+    without = settings.model_copy(update={"dev_login": False})
+    with TestClient(create_app(without)) as restarted:
+        assert restarted.get("/api/v1/me", headers=headers).status_code == 401
+
+
+def test_strange_login_code(browser: TestClient) -> None:
+    response = browser.post(
+        "/api/v1/session",
+        content=f'{{"code": "\\ud800", "code_verifier": "{VERIFIER}"}}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422

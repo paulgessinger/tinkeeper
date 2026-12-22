@@ -22,6 +22,7 @@ from tinkeeper.models import LoginExchange, Session, User
 from tinkeeper.schema import identities, login_codes, sessions, users
 
 SESSION_COOKIE = "tinkeeper_session"
+DEV_ISSUER = "dev"
 CODE_LIFETIME = timedelta(seconds=60)
 
 _bearer = HTTPBearer(auto_error=False)
@@ -198,6 +199,14 @@ def _update_user(db: Connection, identity: Identity) -> UUID:
                 raise
     db.execute(update(users).where(users.c.id == user_id).values(**values))
     return user_id
+
+
+def end_dev_sessions(db: Connection) -> None:
+    """They were made without a password, so they must end with the development login."""
+    dev_users = select(identities.c.user_id).where(identities.c.issuer == DEV_ISSUER)
+    with transaction(db):
+        for table in (sessions, login_codes):
+            db.execute(delete(table).where(table.c.user_id.in_(dev_users)))
 
 
 def _delete_expired(db: Connection) -> None:

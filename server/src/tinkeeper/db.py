@@ -10,16 +10,15 @@ from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, create_engine, event
 
-from tinkeeper.clock import now
-
 _WRITING = "tinkeeper_writing"
 
 
 def open_database(path: Path, *, foreign_keys: bool = True) -> Engine:
-    # A request may hold its connection for as long as it runs, so allow one for each
-    # of FastAPI's 40 worker threads. Only a few are kept open.
+    # No limit: a request holds its connection while it waits for its next turn in
+    # FastAPI's thread pool. If threads waited for connections in turn, neither would
+    # get any further. Only a few connections are kept open.
     engine = create_engine(
-        f"sqlite:///{path}", pool_size=5, max_overflow=40, connect_args={"timeout": 10}
+        f"sqlite:///{path}", pool_size=5, max_overflow=-1, connect_args={"timeout": 10}
     )
 
     def on_connect(connection: sqlite3.Connection, _record: object) -> None:
@@ -94,13 +93,18 @@ def migrate(path: Path) -> None:
 def _back_up(path: Path, revision: str) -> None:
     folder = path.parent / "backups"
     folder.mkdir(exist_ok=True)
-    target = folder / f"{path.stem}-{now():%Y%m%dT%H%M%SZ}-schema-{revision}.sqlite3"
-    source, copy = sqlite3.connect(path), sqlite3.connect(target)
+    # One for each schema, so that a server that fails and starts again and again does not
+    # fill the disk. Renamed at the end, so that a good backup is never half overwritten.
+    target = folder / f"{path.stem}-schema-{revision}.sqlite3"
+    unfinished = target.with_suffix(".unfinished")
+    unfinished.unlink(missing_ok=True)
+    source, copy = sqlite3.connect(path), sqlite3.connect(unfinished)
     try:
         source.backup(copy)
     finally:
         copy.close()
         source.close()
+    unfinished.replace(target)
 
 
 def draft_migration(message: str) -> None:

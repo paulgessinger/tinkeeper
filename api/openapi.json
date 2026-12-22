@@ -192,6 +192,7 @@
             "required": false,
             "schema": {
               "type": "string",
+              "maxLength": 200,
               "default": "",
               "title": "Query"
             }
@@ -926,14 +927,12 @@
           "expires_on": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date"
+                "$ref": "#/components/schemas/ExpiryDate"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Expires On"
+            ]
           },
           "count": {
             "$ref": "#/components/schemas/Count"
@@ -1275,6 +1274,12 @@
         ],
         "title": "ExpiringLot"
       },
+      "ExpiryDate": {
+        "type": "string",
+        "format": "date",
+        "ge": "2000-01-01",
+        "lt": "2200-01-01"
+      },
       "History": {
         "properties": {
           "events": {
@@ -1335,14 +1340,12 @@
           "expires_on": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date"
+                "$ref": "#/components/schemas/ExpiryDate"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Expires On"
+            ]
           }
         },
         "additionalProperties": false,
@@ -1447,14 +1450,12 @@
           "expires_on": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date"
+                "$ref": "#/components/schemas/ExpiryDate"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Expires On"
+            ]
           }
         },
         "additionalProperties": false,
@@ -1509,6 +1510,7 @@
         "properties": {
           "code": {
             "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,200}$",
             "title": "Code"
           },
           "code_verifier": {
