@@ -6,6 +6,8 @@ This file provides guidance to coding agents when working with code in this repo
 
 Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, and photo recognition is missing. Reading expiry dates with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. `docs/design.md`, "Next steps", lists what is planned and what was put off.
 
+Next come several households on one public server, with passkeys and invites. `docs/design.md` describes them already, but the code still has one household and OIDC login for everyone. `docs/plans/households.md` has the steps.
+
 ## Commands
 
     just serve          # server with the development login, http://127.0.0.1:8377

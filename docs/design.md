@@ -2,6 +2,8 @@
 
 Status: draft. The first version is being built. "Decided" was chosen by the owner. "Proposed" is a suggestion until confirmed.
 
+Several households, passkeys, invites and public hosting are not built yet. The steps are in `plans/households.md`.
+
 ## Goal
 
 Know what food is at home. Track individual items, and total them by what they are ("Canned tomatoes") regardless of brand or barcode. Adding and removing items must be fast enough to do every time.
@@ -15,7 +17,9 @@ Know what food is at home. Track individual items, and total them by what they a
 - The Android app is native, written in Kotlin. The apps share data, not code.
 - Package drawings have one source for the iPhone app, the Android app and the web, see "Package drawings".
 - The web interface starts out very simple.
-- One shared household per server, with several people. No multi-tenancy.
+- A server holds several households of people we know, each with several people. Nobody sees anything of another household.
+- A person belongs to one household, permanently. Accounts are not moved.
+- All households share one database, with a `household_id` in every household table.
 - Visual direction: Shelf (direction A in `mockups/core-screens.html`).
 - Food only.
 - Items are taken out by scanning or by tapping.
@@ -31,17 +35,20 @@ Know what food is at home. Track individual items, and total them by what they a
 - No shopping list for now.
 - Terms follow Grocy: parent products and child products, not groups.
 - Product data comes from Open Food Facts, is cached thoroughly, and can be corrected or added to locally.
-- The server runs in Docker on an x86 machine, reachable over Tailscale. Memory target 256 MB, never more than 512 MB.
+- The server runs in Docker on an x86 machine and is reachable from the public internet. Memory target 256 MB, never more than 512 MB.
 - We shop in Switzerland, Germany and France.
-- Login is OIDC only (Pocket ID). Adding password login later must not require a redesign.
-- Until Pocket ID login is built, a development login is allowed. It is off by default.
-- Pocket ID sends groups, and an OIDC group can be mapped to administrators. This matters for the web interface. Everyone is a regular user in the iOS app for now.
-- The web interface shows stock read-only. Only administrators can change anything there.
+- People sign in with passkeys. Accounts are only created through invite links. There is no open registration.
+- Only household administrators can invite people to their household.
+- The owner can also sign in with OIDC (Pocket ID), which gives server administrator rights. Pocket ID stays reachable on the tailnet only.
+- A development login is allowed. It is off by default.
+- Nobody has administrator rights in the phone apps for now.
+- The web interface shows stock read-only. Household administrators manage locations and members there.
 - The server is written in Python.
 - Where this document leaves an iOS question open, follow the owner's other apps, Parton and Obelisk.
 
 ## Terms
 
+- **Household**: the people who share one stock, and everything that belongs to it.
 - **Parent product**: what something is, such as "Canned tomatoes". It holds the minimum count, the default location and whether to ask for an expiry date. It never has a barcode or stock of its own; its total is the sum of its child products.
 - **Child product**: one specific thing you can buy, such as "Mutti Peeled tomatoes 400 g". It has a brand, name, size, photo and one or more barcodes. "Product" on its own means a child product.
 - **Lot**: a number of identical items. Product, count, location, optional expiry date.
@@ -58,7 +65,7 @@ For a one-off product, the parent starts as a copy: the app creates one with the
 | Case | Handling |
 |---|---|
 | The copied name is too specific once a second brand arrives ("Nutella") | When a second product joins, the app offers to rename the parent ("Hazelnut spread") |
-| The same parent exists twice under different names | Parents can be merged, see below. Parent names are unique, ignoring case, so an exact repeat leads to the existing one |
+| The same parent exists twice under different names | Parents can be merged, see below. Parent names are unique within a household, ignoring case, so an exact repeat leads to the existing one |
 | Unknown products are scanned but not sorted out yet | They wait in an inbox on the server, with count, location and date, and are not part of the stock. Home shows how many are waiting |
 | Food without a barcode or brand (homemade jam, bread) | A product may have no brand and no barcode. It is shown with its parent's name |
 | A multipack has its own barcode (6 x 1 l milk) | Each barcode stores how many items one scan stands for, normally 1 |
@@ -80,6 +87,26 @@ Missing items are drawn as outlines. For an amount, that is as many of the last 
 
 A product without a name of its own is shown with its parent's name. Such a product gets the old parent's name as a local edit, so that it is still recognisable. Merging is not an event and cannot be undone, so the app asks first.
 
+## Households (proposed)
+
+- Locations, parent and child products, barcode assignments, local edits, lots, events and the inbox belong to a household. Open Food Facts records and pictures belong to a barcode and are shared by the whole server.
+- Keys of household tables start with the household, and so do the foreign keys between them. The database itself refuses a link between two households. An id or name used in another household neither clashes nor reveals that it exists.
+- The household always comes from the session, never from the request. Something of another household is "not found".
+- Tests refuse every query on a household table that does not name the household, and call every route that takes an id with one from another household.
+- A new household starts with the locations Pantry, Cellar, Freezer and Fridge.
+
+### Roles
+
+| Role | How | Can do |
+|---|---|---|
+| Member | Joined through an invite | Everything in the app, read-only web pages, own passkeys and sessions |
+| Household administrator | Stored with the user. The first person in a household is one | Also: locations, invites, members and their sessions, on the web |
+| Server administrator | A web session started with OIDC by a member of the configured group | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
+
+- Server administrator rights belong to the session, not to the user. A passkey session never has them, so they can only be obtained on the tailnet. They end with the session, after 12 hours.
+- The web interface shows server administrators no stock of other households. Whoever runs the server can still read the database, and people should be told so.
+- The last administrator of a household cannot be removed. Someone who is removed loses all access, but their name stays in the history.
+
 ## Layout (proposed)
 
     server/   Python server, SQLite, Dockerfile, simple web pages
@@ -87,7 +114,7 @@ A product without a name of its own is shown with its parent's name. Such a prod
     android/  Kotlin app with Jetpack Compose
     api/      API description generated from the server, and example responses
     brand/    icon, web icons and package drawings
-    docs/     design notes and mockups
+    docs/     design notes, plans and mockups
 
 FastAPI with Pydantic, and SQLite through SQLAlchemy Core, without its ORM. Alembic handles changes to the database layout: they are applied when the server starts, after a backup, and a server refuses a database made by a newer version. PostgreSQL is not supported, but may be later, so nothing should depend on SQLite where it can be avoided. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import runs as a separate process that ends when it is done.
 
@@ -102,7 +129,7 @@ Every source delivers the same normalised record, `ProductInfo`, in which every 
 - **Sources** are ranked: local edits, then the Open Food Facts record. Another database would be one more source, with code to convert its data to `ProductInfo`.
 - **Merging** happens per field when a product is read: the first source that has the field wins. A source can also state that a field is deliberately empty, so a wrong upstream value can be removed without replacing it.
 - **Open Food Facts records** are stored with their original values and never edited, so they can be converted again if `ProductInfo` changes.
-- **Local edits** therefore survive every refresh, and any field can be reset. A product missing upstream simply has a local record only. They are never sent to Open Food Facts.
+- **Local edits** therefore survive every refresh, and any field can be reset. A product missing upstream simply has a local record only. They belong to one household, and are never sent to Open Food Facts.
 
 `ProductInfo` is our own structure, not a copy of the Open Food Facts one, which has many overlapping, language-specific and free-text fields.
 
@@ -118,17 +145,19 @@ Besides the fields for `ProductInfo`, it keeps ingredients, allergens, traces, a
 
 Measured on 22 December 2026 on a Mac: 1.7 GB for 4.8 million products, without pictures. The first import took 12 minutes and the import process needed up to 155 MB of memory, besides the server itself. Reading one product takes about 1 ms.
 
-- **Records in use** are also kept in the household database, so that the stock keeps its names and sizes while the copy is missing or being rebuilt. They are refreshed from the copy after each update. The copy has fewer fields than the API, so what only the API said is kept. Local edits still take priority.
+- **Records in use** are also kept in the main database, shared by all households, so that the stock keeps its names and sizes while the copy is missing or being rebuilt. They are refreshed from the copy after each update. The copy has fewer fields than the API, so what only the API said is kept. Local edits still take priority.
 - **First import**: starts by itself when the server first runs, in the background. It reads the daily CSV export (1.6 GB compressed) as a stream so that memory use stays low. Until it finishes, lookups go to the API. If the connection breaks, the download goes on where it stopped. If the server stops, the import starts from the beginning. A repeated full import updates the existing file in batches, so it does not need space for a second copy.
 - **Names**: the export gives the English name where there is one, not the one in the package's own language. The API and the change files have both. The original is preferred as soon as it is known, so a product from the export can have an English name until it is changed upstream.
 - **Updates**: the daily change files (20 to 50 MB each, kept for about two weeks). If the server was off for longer than that, it imports the full export again.
 - **Running it**: the server starts an update every day, as a separate process. Only one runs at a time. After a failure it tries again after 10 minutes, then with growing delays up to a day. `TINKEEPER_OPENFOODFACTS_COPY=false` switches the copy off; `just serve` does that.
 - **Barcodes not in the copy**: asked for from the API and stored with the records in use. The copy gets them with the next changes. "Not found" is remembered and tried again after 7 days. Errors and rate limiting are not remembered as "not found" and are retried with increasing delays.
-- **Control**: the web interface shows administrators the state of the copy and has a button to import or update it now. Nothing has to be done there for normal use.
+- **Control**: the web interface shows server administrators the state of the copy and has a button to import or update it now. Nothing has to be done there for normal use.
 - **Not in the Docker image**: it would be out of date at once, make the image much larger, and publishing the image would mean publishing the Open Food Facts data under its licence.
 - **Pictures**: fetched when a product is first used, in the small size, and stored on the server.
 
-The API allows 15 product lookups per minute per IP address. That is enough for the few products missing from the copy. One search request can also ask for several barcodes at once (tried with three), but search is limited to 10 requests per minute and sometimes refused anonymous requests.
+The API allows 15 product lookups per minute per IP address, which all households share. One household gets at most 10 of them. That is enough for the few products missing from the copy. Until there is a copy, items over the limit wait in the inbox. One search request can also ask for several barcodes at once (tried with three), but search is limited to 10 requests per minute and sometimes refused anonymous requests.
+
+The web pages and the apps credit Open Food Facts and name its licence (ODbL).
 
 ### When the lookup finds nothing
 
@@ -185,29 +214,63 @@ Two things are included from the start, because they are cheap now and are what 
 
 Adding offline use later would mean keeping the stock and unsent events on the phone. The server and the API would not change.
 
+### API versions
+
+There will be two apps, and people do not update at the same time. Changes within `/api/v1` therefore have to work with apps that are already installed: new fields are optional, and nothing is removed or renamed.
+
 ## Login (proposed)
 
-The server, not the app, is the OIDC client. The app opens the server's login page in the system browser sheet, and receives a one-time code that it exchanges for a Tinkeeper session. The exchange is bound to the app instance that started it (PKCE).
+The app opens the server's login page in the system browser and receives a one-time code that it exchanges for a Tinkeeper session. The exchange is bound to the app instance that started it (PKCE). The apps only ever see Tinkeeper sessions, so they do not depend on how somebody signs in.
 
-Users and login methods are separate tables: a user has one or more identities, each identified by issuer and subject. The app only ever sees Tinkeeper sessions, so password login would be a second identity type and a form on the login page. The app would not change.
+The login page has a button for passkeys, and a smaller link to Pocket ID if that is configured.
 
-On the web the login page has a button, so that signing out does not sign in again at once. From the app it goes straight to Pocket ID.
+### Passkeys
 
-An account is created at first login. Who may log in is controlled in Pocket ID by limiting the client to a user group.
+- They are created and used on the server's pages, not by the apps. This works for a server at any address, and the same way on iPhone and Android.
+- A user can have several. A passkey in iCloud Keychain does not reach an Android phone.
+- User verification (Face ID or similar) is required and checked by the server.
+- They are bound to the server's domain and do not survive a change of it. The domain has to be final before anyone is invited.
+- The public address is a setting. Passkeys, invite links, the OIDC callback and secure cookies use it, not what the request says.
 
-### Administrators
+### Invites and recovery
 
-- The server asks for the `groups` scope and reads the `groups` claim. The names of the administrator groups are a server setting. If none is set, nobody is an administrator.
-- The mapping is applied again at every login, so removing someone from the group takes effect at their next login. Web sessions therefore last 12 hours. App sessions last longer.
-- Administrator actions need a web session of an administrator. An app session never has these rights, even if its user is an administrator. The API does tell the app whether the user is one, so this can change later.
+| Link | Created by | Result |
+|---|---|---|
+| New household | Server administrator | A household and its first administrator, who gives it its name |
+| Join | Household administrator | A member of that household |
+| Recovery | Household administrator for their members, server administrator for anyone | One more passkey for an existing user |
+
+- A link works once, for 7 days, or 24 hours for recovery. Opening it does not use it up, only creating the passkey does.
+- Its token is behind the `#`, so that it is not in server logs or link previews. Only a hash is stored.
+- A command on the server creates the same links. OIDC is therefore optional, and nobody can be locked out for good.
+- There is no email and there are no passwords.
+
+### OIDC
+
+- The server, not the app, is the OIDC client. The server has to reach Pocket ID over the tailnet. If it cannot, passkeys still work.
+- The server asks for the `groups` scope. Only members of the administrator groups, a server setting, can sign in this way.
+- Signing in with OIDC changes neither the name nor the household role of a user. It creates no account, except the first household and its administrator on an empty server.
+- Removing someone from the group takes effect at their next login. Web sessions therefore last 12 hours. App sessions last longer, and never have server administrator rights.
+- Users and OIDC identities are separate tables, so one user can have passkeys and an identity.
 
 ### Development login
 
-A page on the server that asks for a name and whether to be an administrator, instead of going to Pocket ID. Everything after it (one-time code, exchange, sessions) is the real flow, so the app does not change when Pocket ID is added. It must be switched on by a setting, and the server refuses to start if both it and OIDC are configured.
+A page on the server that asks for a name, a household and the roles. Everything after it (one-time code, exchange, sessions) is the real flow. It must be switched on by a setting, and the server refuses to start if both it and OIDC are configured.
 
 ## Web interface (proposed)
 
-Login, a read-only list of stock with search, and a page for each parent product. Administrators also get a settings page: state of the Open Food Facts copy, "Import now", locations and users. It uses the same Pocket ID login as the app. Plain HTML from the server, no JavaScript build.
+- **Everyone**: login, a read-only list of stock with search, a page for each parent product, the history, and an account page for the own name, passkeys and sessions.
+- **Household administrators**: locations, members and invites.
+- **Server administrators**: households, recovery links, state of the Open Food Facts copy and the button to update it.
+
+Plain HTML from the server, no JavaScript build. Only the pages that use passkeys have a small script.
+
+## Hosting (proposed)
+
+- An HTTPS proxy is in front, and the server cannot be reached around it.
+- Signing in, invites and the code exchange are rate limited.
+- The database is backed up every night to another machine. Restoring is tried before anyone is invited.
+- Deleting a household removes all its data. Backups expire after a fixed time.
 
 ## Package drawings (proposed)
 
@@ -232,6 +295,7 @@ Still proposed: rules that have to give the same result everywhere (picking a dr
 
 ### In progress
 
+- **Several households on a public server**, with passkeys and invites: `plans/households.md`.
 - **Scanning in the Android app**, with sorting out unknown products and reading expiry dates.
 
 ### Requested
