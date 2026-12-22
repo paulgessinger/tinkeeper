@@ -8,9 +8,12 @@ Know what food is at home. Track individual items, and total them by what they a
 
 ## Decided
 
-- Monorepo, with the iOS app in its own subtree.
+- Monorepo, with the iOS and Android apps each in their own subtree.
 - Own data model, API and look. No Grocy compatibility.
-- The iPhone app is the main interface. It requires iOS 27 and a recent iPhone.
+- The iPhone and Android apps are the main interface, with the same features. Neither is a companion to the other.
+- The iPhone app requires iOS 27 and a recent iPhone.
+- The Android app is native, written in Kotlin. The apps share data, not code.
+- Package drawings have one source for the iPhone app, the Android app and the web, see "Package drawings".
 - The web interface starts out very simple.
 - One shared household per server, with several people. No multi-tenancy.
 - Visual direction: Shelf (direction A in `mockups/core-screens.html`).
@@ -81,8 +84,9 @@ A product without a name of its own is shown with its parent's name. Such a prod
 
     server/   Python server, SQLite, Dockerfile, simple web pages
     ios/      SwiftUI app, generated with XcodeGen
+    android/  Kotlin app with Jetpack Compose
     api/      API description generated from the server, and example responses
-    brand/    icon and web icons
+    brand/    icon, web icons and package drawings
     docs/     design notes and mockups
 
 FastAPI with Pydantic, and SQLite through SQLAlchemy Core, without its ORM. Alembic handles changes to the database layout: they are applied when the server starts, after a backup, and a server refuses a database made by a newer version. PostgreSQL is not supported, but may be later, so nothing should depend on SQLite where it can be avoided. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import runs as a separate process that ends when it is done.
@@ -207,7 +211,25 @@ Login, a read-only list of stock with search, and a page for each parent product
 
 ## Package drawings (proposed)
 
-The Shelf look needs a shape for each product. About forty shapes cover most food, from tins, jars, bottles and boxes to fresh produce, fridge packs and drinks; `PackageShape` in `server/src/tinkeeper/models.py` lists them, plus a plain fallback. The shape is guessed from Open Food Facts packaging and category data and can be changed. The colour comes from the product picture.
+The Shelf look needs a shape for each product. About forty shapes cover most food, from tins, jars, bottles and boxes to fresh produce, fridge packs and drinks; `PackageShape` in `server/src/tinkeeper/models.py` lists them, plus a plain fallback. The shape is guessed from Open Food Facts packaging and category data and can be changed.
+
+The colour comes from the product picture. Until then it is picked from a fixed palette by the product's id.
+
+### One source (decided)
+
+Not built yet. Until then the drawings are written by hand in `PackageArt.swift` and again in the server's `packages.html`, and some of them differ.
+
+- **Source**: one SVG per shape in `brand/packages/`. Each part has a role (such as body, label or detail) instead of a colour.
+- **Script**: turns them into one `packages.json` with sizes, paths, roles and palettes. It only writes a few basic path commands, so that a short parser is enough.
+- **Apps**: each has one small function that draws the paths in the colours of the product. Any colour works, also in dark mode, and a new shape needs no code. Missing items are drawn as dashed outlines from the same file.
+- **Web**: uses the SVG shapes directly.
+
+No SVG library, and no code shared between the apps. Picking the shape and colour for a product is written on each platform.
+
+Still proposed:
+
+- Where the drawings differ now, the iPhone app's are kept.
+- Rules that have to give the same result everywhere (picking a drawing, expiry dates, barcodes, server addresses, sizes, wording of changes) get shared test cases as JSON in `api/`, which the tests of each platform run.
 
 ## Next steps
 

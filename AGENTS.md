@@ -32,8 +32,9 @@ Debug builds skip signing in with launch arguments: `-examples YES` runs without
 Monorepo:
 
 - `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone sees stock there read-only; only administrators can change anything.
-- `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later. This is the main interface.
-- `api/`: the contract between the two. **Read `api/README.md` before touching either side of it.**
+- `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later.
+- `android/`: native Kotlin app with Jetpack Compose. Not started yet. Both apps are the main interface and have the same features.
+- `api/`: the contract between the server and the apps. **Read `api/README.md` before touching any side of it.**
 
 Ideas that shape the code in several places:
 
