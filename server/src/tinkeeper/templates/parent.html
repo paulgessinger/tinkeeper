@@ -3,7 +3,7 @@
 {% from "changes.html" import change %}
 {% block title %}{{ parent.name }} – Tinkeeper{% endblock %}
 {% block content %}
-{{ symbols() }}
+{{ symbols(parent|shelf + products|map(attribute="drawing")|list) }}
 <h1>{{ parent.name }}</h1>
 <div class="total">
   <p><span class="count">{{ parent.count }}</span> <span class="secondary">at home{% if total_size %}, {{ total_size|size }}{% endif %}</span></p>

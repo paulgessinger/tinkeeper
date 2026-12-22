@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="20" viewBox="0 0 28 20">
+  <path d="M1.4 3H26.6L24.7 18.2Q24.5 20 22.7 20H5.3Q3.5 20 3.3 18.2z" fill="#e3c77e"/>
+  <!-- Label -->
+  <path d="M2 7.5H26L25 15.6H3z" fill="#fff9e8"/>
+  <path d="M2.08 8.1H25.92L25.86 8.6H2.14zM2.86 14.5H25.14L25.08 15H2.92z" fill="#b0842b" opacity=".5"/>
+  <rect x="8.5" y="9.7" width="11" height="1.8" rx=".9" fill="#b0842b"/>
+  <rect x="10.5" y="12.4" width="7" height="1" rx=".5" fill="#b0842b" opacity=".55"/>
+  <!-- Light -->
+  <path d="M3.2 4.2H5L6.6 19H4.9z" fill="#fff" opacity=".35"/>
+  <path d="M23 4.2H26.45L24.7 18.2Q24.5 20 22.7 20H20.3Q21.6 19.6 21.8 18.2z" fill="#000" opacity=".09"/>
+  <!-- Lid -->
+  <rect width="28" height="4.2" rx="1.6" fill="#b0842b"/>
+  <rect y="3" width="28" height="1.2" rx=".6" fill="#000" opacity=".16"/>
+  <rect x="1.5" y=".6" width="25" height=".7" rx=".35" fill="#fff" opacity=".4"/>
+</svg>

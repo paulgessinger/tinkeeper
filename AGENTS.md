@@ -15,6 +15,7 @@ Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a s
     just test-ios       # generate the project, build, test
     just migration "…"  # draft a migration after changing schema.py
     just openapi        # after changing the API models or routes
+    just drawings       # after changing the SVGs in brand/packages
 
 `TINKEEPER_SIMULATOR` picks the simulator (default iPhone 18 Pro). For one server test: `cd server && uv run pytest tests/test_barcodes.py -k normalise`.
 
@@ -39,6 +40,7 @@ Monorepo:
 Ideas that shape the code in several places:
 
 - **Two product levels, in separate tables.** A parent product ("Canned tomatoes") holds the minimum, default location and expiry setting, but never a barcode or stock. A child product is a specific thing you can buy. Every child has exactly one parent, and a parent's total is the sum of its children.
+- **Package drawings have one source**, the SVGs in `brand/packages/`. Never draw a package in code: change the SVG and run `just drawings`. See "Package drawings" in `brand/README.md`. The iPhone app still has its own copy in `PackageArt.swift`, to be replaced.
 - **Stock changes are events.** Events are relative ("add 2", not "set to 5") and carry an id created on the phone, so resending is harmless and simultaneous changes both count. Undo adds a reversing event and never deletes history. The first version is online-only, but offline use is meant to build on this.
 - **Product data is merged when read.** Each source is converted to `ProductInfo`, where every field is optional, and the first source with a field wins: local edits, then Open Food Facts. Upstream records belong to a barcode and are never edited; local edits belong to a product and are never sent upstream.
 - **The Open Food Facts copy is disposable.** It lives in its own SQLite file (all countries), separate from household data, and can be rebuilt at any time. `offcopy.py` fills it in a process of its own, which the server starts every day. Imports must stream to stay within the memory limit. The API is only a fallback and is rate limited.

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="24" viewBox="0 0 18 24">
+  <!-- Can, with a ridge above and below the paper -->
+  <rect x=".5" y="1" width="17" height="22.5" rx="1.6" fill="#c6cecb"/>
+  <rect x=".5" y="3.6" width="17" height=".5" fill="#a2ada8" opacity=".7"/>
+  <rect x=".5" y="20.3" width="17" height=".5" fill="#a2ada8" opacity=".7"/>
+  <!-- Paper -->
+  <rect x=".5" y="5" width="17" height="14.4" fill="#c23b2b"/>
+  <rect x=".5" y="5.9" width="17" height=".6" fill="#f7e9d2" opacity=".75"/>
+  <rect x=".5" y="17.9" width="17" height=".6" fill="#f7e9d2" opacity=".75"/>
+  <circle cx="9" cy="12.2" r="3.9" fill="#f7e9d2"/>
+  <path d="M11.76 9.44A3.9 3.9 0 0 1 6.24 14.96A4.1 4.1 0 0 0 11.76 9.44z" fill="#000" opacity=".1"/>
+  <!-- Light -->
+  <rect x="2.4" y="2.6" width="1.8" height="19" fill="#fff" opacity=".28"/>
+  <rect x="4.9" y="2.6" width=".6" height="19" fill="#fff" opacity=".18"/>
+  <rect x="14.7" y="2.6" width="2.8" height="19" fill="#000" opacity=".1"/>
+  <!-- Rims -->
+  <rect width="18" height="2.6" rx="1.2" fill="#a2ada8"/>
+  <rect y="21.6" width="18" height="2.4" rx="1.1" fill="#a2ada8"/>
+  <rect x="1" y=".5" width="16" height=".6" rx=".3" fill="#fff" opacity=".4"/>
+  <rect x="1" y="22.1" width="16" height=".6" rx=".3" fill="#fff" opacity=".3"/>
+</svg>

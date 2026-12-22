@@ -217,19 +217,16 @@ The colour comes from the product picture. Until then it is picked from a fixed 
 
 ### One source (decided)
 
-Not built yet. Until then the drawings are written by hand in `PackageArt.swift` and again in the server's `packages.html`, and some of them differ.
+The web uses it. The iPhone app still draws its own copy in `PackageArt.swift`, with less detail, until it is changed too. Details are in `brand/README.md`.
 
-- **Source**: one SVG per shape in `brand/packages/`. Each part has a role (such as body, label or detail) instead of a colour.
+- **Source**: the SVGs in `brand/packages/`, one for each shape and one for its outline when it is missing. They are the only reference for how a package looks. Colours stand for roles, such as body, label or detail.
 - **Script**: turns them into one `packages.json` with sizes, paths, roles and palettes. It only writes a few basic path commands, so that a short parser is enough.
 - **Apps**: each has one small function that draws the paths in the colours of the product. Any colour works, also in dark mode, and a new shape needs no code. Missing items are drawn as dashed outlines from the same file.
-- **Web**: uses the SVG shapes directly.
+- **Web**: draws the same paths as SVG.
 
 No SVG library, and no code shared between the apps. Picking the shape and colour for a product is written on each platform.
 
-Still proposed:
-
-- Where the drawings differ now, the iPhone app's are kept.
-- Rules that have to give the same result everywhere (picking a drawing, expiry dates, barcodes, server addresses, sizes, wording of changes) get shared test cases as JSON in `api/`, which the tests of each platform run.
+Still proposed: rules that have to give the same result everywhere (picking a drawing, expiry dates, barcodes, server addresses, sizes, wording of changes) get shared test cases as JSON in `api/`, which the tests of each platform run.
 
 ## Next steps
 

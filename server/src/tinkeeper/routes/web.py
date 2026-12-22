@@ -54,6 +54,7 @@ ICON_TYPES = {
 }
 
 templates = Jinja2Templates(directory=Path(__file__).parents[1] / "templates")
+cast(dict[str, Any], templates.env.globals)["shapes"] = presentation.PACKAGES["shapes"]
 cast(dict[str, Any], templates.env.filters).update(
     day=presentation.day,
     past_day=presentation.past_day,

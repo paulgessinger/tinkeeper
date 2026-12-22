@@ -2,7 +2,7 @@
 {% from "packages.html" import package, symbols %}
 {% block title %}{% if query %}Search: {{ query }}{% elif low %}Low stock{% elif location %}{{ names[location] }}{% else %}At home{% endif %} – Tinkeeper{% endblock %}
 {% block content %}
-{{ symbols() }}
+{{ symbols(use_soon|map(attribute=1)|list + parents|map("shelf")|sum(start=[])) }}
 <div class="heading">
   <h1>At home</h1>
   <form class="search" role="search" action="/">

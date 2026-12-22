@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="34" height="23" viewBox="0 0 34 23">
+  <rect width="34" height="23" rx="1.5" fill="#b8452f"/>
+  <path d="M0 1.5A1.5 1.5 0 0 1 1.5 0h31A1.5 1.5 0 0 1 34 1.5V2H0z" fill="#fff" opacity=".22"/>
+  <!-- Print -->
+  <path d="M0 14C6 11.6 11 11.8 17 13.2S28 14.8 34 12.4V21.5A1.5 1.5 0 0 1 32.5 23h-31A1.5 1.5 0 0 1 0 21.5z" fill="#f8e6c8"/>
+  <rect x="3" y="4" width="14" height="3.6" rx="1.8" fill="#fff"/>
+  <rect x="5" y="5.3" width="10" height="1" rx=".5" fill="#b8452f"/>
+  <rect x="3" y="9" width="8" height="1.1" rx=".55" fill="#f8e6c8" opacity=".85"/>
+  <circle cx="27" cy="7.2" r="3.3" fill="#d39b35"/>
+  <circle cx="27" cy="7.2" r="2.3" fill="#f8e6c8"/>
+  <!-- What is inside -->
+  <rect x="5" y="14.9" width="12.5" height="3" rx=".9" fill="#d39b35"/>
+  <rect x="8.5" y="18.5" width="12.5" height="3" rx=".9" fill="#d39b35"/>
+  <path d="M6 15.3h10.5v.6H6zM9.5 18.9H20v.6H9.5z" fill="#fff" opacity=".4"/>
+  <path d="M7.5 16.7h.8v.6h-.8zM11 16.5h.8v.6H11zM14.3 16.8h.8v.6h-.8zM11 20.3h.8v.6H11zM14.4 20.1h.8v.6h-.8zM17.8 20.4h.8v.6h-.8z" fill="#000" opacity=".2"/>
+  <!-- Side -->
+  <path d="M32.2 0h.3A1.5 1.5 0 0 1 34 1.5v20a1.5 1.5 0 0 1-1.5 1.5h-.3z" fill="#000" opacity=".12"/>
+</svg>

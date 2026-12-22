@@ -30,6 +30,11 @@ dev-token:
 openapi:
   uv run tinkeeper openapi ../api/openapi.json
 
+# Write the files that the apps and the web draw packages from, after changing brand/packages.
+[working-directory: 'server']
+drawings:
+  uv run python ../brand/packages.py
+
 # Draft a migration after changing schema.py, e.g. `just migration "add tags"`.
 [working-directory: 'server']
 migration message:

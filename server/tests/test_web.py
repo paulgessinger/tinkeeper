@@ -1,6 +1,7 @@
 """The pages everyone can see: stock, parent products and history."""
 
 import re
+import runpy
 from collections.abc import Generator
 from datetime import timedelta
 from pathlib import Path
@@ -41,7 +42,8 @@ SAME_SITE = {"Origin": "http://testserver"}
 DEMO = User(id=USER_ID, name="Demo", is_admin=False)
 TOMATOES = demo_id("Canned tomatoes")
 MUTTI = demo_id("Mutti Peeled tomatoes")
-BRAND = Path(__file__).parents[2] / "brand" / "web"
+REPOSITORY = Path(__file__).parents[2]
+BRAND = REPOSITORY / "brand/web"
 
 
 @pytest.fixture
@@ -87,8 +89,8 @@ def test_home(browser: TestClient) -> None:
     assert len(found) == 9
     assert text(found["Canned tomatoes"]) == "Canned tomatoes Cellar, Pantry 7 at home"
     assert text(found["Spaghetti"]) == "Spaghetti Pantry, keep 4 2 at home"
-    assert found["Spaghetti"].count('href="#box"') == 2
-    assert found["Spaghetti"].count('href="#box-missing"') == 2
+    assert found["Spaghetti"].count('href="#tall-box"') == 2
+    assert found["Spaghetti"].count('href="#tall-box-missing"') == 2
     assert f'href="/parents/{TOMATOES}"' in found["Canned tomatoes"]
     assert "waiting" not in page.text
     assert "Ada" in page.text and "(administrator)" not in page.text
@@ -209,10 +211,16 @@ def test_drawings_fit(shape: PackageShape) -> None:
 
 
 def test_drawings_exist(browser: TestClient) -> None:
-    page = browser.get("/").text
-    for shape in PackageShape:
-        assert f'id="{shape}"' in page
-        assert f'id="{shape}-missing"' in page
+    symbols = presentation.PACKAGES["shapes"].keys()
+    assert symbols == {*PackageShape} - {"box"} | {"tall-box", "flat-box"}
+    for path in ("/", f"/parents/{TOMATOES}"):
+        page = browser.get(path).text
+        used = {*re.findall(r'<use href="#([a-z-]+)"', page)}
+        assert used
+        # Only what the page needs, as all of them together are large.
+        defined = {*re.findall(r'<(?:g|path) id="([a-z-]+)"', page)}
+        assert used <= defined
+        assert {name.removesuffix("-missing") for name in used} == defined & symbols
     assert [d.colour for d in presentation.shelf(summary(0, 2, PackageShape.TIN))] == [None, None]
 
 
@@ -447,26 +455,37 @@ def test_size(value: float, unit: SizeUnit, expected: str) -> None:
     assert presentation.size(Size(value=value, unit=unit)) == expected
 
 
+def test_drawings_are_up_to_date() -> None:
+    """Otherwise run `just drawings`."""
+    script = runpy.run_path(str(REPOSITORY / "brand/packages.py"))
+    for file, text in script["outputs"]().items():
+        assert file.read_text("utf-8") == text, file.name
+
+
 def test_products_look_the_same_as_in_the_app() -> None:
-    folder = Path(__file__).parents[2] / "ios/Tinkeeper/Sources/Design"
-    swift = (folder / "PackageArt.swift").read_text("utf-8")
-    style = (Path(presentation.__file__).parent / "static/style.css").read_text("utf-8")
+    """Until the iPhone app draws from the same file as well."""
+    swift = (REPOSITORY / "ios/Tinkeeper/Sources/Design/PackageArt.swift").read_text("utf-8")
 
     def css_name(name: str) -> str:
         return re.sub("[A-Z]", lambda match: "-" + match[0].lower(), name)
 
-    names = {"tall-box": "box", "parcel": "other"}
     palettes = {
-        names.get(css_name(drawing), css_name(drawing)): [css_name(c) for c in colours.split(", ")]
+        "other" if drawing == "parcel" else css_name(drawing): [
+            css_name(c) for c in colours.split(", ")
+        ]
         for drawing, colours in re.findall(r"case \.(\w+): \[([\w, ]+)\]", swift)
     }
-    assert palettes == presentation.PALETTES
+    shapes = presentation.PACKAGES["shapes"]
+    assert palettes == {name: shape["palettes"] for name, shape in shapes.items()}
     colours = re.findall(
         r"let (\w+) = PackageColors\(body: 0x(\w+), label: 0x(\w+), detail: 0x(\w+)\)", swift
     )
-    assert len(colours) > 20
-    for name, body, label, detail in colours:
-        rule = f".package.{css_name(name)} {{ --c: #{body}; --l: #{label}; --k: #{detail}; }}"
-        assert rule.lower() in style
+    assert {
+        css_name(name): {
+            role: f"#{value.lower()}"
+            for role, value in zip(("body", "label", "detail"), values, strict=True)
+        }
+        for name, *values in colours
+    } == presentation.PACKAGES["palettes"]
     # The same number as in the app's tests.
     assert presentation.stable_hash(UUID(int=0)) == 0x88201FB960FF6465
