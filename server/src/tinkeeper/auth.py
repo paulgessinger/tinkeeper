@@ -1,20 +1,28 @@
 """Users, sessions and the one-time codes that the app exchanges for a session."""
 
 import hashlib
+import hmac
+import secrets
+from base64 import urlsafe_b64encode
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
+from uuid import UUID, uuid4
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, delete, insert, select, update
+from sqlalchemy.exc import IntegrityError
 
 from tinkeeper.clock import now
+from tinkeeper.db import transaction
 from tinkeeper.deps import Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import LoginExchange, Session, User
-from tinkeeper.schema import sessions, users
+from tinkeeper.schema import identities, login_codes, sessions, users
 
 SESSION_COOKIE = "tinkeeper_session"
+CODE_LIFETIME = timedelta(seconds=60)
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -23,6 +31,16 @@ _bearer = HTTPBearer(auto_error=False)
 class SignedIn:
     user: User
     kind: Literal["web", "app"]
+
+
+@dataclass(frozen=True)
+class Identity:
+    """What a login method says about someone. Issuer and subject never change."""
+
+    issuer: str
+    subject: str
+    name: str
+    is_admin: bool
 
 
 def hash_secret(secret: str) -> str:
@@ -76,9 +94,112 @@ type WebSession = Annotated[SignedIn, Depends(web_session)]
 type WebAdmin = Annotated[SignedIn, Depends(web_admin)]
 
 
-def exchange(db: Connection, request: LoginExchange) -> Session:
-    raise NotImplementedError
+def start_app_login(db: Connection, identity: Identity, code_challenge: str) -> str:
+    """Return the one-time code that the app exchanges for a session."""
+    code = secrets.token_urlsafe(32)
+    with transaction(db):
+        _delete_expired(db)
+        db.execute(
+            insert(login_codes).values(
+                code_hash=hash_secret(code),
+                user_id=_update_user(db, identity),
+                code_challenge=code_challenge,
+                expires_at=now() + CODE_LIFETIME,
+            )
+        )
+    return code
+
+
+def start_web_session(db: Connection, identity: Identity, lifetime: timedelta) -> str:
+    """Return the token for the cookie."""
+    with transaction(db):
+        _delete_expired(db)
+        token, _ = _create_session(db, _update_user(db, identity), "web", lifetime)
+    return token
+
+
+def exchange(db: Connection, request: LoginExchange, lifetime: timedelta) -> Session:
+    code_hash = hash_secret(request.code)
+    digest = hashlib.sha256(request.code_verifier.encode()).digest()
+    challenge = urlsafe_b64encode(digest).rstrip(b"=").decode()
+    session: Session | None = None
+    with transaction(db):
+        _delete_expired(db)
+        row = db.execute(
+            select(users, login_codes.c.code_challenge)
+            .join_from(login_codes, users)
+            .where(login_codes.c.code_hash == code_hash)
+        ).one_or_none()
+        # Whoever deletes the code has used it, also if the verifier is wrong.
+        used = db.execute(delete(login_codes).where(login_codes.c.code_hash == code_hash))
+        if (
+            row is not None
+            and used.rowcount == 1
+            and hmac.compare_digest(row.code_challenge.encode(), challenge.encode())
+        ):
+            token, expires_at = _create_session(db, row.id, "app", lifetime)
+            user = User(id=row.id, name=row.name, is_admin=row.is_admin)
+            session = Session(token=token, expires_at=expires_at, user=user)
+    # Raised out here, because an error inside would bring the code back.
+    if session is None:
+        raise TinkeeperError(ErrorCode.LOGIN_FAILED, "Signing in did not work, please try again")
+    return session
 
 
 def sign_out(db: Connection, token: str) -> None:
-    raise NotImplementedError
+    with transaction(db):
+        db.execute(delete(sessions).where(sessions.c.token_hash == hash_secret(token)))
+
+
+def _create_session(
+    db: Connection, user_id: UUID, kind: Literal["web", "app"], lifetime: timedelta
+) -> tuple[str, datetime]:
+    token = secrets.token_urlsafe(32)
+    created_at = now()
+    db.execute(
+        insert(sessions).values(
+            token_hash=hash_secret(token),
+            user_id=user_id,
+            kind=kind,
+            created_at=created_at,
+            expires_at=created_at + lifetime,
+        )
+    )
+    return token, created_at + lifetime
+
+
+def _update_user(db: Connection, identity: Identity) -> UUID:
+    """Create the user at the first login. Later ones update the name and the rights."""
+
+    def find() -> UUID | None:
+        return db.execute(
+            select(identities.c.user_id).where(
+                identities.c.issuer == identity.issuer, identities.c.subject == identity.subject
+            )
+        ).scalar_one_or_none()
+
+    values = {"name": identity.name, "is_admin": identity.is_admin}
+    user_id = find()
+    if user_id is None:
+        new_id = uuid4()
+        try:
+            with db.begin_nested():
+                db.execute(insert(users).values(id=new_id, created_at=now(), **values))
+                db.execute(
+                    insert(identities).values(
+                        issuer=identity.issuer, subject=identity.subject, user_id=new_id
+                    )
+                )
+            return new_id
+        except IntegrityError:
+            # The same person may have signed in twice at the same time.
+            user_id = find()
+            if user_id is None:
+                raise
+    db.execute(update(users).where(users.c.id == user_id).values(**values))
+    return user_id
+
+
+def _delete_expired(db: Connection) -> None:
+    for table in (sessions, login_codes):
+        db.execute(delete(table).where(table.c.expires_at <= now()))

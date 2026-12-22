@@ -1,0 +1,59 @@
+/* The Shelf colours, as in ios/Tinkeeper/Sources/Design/Theme.swift. */
+:root {
+  color-scheme: light dark;
+  --background: light-dark(#ffffff, #0a0e0c);
+  --ink: light-dark(#15201b, #eff4f1);
+  --secondary: light-dark(#57645d, #a0ada7);
+  --shelf: light-dark(#bcc7c1, #46534c);
+  --hairline: light-dark(#e1e7e4, #232b27);
+  --fill: light-dark(#eef2f0, #1b2320);
+  --tint: light-dark(#0f5b46, #7fd3b2);
+  --on-tint: light-dark(#ffffff, #06271c);
+  --attention: light-dark(#855400, #f3b72f);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--ink);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main { max-width: 40rem; margin: 0 auto; padding: 2rem 1.25rem; }
+
+h1 {
+  margin: 0 0 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 4px solid var(--shelf);
+  font-stretch: expanded;
+}
+
+.secondary { color: var(--secondary); }
+.error { color: var(--attention); font-weight: 600; }
+
+form { display: grid; gap: 0.75rem; max-width: 24rem; }
+label { font-weight: 600; }
+.check { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; }
+
+input:not([type="checkbox"]) {
+  padding: 0.75rem;
+  border: 1px solid var(--shelf);
+  border-radius: 0.75rem;
+  background: var(--fill);
+  color: inherit;
+  font: inherit;
+}
+
+input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--tint); }
+
+button {
+  padding: 0.75rem 1.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--on-tint);
+  font: inherit;
+  font-weight: 600;
+}

@@ -36,8 +36,8 @@ router = APIRouter(prefix="/api/v1", responses={"4XX": {"model": ErrorResponse}}
 
 
 @router.post("/session")
-def create_session(db: Db, body: LoginExchange) -> Session:
-    return auth.exchange(db, body)
+def create_session(db: Db, settings: AppSettings, body: LoginExchange) -> Session:
+    return auth.exchange(db, body, settings.app_session_lifetime)
 
 
 @router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
