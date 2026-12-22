@@ -87,7 +87,7 @@ h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: var(--seconda
 .top nav a:hover { background: var(--fill); }
 .top nav a[aria-current] { background: var(--fill); color: var(--tint); }
 .account { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-.account > span { min-width: 0; overflow-wrap: anywhere; }
+.account > a { min-width: 0; color: var(--secondary); font-size: 0.9375rem; overflow-wrap: anywhere; }
 
 /* Forms */
 
@@ -121,8 +121,9 @@ button, a.button {
   font-weight: 600;
   cursor: pointer;
 }
-a.button { display: inline-block; text-decoration: none; }
-button.soft { padding-inline: 1rem; background: var(--fill); color: var(--tint); font-size: 0.9375rem; }
+a.button { display: inline-flex; align-items: center; text-decoration: none; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.soft, a.button.soft { padding-inline: 1rem; background: var(--fill); color: var(--tint); font-size: 0.9375rem; }
 button.quiet { padding: 0; background: none; color: var(--tint); font-size: 0.9375rem; white-space: nowrap; }
 
 /* Stock */
@@ -228,6 +229,10 @@ td:last-child { padding-right: 0; text-align: right; }
 }
 .rows .inline { flex: 0 1 22rem; min-width: 0; max-width: 100%; }
 .rows .text { flex: 1; min-width: 14rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.steps { padding-left: 1.5rem; }
+.steps li { margin-bottom: 0.75rem; }
+.error:empty { display: none; }
 
 @media (forced-colors: active) {
   .filters a[aria-current], .top nav a[aria-current] { outline: 2px solid; }

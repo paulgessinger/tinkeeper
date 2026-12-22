@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Get the app – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Get the app</h1>
+<ol class="steps">
+  <li>
+    {% if apps %}Install Tinkeeper for {% for name, url in apps %}{{ " or " if not loop.first }}<a href="{{ url }}">{{ name }}</a>{% endfor %}.
+    {% else %}Install the Tinkeeper app. Ask the person who invited you where to get it.{% endif %}
+  </li>
+  <li>On your phone, <a href="{{ connect }}">connect the app to this server</a>, or type its address: <strong>{{ address }}</strong></li>
+  <li>Sign in there with the passkey you have just created. If your phone does not have it, add another one on <a href="/account">your account page</a>.</li>
+</ol>
+<p><a href="/">Go to the stock</a></p>
+{% endblock %}

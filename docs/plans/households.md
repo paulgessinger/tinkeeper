@@ -1,6 +1,6 @@
 # Plan: several households on a public server
 
-Status: steps 0 and 1 are done. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
+Status: steps 0 to 2 are done. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
 
 ## Goal
 
@@ -81,7 +81,7 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 - New table `passkeys`: credential id, user, public key, counter, name, created and last used.
 - A user can have several, which is needed from the start: a passkey in iCloud Keychain does not reach an Android phone.
 - User verification (Face ID or similar) is required and checked by the server. Attestation is not asked for.
-- Challenges are kept in memory, work once, and expire after 10 minutes. The number is limited. One process is enough for this.
+- Challenges are signed, work once, and expire after 10 minutes. Only used ones are kept in memory. One process is enough for this.
 - The page needs a small script, served as a file, without a build. `script-src 'self'` is allowed only on the pages that use it.
 - The script fills in an ordinary form. The server answers with the same redirect as today, so the app's sign-in (`/login?client=app`, one-time code, PKCE) stays as it is for iPhone and Android.
 
@@ -90,7 +90,7 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 **Pocket ID**
 
 - Only members of the administrator group can sign in. Everyone else is refused.
-- It never changes the name or household role of a user, and creates no account, with one exception: on a server without households, it creates the first one.
+- It never changes the name or household role of a user, and creates no account, with one exception: on a server without households, it creates the first one. Someone who joined with a passkey can connect it on the account page.
 - Sessions of the phone app started this way get no server administrator rights.
 
 **Links**

@@ -5,10 +5,10 @@ simulator := env("TINKEEPER_SIMULATOR", "iPhone 18 Pro")
 default:
   @just --list
 
-# Run the server with the development login, on http://127.0.0.1:8377, without the copy of Open Food Facts.
+# Run the server with the development login, on http://localhost:8377, without the copy of Open Food Facts.
 [working-directory: 'server']
 serve *args:
-  TINKEEPER_DEV_LOGIN=true TINKEEPER_OPENFOODFACTS_COPY="${TINKEEPER_OPENFOODFACTS_COPY:-false}" uv run tinkeeper serve {{args}}
+  TINKEEPER_DEV_LOGIN=true TINKEEPER_PUBLIC_URL="${TINKEEPER_PUBLIC_URL:-http://localhost:8377}" TINKEEPER_OPENFOODFACTS_COPY="${TINKEEPER_OPENFOODFACTS_COPY:-false}" uv run tinkeeper serve {{args}}
 
 # Run the server with the settings in server/.env, such as those for Pocket ID.
 [working-directory: 'server']

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "macros.html" import member %}
+{% block title %}{{ household.name }} – Tinkeeper{% endblock %}
+{% block content %}
+<h1>{{ household.name }}</h1>
+{% if is_own %}<p>This is your own household.</p>{% endif %}
+
+<section aria-labelledby="users">
+  <h2 id="users">Members</h2>
+  <ul class="rows">
+    {% for access in users %}
+    <li>
+      {{ member(access) }}
+      {% if can_invite %}
+      <form method="post" action="/server/households/{{ household.id }}/users/{{ access.user.id }}/recover">
+        <button class="soft">New passkey<span class="hidden"> for {{ access.user.name }}</span></button>
+      </form>
+      {% endif %}
+    </li>
+    {% else %}
+    <li>Nobody</li>
+    {% endfor %}
+  </ul>
+  <p class="secondary">“New passkey” makes a link for someone who has lost theirs. The administrators of the household can do this as well.</p>
+</section>
+
+<p><a href="/server">Back</a></p>
+{% endblock %}

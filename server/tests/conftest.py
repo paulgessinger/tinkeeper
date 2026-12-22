@@ -2,6 +2,7 @@ from collections.abc import Generator
 from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
+from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -58,6 +59,8 @@ def db(app: FastAPI) -> Generator[Connection]:
             connection.execute(
                 insert(sessions).values(
                     token_hash=auth.hash_secret(TOKEN),
+                    id=uuid4(),
+                    is_server_admin=False,
                     user_id=demo.USER_ID,
                     kind="app",
                     created_at=now(),

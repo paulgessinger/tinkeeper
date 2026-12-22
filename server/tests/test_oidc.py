@@ -1,6 +1,8 @@
 import hashlib
+import re
 from base64 import b64decode, urlsafe_b64encode
 from collections.abc import Generator
+from html import unescape
 from pathlib import Path
 from time import time
 from typing import Any, cast
@@ -9,22 +11,23 @@ from urllib.parse import parse_qs, unquote_plus, urlsplit
 import httpx2
 import jwt
 import pytest
+from authenticator import ORIGIN, SAME_SITE, accept
 from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, generate_private_key
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm
 from pydantic import SecretStr
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, select, update
 
+from tinkeeper import invites
 from tinkeeper.app import create_app
 from tinkeeper.config import Settings
 from tinkeeper.oidc import LoginAttempt, Provider
-from tinkeeper.schema import identities, users
+from tinkeeper.schema import users
 
 ISSUER = "https://id.example.org"
 CLIENT = "tinkeeper-client"
 SECRET = "s3cret/+&"
-CALLBACK = "http://testserver/login/callback"
 VERIFIER = "correct-horse-battery-staple-0123456789-abcdef"
 CHALLENGE = urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
 APP = {"client": "app", "state": "s&t=a/t+e", "code_challenge": CHALLENGE}
@@ -51,6 +54,7 @@ class FakeProvider:
         assert query["response_type"] == "code"
         assert query["code_challenge_method"] == "S256"
         assert "groups" in query["scope"].split()
+        assert query["redirect_uri"] == f"{ORIGIN}/login/callback"
         code = f"code-{len(self._codes)}"
         self._codes[code] = query
         self.claims = {
@@ -123,6 +127,7 @@ def app(tmp_path: Path, fake: FakeProvider) -> Generator[FastAPI]:
         oidc_client_id=CLIENT,
         oidc_client_secret=SecretStr(SECRET),
         oidc_admin_groups=frozenset({"admins"}),
+        public_url=ORIGIN,
     )
     app = create_app(settings)
     app.state.oidc = Provider(settings, httpx2.MockTransport(fake.handle))
@@ -132,7 +137,7 @@ def app(tmp_path: Path, fake: FakeProvider) -> Generator[FastAPI]:
 
 @pytest.fixture
 def browser(app: FastAPI) -> Generator[TestClient]:
-    with TestClient(app, follow_redirects=False) as client:
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as client:
         yield client
 
 
@@ -151,7 +156,7 @@ def sign_in(browser: TestClient, fake: FakeProvider, person: dict[str, Any]) -> 
 
 
 def assert_refused(browser: TestClient, response: httpx2.Response) -> None:
-    assert response.status_code == 400
+    assert response.status_code == 400, response.text
     assert "Sign in with Pocket ID" in response.text
     assert "tinkeeper_session" not in browser.cookies
 
@@ -164,36 +169,57 @@ def test_web_login(browser: TestClient, fake: FakeProvider) -> None:
     assert (response.status_code, response.headers["location"]) == (303, "/")
     assert "tinkeeper_login" not in browser.cookies
     assert browser.get("/").status_code == 200
-    # An administrator.
     assert browser.get("/settings").status_code == 200
+    assert browser.get("/server").status_code == 200
 
 
-def test_not_an_administrator(browser: TestClient, fake: FakeProvider) -> None:
-    sign_in(browser, fake, BOB)
-    assert browser.get("/").status_code == 200
-    assert browser.get("/settings").status_code == 403
+def everyone(app: FastAPI) -> list[tuple[str, bool]]:
+    with cast(Engine, app.state.engine).connect() as db:
+        return [(row.name, row.is_admin) for row in db.execute(select(users))]
 
 
-def test_rights_and_name_follow_the_provider(
+def test_not_an_administrator(app: FastAPI, browser: TestClient, fake: FakeProvider) -> None:
+    response = sign_in(browser, fake, BOB)
+    assert_refused(browser, response)
+    assert "Only the administrator of the server" in response.text
+    assert everyone(app) == []
+
+
+def test_no_longer_an_administrator(browser: TestClient, fake: FakeProvider) -> None:
+    sign_in(browser, fake, ADA)
+    browser.cookies.clear()
+    assert_refused(browser, sign_in(browser, fake, ADA | {"groups": ["family"]}))
+
+
+def test_first_sign_in_makes_the_first_household(
     app: FastAPI, browser: TestClient, fake: FakeProvider
 ) -> None:
     sign_in(browser, fake, ADA)
-    sign_in(browser, fake, ADA | {"name": "Ada L.", "groups": []})
+    assert everyone(app) == [("Ada", True)]
+    assert 'value="Home"' in browser.get("/settings").text
+    # Nobody else gets in, even with the same rights.
+    browser.cookies.clear()
+    response = sign_in(browser, fake, BOB | {"groups": ["admins"]})
+    assert_refused(browser, response)
+    assert "not connected to anyone here" in response.text
+    assert everyone(app) == [("Ada", True)]
+
+
+def test_name_and_role_stay(app: FastAPI, browser: TestClient, fake: FakeProvider) -> None:
+    sign_in(browser, fake, ADA)
+    with cast(Engine, app.state.engine).begin() as db:
+        db.execute(update(users).values(name="Lovelace", is_admin=False))
+    assert sign_in(browser, fake, ADA).status_code == 303
+    assert everyone(app) == [("Lovelace", False)]
     assert browser.get("/settings").status_code == 403
-    with cast(Engine, app.state.engine).connect() as db:
-        row = db.execute(select(users, identities).join_from(users, identities)).one()
-        assert (row.name, row.is_admin, row.issuer, row.subject) == (
-            "Ada L.",
-            False,
-            ISSUER,
-            "ada-1",
-        )
+    assert browser.get("/server").status_code == 200
 
 
 def test_app_login(browser: TestClient, fake: FakeProvider) -> None:
-    first = browser.get("/login", params=APP)
-    assert first.status_code == 303
-    url = browser.get(first.headers["location"]).headers["location"]
+    page = browser.get("/login", params=APP)
+    found = re.search(r'href="(/login/start[^"]*)"', page.text)
+    assert found is not None
+    url = browser.get(unescape(found[1])).headers["location"]
     response = browser.get(fake.authorize(url, ADA))
     back = urlsplit(response.headers["location"])
     assert (back.scheme, back.netloc) == ("tinkeeper", "login")
@@ -204,12 +230,69 @@ def test_app_login(browser: TestClient, fake: FakeProvider) -> None:
         "/api/v1/session", json={"code": query["code"][0], "code_verifier": VERIFIER}
     ).json()
     assert session["user"]["name"] == "Ada"
+    # The token of the app is worth nothing on the web.
+    browser.cookies.set("tinkeeper_session", session["token"])
+    assert browser.get("/server").headers["location"] == "/login"
+
+
+# Connecting an account to someone who has joined with a passkey
+
+
+@pytest.fixture
+def member(app: FastAPI, browser: TestClient) -> TestClient:
+    """Signed in with a passkey."""
+    with cast(Engine, app.state.engine).connect() as db:
+        link = invites.invite_to_new_household(db, app.state.settings, None)
+    accept(browser, link, "Lovelace", "Home")
+    return browser
+
+
+def connect(browser: TestClient) -> str:
+    response = browser.post("/account/connect", headers=SAME_SITE)
+    assert response.status_code == 303
+    return response.headers["location"]
+
+
+def test_connect(app: FastAPI, member: TestClient, fake: FakeProvider) -> None:
+    assert "Connect Pocket ID" in member.get("/account").text
+    response = member.get(fake.authorize(connect(member), ADA))
+    assert response.headers["location"] == "/account?done=connected"
+    assert "Connect Pocket ID" not in member.get("/account").text
+    # Only signing in that way gives the rights.
+    assert member.get("/server").status_code == 403
+    sign_in(member, fake, ADA)
+    assert member.get("/server").status_code == 200
+    assert everyone(app) == [("Lovelace", True)]
+
+
+def test_connect_needs_an_administrator(member: TestClient, fake: FakeProvider) -> None:
+    response = member.get(fake.authorize(connect(member), BOB))
+    assert response.status_code == 400
+    assert "not an administrator" in response.text
+    assert "Connect Pocket ID" in member.get("/account").text
+
+
+def test_connect_after_signing_out(member: TestClient, fake: FakeProvider) -> None:
+    link = fake.authorize(connect(member), ADA)
+    member.post("/logout", headers=SAME_SITE)
+    assert_refused(member, member.get(link))
+    assert_refused(member, sign_in(member, fake, ADA))
+
+
+def test_connect_twice(app: FastAPI, member: TestClient, fake: FakeProvider) -> None:
+    member.get(fake.authorize(connect(member), ADA))
+    with cast(Engine, app.state.engine).connect() as db:
+        link = invites.invite_to_new_household(db, app.state.settings, None)
+    accept(member, link, "Eve", "Next door")
+    response = member.get(fake.authorize(connect(member), ADA))
+    assert response.status_code == 400
+    assert "connected to someone already" in response.text
 
 
 def test_groups_from_the_user_info(browser: TestClient, fake: FakeProvider) -> None:
     fake.userinfo = ADA
     sign_in(browser, fake, {"sub": "ada-1"})
-    assert browser.get("/settings").status_code == 200
+    assert browser.get("/server").status_code == 200
 
 
 def test_user_info_about_someone_else(browser: TestClient, fake: FakeProvider) -> None:
@@ -239,10 +322,9 @@ def test_wrong_signature(browser: TestClient, fake: FakeProvider) -> None:
 
 
 def test_new_key(browser: TestClient, fake: FakeProvider) -> None:
-    sign_in(browser, fake, BOB)
+    sign_in(browser, fake, ADA)
     fake.key, fake.key_id = generate_private_key(SECP256R1()), "two"
     assert sign_in(browser, fake, ADA).status_code == 303
-    assert browser.get("/settings").status_code == 200
 
 
 def test_answer_belongs_to_another_login(browser: TestClient, fake: FakeProvider) -> None:
@@ -254,7 +336,7 @@ def test_answer_belongs_to_another_login(browser: TestClient, fake: FakeProvider
 
 def test_answer_in_another_browser(app: FastAPI, browser: TestClient, fake: FakeProvider) -> None:
     link = fake.authorize(start(browser), ADA)
-    with TestClient(app, follow_redirects=False) as other:
+    with TestClient(app, base_url=ORIGIN, follow_redirects=False) as other:
         assert_refused(other, other.get(link))
 
 
@@ -289,9 +371,7 @@ def test_provider_is_down(browser: TestClient, fake: FakeProvider) -> None:
 
 
 def test_development_login_is_off(browser: TestClient) -> None:
-    response = browser.post(
-        "/login", data={"name": "Eve", "is_admin": "true"}, headers={"Origin": "http://testserver"}
-    )
+    response = browser.post("/login", data={"name": "Eve", "is_admin": "true"}, headers=SAME_SITE)
     assert response.status_code == 405
     assert "tinkeeper_session" not in browser.cookies
 

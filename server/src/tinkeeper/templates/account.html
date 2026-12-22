@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "macros.html" import moment, needs_script %}
+{% block title %}Your account – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Your account</h1>
+{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}
+<p class="error" id="problem" role="alert">{{ message or "" }}</p>
+
+<section aria-labelledby="you">
+  <h2 id="you">Name</h2>
+  <form class="stacked" method="post" action="/account/name">
+    <label class="hidden" for="own-name">Your name</label>
+    <div class="inline">
+      <input id="own-name" name="name" value="{{ user.name }}" required maxlength="200" autocomplete="name">
+      <button class="soft">Change</button>
+    </div>
+  </form>
+  <p class="secondary">Others in your household see it in the history.</p>
+</section>
+
+<section aria-labelledby="passkeys">
+  <h2 id="passkeys">Passkeys</h2>
+  {% if passkeys %}
+  <ul class="rows">
+    {% for passkey in passkeys %}
+    <li>
+      <div class="text">
+        <span class="name">{{ passkey.name }}</span>
+        <div class="secondary">Created {{ moment(passkey.created_at) }}. {% if passkey.last_used_at %}Last used {{ moment(passkey.last_used_at) }}{% else %}Not used yet{% endif %}.</div>
+      </div>
+      {% if passkeys|length > 1 %}
+      <form method="post" action="/account/passkeys/{{ passkey.id }}/delete">
+        <button class="soft">Remove<span class="hidden"> {{ passkey.name }}</span></button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>You have no passkey yet.</p>
+  {% endif %}
+  {% if options %}
+  {{ needs_script() }}
+  <form class="stacked" method="post" action="/account/passkeys" data-passkey="create" data-options="{{ options }}">
+    <input type="hidden" name="passkey">
+    <label for="passkey-name">New passkey</label>
+    <div class="inline">
+      <input id="passkey-name" name="name" value="{{ device }}" required maxlength="200" autocomplete="off" aria-describedby="passkey-hint">
+      <button>Add</button>
+    </div>
+    <p class="secondary" id="passkey-hint">Add one for each kind of device: one from an iPhone does not reach an Android phone. The name is only for this list.</p>
+  </form>
+  {% else %}
+  <p class="secondary">Passkeys can only be added at the public address of this server (TINKEEPER_PUBLIC_URL).</p>
+  {% endif %}
+</section>
+
+{% if provider %}
+<section aria-labelledby="provider">
+  <h2 id="provider">{{ provider }}</h2>
+  {% if is_connected %}
+  <p>Connected. Sign in with it to manage this server.</p>
+  {% else %}
+  <p class="secondary">Only for the administrator of this server.</p>
+  <form method="post" action="/account/connect"><button class="soft">Connect {{ provider }}</button></form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section aria-labelledby="sessions">
+  <h2 id="sessions">Signed in</h2>
+  <ul class="rows">
+    {% for session in sessions %}
+    <li>
+      <div class="text">
+        <span class="name">{{ "In the app" if session.kind == "app" else "On the web" }}</span>
+        {%- if session.id == this_session %} <span class="badge">Here</span>{% endif %}
+        {%- if session.is_server_admin %} <span class="badge">Server</span>{% endif %}
+        <div class="secondary">Since {{ moment(session.created_at) }}, until {{ moment(session.expires_at) }}</div>
+      </div>
+      {% if session.id != this_session %}
+      <form method="post" action="/account/sessions/{{ session.id }}/end">
+        <button class="soft">End<span class="hidden"> this session</span></button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="secondary">Removing a passkey does not end the sessions that were started with it.</p>
+</section>
+
+<p><a href="/welcome">Get the app</a></p>
+{% endblock %}

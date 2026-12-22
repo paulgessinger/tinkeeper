@@ -1,16 +1,30 @@
 {% extends "base.html" %}
+{% from "macros.html" import member, moment %}
 {% block title %}Settings – Tinkeeper{% endblock %}
 {% macro described() %}{% if problem %} aria-invalid="true" aria-describedby="location-problem" autofocus{% endif %}{% endmacro %}
 {% block content %}
 <h1>Settings</h1>
 {% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}
 
+<section aria-labelledby="household">
+  <h2 id="household">Household</h2>
+  {% set is_wrong = problem and problem.about == "household" %}
+  {% if is_wrong %}<p class="error" id="household-problem" role="alert">{{ problem.error }}</p>{% endif %}
+  <form class="stacked" method="post" action="/settings/name">
+    <label for="household-name">Name</label>
+    <div class="inline">
+      <input id="household-name" name="name" value="{{ problem.typed if is_wrong else household }}" required maxlength="200" autocomplete="off"{% if is_wrong %} aria-invalid="true" aria-describedby="household-problem" autofocus{% endif %}>
+      <button class="soft">Rename</button>
+    </div>
+  </form>
+</section>
+
 <section aria-labelledby="locations">
   <h2 id="locations">Locations</h2>
-  {% if problem %}<p class="error" id="location-problem" role="alert">{{ problem.error }}</p>{% endif %}
+  {% if problem and problem.about == "location" %}<p class="error" id="location-problem" role="alert">{{ problem.error }}</p>{% endif %}
   <ul class="rows">
     {% for location in locations %}
-    {% set is_wrong = problem and problem.location_id == location.id %}
+    {% set is_wrong = problem and problem.about == "location" and problem.location_id == location.id %}
     <li>
       <form class="inline" method="post" action="/settings/locations/{{ location.id }}">
         <label class="hidden" for="name-{{ location.id }}">Name of {{ location.name }}</label>
@@ -27,7 +41,7 @@
     </li>
     {% endfor %}
   </ul>
-  {% set is_wrong = problem and problem.typed is not none and problem.location_id is none %}
+  {% set is_wrong = problem and problem.about == "location" and problem.typed is not none and problem.location_id is none %}
   <form class="stacked" method="post" action="/settings/locations">
     <label for="new-location">New location</label>
     <div class="inline">
@@ -38,59 +52,60 @@
 </section>
 
 <section aria-labelledby="users">
-  <h2 id="users">Users</h2>
+  <h2 id="users">Members</h2>
+  {% if problem and problem.about == "member" %}<p class="error" role="alert">{{ problem.error }}</p>{% endif %}
   {% if dev_login %}
-  <p>The development login is on: everyone chooses for themselves whether to be an administrator.</p>
-  {% else %}
-  <p>Administrators come from groups in Pocket ID and cannot be chosen here. A change there takes effect when the person signs in again.
-  {% if admin_groups %}Members of {% for group in admin_groups %}{{ " or " if not loop.first }}<strong>{{ group }}</strong>{% endfor %} are administrators.
-  {% else %}No group is set on this server (TINKEEPER_OIDC_ADMIN_GROUPS), so nobody becomes one.{% endif %}</p>
+  <p>The development login is on: anyone can sign in as anyone, and chooses the role each time.</p>
   {% endif %}
   <ul class="rows">
     {% for access in users %}
     <li>
-      <div class="text">
-        <span class="name">{{ access.user.name }}</span>{% if access.user.is_admin %} <span class="badge">Administrator</span>{% endif %}
-        <div class="secondary">
-          {%- if access.last_sign_in %}{% set time = access.last_sign_in|local %}Last sign-in <time datetime="{{ access.last_sign_in.isoformat() }}">{{ time|full_date }}, {{ time.strftime("%H:%M") }}</time>{% else %}Last sign-in not known{% endif -%}
-          . Signed in {% if access.app_sessions or access.web_sessions %}
-          {%- if access.app_sessions %}in the app{% if access.app_sessions > 1 %} ({{ access.app_sessions }} times){% endif %}{% endif %}
-          {%- if access.app_sessions and access.web_sessions %} and {% endif %}
-          {%- if access.web_sessions %}on the web{% if access.web_sessions > 1 %} ({{ access.web_sessions }} times){% endif %}{% endif %}
-          {%- else %}nowhere{% endif %}.
-        </div>
+      {{ member(access) }}
+      <div class="actions">
+        <form method="post" action="/settings/users/{{ access.user.id }}/role">
+          {% if not access.user.is_admin %}<input type="hidden" name="is_admin" value="true">{% endif %}
+          <button class="soft">{{ "No longer administrator" if access.user.is_admin else "Make administrator" }}<span class="hidden">: {{ access.user.name }}</span></button>
+        </form>
+        {% if access.app_sessions or access.web_sessions %}
+        <form method="post" action="/settings/users/{{ access.user.id }}/end-sessions">
+          <button class="soft">End all sessions<span class="hidden"> of {{ access.user.name }}</span></button>
+        </form>
+        {% endif %}
+        {% if can_invite %}
+        <form method="post" action="/settings/users/{{ access.user.id }}/recover">
+          <button class="soft">New passkey<span class="hidden"> for {{ access.user.name }}</span></button>
+        </form>
+        {% endif %}
+        <a class="button soft" href="/settings/users/{{ access.user.id }}/remove">Remove<span class="hidden"> {{ access.user.name }}</span></a>
       </div>
-      {% if access.app_sessions or access.web_sessions %}
-      <form method="post" action="/settings/users/{{ access.user.id }}/end-sessions">
-        <button class="soft">End all sessions<span class="hidden"> of {{ access.user.name }}</span></button>
-      </form>
-      {% endif %}
     </li>
     {% endfor %}
   </ul>
-  <p class="secondary">Ending sessions signs the person out everywhere. They can sign in again unless Pocket ID no longer lets them. The last sign-in is only known until they sign out or the session ends.</p>
+  <p class="secondary">Administrators change these settings and invite people. “New passkey” makes a link for someone who has lost theirs. Ending sessions signs the person out everywhere, and they can sign in again.</p>
 </section>
 
-<section aria-labelledby="open-food-facts">
-  <h2 id="open-food-facts">Open Food Facts</h2>
-  {% macro time(when) %}<time datetime="{{ when.isoformat() }}">{{ when|local|full_date }}, {{ (when|local).strftime("%H:%M") }}</time>{% endmacro %}
-  {% if copy is none %}
-  <p>The local copy is switched off on this server (TINKEEPER_OPENFOODFACTS_COPY). Products are looked up with the Open Food Facts API.</p>
-  {% else %}
-  {% if copy.covered_until %}
-  <p>The local copy has {{ "{:,}".format(copy.count) }} products and all changes until {{ time(copy.covered_until) }}. It is updated every day.</p>
-  {% else %}
-  <p>There is no complete local copy yet{% if copy.count %}, only {{ "{:,}".format(copy.count) }} products{% endif %}. Until there is, other products are looked up with the Open Food Facts API.</p>
+<section aria-labelledby="invites">
+  <h2 id="invites">Invites</h2>
+  {% if can_invite %}
+  <form method="post" action="/settings/invites"><button>Invite someone</button></form>
+  {% if invites %}
+  <ul class="rows">
+    {% for invite in invites %}
+    <li>
+      <div class="text">
+        <span class="name">{{ "New passkey for " ~ invite.user_name if invite.user_name else "Link to join" }}</span>
+        <div class="secondary">Not used yet. Made on {{ moment(invite.created_at) }}, works until {{ moment(invite.expires_at) }}.</div>
+      </div>
+      <form method="post" action="/settings/invites/{{ invite.id }}/delete">
+        <button class="soft">Withdraw<span class="hidden"> the link that works until {{ moment(invite.expires_at) }}</span></button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
   {% endif %}
-  {% if copy.is_running %}
-  <p role="status">{{ "Importing all products" if copy.is_full else "Importing the latest changes" }}{% if copy.percent is not none %}: {{ copy.percent }} %{% endif %}.</p>
   {% else %}
-  {% if copy.error %}<p class="error">The last update failed. {{ copy.error }} It is tried again after {{ time(next_update(copy)) }}.</p>{% endif %}
-  <form method="post" action="/settings/open-food-facts/update">
-    <button class="soft">{{ "Update now" if copy.covered_until else "Import now" }}</button>
-  </form>
+  <p>Links need the public address of this server (TINKEEPER_PUBLIC_URL).</p>
   {% endif %}
-  {% endif %}
-  <p class="secondary">What is known about products that were scanned here is also kept separately: {{ record_count }} {{ "record" if record_count == 1 else "records" }}.</p>
 </section>
+
 {% endblock %}

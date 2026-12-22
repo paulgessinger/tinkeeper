@@ -39,15 +39,22 @@ class LoginAttempt:
     app_state: str | None = None
     """Passed on from the app. None for the web interface."""
     app_challenge: str | None = None
+    connects: str | None = None
+    """The id of the user who connects an account, instead of signing in."""
 
     @staticmethod
-    def new(app_state: str | None = None, app_challenge: str | None = None) -> LoginAttempt:
+    def new(
+        app_state: str | None = None,
+        app_challenge: str | None = None,
+        connects: str | None = None,
+    ) -> LoginAttempt:
         return LoginAttempt(
             secrets.token_urlsafe(32),
             secrets.token_urlsafe(32),
             secrets.token_urlsafe(48),
             app_state,
             app_challenge,
+            connects,
         )
 
     def to_cookie(self) -> str:
@@ -60,7 +67,7 @@ class LoginAttempt:
         except ValueError, TypeError:
             return None
         required = (attempt.state, attempt.nonce, attempt.verifier)
-        optional = (attempt.app_state, attempt.app_challenge)
+        optional = (attempt.app_state, attempt.app_challenge, attempt.connects)
         valid = all(isinstance(v, str) and v for v in cast(tuple[object, ...], required)) and all(
             v is None or isinstance(v, str) for v in cast(tuple[object, ...], optional)
         )

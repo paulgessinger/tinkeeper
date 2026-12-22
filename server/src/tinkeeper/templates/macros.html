@@ -1,0 +1,17 @@
+{% macro moment(when) %}<time datetime="{{ when.isoformat() }}">{{ when|local|full_date }}, {{ (when|local).strftime("%H:%M") }}</time>{% endmacro %}
+
+{% macro member(access) %}
+<div class="text">
+  <span class="name">{{ access.user.name }}</span>{% if access.user.is_admin %} <span class="badge">Administrator</span>{% endif %}
+  <div class="secondary">
+    {%- if access.last_sign_in %}Last sign-in {{ moment(access.last_sign_in) }}{% else %}Last sign-in not known{% endif -%}
+    . Signed in {% if access.app_sessions or access.web_sessions %}
+    {%- if access.app_sessions %}in the app{% if access.app_sessions > 1 %} ({{ access.app_sessions }} times){% endif %}{% endif %}
+    {%- if access.app_sessions and access.web_sessions %} and {% endif %}
+    {%- if access.web_sessions %}on the web{% if access.web_sessions > 1 %} ({{ access.web_sessions }} times){% endif %}{% endif %}
+    {%- else %}nowhere{% endif %}.
+  </div>
+</div>
+{% endmacro %}
+
+{% macro needs_script() %}<noscript><p class="error">Passkeys only work with JavaScript, which is switched off in this browser.</p></noscript>{% endmacro %}

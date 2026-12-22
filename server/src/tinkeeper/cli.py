@@ -1,22 +1,22 @@
 import json
-import secrets
 import signal
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Annotated
+from uuid import UUID
 
 import typer
 import uvicorn
-from sqlalchemy import Connection, insert, select
+from sqlalchemy import Connection, select
 
-from tinkeeper import auth, demo, offcopy
+from tinkeeper import admin, auth, demo, invites, offcopy
 from tinkeeper.app import build_app, create_app
-from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import draft_migration, migrate, open_database, transaction
-from tinkeeper.schema import parents, sessions, users
+from tinkeeper.errors import TinkeeperError
+from tinkeeper.schema import parents, users
 
 app = typer.Typer(no_args_is_help=True, help="Tinkeeper server")
 
@@ -72,26 +72,64 @@ def fill_demo() -> None:
 
 
 @app.command()
+def invite(
+    household: Annotated[
+        str | None,
+        typer.Option(help="Name or id of the household to join. Without it, for a new one"),
+    ] = None,
+    recover: Annotated[
+        str | None,
+        typer.Option(help="Name or id of someone in the household who needs a new passkey"),
+    ] = None,
+) -> None:
+    """Print a link that works once, to give to someone. Whoever has it can use it."""
+    settings = Settings()
+    if recover is not None and household is None:
+        raise typer.BadParameter("--recover needs --household")
+    with _database(settings) as db:
+        try:
+            if household is None:
+                link = invites.invite_to_new_household(db, settings, None)
+            else:
+                household_id = _pick("household", household, admin.household_choices(db))
+                if recover is None:
+                    link = invites.invite_to_join(db, settings, household_id, None)
+                else:
+                    people = [(a.user.id, a.user.name) for a in admin.list_users(db, household_id)]
+                    user_id = _pick("user", recover, people)
+                    link = invites.recover(db, settings, household_id, user_id, None)
+        except TinkeeperError as error:
+            typer.echo(error.message, err=True)
+            raise typer.Exit(1) from None
+    typer.echo(link)
+
+
+def _pick(what: str, wanted: str, choices: list[tuple[UUID, str]]) -> UUID:
+    found = [
+        (choice, name)
+        for choice, name in choices
+        if wanted.casefold() in (name.casefold(), str(choice))
+    ]
+    if len(found) == 1:
+        return found[0][0]
+    typer.echo(f"There is {'more than one' if found else 'no'} {what} “{wanted}”:", err=True)
+    for choice, name in found or choices:
+        typer.echo(f"  {choice}  {name}", err=True)
+    raise typer.Exit(1)
+
+
+@app.command()
 def dev_token() -> None:
     """Print an app session token. Needs the development login and the demo data."""
     settings = Settings()
     if not settings.dev_login:
         typer.echo("Set TINKEEPER_DEV_LOGIN=true to use this", err=True)
         raise typer.Exit(1)
-    token = secrets.token_urlsafe(32)
     with _database(settings) as db, transaction(db):
         if db.execute(select(users.c.id).where(users.c.id == demo.USER_ID)).first() is None:
             typer.echo("Run `tinkeeper demo` first", err=True)
             raise typer.Exit(1)
-        db.execute(
-            insert(sessions).values(
-                token_hash=auth.hash_secret(token),
-                user_id=demo.USER_ID,
-                kind="app",
-                created_at=now(),
-                expires_at=now() + settings.app_session_lifetime,
-            )
-        )
+        token, _ = auth.create_session(db, demo.USER_ID, "app", settings.app_session_lifetime)
     typer.echo(token)
 
 

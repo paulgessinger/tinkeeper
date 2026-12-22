@@ -4,13 +4,13 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, and photo recognition is missing. Reading expiry dates with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. `docs/design.md`, "Next steps", lists what is planned and what was put off.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Not there yet: there is no Docker image, and photo recognition is missing. Reading expiry dates with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. `docs/design.md`, "Next steps", lists what is planned and what was put off.
 
-Next come several households on one public server, with passkeys and invites. `docs/design.md` describes them already, but the code still has OIDC login for everyone. `docs/plans/households.md` has the steps.
+The server is being prepared for the public internet. `docs/plans/households.md` has the steps and says which are done.
 
 ## Commands
 
-    just serve          # server with the development login, http://127.0.0.1:8377
+    just serve          # server with the development login, http://localhost:8377
     just serve-env      # server with the settings in server/.env, for Pocket ID
     just demo           # fill an empty database with the stock from the mockups
     just check-server   # format, lint, type-check, test
@@ -35,20 +35,21 @@ Debug builds skip signing in with launch arguments: `-examples YES` runs without
 
 Monorepo:
 
-- `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone sees stock there read-only; only administrators can change anything.
+- `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone sees stock there read-only; only administrators of the household can change anything, on the settings page.
 - `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later.
 - `android/`: native Kotlin app with Jetpack Compose, Android 12 or later. The scanner is still missing. Both apps are the main interface and have the same features.
 - `api/`: the contract between the server and the apps. **Read `api/README.md` before touching any side of it.**
 
 Ideas that shape the code in several places:
 
-- **Households are isolated from each other.** `household_id` is part of every key of a household table, also of those that refer to it. Functions take it right after `db`, always from the session and never from the request. Something of another household is "not found", exactly like an id that does not exist. `tests/household_guard.py` fails every test in which the server runs a statement that is not limited to one household; the few that are not, on purpose, say so with `ALL_HOUSEHOLDS`. `tests/test_households.py` has a list of all routes: a new one has to be added there.
+- **Households are isolated from each other.** `household_id` is part of every key of a household table, also of those that refer to it. Functions take it right after `db`, always from the session and never from the request (except in `routes/server.py`, for administrators of the server). Something of another household is "not found", exactly like an id that does not exist. `tests/household_guard.py` fails every test in which the server runs a statement that is not limited to one household; the few that are not, on purpose, say so with `ALL_HOUSEHOLDS`. `tests/test_households.py` has a list of all routes: a new one has to be added there.
 - **Two product levels, in separate tables.** A parent product ("Canned tomatoes") holds the minimum, default location and expiry setting, but never a barcode or stock. A child product is a specific thing you can buy. Every child has exactly one parent, and a parent's total is the sum of its children.
 - **Package drawings have one source**, the SVGs in `brand/packages/`. Never draw a package in code: change the SVG and run `just drawings`. See "Package drawings" in `brand/README.md`.
 - **Stock changes are events.** Events are relative ("add 2", not "set to 5") and carry an id created on the phone, so resending is harmless and simultaneous changes both count. Undo adds a reversing event and never deletes history. The first version is online-only, but offline use is meant to build on this.
 - **Product data is merged when read.** Each source is converted to `ProductInfo`, where every field is optional, and the first source with a field wins: local edits, then Open Food Facts. Upstream records belong to a barcode and are never edited; local edits belong to a product and are never sent upstream.
 - **The Open Food Facts copy is disposable.** It lives in its own SQLite file (all countries), separate from household data, and can be rebuilt at any time. `offcopy.py` fills it in a process of its own, which the server starts every day. Imports must stream to stay within the memory limit. The API is only a fallback and is rate limited.
-- **The server is the OIDC client, not the app.** The app only ever sees Tinkeeper sessions. Users and identities are separate tables so that password login can be added later. OIDC groups decide who is an administrator, at each login; app sessions never have administrator rights.
+- **People sign in on the server's pages, not in the apps.** The apps only ever see Tinkeeper sessions, so they do not depend on how somebody signs in. Everyone has passkeys (`passkeys.py`) and joins through a link that works once (`invites.py`).
+- **Two kinds of administrators.** Household administrators are stored with the user. Rights on the server belong to a web session that was started with OIDC, never to a user, a passkey session or an app session.
 
 ## Conventions
 
@@ -57,7 +58,7 @@ Server:
 - SQLAlchemy Core, no ORM. Tables are in `schema.py`. Only SQLite is used and tested, but PostgreSQL may come later: avoid SQLite-only SQL.
 - Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one.
 - Do not rely on SQLite's single writer. Put the condition in the statement (`UPDATE lots SET count = count - 2 WHERE id = ? AND count >= 2`, then check the row count), and let unique constraints detect repeated ids.
-- Route functions stay thin; the logic is in `stock.py`, `products.py` and `auth.py`. Expected failures raise `TinkeeperError`.
+- Route functions stay thin; the logic is in `stock.py`, `products.py`, `auth.py`, `passkeys.py`, `invites.py` and `admin.py`. Expected failures raise `TinkeeperError`.
 - Times come from `clock.now()`. Names are compared by their casefolded `*_key` column, so that it works the same way in every database.
 - After changing `schema.py`, run `just migration "<what changed>"` and check the Alembic file it drafts. Migrations run when the server starts, after a backup. Until the first real installation `0001_initial.py` may be replaced instead; keep its revision id.
 - `pyright` runs in strict mode. Typer arguments use `Annotated`.

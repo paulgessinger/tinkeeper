@@ -61,6 +61,7 @@ def test_invalid_requests_use_the_error_format(client: TestClient) -> None:
         {"dev_login": True, "oidc_issuer": "", "oidc_client_id": "x"},
         {"oidc_issuer": "https://id.example.org", "oidc_client_id": "x"},
         {"oidc_issuer": "", "oidc_client_id": "x", "oidc_client_secret": "y"},
+        {"oidc_issuer": "https://id.example.org", "oidc_client_id": "x", "oidc_client_secret": "y"},
     ],
 )
 def test_refuses_an_unclear_login(settings: dict[str, Any]) -> None:
@@ -73,6 +74,7 @@ def test_settings_hide_the_secret() -> None:
         oidc_issuer="https://id.example.org",
         oidc_client_id="x",
         oidc_client_secret=SecretStr("hidden"),
+        public_url="https://tinkeeper.example.org",
     )
     assert "hidden" not in repr(settings)
 

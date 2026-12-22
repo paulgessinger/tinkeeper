@@ -1,0 +1,233 @@
+"""Links that work once: to a new household, to join one, or to get back in.
+
+The database only has a hash of what is in the link, so a link is shown once, when it is made.
+"""
+
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
+from uuid import UUID, uuid4
+
+from sqlalchemy import Connection, delete, insert, select
+
+from tinkeeper import passkeys
+from tinkeeper.auth import hash_secret
+from tinkeeper.clock import now
+from tinkeeper.config import Settings
+from tinkeeper.db import transaction
+from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.households import create_household
+from tinkeeper.models import User
+from tinkeeper.passkeys import NewPasskey
+from tinkeeper.schema import ALL_HOUSEHOLDS, households, in_household, invites, one, users
+
+
+class InviteKind(StrEnum):
+    HOUSEHOLD = "household"
+    JOIN = "join"
+    RECOVERY = "recovery"
+
+
+LIFETIMES = {
+    InviteKind.HOUSEHOLD: timedelta(days=7),
+    InviteKind.JOIN: timedelta(days=7),
+    InviteKind.RECOVERY: timedelta(hours=24),
+}
+
+
+@dataclass(frozen=True)
+class OpenedInvite:
+    """What the one who opens the link gets to see."""
+
+    id: UUID
+    kind: InviteKind
+    household_id: UUID | None
+    household: str | None
+    user: User | None
+    """Who gets back in."""
+
+
+@dataclass(frozen=True)
+class OpenInvite:
+    """A link that was not used yet, for the list of those."""
+
+    id: UUID
+    kind: InviteKind
+    user_name: str | None
+    created_at: datetime
+    expires_at: datetime
+
+
+def invite_to_new_household(db: Connection, settings: Settings, created_by: UUID | None) -> str:
+    return _create(db, settings, InviteKind.HOUSEHOLD, created_by)
+
+
+def invite_to_join(
+    db: Connection, settings: Settings, household_id: UUID, created_by: UUID | None
+) -> str:
+    return _create(db, settings, InviteKind.JOIN, created_by, household_id)
+
+
+def recover(
+    db: Connection,
+    settings: Settings,
+    household_id: UUID,
+    user_id: UUID,
+    created_by: UUID | None,
+) -> str:
+    return _create(db, settings, InviteKind.RECOVERY, created_by, household_id, user_id)
+
+
+def _create(
+    db: Connection,
+    settings: Settings,
+    kind: InviteKind,
+    created_by: UUID | None,
+    household_id: UUID | None = None,
+    user_id: UUID | None = None,
+) -> str:
+    """Return the link."""
+    if settings.public_url is None:
+        message = "Links need the public address of this server (TINKEEPER_PUBLIC_URL)"
+        raise TinkeeperError(ErrorCode.INVALID_REQUEST, message)
+    token = secrets.token_urlsafe(32)
+    created_at = now()
+    with transaction(db):
+        _delete_expired(db)
+        if household_id is not None and user_id is not None:
+            there = one(users, household_id, user_id) & users.c.removed_at.is_(None)
+            if db.execute(select(users.c.id).where(there)).first() is None:
+                raise TinkeeperError(ErrorCode.NOT_FOUND, "This user does not exist")
+        elif household_id is not None:
+            found = select(households.c.id).where(households.c.id == household_id)
+            if db.execute(found).first() is None:
+                raise TinkeeperError(ErrorCode.NOT_FOUND, "This household does not exist")
+        db.execute(
+            insert(invites).values(
+                id=uuid4(),
+                token_hash=hash_secret(token),
+                kind=kind,
+                household_id=household_id,
+                user_id=user_id,
+                created_by=created_by,
+                created_at=created_at,
+                expires_at=created_at + LIFETIMES[kind],
+            )
+        )
+    # Behind the #, so that it is not sent to the server and does not end up in any log.
+    return f"{settings.public_url}/invite#{token}"
+
+
+def open_invites(db: Connection, household_id: UUID) -> list[OpenInvite]:
+    """Of a household, those that expire first at the top."""
+    rows = db.execute(
+        select(invites, users.c.name.label("user_name"))
+        .join_from(
+            invites,
+            users,
+            (users.c.household_id == invites.c.household_id) & (users.c.id == invites.c.user_id),
+            isouter=True,
+        )
+        .where(in_household(invites, household_id), invites.c.expires_at > now())
+        .order_by(invites.c.expires_at, invites.c.id)
+    )
+    return [
+        OpenInvite(row.id, InviteKind(row.kind), row.user_name, row.created_at, row.expires_at)
+        for row in rows
+    ]
+
+
+def open_household_invites(db: Connection) -> list[OpenInvite]:
+    """To new households, for server administrators."""
+    rows = db.execute(
+        select(invites)
+        .where(invites.c.household_id.is_(None), invites.c.expires_at > now())
+        .order_by(invites.c.expires_at, invites.c.id)
+        .execution_options(**ALL_HOUSEHOLDS)
+    )
+    return [
+        OpenInvite(row.id, InviteKind(row.kind), None, row.created_at, row.expires_at)
+        for row in rows
+    ]
+
+
+def withdraw(db: Connection, household_id: UUID, invite_id: UUID) -> None:
+    with transaction(db):
+        if db.execute(delete(invites).where(one(invites, household_id, invite_id))).rowcount != 1:
+            raise _not_found()
+
+
+def withdraw_household_invite(db: Connection, invite_id: UUID) -> None:
+    with transaction(db):
+        deleted = db.execute(
+            delete(invites)
+            .where(invites.c.id == invite_id, invites.c.household_id.is_(None))
+            .execution_options(**ALL_HOUSEHOLDS)
+        )
+        if deleted.rowcount != 1:
+            raise _not_found()
+
+
+def _not_found() -> TinkeeperError:
+    return TinkeeperError(ErrorCode.NOT_FOUND, "This link was used or withdrawn already")
+
+
+# Using a link
+
+
+def find(db: Connection, token: str) -> OpenedInvite:
+    """This does not use it up."""
+    row = db.execute(
+        select(
+            invites,
+            households.c.name.label("household"),
+            users.c.name.label("user_name"),
+            users.c.is_admin,
+        )
+        .join_from(invites, households, isouter=True)
+        .join(users, users.c.id == invites.c.user_id, isouter=True)
+        .where(invites.c.token_hash == hash_secret(token), invites.c.expires_at > now())
+        .execution_options(**ALL_HOUSEHOLDS)
+    ).one_or_none()
+    if row is None:
+        message = "This link was used already, has expired or was withdrawn. Ask for a new one."
+        raise TinkeeperError(ErrorCode.NOT_FOUND, message)
+    user = None
+    if row.user_id is not None:
+        user = User(id=row.user_id, name=row.user_name, is_admin=row.is_admin)
+    return OpenedInvite(row.id, InviteKind(row.kind), row.household_id, row.household, user)
+
+
+def accept(
+    db: Connection, token: str, passkey: NewPasskey, name: str, household: str
+) -> OpenedInvite:
+    """Use the link up. The passkey belongs to a new user, or to the one who gets back in."""
+    with transaction(db):
+        invite = find(db, token)
+        used = delete(invites).where(invites.c.id == invite.id)
+        # Whoever deletes it has used it.
+        if db.execute(used.execution_options(**ALL_HOUSEHOLDS)).rowcount != 1:
+            raise _not_found()
+        if invite.user is not None:
+            if passkey.user_id != invite.user.id:
+                raise TinkeeperError(ErrorCode.LOGIN_FAILED, "This passkey is for someone else")
+        else:
+            household_id = invite.household_id or create_household(db, household)
+            db.execute(
+                insert(users).values(
+                    id=passkey.user_id,
+                    household_id=household_id,
+                    name=name,
+                    is_admin=invite.kind == InviteKind.HOUSEHOLD,
+                    created_at=now(),
+                )
+            )
+        passkeys.add(db, passkey)
+    return invite
+
+
+def _delete_expired(db: Connection) -> None:
+    db.execute(
+        delete(invites).where(invites.c.expires_at <= now()).execution_options(**ALL_HOUSEHOLDS)
+    )

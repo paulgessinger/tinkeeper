@@ -464,7 +464,7 @@ def test_stopping_ends_the_import(
     assert datetime.now() - begin < timedelta(seconds=10)
 
 
-def test_settings_page(
+def test_server_page(
     settings: Settings, http: httpx2.Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tinkeeper.app import create_app
@@ -472,11 +472,11 @@ def test_settings_page(
     monkeypatch.setattr(offcopy.Updater, "_update", lambda self: False)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     origin = {"Origin": "http://testserver"}
     with TestClient(create_app(settings), headers=origin) as admin:
-        admin.post("/login", data={"name": "Ada", "household": "Demo", "is_admin": "true"})
-        page = admin.get("/settings").text
+        admin.post("/login", data={"name": "Ada", "household": "Demo", "is_server_admin": "true"})
+        page = admin.get("/server").text
         assert "There is no complete local copy yet" in page and "Import now" in page
         run_update(settings, http)
-        page = admin.get("/settings").text
+        page = admin.get("/server").text
         assert "The local copy has 1 products" in page
-        page = admin.post("/settings/open-food-facts/update").text
+        page = admin.post("/server/open-food-facts/update").text
         assert "The update was started." in page

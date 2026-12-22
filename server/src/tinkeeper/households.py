@@ -2,9 +2,10 @@
 
 from uuid import UUID, uuid4
 
-from sqlalchemy import Connection, insert, select
+from sqlalchemy import Connection, insert, select, update
 
 from tinkeeper.clock import now
+from tinkeeper.db import transaction
 from tinkeeper.schema import households, locations
 
 DEFAULT_LOCATIONS = ("Pantry", "Cellar", "Freezer", "Fridge")
@@ -22,6 +23,15 @@ def create_household(db: Connection, name: str) -> UUID:
         ],
     )
     return household_id
+
+
+def household_name(db: Connection, household_id: UUID) -> str:
+    return db.scalars(select(households.c.name).where(households.c.id == household_id)).one()
+
+
+def rename_household(db: Connection, household_id: UUID, name: str) -> None:
+    with transaction(db):
+        db.execute(update(households).where(households.c.id == household_id).values(name=name))
 
 
 def household_names(db: Connection) -> list[str]:

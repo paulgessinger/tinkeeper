@@ -49,6 +49,7 @@ def upgrade() -> None:
         sa.Column("name", sa.String(), nullable=False),
         sa.Column("is_admin", sa.Boolean(), nullable=False),
         sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.Column("removed_at", schema.UtcDateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(
             ["household_id"], ["households.id"], name=op.f("fk_users_household_id")
         ),
@@ -62,6 +63,32 @@ def upgrade() -> None:
         sa.Column("user_id", sa.Uuid(), nullable=False),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_identities_user_id")),
         sa.PrimaryKeyConstraint("issuer", "subject", name=op.f("pk_identities")),
+    )
+    op.create_table(
+        "invites",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("token_hash", sa.String(), nullable=False),
+        sa.Column("kind", sa.String(), nullable=False),
+        sa.Column("household_id", sa.Uuid(), nullable=True),
+        sa.Column("user_id", sa.Uuid(), nullable=True),
+        sa.Column("created_by", sa.Uuid(), nullable=True),
+        sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.Column("expires_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "(kind = 'household' AND household_id IS NULL AND user_id IS NULL) OR (kind = 'join' AND household_id IS NOT NULL AND user_id IS NULL) OR (kind = 'recovery' AND household_id IS NOT NULL AND user_id IS NOT NULL)",
+            name=op.f("ck_invites_kind"),
+        ),
+        sa.ForeignKeyConstraint(["created_by"], ["users.id"], name=op.f("fk_invites_created_by")),
+        sa.ForeignKeyConstraint(
+            ["household_id", "user_id"],
+            ["users.household_id", "users.id"],
+            name=op.f("fk_invites_household_id_user_id"),
+        ),
+        sa.ForeignKeyConstraint(
+            ["household_id"], ["households.id"], name=op.f("fk_invites_household_id")
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_invites")),
+        sa.UniqueConstraint("token_hash", name=op.f("uq_invites_token_hash")),
     )
     op.create_table(
         "login_codes",
@@ -100,14 +127,34 @@ def upgrade() -> None:
         ),
     )
     op.create_table(
+        "passkeys",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("credential_id", sa.LargeBinary(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("public_key", sa.LargeBinary(), nullable=False),
+        sa.Column("sign_count", sa.BigInteger(), nullable=False),
+        sa.Column("name", sa.String(), nullable=False),
+        sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.Column("last_used_at", schema.UtcDateTime(timezone=True), nullable=True),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_passkeys_user_id")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_passkeys")),
+        sa.UniqueConstraint("credential_id", name=op.f("uq_passkeys_credential_id")),
+    )
+    op.create_table(
         "sessions",
         sa.Column("token_hash", sa.String(), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("user_id", sa.Uuid(), nullable=False),
         sa.Column("kind", sa.String(), nullable=False),
+        sa.Column("is_server_admin", sa.Boolean(), nullable=False),
         sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
         sa.Column("expires_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.CheckConstraint(
+            "kind = 'web' OR NOT is_server_admin", name=op.f("ck_sessions_server_admin")
+        ),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_sessions_user_id")),
         sa.PrimaryKeyConstraint("token_hash", name=op.f("pk_sessions")),
+        sa.UniqueConstraint("id", name=op.f("uq_sessions_id")),
     )
     op.create_table(
         "products",

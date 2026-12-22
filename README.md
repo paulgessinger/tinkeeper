@@ -1,6 +1,6 @@
 # Tinkeeper
 
-Know what food is at home. Tinkeeper is a self-hosted food inventory for one household: an iPhone app for scanning barcodes, backed by a small server.
+Know what food is at home. Tinkeeper is a self-hosted food inventory for a few households: an iPhone app for scanning barcodes, backed by a small server.
 
 <img src="docs/mockups/1-home.png" width="300" alt="Mockup of the home screen: food that expires soon, and the stock drawn as packages on shelves">
 
@@ -11,7 +11,8 @@ Know what food is at home. Tinkeeper is a self-hosted food inventory for one hou
 - A history in which every change can be undone
 - Product data from Open Food Facts, which can be corrected locally
 - A simple web interface to look at the stock
-- Sign-in with Pocket ID or another OpenID Connect provider
+- Several households on one server, which see nothing of each other
+- Sign-in with passkeys, and accounts only through invite links
 
 ## Status
 
@@ -22,9 +23,9 @@ This is an early version, made for my own household. There is no Docker image ye
 The server needs [uv](https://docs.astral.sh/uv/) and [just](https://just.systems):
 
     just demo     # fill an empty database with example stock
-    just serve    # http://127.0.0.1:8377
+    just serve    # http://localhost:8377
 
-`just serve` uses the development login, which lets anyone sign in as an administrator without a password. **Never use it on a server that others can reach.** [server/README.md](server/README.md) explains the settings and how to set up Pocket ID.
+`just serve` uses the development login, which lets anyone sign in as an administrator without a password. **Never use it on a server that others can reach.** [server/README.md](server/README.md) explains the settings and how to invite people.
 
 The app needs iOS 27, Xcode 27.2, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and xcbeautify. `just build-ios` builds it for the simulator. To run it on an iPhone, set your own team and bundle identifier in `ios/Config/Shared.xcconfig`.
 

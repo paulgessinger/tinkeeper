@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}New link – Tinkeeper{% endblock %}
+{% block content %}
+<h1>New link</h1>
+<p>This link is {{ about }}. It works once, within {{ lifetime }}.</p>
+<div class="stacked">
+  <label for="link">Link</label>
+  <input id="link" value="{{ link }}" readonly>
+  <div class="inline">
+    <button type="button" data-copy="link">Copy</button>
+    <button type="button" class="soft" data-share="link" hidden>Share…</button>
+  </div>
+  <p class="secondary" id="copied" role="status"></p>
+</div>
+<p><strong>It is not shown again.</strong> Send it only to the person it is for, because whoever opens it first can use it.</p>
+<p><a href="{{ back }}">Back</a></p>
+{% endblock %}

@@ -1,4 +1,4 @@
-"""What administrators see and change on the settings page."""
+"""What administrators see and change on the web."""
 
 from collections import defaultdict
 from collections.abc import Sequence
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Connection, delete, func, select, update
+from sqlalchemy import ColumnElement, Connection, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from tinkeeper import openfoodfacts
@@ -16,13 +16,18 @@ from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import User
 from tinkeeper.names import fold
 from tinkeeper.schema import (
+    ALL_HOUSEHOLDS,
+    households,
+    identities,
     in_household,
     inbox,
+    invites,
     locations,
     login_codes,
     lots,
     one,
     parents,
+    passkeys,
     sessions,
     source_records,
     users,
@@ -165,7 +170,8 @@ def list_users(db: Connection, household_id: UUID) -> list[UserAccess]:
             app_sessions=active(sessions_of[row.id], "app"),
         )
         for row in sorted(
-            db.execute(select(users).where(of_household)), key=lambda row: (fold(row.name), row.id)
+            db.execute(select(users).where(of_household, users.c.removed_at.is_(None))),
+            key=lambda row: (fold(row.name), row.id),
         )
     ]
 
@@ -173,10 +179,104 @@ def list_users(db: Connection, household_id: UUID) -> list[UserAccess]:
 def end_sessions(db: Connection, household_id: UUID, user_id: UUID) -> None:
     """Also of a login that the app has not finished yet."""
     with transaction(db):
-        if db.execute(select(users.c.id).where(one(users, household_id, user_id))).first() is None:
-            raise TinkeeperError(ErrorCode.NOT_FOUND, "This user does not exist")
+        if db.execute(select(users.c.id).where(_member(household_id, user_id))).first() is None:
+            raise _no_user()
         for table in (sessions, login_codes):
             db.execute(delete(table).where(table.c.user_id == user_id))
+
+
+def set_admin(db: Connection, household_id: UUID, user_id: UUID, is_admin: bool) -> None:
+    """The last administrator has to stay one."""
+    member = _member(household_id, user_id)
+    with transaction(db):
+        if is_admin:
+            changed = db.execute(update(users).where(member).values(is_admin=True))
+        else:
+            allowed = _is_not_the_last(household_id, user_id)
+            changed = db.execute(update(users).where(member, allowed).values(is_admin=False))
+            # Links that they made and that nobody has used yet
+            theirs = invites.c.created_by == user_id
+            db.execute(delete(invites).where(in_household(invites, household_id), theirs))
+        if changed.rowcount != 1:
+            raise _why_not(db, household_id, user_id)
+
+
+def remove_user(db: Connection, household_id: UUID, user_id: UUID) -> None:
+    """They lose all access. Their name stays, because it is in the history."""
+    allowed = _is_not_the_last(household_id, user_id)
+    with transaction(db):
+        removed = db.execute(
+            update(users)
+            .where(_member(household_id, user_id), allowed)
+            .values(removed_at=now(), is_admin=False)
+        )
+        if removed.rowcount != 1:
+            raise _why_not(db, household_id, user_id)
+        for table in (sessions, login_codes, passkeys, identities):
+            db.execute(delete(table).where(table.c.user_id == user_id))
+        # Links for them, and those that they made, which can also be to new households
+        about = or_(invites.c.user_id == user_id, invites.c.created_by == user_id)
+        db.execute(delete(invites).where(about).execution_options(**ALL_HOUSEHOLDS))
+
+
+def _member(household_id: UUID, user_id: UUID) -> ColumnElement[bool]:
+    return one(users, household_id, user_id) & users.c.removed_at.is_(None)
+
+
+def _is_not_the_last(household_id: UUID, user_id: UUID) -> ColumnElement[bool]:
+    others = users.alias()
+    other = select(others.c.id).where(
+        in_household(others, household_id),
+        others.c.id != user_id,
+        others.c.is_admin,
+        others.c.removed_at.is_(None),
+    )
+    return or_(users.c.is_admin.is_(False), other.exists())
+
+
+def _why_not(db: Connection, household_id: UUID, user_id: UUID) -> TinkeeperError:
+    if db.execute(select(users.c.id).where(_member(household_id, user_id))).first() is None:
+        return _no_user()
+    message = "This is the last administrator. Make someone else one first."
+    return TinkeeperError(ErrorCode.INVALID_REQUEST, message)
+
+
+def _no_user() -> TinkeeperError:
+    return TinkeeperError(ErrorCode.NOT_FOUND, "This user does not exist")
+
+
+# For the administrator of the server
+
+
+@dataclass(frozen=True)
+class HouseholdSummary:
+    id: UUID
+    name: str
+    created_at: datetime
+    members: int
+
+
+def list_households(db: Connection) -> list[HouseholdSummary]:
+    """By name."""
+    members = {
+        row.household_id: row.members
+        for row in db.execute(
+            select(users.c.household_id, func.count().label("members"))
+            .where(users.c.removed_at.is_(None))
+            .group_by(users.c.household_id)
+            .execution_options(**ALL_HOUSEHOLDS)
+        )
+    }
+    return [
+        HouseholdSummary(row.id, row.name, row.created_at, members.get(row.id, 0))
+        for row in sorted(
+            db.execute(select(households)), key=lambda row: (fold(row.name), row.created_at)
+        )
+    ]
+
+
+def household_choices(db: Connection) -> list[tuple[UUID, str]]:
+    return [(household.id, household.name) for household in list_households(db)]
 
 
 def count_source_records(db: Connection) -> int:

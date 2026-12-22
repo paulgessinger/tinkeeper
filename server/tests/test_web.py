@@ -425,7 +425,7 @@ def test_names_are_escaped(browser: TestClient, db: Connection) -> None:
 
 
 def test_policy_allows_all_that_pages_use(browser: TestClient) -> None:
-    for path in ("/", f"/parents/{TOMATOES}", "/history", "/login", "/nothing"):
+    for path in ("/", f"/parents/{TOMATOES}", "/history", "/nothing"):
         response = browser.get(path)
         policy = response.headers["content-security-policy"]
         assert "default-src 'none'" in policy

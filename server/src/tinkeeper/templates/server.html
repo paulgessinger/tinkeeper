@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "macros.html" import moment %}
+{% block title %}Server – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Server</h1>
+{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}
+
+<section aria-labelledby="households">
+  <h2 id="households">Households</h2>
+  <ul class="rows">
+    {% for household in households %}
+    <li>
+      <div class="text">
+        <a class="name" href="/server/households/{{ household.id }}">{{ household.name }}</a>
+        <div class="secondary">{{ household.members }} {{ "member" if household.members == 1 else "members" }}, since {{ household.created_at|local|full_date }}</div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if can_invite %}
+  <form method="post" action="/server/invites"><button>Invite a new household</button></form>
+  {% if invites %}
+  <ul class="rows">
+    {% for invite in invites %}
+    <li>
+      <div class="text">
+        <span class="name">Link to a new household</span>
+        <div class="secondary">Not used yet. Made on {{ moment(invite.created_at) }}, works until {{ moment(invite.expires_at) }}.</div>
+      </div>
+      <form method="post" action="/server/invites/{{ invite.id }}/delete">
+        <button class="soft">Withdraw<span class="hidden"> the link that works until {{ moment(invite.expires_at) }}</span></button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% else %}
+  <p>Links need the public address of this server (TINKEEPER_PUBLIC_URL).</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="open-food-facts">
+  <h2 id="open-food-facts">Open Food Facts</h2>
+  {% if copy is none %}
+  <p>The local copy is switched off on this server (TINKEEPER_OPENFOODFACTS_COPY). Products are looked up with the Open Food Facts API.</p>
+  {% else %}
+  {% if copy.covered_until %}
+  <p>The local copy has {{ "{:,}".format(copy.count) }} products and all changes until {{ moment(copy.covered_until) }}. It is updated every day.</p>
+  {% else %}
+  <p>There is no complete local copy yet{% if copy.count %}, only {{ "{:,}".format(copy.count) }} products{% endif %}. Until there is, other products are looked up with the Open Food Facts API.</p>
+  {% endif %}
+  {% if copy.is_running %}
+  <p role="status">{{ "Importing all products" if copy.is_full else "Importing the latest changes" }}{% if copy.percent is not none %}: {{ copy.percent }} %{% endif %}.</p>
+  {% else %}
+  {% if copy.error %}<p class="error">The last update failed. {{ copy.error }} It is tried again after {{ moment(next_update(copy)) }}.</p>{% endif %}
+  <form method="post" action="/server/open-food-facts/update">
+    <button class="soft">{{ "Update now" if copy.covered_until else "Import now" }}</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  <p class="secondary">What is known about products that were scanned on this server is also kept separately: {{ record_count }} {{ "record" if record_count == 1 else "records" }}.</p>
+</section>
+{% endblock %}

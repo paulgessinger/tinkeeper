@@ -18,7 +18,8 @@ from tinkeeper.limits import LimitBody
 from tinkeeper.models import ErrorDetail, ErrorResponse
 from tinkeeper.offcopy import Updater
 from tinkeeper.oidc import Provider
-from tinkeeper.routes import api, web
+from tinkeeper.passkeys import Challenges
+from tinkeeper.routes import account, api, pages, server, signin, web
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -28,6 +29,7 @@ def create_app(settings: Settings) -> FastAPI:
     app = build_app()
     app.state.settings = settings
     engine = app.state.engine = open_database(settings.database_path)
+    app.state.challenges = Challenges()
     app.state.oidc = Provider(settings) if settings.oidc_issuer else None
 
     def refresh() -> None:
@@ -56,7 +58,8 @@ def build_app() -> FastAPI:
     app = FastAPI(title="Tinkeeper", version="1", lifespan=_lifespan)
     app.add_middleware(LimitBody, limit=1_000_000)
     app.include_router(api.router)
-    app.include_router(web.router)
+    for part in (signin, web, account, server):
+        app.include_router(part.router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
 
     @app.exception_handler(TinkeeperError)
@@ -65,10 +68,10 @@ def build_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     def validation_error(request: Request, error: RequestValidationError) -> Response:
-        if web.is_page(request):
+        if pages.is_page(request):
             if any(e["loc"][0] == "path" for e in error.errors()):
-                return web.error_page(request, 404, "This page does not exist.")
-            return web.error_page(request, 422, "This link or form is not valid.")
+                return pages.error_page(request, 404, "This page does not exist.")
+            return pages.error_page(request, 422, "This link or form is not valid.")
         problems = "; ".join(
             f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}" for e in error.errors()
         )
@@ -76,9 +79,9 @@ def build_app() -> FastAPI:
 
     @app.exception_handler(HTTPException)
     def http_error(request: Request, error: HTTPException) -> Response:
-        if web.is_page(request):
+        if pages.is_page(request):
             message = "This page does not exist." if error.status_code == 404 else error.detail
-            response = web.error_page(request, error.status_code, message)
+            response = pages.error_page(request, error.status_code, message)
         else:
             missing = error.status_code == 404
             code = ErrorCode.NOT_FOUND if missing else ErrorCode.INVALID_REQUEST
@@ -88,8 +91,8 @@ def build_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     def unexpected_error(request: Request, error: Exception) -> Response:
-        if web.is_page(request):
-            return web.error_page(request, 500, "Something went wrong on the server.")
+        if pages.is_page(request):
+            return pages.error_page(request, 500, "Something went wrong on the server.")
         return _json_error(ErrorCode.INTERNAL, "Something went wrong on the server", 500)
 
     @app.get("/healthz", include_in_schema=False)
@@ -100,8 +103,8 @@ def build_app() -> FastAPI:
 
 
 def _error_response(request: Request, error: TinkeeperError) -> Response:
-    if web.is_page(request):
-        return web.error_page(request, error.status, error.message)
+    if pages.is_page(request):
+        return pages.error_page(request, error.status, error.message)
     return _json_error(error.code, error.message, error.status)
 
 

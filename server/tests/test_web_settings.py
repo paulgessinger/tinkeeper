@@ -11,9 +11,7 @@ from httpx2 import Response
 from sqlalchemy import Connection, func, insert, select, update
 
 from tinkeeper import auth, schema
-from tinkeeper.app import create_app
 from tinkeeper.clock import now
-from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, USER_ID
 
@@ -24,12 +22,17 @@ FORMS: list[tuple[str, dict[str, str]]] = [
     (f"/settings/locations/{FRIDGE}", {"name": "Attic"}),
     (f"/settings/locations/{FRIDGE}/delete", {}),
     (f"/settings/users/{USER_ID}/end-sessions", {}),
-    ("/settings/open-food-facts/update", {}),
+    ("/settings/name", {"name": "Mine"}),
+    ("/settings/invites", {}),
+    (f"/settings/users/{USER_ID}/role", {"is_admin": "true"}),
+    (f"/settings/users/{USER_ID}/remove", {}),
+    (f"/settings/users/{USER_ID}/recover", {}),
 ]
 
 
-def sign_in(client: TestClient, name: str, is_admin: bool) -> None:
+def sign_in(client: TestClient, name: str, is_admin: bool, is_server_admin: bool = False) -> None:
     data = {"name": name, "household": "Demo"} | ({"is_admin": "true"} if is_admin else {})
+    data |= {"is_server_admin": "true"} if is_server_admin else {}
     assert client.post("/login", data=data, headers=SAME_SITE).status_code == 303
 
 
@@ -279,26 +282,26 @@ def test_ending_ones_own_sessions(admin: TestClient, db: Connection) -> None:
     assert admin.get(response.headers["location"]).headers["location"] == "/login"
 
 
-@pytest.mark.parametrize(
-    ("groups", "expected"),
-    [(["pantry <admins>"], "pantry &lt;admins&gt;"), ([], "No group is set on this server")],
-)
-def test_administrator_groups(
-    admin: TestClient, settings: Settings, groups: list[str], expected: str
-) -> None:
-    update = {"dev_login": False, "oidc_admin_groups": frozenset(groups)}
-    app = create_app(settings)
-    # Only now, because starting without the development login would end this session.
-    app.state.settings = settings.model_copy(update=update)
-    with TestClient(app, cookies=admin.cookies) as client:
-        page = client.get("/settings").text
-    app.state.engine.dispose()
-    assert expected in page
-    assert "come from groups in Pocket ID" in page
+# The server
+
+
+def test_server_page_needs_its_administrator(stranger: TestClient, admin: TestClient) -> None:
+    # Being one of the household is not enough.
+    assert admin.get("/server").status_code == 403
+    assert admin.post("/server/open-food-facts/update").status_code == 403
+    assert 'href="/server"' not in admin.get("/").text
+    sign_in(stranger, "Bob", is_admin=False, is_server_admin=True)
+    assert stranger.get("/server").status_code == 200
+    assert 'href="/server"' in stranger.get("/").text
+    # And the other way around.
+    assert stranger.get("/settings").status_code == 403
+    forged = stranger.post("/server/open-food-facts/update", headers={"Origin": "null"})
+    assert forged.status_code == 403
 
 
 def test_open_food_facts(admin: TestClient) -> None:
-    page = admin.get("/settings").text
+    sign_in(admin, "Ada", is_admin=True, is_server_admin=True)
+    page = admin.get("/server").text
     assert "local copy is switched off" in page
     assert "0 records" in page
     assert "Import now" not in page

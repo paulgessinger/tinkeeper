@@ -15,6 +15,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Column,
@@ -28,6 +29,7 @@ from sqlalchemy import (
     FromClause,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     PrimaryKeyConstraint,
     String,
@@ -103,7 +105,8 @@ def _refers_to(table: str, column: str, target: str = "id") -> ForeignKeyConstra
     )
 
 
-# User ids are unique on the whole server, because sessions and identities refer to them.
+# User ids are unique on the whole server, because sessions, passkeys and identities refer
+# to them. Someone who was removed stays here for the history, but has none of those.
 users = Table(
     "users",
     metadata,
@@ -112,7 +115,43 @@ users = Table(
     Column("name", String, nullable=False),
     Column("is_admin", Boolean, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
+    Column("removed_at", UtcDateTime),
     UniqueConstraint("household_id", "id"),
+)
+
+passkeys = Table(
+    "passkeys",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("credential_id", LargeBinary, nullable=False, unique=True),
+    Column("user_id", Uuid, ForeignKey("users.id"), nullable=False),
+    Column("public_key", LargeBinary, nullable=False),
+    Column("sign_count", BigInteger, nullable=False),
+    Column("name", String, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("last_used_at", UtcDateTime),
+)
+
+# Links that work once. They are deleted when they are used.
+invites = Table(
+    "invites",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("token_hash", String, nullable=False, unique=True),
+    Column("kind", String, nullable=False),
+    Column("household_id", Uuid, ForeignKey("households.id")),
+    Column("user_id", Uuid),
+    # Empty if it was made on the command line.
+    Column("created_by", Uuid, ForeignKey("users.id")),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("expires_at", UtcDateTime, nullable=False),
+    _refers_to("users", "user_id"),
+    CheckConstraint(
+        "(kind = 'household' AND household_id IS NULL AND user_id IS NULL)"
+        " OR (kind = 'join' AND household_id IS NOT NULL AND user_id IS NULL)"
+        " OR (kind = 'recovery' AND household_id IS NOT NULL AND user_id IS NOT NULL)",
+        name="kind",
+    ),
 )
 
 identities = Table(
@@ -127,10 +166,15 @@ sessions = Table(
     "sessions",
     metadata,
     Column("token_hash", String, primary_key=True),
+    # To refer to a session without its hash
+    Column("id", Uuid, nullable=False, unique=True),
     Column("user_id", Uuid, ForeignKey("users.id"), nullable=False),
     Column("kind", String, CheckConstraint("kind IN ('web', 'app')", name="kind"), nullable=False),
+    # A right of the session and not of the user, so that it needs this kind of login
+    Column("is_server_admin", Boolean, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
     Column("expires_at", UtcDateTime, nullable=False),
+    CheckConstraint("kind = 'web' OR NOT is_server_admin", name="server_admin"),
 )
 
 login_codes = Table(

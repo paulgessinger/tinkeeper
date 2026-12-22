@@ -23,7 +23,7 @@ To change the contract: change the models, run `just openapi`, update the exampl
 ## Signing in
 
 1. The app opens `/login?client=app&state=<random>&code_challenge=<S256>` on the server in a system browser sheet.
-2. The server signs the user in (development page now, Pocket ID later) and redirects to `tinkeeper://login?code=<one-time code>&state=<same>`.
+2. The server signs the user in (with a passkey, or another way that the page offers) and redirects to `tinkeeper://login?code=<one-time code>&state=<same>`.
 3. The app checks `state` and sends `POST /api/v1/session` with the code and its `code_verifier`.
 
 A code works once and for 60 seconds. The challenge is `BASE64URL(SHA256(code_verifier))` without padding. The web interface uses `/login` without parameters and gets a cookie, which the API does not accept.

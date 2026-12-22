@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Remove a member – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Remove {{ member.name }}?</h1>
+<p>{{ "You lose" if member.id == user.id else member.name ~ " loses" }} all access at once. This cannot be undone, but {{ "you" if member.id == user.id else "they" }} can be invited again as a new member. The stock stays, and so does the name in the history.</p>
+<form method="post" action="/settings/users/{{ member.id }}/remove">
+  <button>Remove</button>
+</form>
+<p><a href="/settings">Cancel</a></p>
+{% endblock %}

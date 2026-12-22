@@ -229,6 +229,7 @@ The login page has a button for passkeys, and a smaller link to Pocket ID if tha
 - They are created and used on the server's pages, not by the apps. This works for a server at any address, and the same way on iPhone and Android.
 - A user can have several. A passkey in iCloud Keychain does not reach an Android phone.
 - User verification (Face ID or similar) is required and checked by the server.
+- Challenges are signed by the server and expire after 10 minutes, so handing them out takes no memory. Only the used ones are remembered, because each works once.
 - They are bound to the server's domain and do not survive a change of it. The domain has to be final before anyone is invited.
 - The public address is a setting. Passkeys, invite links, the OIDC callback and secure cookies use it, not what the request says.
 
@@ -250,12 +251,13 @@ The login page has a button for passkeys, and a smaller link to Pocket ID if tha
 - The server, not the app, is the OIDC client. The server has to reach Pocket ID over the tailnet. If it cannot, passkeys still work.
 - The server asks for the `groups` scope. Only members of the administrator groups, a server setting, can sign in this way.
 - Signing in with OIDC changes neither the name nor the household role of a user. It creates no account, except the first household and its administrator on an empty server.
+- Someone who joined with a passkey can connect an OIDC identity on their account page, if it is in the group.
 - Removing someone from the group takes effect at their next login. Web sessions therefore last 12 hours. App sessions last longer, and never have server administrator rights.
 - Users and OIDC identities are separate tables, so one user can have passkeys and an identity.
 
 ### Development login
 
-A page on the server that asks for a name, a household and the roles. Everything after it (one-time code, exchange, sessions) is the real flow. It must be switched on by a setting, and the server refuses to start if both it and OIDC are configured.
+A page on the server that asks for a name, a household and the roles. Everything after it (one-time code, exchange, sessions) is the real flow. It must be switched on by a setting, and the server refuses to start if it is combined with OIDC or with a public HTTPS address.
 
 ## Web interface (proposed)
 

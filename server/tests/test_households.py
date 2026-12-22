@@ -1,6 +1,8 @@
 """Nobody can see or change anything of another household."""
 
 from collections.abc import Callable
+from datetime import timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -19,7 +21,7 @@ from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, HOUSEHOLD_ID, PANTRY, USER_ID, demo_id
 from tinkeeper.households import create_household
-from tinkeeper.routes import api, web
+from tinkeeper.routes import account, api, server, signin, web
 from tinkeeper.schema import (
     ALL_HOUSEHOLDS,
     event_changes,
@@ -67,9 +69,7 @@ def add_user(db: Connection, household_id: UUID) -> UUID:
 def signed_in(app: FastAPI, db: Connection, settings: Settings, user_id: UUID) -> TestClient:
     """In the app and on the web."""
     with transaction(db):
-        app_token, _ = auth._create_session(  # pyright: ignore[reportPrivateUsage]
-            db, user_id, "app", settings.app_session_lifetime
-        )
+        app_token, _ = auth.create_session(db, user_id, "app", settings.app_session_lifetime)
     web_token = auth.start_web_session(db, user_id, settings.web_session_lifetime)
     client = TestClient(
         app, headers={"Authorization": f"Bearer {app_token}"} | SAME_SITE, follow_redirects=False
@@ -79,10 +79,31 @@ def signed_in(app: FastAPI, db: Connection, settings: Settings, user_id: UUID) -
 
 
 @pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(data_dir=tmp_path, dev_login=True, public_url="http://localhost:8377")
+
+
+@pytest.fixture
 def waiting(client: TestClient) -> None:
     """An item in the inbox of the demo household."""
     body = {"id": str(WAITING), "code": EGGS_CODE, "scans": 1, "location_id": str(PANTRY)}
     assert client.post("/api/v1/inbox", json=body).status_code == 200
+
+
+@pytest.fixture
+def invited(db: Connection) -> None:
+    """A link to join the demo household."""
+    with transaction(db):
+        db.execute(
+            insert(schema.invites).values(
+                id=INVITE,
+                token_hash="x",
+                kind="join",
+                household_id=HOUSEHOLD_ID,
+                created_at=now(),
+                expires_at=now() + timedelta(days=1),
+            )
+        )
 
 
 # Unknown ids: what belongs to another household is treated like something that does not exist
@@ -135,6 +156,7 @@ type Case = tuple[str, str, object, Callable[[Neighbour, str], Any]]
 
 LOT = demo_id("lot 8 0")
 EVENT = demo_id("event 8 0")
+INVITE = demo_id("invite")
 
 
 def nothing(_neighbour: Neighbour, _id: str) -> None:
@@ -224,6 +246,11 @@ CASES: list[Case] = [
     ("POST", "/settings/locations/{id}", PANTRY, lambda n, i: {"name": "Mine"}),
     ("POST", "/settings/locations/{id}/delete", CELLAR, nothing),
     ("POST", "/settings/users/{id}/end-sessions", USER_ID, nothing),
+    ("POST", "/settings/users/{id}/role", USER_ID, lambda n, i: {"is_admin": "true"}),
+    ("GET", "/settings/users/{id}/remove", USER_ID, nothing),
+    ("POST", "/settings/users/{id}/remove", USER_ID, nothing),
+    ("POST", "/settings/users/{id}/recover", USER_ID, nothing),
+    ("POST", "/settings/invites/{id}/delete", INVITE, nothing),
 ]
 
 WITHOUT_IDS = {
@@ -244,7 +271,27 @@ WITHOUT_IDS = {
     ("POST", "/logout"),
     ("GET", "/settings"),
     ("POST", "/settings/locations"),
-    ("POST", "/settings/open-food-facts/update"),
+    ("POST", "/settings/name"),
+    ("POST", "/settings/invites"),
+    ("POST", "/login/passkey"),
+    ("GET", "/invite"),
+    ("GET", "/welcome"),
+    ("GET", "/account"),
+    ("POST", "/account/name"),
+    ("POST", "/account/connect"),
+    ("POST", "/account/passkeys"),
+    # Tested with those of someone else in test_passkeys.py
+    ("POST", "/invite"),
+    ("POST", "/invite/accept"),
+    ("POST", "/account/passkeys/{}/delete"),
+    ("POST", "/account/sessions/{}/end"),
+    # For the administrator of the server, who may name any household
+    ("GET", "/server"),
+    ("POST", "/server/invites"),
+    ("POST", "/server/invites/{}/delete"),
+    ("GET", "/server/households/{}"),
+    ("POST", "/server/households/{}/users/{}/recover"),
+    ("POST", "/server/open-food-facts/update"),
 }
 """Routes that take no id of anything in a household."""
 
@@ -257,7 +304,8 @@ def without_names(path: str) -> str:
 def test_every_route_is_considered() -> None:
     routes = {
         (method, without_names(route.path))
-        for route in [*api.router.routes, *web.router.routes]
+        for part in (api, signin, web, account, server)
+        for route in part.router.routes
         if isinstance(route, APIRoute) and route.path.strip("/") not in web.ICON_TYPES
         for method in route.methods or ()
     }
@@ -266,7 +314,7 @@ def test_every_route_is_considered() -> None:
     assert tested | WITHOUT_IDS == routes, "Add new routes to CASES or WITHOUT_IDS"
 
 
-@pytest.mark.usefixtures("waiting")
+@pytest.mark.usefixtures("waiting", "invited")
 @pytest.mark.parametrize("case", CASES, ids=lambda case: f"{case[0]} {case[1]} {case[2]}")
 def test_things_of_others_do_not_exist(case: Case, neighbour: Neighbour, db: Connection) -> None:
     method, path, other_id, body_for = case

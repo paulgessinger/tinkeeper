@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% from "macros.html" import needs_script %}
+{% block title %}Invite – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Tinkeeper</h1>
+{{ needs_script() }}
+<p class="error" id="problem" role="alert"></p>
+<form method="post" action="/invite" data-invite>
+  <input type="hidden" name="token">
+  <button>Open the invite</button>
+</form>
+{% endblock %}

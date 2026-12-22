@@ -1,7 +1,35 @@
 {% extends "base.html" %}
+{% from "macros.html" import needs_script %}
 {% block title %}Sign in – Tinkeeper{% endblock %}
 {% block content %}
 <h1>Sign in</h1>
-{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
-<p><a class="button" href="/login/start{{ query }}">Sign in with {{ provider }}</a></p>
+<p class="error" id="problem" role="alert">{{ message or "" }}</p>
+{% if options %}
+{{ needs_script() }}
+<form method="post" action="/login/passkey{{ query }}" data-passkey="get" data-options="{{ options }}">
+  <input type="hidden" name="passkey">
+  <button>Sign in with a passkey</button>
+</form>
+<p class="secondary">New here? You need an invite link from someone who uses this server.</p>
+{% endif %}
+{% if provider %}
+<p class="secondary"><a href="/login/start{{ query }}">Sign in with {{ provider }}</a> to manage this server.</p>
+{% endif %}
+{% if households %}
+<section aria-labelledby="development">
+  <h2 id="development">Development login</h2>
+  <p class="secondary">Anyone can sign in with any name.</p>
+  <form class="stacked" method="post" action="/login{{ query }}">
+    <label for="name">Name</label>
+    <input id="name" name="name" required maxlength="200" autocomplete="username" autofocus>
+    <label for="household">Household</label>
+    <input id="household" name="household" required maxlength="200" value="{{ households[0] }}" list="households" autocomplete="off" aria-describedby="household-hint">
+    <datalist id="households">{% for name in households %}<option>{{ name }}</option>{% endfor %}</datalist>
+    <p class="secondary" id="household-hint">A new name makes a new household.</p>
+    <label class="check"><input type="checkbox" name="is_admin" value="true"> Administrator</label>
+    <label class="check"><input type="checkbox" name="is_server_admin" value="true"> Administrator of the server, on the web</label>
+    <button>Sign in</button>
+  </form>
+</section>
+{% endif %}
 {% endblock %}
