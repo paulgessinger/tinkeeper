@@ -6,7 +6,8 @@ from sqlalchemy import Connection, insert, select, update
 
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
-from tinkeeper.schema import households, locations
+from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.schema import households, locations, one, users
 
 DEFAULT_LOCATIONS = ("Pantry", "Cellar", "Freezer", "Fridge")
 
@@ -23,6 +24,20 @@ def create_household(db: Connection, name: str) -> UUID:
         ],
     )
     return household_id
+
+
+def check_admin(db: Connection, household_id: UUID, user_id: UUID) -> None:
+    """Again, within the transaction: someone may have removed them since the request began.
+
+    Members of one household are changed one after the other, also with a database that
+    allows several writers. SQLite ignores FOR UPDATE and does not need it.
+    """
+    db.execute(select(households.c.id).where(households.c.id == household_id).with_for_update())
+    admin = select(users.c.id).where(
+        one(users, household_id, user_id), users.c.is_admin, users.c.removed_at.is_(None)
+    )
+    if db.execute(admin).first() is None:
+        raise TinkeeperError(ErrorCode.NOT_ADMIN, "Only administrators can do this")
 
 
 def household_name(db: Connection, household_id: UUID) -> str:

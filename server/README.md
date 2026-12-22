@@ -12,7 +12,7 @@ Settings are environment variables:
 | `TINKEEPER_PUBLIC_URL` | Where people reach the server, such as `https://tinkeeper.example.org`. Needed unless the development login is on. Passkeys are bound to this name: **if it changes, everybody needs a new passkey** |
 | `TINKEEPER_IOS_APP_URL`, `_ANDROID_APP_URL` | Where to get the apps, shown to people who have just joined |
 | `TINKEEPER_OPENFOODFACTS_COPY` | `false` to only use the API of Open Food Facts. By default the server keeps a local copy in the data folder and updates it every day. The first import downloads 1.6 GB. The server page shows its state, and `tinkeeper update-openfoodfacts` updates it by hand |
-| `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach, and refused together with a public HTTPS address. Its sessions end when the server starts without it |
+| `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach, and never with real data. It is refused together with a public HTTPS address, or if the server does not listen on this machine only. Its sessions end when the server starts without it |
 | `TINKEEPER_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | Optional: Pocket ID, or another OpenID Connect provider, for administrators of the server. The client has to allow the address `<public address>/login/callback` |
 | `TINKEEPER_OIDC_NAME` | Its name on the login page, `Pocket ID` by default |
 | `TINKEEPER_OIDC_ADMIN_GROUPS` | Groups whose members are administrators of the server, as a JSON list such as `["admins"]`. Nobody else can sign in with it |
@@ -51,25 +51,34 @@ Create a client in Pocket ID with the callback address above, not public, and li
         restart: unless-stopped
         environment:
           TINKEEPER_PUBLIC_URL: https://tinkeeper.example.org
-          FORWARDED_ALLOW_IPS: 172.30.0.2   # the proxy, and nothing else
+          FORWARDED_ALLOW_IPS: 172.30.0.2   # the proxy, see below
           TZ: Europe/Zurich
         volumes: [tinkeeper:/data]
-        networks: [proxy]
+        networks: [public]
         mem_limit: 512m
         read_only: true
         tmpfs: [/tmp]
         cap_drop: [ALL]
         security_opt: ["no-new-privileges:true"]
+      proxy:
+        # …
+        networks: {public: {ipv4_address: 172.30.0.2}}
+    networks:
+      public:
+        ipam: {config: [{subnet: 172.30.0.0/24}]}
+    volumes:
+      tinkeeper:
 
 There are no `ports` on purpose: the server must only be reachable through the proxy. The proxy
 
 - has to pass on the original `Host`. Other names are refused with status 421.
-- has to replace `X-Forwarded-For` and `X-Forwarded-Proto` that come from outside, not add to them. Attempts to sign in are limited per address, and without this everyone shares one limit or can make up addresses.
+- has to replace `X-Forwarded-For` and `X-Forwarded-Proto` that come from outside, not add to them. Attempts to sign in are limited per address, and without this everyone shares one limit or can make up addresses. The server's log has to show the addresses of the visitors, not that of the proxy.
+- should limit the size of requests as well (32 kB is enough) and the time they may take.
 
 The commands run in the container, such as `docker compose exec tinkeeper tinkeeper invite`.
 
 ## Backups
 
-`tinkeeper backup` writes a copy of the household database to `backups` in the data folder, or to `--folder`. It works while the server runs. Run it every night with cron or a systemd timer, and copy the result to another machine. Backups older than 14 days (`--keep`) are deleted, also those that the server makes before it changes the layout of the database. The other files in the data folder are fetched again when they are missing.
+`tinkeeper backup` writes a copy of the household database to `backups` in the data folder, or to `--folder`. It works while the server runs. Run it every night with cron or a systemd timer, and copy the result to another machine, where old copies have to be deleted as well. Backups older than 14 days (`--keep`) are deleted, also those that the server makes before it changes the layout of the database. The other files in the data folder are fetched again when they are missing.
 
 To restore one, stop the server, delete `tinkeeper.sqlite3-wal` and `tinkeeper.sqlite3-shm`, put the backup in place of `tinkeeper.sqlite3`, and start it again. The file has to belong to the user of the server (uid 10001 in the container). Links and sessions that were made invalid since the backup work again until they expire, so check the members and withdraw links that are still open.

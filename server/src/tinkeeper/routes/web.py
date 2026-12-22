@@ -15,6 +15,7 @@ from tinkeeper.clock import today
 from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.invites import Creator
 from tinkeeper.models import LocationCreate, Package, PackageShape, Product
 from tinkeeper.routes.pages import DONE, FROM_THIS_SITE, clean_name, go, link_page, page
 from tinkeeper.schema import events
@@ -211,9 +212,9 @@ def change_role(
     is_admin: Annotated[bool, Form()] = False,
 ) -> Response:
     try:
-        admin.set_admin(db, session.household_id, user_id, is_admin)
+        admin.set_admin(db, session.household_id, user_id, is_admin, by=session.user.id)
     except TinkeeperError as error:
-        if error.code == ErrorCode.NOT_FOUND:
+        if error.code != ErrorCode.INVALID_REQUEST:
             raise
         return _settings_page(request, db, settings, session, Problem(error, "member"))
     return go("/settings", "role-changed")
@@ -233,9 +234,9 @@ def remove_user(
     request: Request, db: Db, settings: AppSettings, session: WebAdmin, user_id: UUID
 ) -> Response:
     try:
-        admin.remove_user(db, session.household_id, user_id)
+        admin.remove_user(db, session.household_id, user_id, by=session.user.id)
     except TinkeeperError as error:
-        if error.code == ErrorCode.NOT_FOUND:
+        if error.code != ErrorCode.INVALID_REQUEST:
             raise
         return _settings_page(request, db, settings, session, Problem(error, "member"))
     return go("/settings", "user-removed")
@@ -245,14 +246,14 @@ def remove_user(
 def recover_user(
     request: Request, db: Db, settings: AppSettings, session: WebAdmin, user_id: UUID
 ) -> Response:
-    link = invites.recover(db, settings, session.household_id, user_id, session.user.id)
+    link = invites.recover(db, settings, session.household_id, user_id, Creator(session.user))
     about = "to create a new passkey for someone who cannot sign in any more"
     return link_page(request, session, link, about, "24 hours", "/settings")
 
 
 @router.post("/settings/invites", dependencies=FROM_THIS_SITE)
 def invite_member(request: Request, db: Db, settings: AppSettings, session: WebAdmin) -> Response:
-    link = invites.invite_to_join(db, settings, session.household_id, session.user.id)
+    link = invites.invite_to_join(db, settings, session.household_id, Creator(session.user))
     about = "to join this household. Whoever opens it sees everything in it"
     return link_page(request, session, link, about, "7 days", "/settings")
 

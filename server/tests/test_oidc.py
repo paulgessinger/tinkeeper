@@ -19,7 +19,7 @@ from jwt.algorithms import ECAlgorithm
 from pydantic import SecretStr
 from sqlalchemy import Engine, select, update
 
-from tinkeeper import invites
+from tinkeeper import invites, oidc
 from tinkeeper.app import create_app
 from tinkeeper.config import Settings
 from tinkeeper.oidc import LoginAttempt, Provider
@@ -361,13 +361,27 @@ def test_cancelled_in_the_app(browser: TestClient) -> None:
     assert "client=app" in response.text
 
 
-def test_provider_is_down(browser: TestClient, fake: FakeProvider) -> None:
+def test_provider_is_down(
+    browser: TestClient, fake: FakeProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
     fake.is_down = True
-    response = browser.get("/login/start")
-    assert response.status_code == 503
-    assert "cannot be reached" in response.text
+    for _ in range(3):
+        response = browser.get("/login/start")
+        assert response.status_code == 503
+        assert "cannot be reached" in response.text
+    # It is not asked again at once, because everybody would have to wait for it.
+    assert len(fake.requests) == 1
     fake.is_down = False
+    current = oidc.time.monotonic()
+    monkeypatch.setattr(oidc.time, "monotonic", lambda: current + 31)
     assert sign_in(browser, fake, ADA).headers["location"] == "/"
+
+
+def test_slow_provider(app: FastAPI, browser: TestClient, fake: FakeProvider) -> None:
+    provider: Provider = app.state.oidc
+    with provider._slot(), provider._slot():  # pyright: ignore[reportPrivateUsage]
+        assert browser.get("/login/start").status_code == 503
+    assert sign_in(browser, fake, ADA).status_code == 303
 
 
 def test_development_login_is_off(browser: TestClient) -> None:

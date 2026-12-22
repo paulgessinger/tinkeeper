@@ -1,5 +1,6 @@
 """What protects a server that anyone can reach, backups, and deleting a household."""
 
+import asyncio
 import os
 import re
 import sqlite3
@@ -15,6 +16,7 @@ from conftest import TODAY
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, func, insert, select
+from starlette.types import Message, Receive, Scope, Send
 from typer.testing import CliRunner
 
 from tinkeeper import admin, auth, demo, schema
@@ -24,7 +26,8 @@ from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import back_up_daily, open_database, transaction
 from tinkeeper.demo import HOUSEHOLD_ID, USER_ID
-from tinkeeper.public import ATTEMPTS, MOST_ADDRESSES, Attempts
+from tinkeeper.limits import LimitBody
+from tinkeeper.public import ATTEMPTS, ATTEMPTS_OF_A_SITE, MOST_ADDRESSES, Attempts
 from tinkeeper.schema import users
 
 LIMITED: list[tuple[str, str, Any]] = [
@@ -153,7 +156,60 @@ def test_many_addresses_do_not_fill_the_memory() -> None:
     attempts = Attempts(lambda: 0.0)
     for number in range(MOST_ADDRESSES + 1000):
         attempts.is_allowed(f"10.{number >> 16}.{number >> 8 & 255}.{number & 255}")
-    assert len(attempts._counts) == MOST_ADDRESSES + 1  # pyright: ignore[reportPrivateUsage]
+    assert len(attempts._counts) == MOST_ADDRESSES  # pyright: ignore[reportPrivateUsage]
+    # The others are not locked out by this.
+    assert all(attempts.is_allowed("192.0.2.1") for _ in range(ATTEMPTS + 5))
+
+
+def test_one_site_cannot_use_up_the_memory() -> None:
+    attempts = Attempts(lambda: 0.0)
+    allowed = sum(attempts.is_allowed(f"2001:db8:0:{number:x}::1") for number in range(5000))
+    assert allowed == ATTEMPTS_OF_A_SITE
+    assert len(attempts._counts) == ATTEMPTS_OF_A_SITE + 1  # pyright: ignore[reportPrivateUsage]
+    assert attempts.is_allowed("2001:db8:1::1")
+
+
+# Requests that would take a lot of memory
+
+
+def test_many_mistakes_give_a_short_answer(client: TestClient) -> None:
+    body = {f"k{number}": 0 for number in range(2500)}
+    response = client.post("/api/v1/session", json=body)
+    assert response.status_code == 422
+    assert len(response.content) < 2000
+
+
+def test_body_that_never_ends() -> None:
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        while (await receive()).get("more_body"):
+            pass
+        raise AssertionError("The body is not complete")
+
+    async def run() -> list[Message]:
+        waiting = [{"type": "http.request", "body": b"x", "more_body": True}]
+        sent: list[Message] = []
+
+        async def receive() -> Message:
+            if waiting:
+                return waiting.pop()
+            await asyncio.sleep(60)
+            raise AssertionError
+
+        async def send(message: Message) -> None:
+            sent.append(message)
+
+        await LimitBody(app, limit=100, seconds=0.05)({"type": "http"}, receive, send)
+        return sent
+
+    start, _ = asyncio.run(run())
+    assert start["status"] == 408
+
+
+def test_development_login_is_not_for_the_network() -> None:
+    env = {"TINKEEPER_DEV_LOGIN": "true"}
+    result = CliRunner().invoke(cli, ["serve", "--host", "0.0.0.0"], env=env)
+    assert result.exit_code == 1
+    assert "only works with --host 127.0.0.1" in result.stderr
 
 
 # Backups
@@ -197,6 +253,14 @@ def test_old_backups_are_deleted(db: Connection, settings: Settings, tmp_path: P
         "tinkeeper-2026-12-10.sqlite3",
         "holiday.sqlite3",
     }
+
+
+def test_deleted_data_is_overwritten(db: Connection, settings: Settings) -> None:
+    db.commit()
+    assert db.exec_driver_sql("PRAGMA secure_delete").scalar() == 1
+    admin.delete_household(db, HOUSEHOLD_ID)
+    path = back_up_daily(settings.database_path, settings.data_dir, TODAY, timedelta(days=14))
+    assert b"Canned tomatoes" not in path.read_bytes()
 
 
 def test_failed_backup_deletes_nothing(tmp_path: Path) -> None:

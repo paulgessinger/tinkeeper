@@ -58,6 +58,7 @@ class PublicAddress:
 
 
 ATTEMPTS = 30
+ATTEMPTS_OF_A_SITE = 300
 WINDOW = 60.0
 MOST_ADDRESSES = 10_000
 
@@ -76,30 +77,40 @@ class Attempts:
         self._counts: dict[str, int] = {}
 
     def is_allowed(self, address: str) -> bool:
-        key = _network(address)
         with self._lock:
             current = self._clock()
             if current - self._started >= WINDOW:
                 self._started = current
                 self._counts = {}
-            # The rest shares one count, or many addresses would fill the memory.
-            if key not in self._counts and len(self._counts) >= MOST_ADDRESSES:
-                key = "others"
-            count = self._counts[key] = self._counts.get(key, 0) + 1
-            return count <= ATTEMPTS
+            return all(self._count(key, limit) for key, limit in _networks(address))
+
+    def _count(self, key: str, limit: int) -> bool:
+        count = self._counts.get(key)
+        if count is None and len(self._counts) >= MOST_ADDRESSES:
+            # Not worth the memory. Refusing would let an attacker lock out everybody else.
+            return True
+        self._counts[key] = (count or 0) + 1
+        return (count or 0) < limit
 
 
-def _network(address: str) -> str:
-    """With IPv6, one customer has at least a /64 of addresses."""
+def _networks(address: str) -> list[tuple[str, int]]:
+    """With their limits, the largest one first.
+
+    With IPv6 a customer has at least a /64 of addresses, and often up to a /48.
+    """
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
-        return address
+        return [(address, ATTEMPTS)]
     if isinstance(parsed, ipaddress.IPv6Address):
-        if parsed.ipv4_mapped:
-            return str(parsed.ipv4_mapped)
-        return str(ipaddress.ip_network((parsed, 64), strict=False))
-    return str(parsed)
+        if parsed.ipv4_mapped is None:
+            limits = ((48, ATTEMPTS_OF_A_SITE), (64, ATTEMPTS))
+            return [
+                (str(ipaddress.ip_network((parsed, length), strict=False)), limit)
+                for length, limit in limits
+            ]
+        parsed = parsed.ipv4_mapped
+    return [(str(parsed), ATTEMPTS)]
 
 
 def get_attempts(request: Request) -> Attempts:

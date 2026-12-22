@@ -7,8 +7,10 @@ import logging
 import secrets
 import time
 from base64 import urlsafe_b64decode, urlsafe_b64encode
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from typing import Annotated, Any, cast
 from urllib.parse import quote_plus, urlencode
 
@@ -24,6 +26,7 @@ SCOPES = "openid profile groups"
 # Symmetric ones and "none" are left out on purpose: they would let others make tokens.
 ALGORITHMS = ["RS256", "PS256", "ES256", "ES384", "EdDSA"]
 METADATA_LIFETIME = 3600
+RETRY_AFTER = 30
 LEEWAY = 60
 
 log = logging.getLogger("uvicorn.error")
@@ -88,6 +91,21 @@ class Provider:
         self._metadata: dict[str, Any] = {}
         self._keys: dict[str, Any] = {}
         self._loaded_at = 0.0
+        # The provider can be out of reach. Waiting for it must not use up the threads that
+        # everybody else needs.
+        self._slots = BoundedSemaphore(2)
+        self._down_until = 0.0
+
+    @contextmanager
+    def _slot(self) -> Generator[None]:
+        if time.monotonic() < self._down_until:
+            raise _failed("the provider could not be reached a moment ago")
+        if not self._slots.acquire(blocking=False):
+            raise _failed("too many people are signing in at the same time")
+        try:
+            yield
+        finally:
+            self._slots.release()
 
     def login_url(self, attempt: LoginAttempt, redirect_uri: str) -> str:
         digest = hashlib.sha256(attempt.verifier.encode()).digest()
@@ -103,7 +121,8 @@ class Provider:
                 "code_challenge_method": "S256",
             }
         )
-        endpoint = self._endpoint("authorization_endpoint")
+        with self._slot():
+            endpoint = self._endpoint("authorization_endpoint")
         return f"{endpoint}{'&' if '?' in endpoint else '?'}{query}"
 
     def finish(
@@ -114,6 +133,10 @@ class Provider:
             raise _failed("the state does not match")
         if issuer is not None and issuer.rstrip("/") != self.issuer:
             raise _failed("the answer is from another issuer")
+        with self._slot():
+            return self._identify(attempt, code, redirect_uri)
+
+    def _identify(self, attempt: LoginAttempt, code: str, redirect_uri: str) -> Identity:
         tokens = self._ask(
             "POST",
             self._endpoint("token_endpoint"),
@@ -213,6 +236,9 @@ class Provider:
         try:
             response = self._http.request(method, url, **options)
             body: object = response.json()
+        except httpx2.TransportError as error:
+            self._down_until = time.monotonic() + RETRY_AFTER
+            raise _failed(f"{url} cannot be reached: {error!r}") from error
         except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as error:
             raise _failed(f"{url} gave no usable answer: {error!r}") from error
         if response.status_code != 200 or not isinstance(body, dict):

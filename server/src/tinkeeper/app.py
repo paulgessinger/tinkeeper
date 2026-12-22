@@ -60,7 +60,7 @@ def build_app() -> FastAPI:
     """The routes alone, without settings or a database, to generate the API description."""
     # The description of the API is in api/openapi.json, not on the server.
     app = FastAPI(title="Tinkeeper", version="1", lifespan=_lifespan, openapi_url=None)
-    app.add_middleware(LimitBody, limit=1_000_000)
+    app.add_middleware(LimitBody, limit=32_000, seconds=15)
     app.include_router(api.router)
     for part in (signin, web, account, server):
         app.include_router(part.router)
@@ -77,9 +77,9 @@ def build_app() -> FastAPI:
                 return pages.error_page(request, 404, "This page does not exist.")
             return pages.error_page(request, 422, "This link or form is not valid.")
         problems = "; ".join(
-            f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}" for e in error.errors()
+            f"{'.'.join(str(part) for part in e['loc'])}: {e['msg']}" for e in error.errors()[:5]
         )
-        return _error_response(request, TinkeeperError(ErrorCode.INVALID_REQUEST, problems))
+        return _error_response(request, TinkeeperError(ErrorCode.INVALID_REQUEST, problems[:1000]))
 
     @app.exception_handler(HTTPException)
     def http_error(request: Request, error: HTTPException) -> Response:

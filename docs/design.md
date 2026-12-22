@@ -90,6 +90,7 @@ A product without a name of its own is shown with its parent's name. Such a prod
 ## Households (proposed)
 
 - Locations, parent and child products, barcode assignments, local edits, lots, events and the inbox belong to a household. Open Food Facts records and pictures belong to a barcode and are shared by the whole server.
+- Asking for a record or a picture looks it up if necessary, so the answer does not tell whether another household knows the product. What is left: an answer can be faster, or come although the API is unavailable. That is accepted.
 - Keys of household tables start with the household, and so do the foreign keys between them. The database itself refuses a link between two households. An id or name used in another household neither clashes nor reveals that it exists.
 - The household always comes from the session, never from the request. Something of another household is "not found".
 - Tests refuse every query on a household table that does not name the household, and call every route that takes an id with one from another household.
@@ -246,6 +247,7 @@ The login page has a button for passkeys, and a smaller link to Pocket ID if tha
 - A link works once, for 7 days, or 24 hours for recovery. Opening it does not use it up, only creating the passkey does.
 - Its token is behind the `#`, so that it is not in server logs or link previews. Only a hash is stored.
 - A command on the server creates the same links. OIDC is therefore optional, and nobody can be locked out for good.
+- A passkey made with a recovery link says who made the link, on the account page of its user. An administrator could use the link themselves, and this is how the member can notice.
 - There is no email and there are no passwords.
 
 ### OIDC
@@ -273,6 +275,7 @@ Plain HTML from the server, no JavaScript build. Only the pages that use passkey
 
 - An HTTPS proxy is in front, and the server cannot be reached around it.
 - Signing in, invites and the code exchange are limited to 30 attempts a minute for one address.
+- Requests are limited to 32 kB, 15 seconds, and 100 at the same time, because the memory is limited.
 - Requests for other host names are refused, and the server does not describe its API.
 - The database is backed up every night to another machine. Restoring is tried before anyone is invited.
 - Deleting a household removes all its data. Backups expire after 14 days.

@@ -378,7 +378,10 @@ def test_recovery(meet: Meet, ada: Person, bob: Person, db: Connection) -> None:
     assert again.accept(link).headers["location"] == "/account"
     assert again.id == bob.id
     assert count(db, users) == 2
-    assert again.get("/account").text.count("Created <time") == 2
+    page = again.get("/account").text
+    assert page.count("Created <time") == 2
+    # Bob can see if somebody else has used the link.
+    assert "Passkey, with a link from Ada" in page
     # The old one still works.
     assert bob.sign_in().status_code == 303
     dead(open_link(again.browser, link))
@@ -467,6 +470,30 @@ def test_removed_member(ada: Person, bob: Person, meet: Meet, db: Connection) ->
     for path in ("role", "remove", "recover", "end-sessions"):
         response = ada.post(f"/settings/users/{bob.id}/{path}", is_admin="true")
         assert response.status_code == 404
+
+
+def test_removed_while_making_a_link(
+    ada: Person, bob: Person, db: Connection, settings: Settings
+) -> None:
+    """The request began before the removal and gets to the database after it."""
+    ada.post(f"/settings/users/{bob.id}/role", is_admin="true")
+    token = bob.browser.cookies["tinkeeper_session"]
+    session = auth.find_session(db, token, "web")
+    home = session.household_id
+    ada.post(f"/settings/users/{bob.id}/remove")
+
+    creator = invites.Creator(session.user)
+    on_server = invites.Creator(session.user, as_server_admin=True)
+    for late in (
+        lambda: invites.invite_to_join(db, settings, home, creator),
+        lambda: invites.recover(db, settings, home, ada.id, creator),
+        lambda: invites.invite_to_new_household(db, settings, on_server),
+        lambda: admin.set_admin(db, home, bob.id, True, by=bob.id),
+        lambda: admin.remove_user(db, home, ada.id, by=bob.id),
+    ):
+        with pytest.raises(TinkeeperError, match="Only administrators|Sign in"):
+            late()
+    assert count(db, invites.invites) == 0
 
 
 def test_rename_household(ada: Person, eve: Person) -> None:

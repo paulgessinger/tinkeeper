@@ -13,6 +13,7 @@ from tinkeeper import openfoodfacts
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
 from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.households import check_admin
 from tinkeeper.models import User
 from tinkeeper.names import fold
 from tinkeeper.schema import (
@@ -186,10 +187,13 @@ def end_sessions(db: Connection, household_id: UUID, user_id: UUID) -> None:
             db.execute(delete(table).where(table.c.user_id == user_id))
 
 
-def set_admin(db: Connection, household_id: UUID, user_id: UUID, is_admin: bool) -> None:
+def set_admin(
+    db: Connection, household_id: UUID, user_id: UUID, is_admin: bool, *, by: UUID
+) -> None:
     """The last administrator has to stay one."""
     member = _member(household_id, user_id)
     with transaction(db):
+        check_admin(db, household_id, by)
         if is_admin:
             changed = db.execute(update(users).where(member).values(is_admin=True))
         else:
@@ -202,10 +206,11 @@ def set_admin(db: Connection, household_id: UUID, user_id: UUID, is_admin: bool)
             raise _why_not(db, household_id, user_id)
 
 
-def remove_user(db: Connection, household_id: UUID, user_id: UUID) -> None:
+def remove_user(db: Connection, household_id: UUID, user_id: UUID, *, by: UUID) -> None:
     """They lose all access. Their name stays, because it is in the history."""
     allowed = _is_not_the_last(household_id, user_id)
     with transaction(db):
+        check_admin(db, household_id, by)
         removed = db.execute(
             update(users)
             .where(_member(household_id, user_id), allowed)

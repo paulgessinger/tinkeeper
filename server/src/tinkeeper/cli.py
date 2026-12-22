@@ -27,7 +27,20 @@ def serve(
     port: Annotated[int, typer.Option(help="Port to listen on")] = 8377,
 ) -> None:
     """Run the server."""
-    uvicorn.run(create_app(Settings()), host=host, port=port, server_header=False)
+    settings = Settings()
+    if settings.dev_login and host not in ("127.0.0.1", "::1", "localhost"):
+        # It lets anyone in, with all rights.
+        typer.echo("The development login only works with --host 127.0.0.1", err=True)
+        raise typer.Exit(1)
+    uvicorn.run(
+        create_app(settings),
+        host=host,
+        port=port,
+        server_header=False,
+        # Together with the size of a request, this limits the memory.
+        limit_concurrency=100,
+        timeout_graceful_shutdown=10,
+    )
 
 
 @app.command()

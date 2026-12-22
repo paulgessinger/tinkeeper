@@ -29,6 +29,8 @@ def open_database(path: Path, *, foreign_keys: bool = True) -> Engine:
         connection.execute(f"PRAGMA foreign_keys = {'ON' if foreign_keys else 'OFF'}")
         connection.execute("PRAGMA journal_mode = WAL")
         connection.execute("PRAGMA synchronous = FULL")
+        # Or what was deleted could stay in the file, and in every backup of it.
+        connection.execute("PRAGMA secure_delete = ON")
 
     def on_begin(connection: Connection) -> None:
         writing = connection.info.get(_WRITING, False)

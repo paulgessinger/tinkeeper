@@ -4,7 +4,7 @@ The database only has a hash of what is in the link, so a link is shown once, wh
 """
 
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID, uuid4
@@ -17,7 +17,7 @@ from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.errors import ErrorCode, TinkeeperError
-from tinkeeper.households import create_household
+from tinkeeper.households import check_admin, create_household
 from tinkeeper.models import User
 from tinkeeper.passkeys import NewPasskey
 from tinkeeper.schema import ALL_HOUSEHOLDS, households, in_household, invites, one, users
@@ -46,6 +46,7 @@ class OpenedInvite:
     household: str | None
     user: User | None
     """Who gets back in."""
+    created_by: UUID | None
 
 
 @dataclass(frozen=True)
@@ -59,31 +60,35 @@ class OpenInvite:
     expires_at: datetime
 
 
-def invite_to_new_household(db: Connection, settings: Settings, created_by: UUID | None) -> str:
-    return _create(db, settings, InviteKind.HOUSEHOLD, created_by)
+@dataclass(frozen=True)
+class Creator:
+    """Who makes a link. None instead of this is the command line."""
+
+    user: User
+    as_server_admin: bool = False
+
+
+def invite_to_new_household(db: Connection, settings: Settings, creator: Creator | None) -> str:
+    return _create(db, settings, InviteKind.HOUSEHOLD, creator)
 
 
 def invite_to_join(
-    db: Connection, settings: Settings, household_id: UUID, created_by: UUID | None
+    db: Connection, settings: Settings, household_id: UUID, creator: Creator | None
 ) -> str:
-    return _create(db, settings, InviteKind.JOIN, created_by, household_id)
+    return _create(db, settings, InviteKind.JOIN, creator, household_id)
 
 
 def recover(
-    db: Connection,
-    settings: Settings,
-    household_id: UUID,
-    user_id: UUID,
-    created_by: UUID | None,
+    db: Connection, settings: Settings, household_id: UUID, user_id: UUID, creator: Creator | None
 ) -> str:
-    return _create(db, settings, InviteKind.RECOVERY, created_by, household_id, user_id)
+    return _create(db, settings, InviteKind.RECOVERY, creator, household_id, user_id)
 
 
 def _create(
     db: Connection,
     settings: Settings,
     kind: InviteKind,
-    created_by: UUID | None,
+    creator: Creator | None,
     household_id: UUID | None = None,
     user_id: UUID | None = None,
 ) -> str:
@@ -95,6 +100,8 @@ def _create(
     created_at = now()
     with transaction(db):
         _delete_expired(db)
+        if creator is not None:
+            _check_creator(db, creator, household_id)
         if household_id is not None and user_id is not None:
             there = one(users, household_id, user_id) & users.c.removed_at.is_(None)
             if db.execute(select(users.c.id).where(there)).first() is None:
@@ -110,13 +117,24 @@ def _create(
                 kind=kind,
                 household_id=household_id,
                 user_id=user_id,
-                created_by=created_by,
+                created_by=creator.user.id if creator else None,
                 created_at=created_at,
                 expires_at=created_at + LIFETIMES[kind],
             )
         )
     # Behind the #, so that it is not sent to the server and does not end up in any log.
     return f"{settings.public_url}/invite#{token}"
+
+
+def _check_creator(db: Connection, creator: Creator, household_id: UUID | None) -> None:
+    """Their links are deleted when they are removed, so none may be added after that."""
+    if not creator.as_server_admin:
+        assert household_id is not None
+        check_admin(db, household_id, creator.user.id)
+        return
+    here = select(users.c.id).where(users.c.id == creator.user.id, users.c.removed_at.is_(None))
+    if db.execute(here.with_for_update().execution_options(**ALL_HOUSEHOLDS)).first() is None:
+        raise TinkeeperError(ErrorCode.NOT_SIGNED_IN, "Sign in to continue")
 
 
 def open_invites(db: Connection, household_id: UUID) -> list[OpenInvite]:
@@ -196,7 +214,8 @@ def find(db: Connection, token: str) -> OpenedInvite:
     user = None
     if row.user_id is not None:
         user = User(id=row.user_id, name=row.user_name, is_admin=row.is_admin)
-    return OpenedInvite(row.id, InviteKind(row.kind), row.household_id, row.household, user)
+    kind = InviteKind(row.kind)
+    return OpenedInvite(row.id, kind, row.household_id, row.household, user, row.created_by)
 
 
 def accept(
@@ -212,6 +231,8 @@ def accept(
         if invite.user is not None:
             if passkey.user_id != invite.user.id:
                 raise TinkeeperError(ErrorCode.LOGIN_FAILED, "This passkey is for someone else")
+            # So that they notice if it was somebody else who used the link
+            passkey = replace(passkey, name=f"{passkey.name}, {_maker(db, invite)}")
         else:
             household_id = invite.household_id or create_household(db, household)
             db.execute(
@@ -225,6 +246,15 @@ def accept(
             )
         passkeys.add(db, passkey)
     return invite
+
+
+def _maker(db: Connection, invite: OpenedInvite) -> str:
+    """Whoever is not in the same household is an administrator of the server."""
+    name = None
+    if invite.household_id is not None and invite.created_by is not None:
+        this = one(users, invite.household_id, invite.created_by)
+        name = db.scalar(select(users.c.name).where(this))
+    return f"with a link from {name or 'the administrator of the server'}"
 
 
 def _delete_expired(db: Connection) -> None:

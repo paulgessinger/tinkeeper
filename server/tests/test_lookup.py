@@ -230,9 +230,6 @@ def test_wide_category_suggests_nothing(
 
 def test_picture(client: TestClient, settings: Settings, upstream: Upstream) -> None:
     path = f"/api/v1/pictures/{NUTELLA}"
-    assert client.get(path).json()["error"]["code"] == "not_found"
-    assert upstream.requests == []
-
     info = client.get(f"/api/v1/barcodes/{NUTELLA}").json()["info"]
     assert info["picture"] == path
     for _ in range(2):
@@ -242,6 +239,13 @@ def test_picture(client: TestClient, settings: Settings, upstream: Upstream) -> 
         assert response.content == b"\xff\xd8\xff picture"
     assert len(upstream.requests) == 2
     assert [file.name for file in settings.pictures_dir.iterdir()] == [f"{NUTELLA}.jpg"]
+
+
+def test_picture_before_the_lookup(client: TestClient, upstream: Upstream) -> None:
+    """The answer must not tell whether another household has looked it up."""
+    assert client.get(f"/api/v1/pictures/{NUTELLA}").status_code == 200
+    assert client.get("/api/v1/pictures/2012345678903").status_code == 404
+    assert len(upstream.requests) == 2
 
 
 def test_picture_of_unknown_product(client: TestClient, upstream: Upstream) -> None:

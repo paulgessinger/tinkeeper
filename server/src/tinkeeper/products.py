@@ -298,21 +298,11 @@ def look_up(db: Connection, household_id: UUID, settings: Settings, code: str) -
     if known := _look_up_here(db, household_id, code):
         return known
 
-    record = _record(db, code)
-    if (record is None or record.payload is None) and (copied := _copied(db, settings, code)):
-        _store_copied(db, {code: copied})
-        record = _record(db, code)
-    if record is None or now() - record.fetched_at >= (
-        NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME
-    ):
-        try:
-            _ask(db, household_id, code)
-        except openfoodfacts.Unavailable:
-            if record is None or record.payload is None:
-                return _lookup(code, LookupStatus.UNAVAILABLE)
-        # Someone else may have created the product in the meantime.
-        if known := _look_up_here(db, household_id, code):
-            return known
+    if not _update_record(db, household_id, settings, code):
+        return _lookup(code, LookupStatus.UNAVAILABLE)
+    # Someone else may have created the product in the meantime.
+    if known := _look_up_here(db, household_id, code):
+        return known
 
     info = stored_info(db, [code]).get(code)
     if info is None or info == ProductInfo():
@@ -351,6 +341,22 @@ def _look_up_here(db: Connection, household_id: UUID, code: str) -> BarcodeLooku
     product = get_products(db, household_id, [owner])[0]
     items = next(b.items_per_scan for b in product.barcodes if b.code == code)
     return _lookup(code, LookupStatus.KNOWN, items_per_scan=items, product=product)
+
+
+def _update_record(db: Connection, household_id: UUID, settings: Settings, code: str) -> bool:
+    """Look it up unless that was done lately. False if there is no answer now."""
+    record = _record(db, code)
+    if (record is None or record.payload is None) and (copied := _copied(db, settings, code)):
+        _store_copied(db, {code: copied})
+        record = _record(db, code)
+    if record is None or now() - record.fetched_at >= (
+        NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME
+    ):
+        try:
+            _ask(db, household_id, code)
+        except openfoodfacts.Unavailable:
+            return record is not None and record.payload is not None
+    return True
 
 
 def _record(db: Connection, code: str) -> Row[Any] | None:
@@ -451,9 +457,15 @@ def _suggest_parent(db: Connection, household_id: UUID, info: ProductInfo) -> Pa
     return next(iter(alike.values())) if len(alike) == 1 else None
 
 
-def picture_file(db: Connection, settings: Settings, code: str) -> Path:
-    """Fetched when first asked for, then kept."""
+def picture_file(db: Connection, household_id: UUID, settings: Settings, code: str) -> Path:
+    """Fetched when first asked for, then kept.
+
+    Looks the barcode up if necessary. If it only knew those that were looked up before, it
+    would tell what other households have at home.
+    """
     code = normalise(code)
+    if not is_shop_internal(code):
+        _update_record(db, household_id, settings, code)
     record = _record(db, code)
     db.rollback()  # As in _ask
     if record is not None and record.payload is not None:

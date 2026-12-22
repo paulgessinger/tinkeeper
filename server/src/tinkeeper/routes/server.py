@@ -14,6 +14,7 @@ from tinkeeper import admin, invites, offcopy
 from tinkeeper.auth import ServerAdmin, SignedIn
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.invites import Creator
 from tinkeeper.routes.pages import DONE, FROM_THIS_SITE, clean_name, go, link_page, page
 
 router = APIRouter(prefix="/server", include_in_schema=False)
@@ -39,7 +40,9 @@ def server_page(
 def invite_household(
     request: Request, db: Db, settings: AppSettings, session: ServerAdmin
 ) -> Response:
-    link = invites.invite_to_new_household(db, settings, session.user.id)
+    link = invites.invite_to_new_household(
+        db, settings, Creator(session.user, as_server_admin=True)
+    )
     about = "for a new household. Whoever opens it gives the household its name"
     return link_page(request, session, link, about, "7 days", "/server")
 
@@ -66,7 +69,9 @@ def recover_user(
     household_id: UUID,
     user_id: UUID,
 ) -> Response:
-    link = invites.recover(db, settings, household_id, user_id, session.user.id)
+    link = invites.recover(
+        db, settings, household_id, user_id, Creator(session.user, as_server_admin=True)
+    )
     back = f"/server/households/{household_id}"
     about = "to create a new passkey for someone who cannot sign in any more"
     return link_page(request, session, link, about, "24 hours", back)

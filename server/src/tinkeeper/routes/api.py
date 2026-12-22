@@ -113,7 +113,7 @@ def look_up_barcode(db: Db, settings: AppSettings, session: ApiSession, code: st
 
 @router.get("/pictures/{code}", response_class=FileResponse)
 def get_picture(db: Db, settings: AppSettings, session: ApiSession, code: str) -> FileResponse:
-    return FileResponse(products.picture_file(db, settings, code))
+    return FileResponse(products.picture_file(db, session.household_id, settings, code))
 
 
 @router.post("/events")
