@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -416,6 +417,12 @@ def test_next_update() -> None:
     ]
 
 
+needs_sh = pytest.mark.skipif(
+    sys.platform == "win32", reason="A shell script takes the place of the import"
+)
+
+
+@needs_sh
 def test_updater(settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """With another program in place of the import."""
     from threading import Event
@@ -437,6 +444,7 @@ def test_updater(settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: 
     assert (tmp_path / "started").read_text() == "-m tinkeeper update-openfoodfacts\n" * 2
 
 
+@needs_sh
 def test_stopping_ends_the_import(
     settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

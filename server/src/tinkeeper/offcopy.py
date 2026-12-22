@@ -9,7 +9,6 @@ read as a stream: an export is several gigabytes, and the server has little memo
 """
 
 import csv
-import fcntl
 import json
 import logging
 import math
@@ -29,7 +28,7 @@ from email.utils import parsedate_to_datetime
 from itertools import batched
 from pathlib import Path
 from threading import Event, Lock, Thread
-from typing import Any, cast
+from typing import IO, Any, cast
 
 import httpx2
 from sqlalchemy import (
@@ -56,6 +55,11 @@ from tinkeeper.config import Settings
 from tinkeeper.db import open_database, transaction
 from tinkeeper.errors import TinkeeperError
 from tinkeeper.openfoodfacts import USER_AGENT
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 log = logging.getLogger("uvicorn.error")
 
@@ -343,7 +347,7 @@ def _locked(settings: Settings) -> Generator[None]:
     with _lock_file(settings).open("a") as file:
         for attempt in range(10):
             try:
-                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _lock(file)
                 break
             except BlockingIOError:
                 # The settings page also takes the lock for a moment, to see if it is free.
@@ -356,10 +360,23 @@ def _locked(settings: Settings) -> Generator[None]:
 def _is_locked(settings: Settings) -> bool:
     try:
         with _lock_file(settings).open("a") as file:
-            fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            _lock(file, shared=True)
     except BlockingIOError:
         return True
     return False
+
+
+def _lock(file: IO[str], *, shared: bool = False) -> None:
+    """Until the file is closed. Raises ``BlockingIOError`` if another process has it."""
+    if sys.platform == "win32":
+        # Only used for development. There are no shared locks here.
+        file.seek(0)
+        try:
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        except PermissionError as error:
+            raise BlockingIOError from error
+    else:
+        fcntl.flock(file, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
 
 
 def _lock_file(settings: Settings) -> Path:
