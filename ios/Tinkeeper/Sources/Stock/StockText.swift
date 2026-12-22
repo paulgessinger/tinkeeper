@@ -12,6 +12,15 @@ nonisolated enum StockText {
         return "\(value.formatted(.number.precision(.fractionLength(0...2)))) \(unit)"
     }
 
+    /// "4" for items, "2.5 kg" for an amount.
+    static func minimum(_ minimum: Minimum) -> String {
+        switch minimum.unit {
+        case .items: minimum.value.formatted(.number.precision(.fractionLength(0)).grouping(.never))
+        case .gram: size(Size(value: minimum.value, unit: .gram))
+        case .millilitre: size(Size(value: minimum.value, unit: .millilitre))
+        }
+    }
+
     /// "Mutti Peeled tomatoes"
     static func name(of product: Product) -> String {
         guard let brand = product.info.brand, !brand.isEmpty,
@@ -29,7 +38,7 @@ nonisolated enum StockText {
         var parts = [parent.name, parent.count == 0 ? "none" : "\(parent.count)"]
         let places = names(of: parent.locationIds, in: locations)
         if !places.isEmpty { parts.append(places.formatted(.list(type: .and))) }
-        if parent.isLow, let minimum = parent.minimum { parts.append("low, keep \(minimum)") }
+        if parent.isLow, let minimum = parent.minimum { parts.append("low, keep \(Self.minimum(minimum))") }
         return parts.joined(separator: ", ")
     }
 
@@ -37,6 +46,14 @@ nonisolated enum StockText {
         let date = lot.expiresOn.date.formatted(.dateTime.weekday(.wide).day().month(.wide))
         let state = lot.expiresOn < today ? "expired on" : "use by"
         return "\(lot.parent.name), \(lot.count), \(state) \(date)"
+    }
+
+    /// Why a minimum by weight or volume may look lower than it should.
+    static func uncounted(in parent: ParentSummary) -> String? {
+        guard let minimum = parent.minimum, parent.uncounted > 0 else { return nil }
+        let items = parent.uncounted == 1 ? "1 item does" : "\(parent.uncounted) items do"
+        let kind = minimum.unit == .gram ? "weight" : "volume"
+        return "\(items) not count towards the minimum, because the \(kind) is not known. Tap a product to add its size."
     }
 
     /// Everything at home together, if the size of each item is known and they are of one kind.
@@ -56,9 +73,10 @@ nonisolated enum StockText {
         case .add: "Put in \(count) \(name)"
         case .use: "Used \(count) \(name)"
         case .discard: "Discarded \(count) \(name)"
-        case .move: "Moved \(name)"
+        case .move: event.moved.map { "Moved \($0.count) \(name) to \($0.location)" } ?? "Moved \(name)"
         case .correct: "Corrected \(name) by \(signed(event.delta))"
-        case .undo where event.delta == 0: "Undid a change to \(name)"
+        case .undo where event.delta == 0:
+            event.moved.map { "Moved \($0.count) \(name) back to \($0.location)" } ?? "Undid a change to \(name)"
         case .undo: "Undid a change: \(signed(event.delta)) \(name)"
         }
     }

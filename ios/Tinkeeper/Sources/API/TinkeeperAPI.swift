@@ -15,6 +15,9 @@ nonisolated protocol TinkeeperAPI: Sendable {
     func createParent(_ request: ParentCreate) async throws -> ParentSummary
     func updateParent(_ id: UUID, _ request: ParentUpdate) async throws -> ParentSummary
 
+    /// Moves all products to another parent and removes this one. Returns the other one.
+    func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary
+
     func createProduct(_ request: ProductCreate) async throws -> Product
     func updateProduct(_ id: UUID, _ request: ProductUpdate) async throws -> Product
     func addBarcode(_ barcode: Barcode, to productId: UUID) async throws -> Product

@@ -4,7 +4,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, the local Open Food Facts copy is missing (only its API is used), and so is photo recognition. Reading expiry dates with the camera is new and has not been tried on real packages.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, the local Open Food Facts copy is missing (only its API is used), and so is photo recognition. Reading expiry dates with the camera is new and has not been tried on real packages. `docs/design.md`, "Not built yet", lists what was put off.
 
 ## Commands
 

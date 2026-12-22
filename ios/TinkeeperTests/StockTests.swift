@@ -6,10 +6,15 @@ private func parent(
     _ name: String, count: Int = 1, minimum: Int? = nil, locations: [UUID] = [], home: UUID = UUID(),
     expiry: String? = nil, packages: [Package] = []
 ) -> ParentSummary {
-    ParentSummary(
-        id: UUID(), name: name, count: count, minimum: minimum, isLow: minimum.map { count < $0 } ?? false,
+    let missing = max(0, (minimum ?? 0) - count)
+    return ParentSummary(
+        id: UUID(), name: name, count: count, minimum: minimum.map { Minimum(value: Double($0), unit: .items) },
+        held: minimum.map { _ in Double(count) }, isLow: missing > 0,
         defaultLocationId: home, asksForExpiry: false, locationIds: locations,
-        nextExpiry: expiry.flatMap { LocalDate($0) }, packages: packages)
+        nextExpiry: expiry.flatMap { LocalDate($0) }, packages: packages,
+        missing: missing > 0
+            ? Package(productId: packages.last?.productId ?? UUID(), shape: packages.last?.shape ?? .other, count: missing)
+            : nil)
 }
 
 private func event(
@@ -157,6 +162,22 @@ private func event(
         #expect(labels.contains("Olive oil, 1, Pantry, low, keep 2"))
     }
 
+    @Test func minimums() {
+        #expect(StockText.minimum(Minimum(value: 4, unit: .items)) == "4")
+        #expect(StockText.minimum(Minimum(value: 2000, unit: .gram)) == "2 kg")
+        #expect(StockText.minimum(Minimum(value: 500, unit: .millilitre)) == "500 ml")
+    }
+
+    @Test func moves() {
+        func moved(_ type: StockEvent.Kind) -> String {
+            var event = event(type, delta: 0)
+            event.moved = StockEvent.Moved(count: 2, location: "Cellar")
+            return StockText.sentence(for: event)
+        }
+        #expect(moved(.move) == "Moved 2 Jam to Cellar")
+        #expect(moved(.undo) == "Moved 2 Jam back to Cellar")
+    }
+
     @Test func sentences() {
         #expect(StockText.sentence(for: event(.use, delta: -1)) == "Used 1 Jam")
         #expect(StockText.sentence(for: event(.add, delta: 3)) == "Put in 3 Jam")
@@ -243,5 +264,37 @@ private func event(
         #expect(draft.update == ProductUpdate(reset: [.name]))
         draft.toggleReset(.name)
         #expect(draft.update.edits.name == "Something else")
+    }
+}
+
+@Suite struct MinimumDraftTests {
+    @Test(arguments: [
+        Minimum(value: 4, unit: .items), Minimum(value: 1500, unit: .gram), Minimum(value: 750, unit: .millilitre),
+    ])
+    func keepsWhatIsThere(minimum: Minimum) {
+        #expect(MinimumDraft(minimum).minimum == minimum)
+    }
+
+    @Test func needsAnAmount() {
+        var draft = MinimumDraft()
+        #expect(draft.minimum == Minimum(value: 1, unit: .items))
+        draft.unit = .litre
+        #expect(draft.minimum == nil)
+        draft.amount = 3
+        #expect(draft.minimum == Minimum(value: 3000, unit: .millilitre))
+    }
+
+    @Test func amountsWithCommaOrPoint() {
+        #expect(AmountField.parse("2,5") == 2.5)
+        #expect(AmountField.parse(" 2.5") == 2.5)
+        #expect(AmountField.parse("two") == nil)
+    }
+
+    @Test func onlyFittingSizesCount() {
+        let weight = Minimum(value: 1000, unit: .gram)
+        #expect(weight.counts(Size(value: 500, unit: .gram)))
+        #expect(!weight.counts(Size(value: 500, unit: .millilitre)))
+        #expect(!weight.counts(nil))
+        #expect(Minimum(value: 2, unit: .items).counts(nil))
     }
 }

@@ -199,7 +199,20 @@ struct SortEntryView: View {
                 newParent.padding(.horizontal, inset)
                 changeParent
             }
+            if let minimum = entry.uncountedMinimum { sizeIsWanted(minimum).padding(.horizontal, inset) }
         }
+    }
+
+    private func sizeIsWanted(_ minimum: Minimum) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("The minimum is \(StockText.minimum(minimum)). This product only counts towards it with a size in \(minimum.unit == .gram ? "g or kg" : "ml or l").")
+                .font(.subheadline).foregroundStyle(Theme.attention)
+            if !showsFields {
+                Button("Add size") { editsDetails = true }
+                    .font(.callout.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 44)
+            }
+        }
+        .padding(.top, 6)
     }
 
     private var changeParent: some View {
@@ -272,13 +285,27 @@ struct SortEntryView: View {
             }
             Toggle("Keep a minimum at home", isOn: Binding {
                 entry.newParent.minimum != nil
-            } set: { entry.newParent.minimum = $0 ? 1 : nil })
+            } set: { entry.newParent.minimum = $0 ? MinimumDraft() : nil })
                 .frame(minHeight: 50)
             if let minimum = entry.newParent.minimum {
                 HStack {
                     Text("At least").foregroundStyle(Theme.secondary)
                     Spacer()
-                    CountStepper(count: minimum, label: "Minimum", minimum: 1) { entry.newParent.minimum = max(1, minimum + $0) }
+                    if minimum.unit == nil {
+                        CountStepper(count: minimum.count, label: "Minimum", minimum: 1) {
+                            entry.newParent.minimum?.count = max(1, minimum.count + $0)
+                        }
+                    } else {
+                        AmountField(title: "Amount", amount: Binding { minimum.amount } set: { entry.newParent.minimum?.amount = $0 })
+                            .multilineTextAlignment(.trailing)
+                            .font(.body.weight(.semibold))
+                            .accessibilityLabel("Minimum")
+                    }
+                    Picker("Counted in", selection: Binding { minimum.unit } set: { entry.newParent.minimum?.unit = $0 }) {
+                        MinimumDraft.unitChoices
+                    }
+                    .labelsHidden()
+                    .fixedSize()
                 }
                 .frame(minHeight: 50)
             }

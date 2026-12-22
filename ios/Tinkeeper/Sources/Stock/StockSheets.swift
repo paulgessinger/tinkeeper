@@ -54,6 +54,11 @@ struct AddStockSheet: View {
             Section {
                 CountField(title: "Count", count: $count, range: 1...10_000)
                 LocationPicker(title: "Location", locations: locations, selection: $locationId)
+            } footer: {
+                if let product = detail.products.first(where: { $0.id == productId }), let minimum = detail.parent.minimum,
+                   !minimum.counts(product.info.size) {
+                    Text("It will not count towards the minimum of \(StockText.minimum(minimum)), because its size is not known. Add the size to the product first or later.")
+                }
             }
             if detail.parent.asksForExpiry {
                 Section {
@@ -123,6 +128,59 @@ struct CorrectCountSheet: View {
     }
 }
 
+/// Puts items somewhere else. All of them, unless told otherwise.
+struct MoveSheet: View {
+    let lot: Lot
+    let name: String
+    let places: [Location]
+
+    @State private var id = UUID()
+    @State private var count: Int
+    @State private var locationId: UUID?
+
+    init(lot: Lot, name: String, locations: [Location]) {
+        self.lot = lot
+        self.name = name
+        places = locations.filter { $0.id != lot.locationId }
+        _count = State(initialValue: lot.count)
+        _locationId = State(initialValue: places.count == 1 ? places[0].id : nil)
+    }
+
+    var body: some View {
+        ChangeSheet(
+            title: "Move", saveTitle: "Move",
+            request: locationId.map { .move(id: id, lotId: lot.id, locationId: $0, count: count) }
+        ) {
+            if lot.count > 1 {
+                Section("\(name), \(lot.count) here") {
+                    CountField(title: "Count", count: $count, range: 1...lot.count)
+                }
+            }
+            Section {
+                ForEach(places) { place in
+                    Button { locationId = place.id } label: {
+                        HStack {
+                            Text(place.name).foregroundStyle(Theme.ink)
+                            Spacer()
+                            if locationId == place.id {
+                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.tint)
+                            }
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(locationId == place.id ? .isSelected : [])
+                }
+            } header: {
+                Text(lot.count > 1 ? "To" : "\(name) to")
+            } footer: {
+                if places.isEmpty { Text("There is no other location yet.") }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 struct ParentEditor: View {
     let api: any TinkeeperAPI
     let id: UUID
@@ -131,7 +189,7 @@ struct ParentEditor: View {
     @Environment(AppModel.self) private var model
     @State private var name: String
     @State private var hasMinimum: Bool
-    @State private var minimum: Int
+    @State private var minimum: MinimumDraft
     @State private var locationId: UUID
     @State private var asksForExpiry: Bool
 
@@ -141,23 +199,38 @@ struct ParentEditor: View {
         id = parent.id
         _name = State(initialValue: parent.name)
         _hasMinimum = State(initialValue: parent.minimum != nil)
-        _minimum = State(initialValue: parent.minimum ?? 1)
+        _minimum = State(initialValue: MinimumDraft(parent.minimum))
         _locationId = State(initialValue: parent.defaultLocationId)
         _asksForExpiry = State(initialValue: parent.asksForExpiry)
     }
 
+    private var canSave: Bool { !trimmedName.isEmpty && (!hasMinimum || minimum.minimum != nil) }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        FormSheet(title: "Edit", saveTitle: "Save", canSave: !trimmedName.isEmpty, save: save) {
+        FormSheet(title: "Edit", saveTitle: "Save", canSave: canSave, save: save) {
             Section("Name") {
                 TextField("Name", text: $name)
             }
             Section {
                 Toggle("Keep a minimum", isOn: $hasMinimum.animation())
-                if hasMinimum { CountField(title: "At least", count: $minimum, range: 1...10_000) }
+                if hasMinimum {
+                    if minimum.unit == nil {
+                        CountField(title: "At least", count: $minimum.count, range: 1...10_000)
+                    } else {
+                        LabeledContent("At least") {
+                            AmountField(title: "Amount", amount: $minimum.amount)
+                                .multilineTextAlignment(.trailing)
+                                .font(.wide(.title3))
+                                .foregroundStyle(Theme.ink)
+                        }
+                    }
+                    Picker("Counted in", selection: $minimum.unit) { MinimumDraft.unitChoices }
+                }
             } footer: {
-                Text("Home shows what is missing.")
+                Text(hasMinimum && minimum.unit != nil
+                    ? "Home shows what is missing. Only products with a known size count."
+                    : "Home shows what is missing.")
             }
             Section {
                 LocationPicker(title: "Usually kept in", locations: locations, selection: $locationId)
@@ -171,7 +244,7 @@ struct ParentEditor: View {
     private func save() async -> FormOutcome {
         do {
             _ = try await api.updateParent(id, ParentUpdate(
-                name: trimmedName, defaultLocationId: locationId, minimum: hasMinimum ? minimum : nil,
+                name: trimmedName, defaultLocationId: locationId, minimum: hasMinimum ? minimum.minimum : nil,
                 asksForExpiry: asksForExpiry))
             model.stockChanged()
             return .saved

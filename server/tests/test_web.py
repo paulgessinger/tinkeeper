@@ -20,10 +20,14 @@ from tinkeeper.models import (
     AddRequest,
     CorrectRequest,
     EventRequest,
+    Minimum,
+    MinimumUnit,
+    MoveRequest,
     Package,
     PackageShape,
     ParentCreate,
     ParentSummary,
+    ParentUpdate,
     Size,
     SizeUnit,
     TakeRequest,
@@ -31,7 +35,7 @@ from tinkeeper.models import (
     User,
 )
 from tinkeeper.routes.web import ICON_TYPES, ICONS
-from tinkeeper.stock import create_parent, record_event
+from tinkeeper.stock import create_parent, record_event, update_parent
 
 SAME_SITE = {"Origin": "http://testserver"}
 DEMO = User(id=USER_ID, name="Demo", is_admin=False)
@@ -173,24 +177,31 @@ def test_empty_household(browser: TestClient, db: Connection) -> None:
     assert "Nothing has changed yet" in browser.get("/history").text
 
 
-def summary(count: int, minimum: int | None, shape: PackageShape) -> ParentSummary:
+THREE = Minimum(value=3, unit=MinimumUnit.ITEMS)
+
+
+def summary(count: int, missing: int, shape: PackageShape) -> ParentSummary:
+    product_id = uuid4()
     return ParentSummary(
         id=uuid4(),
         name="Test",
         count=count,
-        minimum=minimum,
+        minimum=None,
+        held=None,
+        uncounted=0,
         is_low=False,
         default_location_id=PANTRY,
         asks_for_expiry=False,
         location_ids=[],
         next_expiry=None,
-        packages=[Package(product_id=uuid4(), shape=shape, count=count)] if count else [],
+        packages=[Package(product_id=product_id, shape=shape, count=count)] if count else [],
+        missing=Package(product_id=product_id, shape=shape, count=missing) if missing else None,
     )
 
 
 @pytest.mark.parametrize("shape", PackageShape)
 def test_drawings_fit(shape: PackageShape) -> None:
-    for parent in (summary(10_000, None, shape), summary(1, 10_000, shape)):
+    for parent in (summary(10_000, 0, shape), summary(1, 10_000, shape)):
         drawings = presentation.shelf(parent)
         width = sum(d.width + presentation.GAP for d in drawings) - presentation.GAP
         assert 0 < width <= presentation.SHELF_WIDTH
@@ -238,8 +249,23 @@ def test_latest_changes_are_of_this_parent_and_limited(browser: TestClient, db: 
     assert browser.get(f"/parents/{demo_id('Chickpeas')}").text.count("Put in 9") == 5
 
 
+def test_minimum_as_an_amount(browser: TestClient, db: Connection) -> None:
+    settings = ParentUpdate(
+        name="Spaghetti",
+        default_location_id=PANTRY,
+        minimum=Minimum(value=2500, unit=MinimumUnit.GRAM),
+        asks_for_expiry=True,
+    )
+    update_parent(db, demo_id("Spaghetti"), settings)
+    assert "keep 2.5 kg" in text(browser.get("/").text)
+    page = browser.get(f"/parents/{demo_id('Spaghetti')}").text
+    assert "Keep at least 2.5 kg" in text(page)
+    assert "not count" not in page
+    assert len(re.findall(r'href="#[a-z-]+-missing"', page)) == 3  # 2 boxes of 500 g are there
+
+
 def test_parent_without_products(browser: TestClient, db: Connection) -> None:
-    parent = ParentCreate(id=uuid4(), name="Rice", default_location_id=PANTRY, minimum=3)
+    parent = ParentCreate(id=uuid4(), name="Rice", default_location_id=PANTRY, minimum=THREE)
     create_parent(db, parent)
     page = browser.get(f"/parents/{parent.id}").text
     assert "Rice 0 at home Keep at least 3" in text(page)
@@ -248,6 +274,15 @@ def test_parent_without_products(browser: TestClient, db: Connection) -> None:
 
 
 # History
+
+
+def test_moves_say_where_things_went(browser: TestClient, db: Connection) -> None:
+    lot_id = demo_id("lot 3 0")
+    move = MoveRequest(type="move", id=uuid4(), lot_id=lot_id, location_id=FREEZER, count=2)
+    change(db, move)
+    assert "Moved 2 Rauch Apple juice to Freezer" in text(browser.get("/history").text)
+    change(db, UndoRequest(type="undo", id=uuid4(), event_id=move.id))
+    assert "Moved 2 Rauch Apple juice back to Cellar" in text(browser.get("/history").text)
 
 
 def test_history(browser: TestClient, db: Connection) -> None:

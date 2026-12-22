@@ -51,31 +51,45 @@ nonisolated struct Package: Codable, Hashable {
     var count: Int
 }
 
+/// How much should always be at home.
+nonisolated struct Minimum: Codable, Hashable {
+    enum Unit: String, Codable { case items, gram = "g", millilitre = "ml" }
+
+    var value: Double
+    var unit: Unit
+}
+
 nonisolated struct ParentSummary: Codable, Hashable, Identifiable {
     let id: UUID
     var name: String
     var count: Int
-    var minimum: Int?
+    var minimum: Minimum?
+    /// What counts towards the minimum, in its unit.
+    var held: Double?
+    /// Items at home that do not count, because no size of that kind is known.
+    var uncounted = 0
     var isLow: Bool
     var defaultLocationId: UUID
     var asksForExpiry: Bool
     var locationIds: [UUID]
     var nextExpiry: LocalDate?
     var packages: [Package]
+    /// What to draw for the part that is missing.
+    var missing: Package?
 }
 
 nonisolated struct ParentCreate: Codable, Hashable {
     let id: UUID
     var name: String
     var defaultLocationId: UUID
-    var minimum: Int?
+    var minimum: Minimum?
     var asksForExpiry = false
 }
 
 nonisolated struct ParentUpdate: Codable, Hashable {
     var name: String
     var defaultLocationId: UUID
-    var minimum: Int?
+    var minimum: Minimum?
     var asksForExpiry: Bool
 
     /// The server wants every field, including an absent minimum.
@@ -86,6 +100,10 @@ nonisolated struct ParentUpdate: Codable, Hashable {
         try container.encode(minimum, forKey: .minimum)
         try container.encode(asksForExpiry, forKey: .asksForExpiry)
     }
+}
+
+nonisolated struct ParentMerge: Codable, Hashable {
+    var intoId: UUID
 }
 
 nonisolated struct Lot: Codable, Hashable, Identifiable {
@@ -158,13 +176,14 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
     case add(id: UUID, productId: UUID, locationId: UUID, expiresOn: LocalDate?, count: Int)
     case use(id: UUID, lotId: UUID, count: Int)
     case discard(id: UUID, lotId: UUID, count: Int)
+    case move(id: UUID, lotId: UUID, locationId: UUID, count: Int)
     case correct(id: UUID, lotId: UUID, delta: Int)
     case undo(id: UUID, eventId: UUID)
 
     var id: UUID {
         switch self {
         case let .add(id, _, _, _, _), let .use(id, _, _), let .discard(id, _, _),
-             let .correct(id, _, _), let .undo(id, _): id
+             let .move(id, _, _, _), let .correct(id, _, _), let .undo(id, _): id
         }
     }
 
@@ -187,6 +206,11 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
             try container.encode(isUse ? "use" : "discard", forKey: .type)
             try container.encode(lotId, forKey: .lotId)
             try container.encode(count, forKey: .count)
+        case let .move(_, lotId, locationId, count):
+            try container.encode("move", forKey: .type)
+            try container.encode(lotId, forKey: .lotId)
+            try container.encode(locationId, forKey: .locationId)
+            try container.encode(count, forKey: .count)
         case let .correct(_, lotId, delta):
             try container.encode("correct", forKey: .type)
             try container.encode(lotId, forKey: .lotId)
@@ -201,12 +225,20 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
 nonisolated struct StockEvent: Codable, Hashable, Identifiable {
     enum Kind: String, Codable { case add, use, discard, move, correct, undo }
 
+    struct Moved: Codable, Hashable {
+        let count: Int
+        /// Name of the place they are in now.
+        let location: String
+    }
+
     let id: UUID
     let type: Kind
     let productId: UUID
     let productName: String
     let parent: ParentRef
     let delta: Int
+    /// Only for a move and for undoing one.
+    var moved: Moved?
     let userName: String
     let createdAt: Date
     let undoes: UUID?

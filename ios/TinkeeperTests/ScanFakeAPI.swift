@@ -111,6 +111,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     @MainActor func signOut() async throws {}
     @MainActor func createLocation(_ location: Location) async throws -> Location { location }
     @MainActor func updateParent(_ id: UUID, _ request: ParentUpdate) async throws -> ParentSummary { throw rejected("not_implemented") }
+    @MainActor func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary { throw rejected("not_implemented") }
     @MainActor func picture(at path: String) async throws -> Data { throw rejected("not_found") }
     @MainActor func history(before: UUID?) async throws -> History { History(events: [], nextBefore: nil) }
 
@@ -259,6 +260,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         case let .use(_, lotId, count), let .discard(_, lotId, count):
             index = lots.firstIndex { $0.id == lotId }!
             delta = -count
+        case .move:
+            throw rejected("not_implemented")
         case let .correct(_, lotId, difference):
             index = lots.firstIndex { $0.id == lotId }!
             delta = difference

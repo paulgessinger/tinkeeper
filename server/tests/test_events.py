@@ -11,13 +11,15 @@ from sqlalchemy import Connection, func, insert, select
 
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
-from tinkeeper.demo import CELLAR, FREEZER, PANTRY, USER_ID, demo_id
-from tinkeeper.schema import event_changes, events, lots, products
+from tinkeeper.demo import CELLAR, FREEZER, PANTRY, demo_id
+from tinkeeper.schema import event_changes, lots, products
 
 JUICE = demo_id("Rauch Apple juice")
 OIL = demo_id("Monini Classico")
 OIL_LOT = demo_id("lot 1 0")
 """Holds one bottle."""
+JUICE_LOT = demo_id("lot 3 0")
+"""Holds six cartons in the cellar."""
 SPAGHETTI_LOT = demo_id("lot 2 0")
 """Holds two boxes."""
 
@@ -52,6 +54,16 @@ def add(product_id: UUID = JUICE, location_id: UUID = PANTRY, **more: Any) -> di
 
 def take(lot_id: UUID | str = OIL_LOT, count: int = 1, kind: str = "use") -> dict[str, Any]:
     return {"type": kind, "id": str(uuid4()), "lot_id": str(lot_id), "count": count}
+
+
+def move(lot_id: UUID, location_id: UUID, count: int) -> dict[str, Any]:
+    return {
+        "type": "move",
+        "id": str(uuid4()),
+        "lot_id": str(lot_id),
+        "location_id": str(location_id),
+        "count": count,
+    }
 
 
 def correct(lot_id: UUID, delta: int) -> dict[str, Any]:
@@ -237,34 +249,43 @@ def test_undoing_an_add_that_is_partly_gone(client: TestClient, db: Connection) 
     assert send(client, undo(added["event"]))["lots"][0]["count"] == 0
 
 
+def test_move(client: TestClient, db: Connection) -> None:
+    request = move(JUICE_LOT, FREEZER, 2)
+    result = send(client, request)
+    assert (result["event"]["type"], result["event"]["delta"]) == ("move", 0)
+    assert result["event"]["moved"] == {"count": 2, "location": "Freezer"}
+    assert sorted(lot["count"] for lot in result["lots"]) == [2, 4]
+    assert len({lot["expires_on"] for lot in result["lots"]}) == 1
+    assert result["parent"]["count"] == 6
+    assert send(client, request)["replayed"] is True
+    assert count_of(db, JUICE_LOT) == 4
+
+    # More of the same joins the lot that is there.
+    again = send(client, move(JUICE_LOT, FREEZER, 1))
+    assert {lot["id"] for lot in again["lots"]} == {lot["id"] for lot in result["lots"]}
+    back = send(client, undo(result["event"]))["event"]
+    assert back["moved"] == {"count": 2, "location": "Cellar"}
+    assert count_of(db, JUICE_LOT) == 5
+
+
+def test_moves_that_are_refused(client: TestClient, db: Connection) -> None:
+    fail(client, move(JUICE_LOT, FREEZER, 7), "not_enough_stock")
+    fail(client, move(JUICE_LOT, CELLAR, 1), "invalid_request")
+    fail(client, move(JUICE_LOT, uuid4(), 1), "not_found")
+    fail(client, move(uuid4(), FREEZER, 1), "not_found")
+    assert count_of(db, JUICE_LOT) == 6
+
+
 def test_undo_reverses_every_change_or_none(client: TestClient, db: Connection) -> None:
-    """The first version has no move, but undo has to cope with several changes."""
-    move, target = uuid4(), uuid4()
-    with transaction(db):
-        db.execute(insert(lots).values(id=target, product_id=JUICE, location_id=FREEZER, count=2))
-        db.execute(lots.update().where(lots.c.id == demo_id("lot 3 0")).values(count=4))
-        db.execute(
-            insert(events).values(
-                id=move,
-                type="move",
-                product_id=JUICE,
-                user_id=USER_ID,
-                request={},
-                created_at=now(),
-            )
-        )
-        changes = {demo_id("lot 3 0"): -2, target: 2}
-        db.execute(
-            insert(event_changes),
-            [{"event_id": move, "lot_id": lot, "delta": d} for lot, d in changes.items()],
-        )
+    moved = send(client, move(JUICE_LOT, FREEZER, 2))
+    target = next(lot["id"] for lot in moved["lots"] if lot["id"] != str(JUICE_LOT))
     used = send(client, take(target))
-    fail(client, undo({"id": str(move)}), "cannot_undo")
-    assert (count_of(db, demo_id("lot 3 0")), count_of(db, target)) == (4, 1)
+    fail(client, undo(moved["event"]), "cannot_undo")
+    assert (count_of(db, JUICE_LOT), count_of(db, UUID(target))) == (4, 1)
     send(client, undo(used["event"]))
-    result = send(client, undo({"id": str(move)}))
+    result = send(client, undo(moved["event"]))
     assert (result["event"]["delta"], len(result["lots"])) == (0, 2)
-    assert (count_of(db, demo_id("lot 3 0")), count_of(db, target)) == (6, 0)
+    assert (count_of(db, JUICE_LOT), count_of(db, UUID(target))) == (6, 0)
 
 
 def test_history(client: TestClient) -> None:

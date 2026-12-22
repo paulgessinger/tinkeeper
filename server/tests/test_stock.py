@@ -48,6 +48,10 @@ def names(client: TestClient, query: str) -> list[str]:
     return [item["name"] for item in found]
 
 
+def items(value: float) -> dict[str, Any]:
+    return {"value": value, "unit": "items"}
+
+
 def test_stock(client: TestClient) -> None:
     stock = client.get("/api/v1/stock").json()
     assert [item["name"] for item in stock["parents"]] == [
@@ -62,7 +66,7 @@ def test_stock(client: TestClient) -> None:
         "Tortilla wraps",
     ]
     tomatoes = stock["parents"][1]
-    assert (tomatoes["count"], tomatoes["minimum"], tomatoes["is_low"]) == (7, 4, False)
+    assert (tomatoes["count"], tomatoes["minimum"], tomatoes["is_low"]) == (7, items(4), False)
     assert set(tomatoes["location_ids"]) == {str(PANTRY), str(CELLAR)}
     assert tomatoes["next_expiry"] == (TODAY + timedelta(days=24)).isoformat()
     assert {(p["shape"], p["count"]) for p in tomatoes["packages"]} == {("tin", 4), ("tin", 3)}
@@ -143,19 +147,23 @@ def test_locations(client: TestClient) -> None:
 
 
 def test_create_parent(client: TestClient) -> None:
-    request = parent("Müesli", minimum=2, asks_for_expiry=True)
+    request = parent("Müesli", minimum=items(2), asks_for_expiry=True)
     created = client.post("/api/v1/parents", json=request).json()
     assert created == request | {
         "count": 0,
+        "held": 0,
+        "uncounted": 0,
         "is_low": True,
         "location_ids": [],
         "next_expiry": None,
         "packages": [],
+        "missing": {"product_id": request["id"], "shape": "other", "count": 2},
     }
     assert client.post("/api/v1/parents", json=request).json() == created
     change = {key: request.get(key) for key in ("name", "default_location_id", "asks_for_expiry")}
-    client.put(f"/api/v1/parents/{request['id']}", json=change | {"minimum": 3})
-    assert client.post("/api/v1/parents", json=request).json() == created | {"minimum": 3}
+    client.put(f"/api/v1/parents/{request['id']}", json=change | {"minimum": items(3)})
+    again = client.post("/api/v1/parents", json=request).json()
+    assert (again["id"], again["minimum"]) == (created["id"], items(3))
     assert error(client.post("/api/v1/parents", json=parent("MÜESLI"))) == "name_taken"
     nowhere = parent("Rice", default_location_id=str(uuid4()))
     assert error(client.post("/api/v1/parents", json=nowhere)) == "not_found"
@@ -215,8 +223,114 @@ def test_update_parent(client: TestClient) -> None:
     updated = put(oil).json()
     assert (updated["name"], updated["minimum"], updated["is_low"]) == ("OLIVE oil", None, False)
     assert (updated["default_location_id"], updated["asks_for_expiry"]) == (str(FREEZER), True)
-    assert put(oil, minimum=1).json()["is_low"] is False
-    assert put(oil, minimum=2).json()["is_low"] is True
+    assert put(oil, minimum=items(1)).json()["is_low"] is False
+    assert put(oil, minimum=items(2)).json()["is_low"] is True
     assert error(put(oil, name="eggs")) == "name_taken"
     assert error(put(oil, default_location_id=str(uuid4()))) == "not_found"
     assert error(put(uuid4(), name="New")) == "not_found"
+
+
+# Minimums as an amount
+
+
+def set_minimum(client: TestClient, name: str, value: float, unit: str) -> dict[str, Any]:
+    change = {
+        "name": name,
+        "default_location_id": str(PANTRY),
+        "minimum": {"value": value, "unit": unit},
+        "asks_for_expiry": False,
+    }
+    response = client.put(f"/api/v1/parents/{demo_id(name)}", json=change)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_minimum_by_weight(client: TestClient) -> None:
+    """There are 7 tins of 400 g."""
+    enough = set_minimum(client, "Canned tomatoes", 2800, "g")
+    assert (enough["held"], enough["is_low"], enough["missing"]) == (2800, False, None)
+    low = set_minimum(client, "Canned tomatoes", 3500, "g")
+    assert (low["held"], low["is_low"], low["missing"]["count"]) == (2800, True, 2)
+
+
+def test_items_without_a_fitting_size_do_not_count(client: TestClient) -> None:
+    volume = set_minimum(client, "Canned tomatoes", 1000, "ml")
+    assert (volume["held"], volume["uncounted"], volume["is_low"]) == (0, 7, True)
+    assert volume["missing"]["count"] == 1  # nobody can say how many
+
+    product = demo_id("Cirio Chopped tomatoes")
+    client.patch(f"/api/v1/products/{product}", json={"clear": ["size"]})
+    partly = set_minimum(client, "Canned tomatoes", 2000, "g")
+    assert (partly["held"], partly["uncounted"]) == (1600, 3)
+    # Drawn as the product that would fill it up.
+    assert partly["missing"] == {
+        "product_id": str(demo_id("Mutti Peeled tomatoes")),
+        "shape": "tin",
+        "count": 1,
+    }
+
+
+def test_missing_items_keep_their_shape_when_none_is_left(
+    client: TestClient, db: Connection
+) -> None:
+    with transaction(db):
+        db.execute(update(lots).values(count=0))
+    low = {item["name"]: item for item in client.get("/api/v1/stock").json()["parents"]}
+    assert low["Spaghetti"]["missing"] == {
+        "product_id": str(demo_id("Barilla No. 5")),
+        "shape": "box",
+        "count": 4,
+    }
+
+
+@pytest.mark.parametrize(("value", "unit"), [(1.5, "items"), (0, "g"), (20_000, "items")])
+def test_invalid_minimums(client: TestClient, value: float, unit: str) -> None:
+    request = parent("Rice", minimum={"value": value, "unit": unit})
+    assert error(client.post("/api/v1/parents", json=request)) == "invalid_request"
+
+
+# Merging
+
+
+def merge(client: TestClient, name: str, into: str) -> Any:
+    return client.post(
+        f"/api/v1/parents/{demo_id(name)}/merge", json={"into_id": str(demo_id(into))}
+    )
+
+
+def test_merge(client: TestClient) -> None:
+    merged = merge(client, "Chickpeas", "Canned tomatoes").json()
+    assert (merged["name"], merged["count"], merged["minimum"]) == ("Canned tomatoes", 12, items(4))
+    assert error(client.get(f"/api/v1/parents/{demo_id('Chickpeas')}")) == "not_found"
+    detail = client.get(f"/api/v1/parents/{demo_id('Canned tomatoes')}").json()
+    assert len(detail["products"]) == 3
+    # The history moves along, and the name is free again.
+    history = client.get("/api/v1/events").json()["events"]
+    assert "Chickpeas" not in {event["parent"]["name"] for event in history}
+    assert merge(client, "Chickpeas", "Canned tomatoes").json() == merged  # sent again
+    assert client.post("/api/v1/parents", json=parent("Chickpeas")).status_code == 200
+
+
+def test_merge_takes_over_a_minimum_only_if_there_is_none(client: TestClient) -> None:
+    assert merge(client, "Spaghetti", "Chickpeas").json()["minimum"] == items(4)
+    assert merge(client, "Olive oil", "Canned tomatoes").json()["minimum"] == items(4)
+
+
+def test_products_named_after_their_parent_keep_the_name(
+    client: TestClient, db: Connection
+) -> None:
+    product_id = uuid4()
+    with transaction(db):
+        db.execute(
+            insert(products).values(id=product_id, parent_id=demo_id("Eggs"), created_at=now())
+        )
+    merge(client, "Eggs", "Chickpeas")
+    detail = client.get(f"/api/v1/parents/{demo_id('Chickpeas')}").json()
+    names = {product["id"]: product["display_name"] for product in detail["products"]}
+    assert names[str(product_id)] == "Eggs"
+
+
+def test_merge_errors(client: TestClient) -> None:
+    assert error(merge(client, "Eggs", "Eggs")) == "invalid_request"
+    assert error(merge(client, "Eggs", "No such thing")) == "not_found"
+    assert client.get(f"/api/v1/parents/{demo_id('Eggs')}").status_code == 200

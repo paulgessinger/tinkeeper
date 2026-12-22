@@ -52,6 +52,10 @@ nonisolated struct ServerAPI: TinkeeperAPI {
         try await call("PUT", "parents/\(id)", body: request)
     }
 
+    func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary {
+        try await call("POST", "parents/\(id)/merge", body: request)
+    }
+
     func createProduct(_ request: ProductCreate) async throws -> Product {
         try await call("POST", "products", body: request)
     }

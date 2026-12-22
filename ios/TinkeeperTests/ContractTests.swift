@@ -20,6 +20,8 @@ import Testing
     @Test func requests() throws {
         try roundTrip("request-product", ProductCreate.self)
         try roundTrip("request-product-update", ProductUpdate.self)
+        try roundTrip("request-parent-update", ParentUpdate.self)
+        try roundTrip("request-merge", ParentMerge.self)
 
         let add = try fields("request-add"), use = try fields("request-use")
         let correct = try fields("request-correct"), undo = try fields("request-undo")
@@ -31,6 +33,11 @@ import Testing
         try expect(
             EventRequest.correct(id: id(correct["id"]), lotId: id(correct["lot_id"]), delta: -1),
             encodesAs: "request-correct")
+        let move = try fields("request-move")
+        try expect(
+            EventRequest.move(
+                id: id(move["id"]), lotId: id(move["lot_id"]), locationId: id(move["location_id"]), count: 2),
+            encodesAs: "request-move")
         try expect(
             EventRequest.undo(id: id(undo["id"]), eventId: id(undo["event_id"])), encodesAs: "request-undo")
     }

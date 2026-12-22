@@ -3,7 +3,12 @@
     "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
     "name": "Canned tomatoes",
     "count": 7,
-    "minimum": 4,
+    "minimum": {
+      "value": 4.0,
+      "unit": "items"
+    },
+    "held": 7.0,
+    "uncounted": 0,
     "is_low": false,
     "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
     "asks_for_expiry": true,
@@ -23,7 +28,8 @@
         "shape": "tin",
         "count": 3
       }
-    ]
+    ],
+    "missing": null
   },
   "products": [
     {
@@ -133,6 +139,7 @@
       "name": "Canned tomatoes"
     },
     "delta": -1,
+    "moved": null,
     "user_name": "Demo",
     "created_at": "2026-12-20T18:04:00Z",
     "undoes": null,

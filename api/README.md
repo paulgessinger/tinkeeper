@@ -11,6 +11,9 @@ To change the contract: change the models, run `just openapi`, update the exampl
 - **Sending again**: every request that creates something carries an id from the phone, and sending it again has no further effect.
   - Events and inbox items: the same id with different content fails with `id_reused`. An event sent again returns `replayed: true` and current counts.
   - Locations, parents and products can be edited after they were created, so the content is not compared. The answer is the entry as it is now.
+  - Merging: sending it again returns the parent that was merged into.
+- **Minimums**: `held` is what counts towards `minimum`, in its unit. `uncounted` items are not in it, because their size is not known or of the other kind. `missing` says what to draw as outlines, so clients do not work it out themselves.
+- **Moves** have a `delta` of 0. `moved` says how many items are where now, also for the undo of a move.
 - **Lots and events** follow the rules in `docs/design.md`, "Stock".
 - **Unknown barcodes**: the app puts them in the inbox while scanning. To sort one out, it creates the product with the barcode (`POST /products`) or adds the barcode to an existing one, then resolves the inbox item, which adds the stock.
 - **Taking out** starts with a lookup. The app picks a lot from `product.lots` and sends `use` with its id. An empty list means it is not in stock; nothing is sent.

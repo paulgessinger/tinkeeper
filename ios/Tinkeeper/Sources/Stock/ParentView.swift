@@ -6,12 +6,16 @@ struct ParentView: View {
     let route: ParentRoute
     let locations: [Location]
     var onLeaving: (Bool) -> Void = { _ in }
+    /// This parent product is gone, its products are in another one.
+    var onMerged: (ParentSummary) -> Void = { _ in }
 
     private enum Editor: Identifiable {
         case parent(ParentSummary)
         case product(Product)
         case add(ParentDetail, Product?)
         case correct(Lot, String)
+        case move(Lot, String)
+        case merge(ParentSummary)
 
         var id: String {
             switch self {
@@ -19,6 +23,8 @@ struct ParentView: View {
             case let .product(product): "product \(product.id)"
             case .add: "add"
             case let .correct(lot, _): "correct \(lot.id)"
+            case let .move(lot, _): "move \(lot.id)"
+            case .merge: "merge"
             }
         }
     }
@@ -34,6 +40,7 @@ struct ParentView: View {
     @State private var width: CGFloat = 0
     @State private var isScrolled = false
     @State private var isLeaving = false
+    @State private var merged: ParentSummary?
 
     private var name: String { page.value?.parent.name ?? route.name }
 
@@ -77,12 +84,18 @@ struct ParentView: View {
             .opacity(isLeaving ? 0 : 1)
             .animation(.default, value: isLeaving)
         }
-        .sheet(item: $editor) { editor in
+        .sheet(item: $editor) {
+            guard let merged else { return }
+            onMerged(merged)
+            model.stockChanged()
+        } content: { editor in
             switch editor {
             case let .parent(parent): ParentEditor(api: api, parent: parent, locations: locations)
             case let .product(product): ProductEditor(api: api, product: product)
             case let .add(detail, product): AddStockSheet(detail: detail, locations: locations, product: product)
             case let .correct(lot, name): CorrectCountSheet(lot: lot, name: name)
+            case let .move(lot, name): MoveSheet(lot: lot, name: name, locations: locations)
+            case let .merge(parent): MergeSheet(api: api, parent: parent) { merged = $0 }
             }
         }
         // Sent only once the sheet has gone, so that an error can be shown.
@@ -112,6 +125,7 @@ struct ParentView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
                     Button("Edit \(detail.parent.name)", systemImage: "pencil") { editor = .parent(detail.parent) }
+                    Button("Merge into another…", systemImage: "arrow.triangle.merge") { editor = .merge(detail.parent) }
                     if !detail.products.isEmpty {
                         Section("Edit product") {
                             ForEach(detail.products) { product in
@@ -189,6 +203,9 @@ struct ParentView: View {
             }
             .padding(.horizontal, 20)
             shelf(detail.parent).padding(.top, 18)
+            if let hint = StockText.uncounted(in: detail.parent) {
+                Text(hint).font(.subheadline).foregroundStyle(Theme.attention).padding(.horizontal, 20).padding(.top, 12)
+            }
 
             ForEach(products(of: detail)) { product in
                 section(product).padding(.top, 20)
@@ -214,7 +231,8 @@ struct ParentView: View {
         let countWidth = isStacked ? 0 : max(70, CGFloat("\(parent.count)".count) * countSize * 0.8)
         let start = isStacked ? 0 : countWidth + 4
         let line = ShelfLine(parent: parent, width: max(0, width - 40 - start), scale: 1.85, smallest: 1)
-        let mark = parent.minimum.flatMap { line.end(of: $0) }.map { start + $0 }
+        let mark = parent.minimum.flatMap { $0.unit == .items ? line.end(of: Int($0.value)) : nil }.map { start + $0 }
+        let minimum = parent.minimum.map(StockText.minimum)
 
         return VStack(alignment: .leading, spacing: 0) {
             let layout = isStacked
@@ -234,13 +252,13 @@ struct ParentView: View {
             .frame(minHeight: 60, alignment: .bottom)
             .padding(.trailing, 20)
             ShelfBoard()
-            MinimumMark(minimum: parent.minimum, mark: mark, isStacked: isStacked)
+            MinimumMark(minimum: minimum, mark: mark, isStacked: isStacked)
                 .padding(.trailing, 20)
         }
         .padding(.leading, 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(parent.count) at home" + (parent.minimum.map { ", keep at least \($0)" } ?? ""))
+            "\(parent.count) at home" + (minimum.map { ", keep at least \($0)" } ?? ""))
     }
 
     private func section(_ product: Product) -> some View {
@@ -276,6 +294,7 @@ struct ParentView: View {
                     lot: choice.lot, place: StockText.names(of: [choice.lot.locationId], in: locations).first ?? "",
                     onUse: { use(choice.lot) },
                     onDiscard: { changes.perform(.discard(id: UUID(), lotId: choice.lot.id, count: $0)) },
+                    onMove: { editor = .move(choice.lot, StockText.name(of: product)) },
                     onCorrect: { editor = .correct(choice.lot, StockText.name(of: product)) })
                     .padding(.leading, textSize.isAccessibilitySize ? 0 : 42)
             }
@@ -311,7 +330,7 @@ struct ParentView: View {
 
 /// "at home" and "Keep at least 4" under the shelf, with a tick below the fourth package.
 private struct MinimumMark: View {
-    let minimum: Int?
+    let minimum: String?
     /// From the start of the shelf. Nil if the package is not drawn.
     let mark: CGFloat?
     let isStacked: Bool
@@ -361,6 +380,7 @@ private struct LotRow: View {
     let place: String
     let onUse: () -> Void
     let onDiscard: (Int) -> Void
+    let onMove: () -> Void
     let onCorrect: () -> Void
 
     @Environment(StockChanges.self) private var changes
@@ -371,6 +391,7 @@ private struct LotRow: View {
             Rectangle().fill(Theme.hairline).frame(height: 1)
             HStack(spacing: 8) {
                 Menu {
+                    Button("Move…", systemImage: "arrow.right", action: onMove)
                     Button("Discard one", systemImage: "trash") { onDiscard(1) }
                     if lot.count > 1 {
                         Button("Discard all \(lot.count)", systemImage: "trash") { onDiscard(lot.count) }
@@ -382,7 +403,7 @@ private struct LotRow: View {
                 .buttonStyle(.plain)
                 .allowsHitTesting(!changes.isSending)
                 .accessibilityLabel(label)
-                .accessibilityHint("Discards or corrects the count")
+                .accessibilityHint("Moves, discards or corrects the count")
                 Button(action: onUse) {
                     Text("Use")
                         .font(.subheadline.weight(.semibold))

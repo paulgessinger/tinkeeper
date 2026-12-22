@@ -43,7 +43,7 @@ final class SortEntry: Identifiable {
     struct NewParent: Equatable {
         var name = ""
         /// Nil means no minimum.
-        var minimum: Int?
+        var minimum: MinimumDraft?
         var asksForExpiry = false
         var defaultLocationId: UUID?
     }
@@ -179,7 +179,19 @@ final class SortEntry: Identifiable {
         default: break
         }
         if product == nil, attachTo == nil, details.hasInvalidSize { return "The size has to be a number." }
+        if parent == .new, let minimum = newParent.minimum, minimum.minimum == nil { return "The minimum has to be a number." }
         return locationId == nil ? "Choose a location." : nil
+    }
+
+    /// Set if a new product would not count towards the minimum of its parent.
+    var uncountedMinimum: Minimum? {
+        guard product == nil, attachTo == nil else { return nil }
+        let minimum: Minimum? = switch parent {
+        case let .existing(parent): parent.minimum
+        case .new: newParent.minimum?.minimum
+        case nil: nil
+        }
+        return minimum.flatMap { $0.counts(details.parsedSize) ? nil : $0 }
     }
 
     var parentName: String? {

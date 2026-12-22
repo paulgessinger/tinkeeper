@@ -220,7 +220,7 @@ final class SortingModel {
         let form = entry.newParent
         guard let location = form.defaultLocationId else { throw Stop(errorDescription: entry.problem) }
         let request = entry.parentRequest ?? ParentCreate(
-            id: UUID(), name: form.name.trimmed, defaultLocationId: location, minimum: form.minimum,
+            id: UUID(), name: form.name.trimmed, defaultLocationId: location, minimum: form.minimum?.minimum,
             asksForExpiry: form.asksForExpiry)
         entry.parentRequest = request
         do {

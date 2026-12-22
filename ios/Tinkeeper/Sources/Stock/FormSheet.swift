@@ -135,6 +135,34 @@ struct CountField: View {
     }
 }
 
+/// A weight or volume to type, with a comma or a point.
+struct AmountField: View {
+    let title: String
+    @Binding var amount: Double?
+    var prompt: String?
+
+    /// Kept as text, because a number format reads "2.5" as 2 where a comma is usual.
+    @State private var text = ""
+
+    var body: some View {
+        TextField(title, text: $text, prompt: prompt.map { Text($0) })
+            .keyboardType(.decimalPad)
+            .onChange(of: amount, initial: true) {
+                if Self.parse(text) != amount { text = amount.map(Self.format) ?? "" }
+            }
+            .onChange(of: text) { amount = Self.parse(text) }
+    }
+
+    nonisolated static func parse(_ text: String) -> Double? {
+        guard let value = Double(text.trimmed.replacing(",", with: ".")), value.isFinite else { return nil }
+        return value
+    }
+
+    nonisolated static func format(_ amount: Double) -> String {
+        amount.formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
+    }
+}
+
 struct LocationPicker: View {
     let title: String
     let locations: [Location]

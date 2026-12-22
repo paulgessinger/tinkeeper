@@ -1,0 +1,9 @@
+{
+  "name": "Olive oil",
+  "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+  "minimum": {
+    "value": 1500.0,
+    "unit": "ml"
+  },
+  "asks_for_expiry": false
+}

@@ -55,7 +55,7 @@ For a one-off product, the parent starts as a copy: the app creates one with the
 | Case | Handling |
 |---|---|
 | The copied name is too specific once a second brand arrives ("Nutella") | When a second product joins, the app offers to rename the parent ("Hazelnut spread") |
-| The same parent exists twice under different names | Parents can be merged. Parent names are unique, ignoring case, so an exact repeat leads to the existing one |
+| The same parent exists twice under different names | Parents can be merged, see below. Parent names are unique, ignoring case, so an exact repeat leads to the existing one |
 | Unknown products are scanned but not sorted out yet | They wait in an inbox on the server, with count, location and date, and are not part of the stock. Home shows how many are waiting |
 | Food without a barcode or brand (homemade jam, bread) | A product may have no brand and no barcode. It is shown with its parent's name |
 | A multipack has its own barcode (6 x 1 l milk) | Each barcode stores how many items one scan stands for, normally 1 |
@@ -68,6 +68,14 @@ For a one-off product, the parent starts as a copy: the app creates one with the
 Each parent product has at most one minimum, either as a number of items ("4 items", the default) or as an amount ("2 kg", "3 l"). It is stored as a number and a unit.
 
 With an amount, only products with a known size of the same kind (weight or volume) can be counted. When one is added without a size, the app asks for it. Items that cannot be counted are left out of the comparison, and the parent's page says so.
+
+Missing items are drawn as outlines. For an amount, that is as many of the last product as it takes to reach the minimum.
+
+### Merging parent products (proposed)
+
+"Merge into another…" on a parent's page moves all its products, with their stock and history, to another parent, and removes the first one. The other parent keeps its name, default location and expiry setting. It takes over the minimum only if it has none.
+
+A product without a name of its own is shown with its parent's name. Such a product gets the old parent's name as a local edit, so that it is still recognisable. Merging is not an event and cannot be undone, so the app asks first.
 
 ## Layout (proposed)
 
@@ -132,6 +140,7 @@ Shop-internal barcodes (such as weighed produce) are not globally unique and can
   - **Take out**: for cooking. Every scan is taken out without asking for the direction.
 - The mode stays until it is changed or the scanner is closed. It then goes back to Ask, so that a forgotten mode does not cause wrong entries later.
 - Taking out asks which item it is, in every mode, with a list by expiry date and location and the earliest date at the top. If there is only one, or all are identical, there is nothing to choose.
+- Items are moved to another location from the menu next to them on the parent product's page.
 - Items can also be taken out without scanning, from the parent product's page. It asks which one in the same way, across all its products.
 - On the home screen, swiping a row to the left takes one item out, and asks which one if there is a choice. Swiping to the right opens the form for putting one in.
 - Scanning out something that is not in stock changes nothing and says so.
@@ -143,6 +152,7 @@ Rules for lots and events:
 - An event that would take more than the lot holds is rejected as a whole.
 - Sending an event again returns the event first stored, with the current counts. The same id with different content is an error.
 - An event can be undone once. An undo cannot itself be undone. Undoing the "add" of an item sorted out from the inbox puts it back there. Undoing an "add" is refused if some of those items are already gone.
+- A move is one event that takes items from one lot and puts them into the lot of the same product and date at the other location. It can be some or all of them, and does not change any total. Undoing it is refused if some of the moved items are already gone.
 - Changing the location or date of an item just scanned is an undo followed by a new "add".
 
 ### Expiry dates while scanning
@@ -196,3 +206,19 @@ Login, a read-only list of stock with search, and a page for each parent product
 ## Package drawings (proposed)
 
 The Shelf look needs a shape for each product. About forty shapes cover most food, from tins, jars, bottles and boxes to fresh produce, fridge packs and drinks; `PackageShape` in `server/src/tinkeeper/models.py` lists them, plus a plain fallback. The shape is guessed from Open Food Facts packaging and category data and can be changed. The colour comes from the product picture.
+
+## Not built yet
+
+Put off by the owner on 22 December 2026, in no particular order:
+
+- **Docker image** for x86, and a check that the server stays within its memory limit in it.
+- **Deployment** to the home server. Until then the server runs on a Mac, reachable over Tailscale.
+- **Local copy of Open Food Facts** with its daily updates and the administrators' controls. Only the API is used so far.
+- **Photo recognition** for products that the lookup does not find.
+- **Package colours from the product picture.** The drawings use fixed colours.
+
+Also described above or worth doing, but not built:
+
+- Offering to rename a parent when a second product joins it.
+- Offline use.
+- Trying the app with VoiceOver and with Reduce Motion.

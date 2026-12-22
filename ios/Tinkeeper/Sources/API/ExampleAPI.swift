@@ -37,6 +37,8 @@ nonisolated struct ExampleAPI: TinkeeperAPI {
         return parent
     }
 
+    func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary { try await parent(id).parent }
+
     func createProduct(_ request: ProductCreate) async throws -> Product {
         Product(
             id: request.id, parent: ParentRef(id: request.parentId, name: "Example"), info: request.edits,

@@ -8,7 +8,8 @@
 <div class="total">
   <p><span class="count">{{ parent.count }}</span> <span class="secondary">at home{% if total_size %}, {{ total_size|size }}{% endif %}</span></p>
   <div class="packages">{% for drawing in parent|shelf %}{{ package(drawing, 1.5) }}{% endfor %}</div>
-  {% if parent.minimum %}<p class="minimum{{ ' attention' if parent.is_low }}">Keep at least {{ parent.minimum }}</p>{% endif %}
+  {% if parent.minimum %}<p class="minimum{{ ' attention' if parent.is_low }}">Keep at least {{ parent.minimum|minimum }}</p>{% endif %}
+  {% if parent.uncounted %}<p class="secondary">{{ parent.uncounted }} {{ "item does" if parent.uncounted == 1 else "items do" }} not count, because the size is not known in this unit.</p>{% endif %}
 </div>
 <p class="secondary">New items go to {{ names[parent.default_location_id] }}.</p>
 

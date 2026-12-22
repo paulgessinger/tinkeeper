@@ -10,6 +10,26 @@
         "name": "Canned tomatoes"
       },
       "delta": -1,
+      "moved": null,
+      "user_name": "Demo",
+      "created_at": "2026-12-20T18:04:00Z",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "id": "5f0c4b0e-6a0e-5d0b-9c39-0d6b6c2f7a11",
+      "type": "move",
+      "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+      "product_name": "Cirio Chopped tomatoes",
+      "parent": {
+        "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+        "name": "Canned tomatoes"
+      },
+      "delta": 0,
+      "moved": {
+        "count": 2,
+        "location": "Cellar"
+      },
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,
@@ -25,6 +45,7 @@
         "name": "Olive oil"
       },
       "delta": -1,
+      "moved": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": "efd7e606-a0f8-51ac-9704-36d263b0879a",
@@ -40,6 +61,7 @@
         "name": "Olive oil"
       },
       "delta": 1,
+      "moved": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,
@@ -55,6 +77,7 @@
         "name": "Canned tomatoes"
       },
       "delta": 1,
+      "moved": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,

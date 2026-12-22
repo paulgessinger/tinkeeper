@@ -29,8 +29,7 @@ struct ProductEditor: View {
             }
             Section("Size") {
                 HStack {
-                    TextField("Size", value: $draft.amount, format: .number, prompt: Text("Unknown"))
-                        .keyboardType(.decimalPad)
+                    AmountField(title: "Size", amount: $draft.amount, prompt: "Unknown")
                     Picker("Unit", selection: $draft.unit) {
                         ForEach(ProductDraft.SizeUnit.allCases, id: \.self) { Text($0.rawValue) }
                     }

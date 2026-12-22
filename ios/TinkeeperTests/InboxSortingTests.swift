@@ -68,7 +68,7 @@ import Testing
         model.chooseNewParent(for: entry)
         #expect(entry.newParent.name == "Oat drink")
         entry.newParent.name = "Oat milk"
-        entry.newParent.minimum = 2
+        entry.newParent.minimum = MinimumDraft(Minimum(value: 2, unit: .items))
         model.setDefaultLocation(api.cellar.id, for: entry)
         entry.details.brand = "Oatly AB"
         entry.itemsPerScan = 6
@@ -76,7 +76,7 @@ import Testing
 
         #expect(api.log.filter { [.createParent, .createProduct, .resolve].contains($0) }
             == [.createParent, .createProduct, .resolve, .resolve])
-        #expect(api.parentRequests[0].minimum == 2)
+        #expect(api.parentRequests[0].minimum == Minimum(value: 2, unit: .items))
         #expect(api.productRequests[0].edits == ProductInfo(brand: "Oatly AB"), "Only what was changed")
         #expect(api.productRequests[0].barcode == Barcode(code: "9", itemsPerScan: 6))
         let made = try product()

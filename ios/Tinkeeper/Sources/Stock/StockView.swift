@@ -81,9 +81,12 @@ struct StockView: View {
                 }
             }
             .navigationDestination(for: ParentRoute.self) { route in
-                ParentView(api: api, route: route, locations: stock.value?.locations ?? []) {
-                    isLeavingPage = $0 && !path.isEmpty
-                }
+                ParentView(
+                    api: api, route: route, locations: stock.value?.locations ?? [],
+                    // After a merge another page has taken the place of the one that leaves.
+                    onLeaving: { isLeavingPage = $0 && path.last == route },
+                    onMerged: { path = [ParentRoute(id: $0.id, name: $0.name)] })
+                    .id(route)
             }
         }
         // Over the navigation bar, which stays there without its buttons: the list would jump without it.
@@ -383,7 +386,7 @@ struct StockRow: View {
         let places = StockText.names(of: StockList.locations(of: parent), in: locations).joined(separator: ", ")
         let place = Text(places).foregroundStyle(Theme.secondary)
         guard parent.isLow, let minimum = parent.minimum else { return place }
-        let keep = Text("keep \(minimum)").foregroundStyle(Theme.attention).fontWeight(.semibold)
+        let keep = Text("keep \(StockText.minimum(minimum))").foregroundStyle(Theme.attention).fontWeight(.semibold)
         return places.isEmpty ? keep : Text("\(place)\(Text(", ").foregroundStyle(Theme.secondary))\(keep)")
     }
 }

@@ -6,7 +6,7 @@ request can be sent again without having its effect twice.
 
 from datetime import date
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -17,6 +17,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    model_validator,
 )
 
 from tinkeeper import names
@@ -165,17 +166,47 @@ class Package(Response):
     count: int
 
 
+class MinimumUnit(StrEnum):
+    ITEMS = "items"
+    GRAM = "g"
+    MILLILITRE = "ml"
+
+
+class Minimum(BaseModel):
+    """How much should always be at home: a number of items, a weight or a volume."""
+
+    value: Annotated[float, Field(gt=0, le=10_000_000, allow_inf_nan=False)]
+    unit: MinimumUnit
+
+    @model_validator(mode="after")
+    def _whole_items(self) -> Self:
+        if self.unit == MinimumUnit.ITEMS and not (
+            self.value.is_integer() and self.value <= 10_000
+        ):
+            raise ValueError("Items are counted in whole numbers up to 10000")
+        return self
+
+
 class ParentSummary(Response):
     id: UUID
     name: str
     count: int
-    minimum: int | None
+    minimum: Minimum | None
+    held: float | None = Field(
+        description="What counts towards the minimum, in its unit. None without a minimum"
+    )
+    uncounted: int = Field(
+        description="Items at home that do not count, because no size of that kind is known"
+    )
     is_low: bool
     default_location_id: UUID
     asks_for_expiry: bool
     location_ids: list[UUID] = Field(description="Where there is stock now")
     next_expiry: date | None
     packages: list[Package]
+    missing: Package | None = Field(
+        description="What to draw for the missing part, about as many as would fill it"
+    )
 
 
 class ParentCreate(Request):
@@ -184,7 +215,7 @@ class ParentCreate(Request):
     id: UUID
     name: Name
     default_location_id: UUID
-    minimum: Count | None = None
+    minimum: Minimum | None = None
     asks_for_expiry: bool = False
 
 
@@ -193,8 +224,17 @@ class ParentUpdate(Request):
 
     name: Name
     default_location_id: UUID
-    minimum: Count | None
+    minimum: Minimum | None
     asks_for_expiry: bool
+
+
+class ParentMerge(Request):
+    """Moves all products to another parent product and removes this one.
+
+    The other one keeps its settings, but takes over the minimum if it has none.
+    """
+
+    into_id: UUID
 
 
 class Lot(Response):
@@ -288,6 +328,14 @@ class TakeRequest(Request):
     count: Count
 
 
+class MoveRequest(Request):
+    type: Literal["move"]
+    id: UUID
+    lot_id: UUID
+    location_id: UUID
+    count: Count
+
+
 class CorrectRequest(Request):
     """Counted differently than expected. ``delta`` is the difference, never the new count."""
 
@@ -304,7 +352,8 @@ class UndoRequest(Request):
 
 
 type EventRequest = Annotated[
-    AddRequest | TakeRequest | CorrectRequest | UndoRequest, Field(discriminator="type")
+    AddRequest | TakeRequest | MoveRequest | CorrectRequest | UndoRequest,
+    Field(discriminator="type"),
 ]
 
 
@@ -317,6 +366,11 @@ class EventType(StrEnum):
     UNDO = "undo"
 
 
+class Moved(Response):
+    count: int
+    location: str = Field(description="Name of the place they are in now")
+
+
 class Event(Response):
     id: UUID
     type: EventType
@@ -324,6 +378,7 @@ class Event(Response):
     product_name: str
     parent: ParentRef
     delta: int = Field(description="Change of the product's count, negative when taken out")
+    moved: Moved | None = Field(description="Only for a move and for undoing one")
     user_name: str
     created_at: AwareDatetime
     undoes: UUID | None = Field(description="The event this one reverses")

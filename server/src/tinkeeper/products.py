@@ -161,6 +161,13 @@ def update_product(db: Connection, product_id: UUID, request: ProductUpdate) -> 
         return get_products(db, [product_id])[0]
 
 
+def rename_product(db: Connection, product_id: UUID, name: str) -> None:
+    """Within the caller's transaction."""
+    this = (product_edits.c.product_id == product_id) & (product_edits.c.field == ProductField.NAME)
+    db.execute(delete(product_edits).where(this))
+    _store_edits(db, product_id, {ProductField.NAME.value: name})
+
+
 def add_barcode(db: Connection, product_id: UUID, barcode: Barcode) -> Product:
     """Adding a barcode the product already has updates ``items_per_scan``."""
     barcode = _checked(barcode)

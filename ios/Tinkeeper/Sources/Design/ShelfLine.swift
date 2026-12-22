@@ -21,11 +21,10 @@ nonisolated struct ShelfLine: Hashable {
     /// - Parameter smallest: Drawings shrink down to this scale before items are left out.
     init(parent: ParentSummary, width: CGFloat, scale: CGFloat = 1, smallest: CGFloat? = nil) {
         let stock = parent.packages.filter { $0.count > 0 }
-        let missing = max(0, (parent.minimum ?? 0) - parent.count)
-        // Missing items look like the last product, which they stand next to.
-        let model = parent.packages.last
+        let missing = parent.missing?.count ?? 0
         let ghost = Item(
-            productId: model?.productId ?? parent.id, shape: model?.shape ?? .other, isMissing: true)
+            productId: parent.missing?.productId ?? parent.id, shape: parent.missing?.shape ?? .other,
+            isMissing: true)
 
         // Every width includes the gap after it, so the line may be one gap longer.
         func space(_ scale: CGFloat) -> CGFloat { width / scale + Self.gap }

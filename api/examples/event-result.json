@@ -9,6 +9,7 @@
       "name": "Olive oil"
     },
     "delta": 1,
+    "moved": null,
     "user_name": "Demo",
     "created_at": "2026-12-20T18:04:00Z",
     "undoes": null,
@@ -28,7 +29,12 @@
     "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
     "name": "Olive oil",
     "count": 2,
-    "minimum": 2,
+    "minimum": {
+      "value": 2.0,
+      "unit": "items"
+    },
+    "held": 2.0,
+    "uncounted": 0,
     "is_low": false,
     "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
     "asks_for_expiry": false,
@@ -42,6 +48,7 @@
         "shape": "bottle",
         "count": 2
       }
-    ]
+    ],
+    "missing": null
   }
 }

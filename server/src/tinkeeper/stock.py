@@ -3,10 +3,11 @@
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import date, timedelta
+from math import ceil
 from typing import Any, NoReturn
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, Connection, func, insert, or_, select, update
+from sqlalchemy import ColumnElement, Connection, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from tinkeeper import barcodes as barcode_rules
@@ -28,10 +29,15 @@ from tinkeeper.models import (
     Location,
     LocationCreate,
     Lot,
+    Minimum,
+    MinimumUnit,
+    Moved,
+    MoveRequest,
     Package,
     PackageShape,
     ParentCreate,
     ParentDetail,
+    ParentMerge,
     ParentSummary,
     ParentUpdate,
     Product,
@@ -41,7 +47,7 @@ from tinkeeper.models import (
     User,
 )
 from tinkeeper.names import fold
-from tinkeeper.products import get_products, stored_info
+from tinkeeper.products import get_products, rename_product, stored_info
 from tinkeeper.schema import (
     barcodes,
     event_changes,
@@ -56,7 +62,6 @@ from tinkeeper.schema import (
 
 USE_SOON = timedelta(days=14)
 
-_ITEMS = "items"
 _IN_STOCK = products.c.id.in_(select(lots.c.product_id).where(lots.c.count > 0))
 _WAITING = inbox.c.event_id.is_(None) & inbox.c.discarded_at.is_(None)
 
@@ -66,7 +71,7 @@ _WAITING = inbox.c.event_id.is_(None) & inbox.c.discarded_at.is_(None)
 
 def get_stock(db: Connection) -> Stock:
     in_stock = select(products.c.parent_id).where(_IN_STOCK).correlate(None)
-    shelves = _shelves(db, or_(parents.c.minimum_unit == _ITEMS, parents.c.id.in_(in_stock)))
+    shelves = _shelves(db, or_(parents.c.minimum_unit.is_not(None), parents.c.id.in_(in_stock)))
     last_day = today() + USE_SOON
     use_soon = [
         ExpiringLot(
@@ -186,14 +191,43 @@ def update_parent(db: Connection, parent_id: UUID, request: ParentUpdate) -> Par
         return _summary(db, parent_id)
 
 
+def merge_parent(db: Connection, parent_id: UUID, request: ParentMerge) -> ParentSummary:
+    """Sent again, the parent product is gone already and nothing changes."""
+    if parent_id == request.into_id:
+        raise TinkeeperError(ErrorCode.INVALID_REQUEST, "These are the same parent product")
+    with transaction(db):
+        into = _summary(db, request.into_id)
+        source = db.execute(select(parents).where(parents.c.id == parent_id)).one_or_none()
+        if source is None:
+            return into
+        ids = db.scalars(select(products.c.id).where(products.c.parent_id == parent_id)).all()
+        for product in get_products(db, ids):
+            # It is shown with its parent's name, which would change what it is.
+            if product.info.name is None:
+                rename_product(db, product.id, source.name)
+        db.execute(
+            update(products)
+            .where(products.c.parent_id == parent_id)
+            .values(parent_id=request.into_id)
+        )
+        if into.minimum is None and source.minimum_unit is not None:
+            db.execute(
+                update(parents)
+                .where(parents.c.id == request.into_id)
+                .values(minimum_value=source.minimum_value, minimum_unit=source.minimum_unit)
+            )
+        db.execute(delete(parents).where(parents.c.id == parent_id))
+        return _summary(db, request.into_id)
+
+
 def _parent_values(request: ParentCreate | ParentUpdate) -> dict[str, Any]:
     return {
         "name": request.name,
         "name_key": request.name.casefold(),
         "default_location_id": request.default_location_id,
         "asks_for_expiry": request.asks_for_expiry,
-        "minimum_value": request.minimum,
-        "minimum_unit": None if request.minimum is None else _ITEMS,
+        "minimum_value": request.minimum.value if request.minimum else None,
+        "minimum_unit": request.minimum.unit.value if request.minimum else None,
     }
 
 
@@ -202,29 +236,39 @@ def _shelves(
 ) -> list[tuple[ParentSummary, list[Product]]]:
     """Parents by name, each with its products in stock. The number of queries is fixed."""
     rows = db.execute(select(parents).where(condition)).all()
-    stocked_ids = db.scalars(
+    ids = db.scalars(
         select(products.c.id)
         .join_from(products, parents)
-        .where(condition, _IN_STOCK)
+        .where(condition)
         .order_by(products.c.created_at, products.c.id)
     ).all()
-    stocked: defaultdict[UUID, list[Product]] = defaultdict(list)
-    for product in get_products(db, stocked_ids):
-        stocked[product.parent.id].append(product)
+    products_of: defaultdict[UUID, list[Product]] = defaultdict(list)
+    for product in get_products(db, ids):
+        products_of[product.parent.id].append(product)
 
     result: list[tuple[ParentSummary, list[Product]]] = []
     for row in sorted(rows, key=lambda row: fold(row.name)):
-        children = stocked[row.id]
+        children = [product for product in products_of[row.id] if product.count]
         count = sum(product.count for product in children)
-        # Minimums by weight or volume are not supported yet.
-        minimum = int(row.minimum_value) if row.minimum_unit == _ITEMS else None
+        minimum = held_amount = missing = None
+        uncounted = 0
+        if row.minimum_unit is not None:
+            minimum = Minimum(value=row.minimum_value, unit=row.minimum_unit)
+            counted = [product for product in children if _amount(product, minimum.unit)]
+            held_amount = sum(p.count * _amount(p, minimum.unit) for p in counted)
+            uncounted = count - sum(product.count for product in counted)
+            # Sizes are not always exact in binary, such as three times 0.1 g.
+            if (lacking := minimum.value - held_amount) > 1e-6:
+                missing = _missing(children or products_of[row.id], row.id, minimum.unit, lacking)
         held = [lot for product in children for lot in product.lots]
         summary = ParentSummary(
             id=row.id,
             name=row.name,
             count=count,
             minimum=minimum,
-            is_low=minimum is not None and count < minimum,
+            held=held_amount,
+            uncounted=uncounted,
+            is_low=missing is not None,
             default_location_id=row.default_location_id,
             asks_for_expiry=row.asks_for_expiry,
             location_ids=sorted({lot.location_id for lot in held}),
@@ -233,9 +277,35 @@ def _shelves(
                 Package(product_id=product.id, shape=_shape(product), count=product.count)
                 for product in children
             ],
+            missing=missing,
         )
         result.append((summary, children))
     return result
+
+
+def _amount(product: Product, unit: MinimumUnit) -> float:
+    """What one item counts towards a minimum. Zero if it cannot be counted."""
+    if unit == MinimumUnit.ITEMS:
+        return 1
+    size = product.info.size
+    return size.value if size and size.unit.value == unit.value else 0
+
+
+def _missing(
+    candidates: list[Product], parent_id: UUID, unit: MinimumUnit, lacking: float
+) -> Package:
+    """As many of the last product as would fill up the minimum."""
+    # Without any product, the parent's id still gives a stable look.
+    model = next((p for p in reversed(candidates) if _amount(p, unit)), None)
+    if model is None:
+        last = candidates[-1] if candidates else None
+        return Package(
+            product_id=last.id if last else parent_id,
+            shape=_shape(last) if last else PackageShape.OTHER,
+            count=ceil(lacking) if unit == MinimumUnit.ITEMS else 1,
+        )
+    count = max(1, ceil(lacking / _amount(model, unit) - 1e-6))
+    return Package(product_id=model.id, shape=_shape(model), count=count)
 
 
 def _summary(db: Connection, parent_id: UUID) -> ParentSummary:
@@ -282,6 +352,8 @@ def record_event(db: Connection, user: User, request: EventRequest) -> EventResu
                 )
             case TakeRequest():
                 _change_lot(db, user, request, content, -request.count)
+            case MoveRequest():
+                _move(db, user, request, content)
             case CorrectRequest():
                 if request.delta == 0:
                     raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The count is unchanged")
@@ -364,6 +436,14 @@ def _add(
 ) -> None:
     _check_product(db, product_id)
     _check_location(db, location_id)
+    lot_id = _put(db, product_id, location_id, expires_on, count)
+    _store_event(db, user, event_id, EventType.ADD, product_id, content, {lot_id: count})
+
+
+def _put(
+    db: Connection, product_id: UUID, location_id: UUID, expires_on: date | None, count: int
+) -> UUID:
+    """Increases the lot, or creates it. Returns its id."""
     this_lot = (
         (lots.c.product_id == product_id)
         & (lots.c.location_id == location_id)
@@ -390,8 +470,21 @@ def _add(
             # Someone else has just created it.
             if not increase():
                 raise
-    lot_id = db.execute(select(lots.c.id).where(this_lot)).scalar_one()
-    _store_event(db, user, event_id, EventType.ADD, product_id, content, {lot_id: count})
+    return db.execute(select(lots.c.id).where(this_lot)).scalar_one()
+
+
+def _move(db: Connection, user: User, request: MoveRequest, content: dict[str, Any]) -> None:
+    lot = db.execute(select(lots).where(lots.c.id == request.lot_id)).one_or_none()
+    if lot is None:
+        raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
+    _check_location(db, request.location_id)
+    if lot.location_id == request.location_id:
+        raise TinkeeperError(ErrorCode.INVALID_REQUEST, "It is there already")
+    if not _change_count(db, lot.id, -request.count):
+        raise TinkeeperError(ErrorCode.NOT_ENOUGH_STOCK, "There are not that many left")
+    target = _put(db, lot.product_id, request.location_id, lot.expires_on, request.count)
+    changes = {lot.id: -request.count, target: request.count}
+    _store_event(db, user, request.id, EventType.MOVE, lot.product_id, content, changes)
 
 
 def _change_lot(
@@ -507,6 +600,19 @@ def find_events(db: Connection, condition: ColumnElement[bool] | None, limit: in
     product_of = {
         product.id: product for product in get_products(db, list({row.product_id for row in rows}))
     }
+    # Of the changes of a move, the positive one says where the items are now.
+    moved_of = {
+        row.event_id: Moved(count=row.delta, location=row.name)
+        for row in db.execute(
+            select(event_changes.c.event_id, event_changes.c.delta, locations.c.name)
+            .join_from(event_changes, lots)
+            .join(locations)
+            .where(
+                event_changes.c.event_id.in_([row.id for row in rows if row.delta == 0]),
+                event_changes.c.delta > 0,
+            )
+        )
+    }
     return [
         Event(
             id=row.id,
@@ -515,6 +621,7 @@ def find_events(db: Connection, condition: ColumnElement[bool] | None, limit: in
             product_name=full_name(product_of[row.product_id]),
             parent=product_of[row.product_id].parent,
             delta=row.delta,
+            moved=moved_of.get(row.id),
             user_name=row.user_name,
             created_at=row.created_at,
             undoes=row.undoes,

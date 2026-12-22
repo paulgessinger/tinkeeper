@@ -365,6 +365,61 @@
         }
       }
     },
+    "/api/v1/parents/{parent_id}/merge": {
+      "post": {
+        "summary": "Merge Parent",
+        "operationId": "merge_parent_api_v1_parents__parent_id__merge_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "parent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Parent Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ParentMerge"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParentSummary"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client Error"
+          }
+        }
+      }
+    },
     "/api/v1/products": {
       "post": {
         "summary": "Create Product",
@@ -621,6 +676,9 @@
                     "$ref": "#/components/schemas/TakeRequest"
                   },
                   {
+                    "$ref": "#/components/schemas/MoveRequest"
+                  },
+                  {
                     "$ref": "#/components/schemas/CorrectRequest"
                   },
                   {
@@ -633,6 +691,7 @@
                     "add": "#/components/schemas/AddRequest",
                     "use": "#/components/schemas/TakeRequest",
                     "discard": "#/components/schemas/TakeRequest",
+                    "move": "#/components/schemas/MoveRequest",
                     "correct": "#/components/schemas/CorrectRequest",
                     "undo": "#/components/schemas/UndoRequest"
                   }
@@ -1141,6 +1200,17 @@
             "title": "Delta",
             "description": "Change of the product's count, negative when taken out"
           },
+          "moved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Moved"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a move and for undoing one"
+          },
           "user_name": {
             "type": "string",
             "title": "User Name"
@@ -1185,6 +1255,7 @@
           "product_name",
           "parent",
           "delta",
+          "moved",
           "user_name",
           "created_at",
           "undoes",
@@ -1582,6 +1653,91 @@
         ],
         "title": "Lot"
       },
+      "Minimum": {
+        "properties": {
+          "value": {
+            "type": "number",
+            "maximum": 10000000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Value"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/MinimumUnit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "unit"
+        ],
+        "title": "Minimum",
+        "description": "How much should always be at home: a number of items, a weight or a volume."
+      },
+      "MinimumUnit": {
+        "type": "string",
+        "enum": [
+          "items",
+          "g",
+          "ml"
+        ],
+        "title": "MinimumUnit"
+      },
+      "MoveRequest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "move",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "lot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lot Id"
+          },
+          "location_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Location Id"
+          },
+          "count": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "lot_id",
+          "location_id",
+          "count"
+        ],
+        "title": "MoveRequest"
+      },
+      "Moved": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "location": {
+            "type": "string",
+            "title": "Location",
+            "description": "Name of the place they are in now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "location"
+        ],
+        "title": "Moved"
+      },
       "Name": {
         "type": "string",
         "maxLength": 200,
@@ -1677,7 +1833,7 @@
           "minimum": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Count"
+                "$ref": "#/components/schemas/Minimum"
               },
               {
                 "type": "null"
@@ -1731,6 +1887,22 @@
         ],
         "title": "ParentDetail"
       },
+      "ParentMerge": {
+        "properties": {
+          "into_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Into Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "into_id"
+        ],
+        "title": "ParentMerge",
+        "description": "Moves all products to another parent product and removes this one.\n\nThe other one keeps its settings, but takes over the minimum if it has none."
+      },
       "ParentRef": {
         "properties": {
           "id": {
@@ -1768,13 +1940,29 @@
           "minimum": {
             "anyOf": [
               {
-                "type": "integer"
+                "$ref": "#/components/schemas/Minimum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "held": {
+            "anyOf": [
+              {
+                "type": "number"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Minimum"
+            "title": "Held",
+            "description": "What counts towards the minimum, in its unit. None without a minimum"
+          },
+          "uncounted": {
+            "type": "integer",
+            "title": "Uncounted",
+            "description": "Items at home that do not count, because no size of that kind is known"
           },
           "is_low": {
             "type": "boolean",
@@ -1816,6 +2004,17 @@
             },
             "type": "array",
             "title": "Packages"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Package"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to draw for the missing part, about as many as would fill it"
           }
         },
         "type": "object",
@@ -1824,12 +2023,15 @@
           "name",
           "count",
           "minimum",
+          "held",
+          "uncounted",
           "is_low",
           "default_location_id",
           "asks_for_expiry",
           "location_ids",
           "next_expiry",
-          "packages"
+          "packages",
+          "missing"
         ],
         "title": "ParentSummary"
       },
@@ -1846,7 +2048,7 @@
           "minimum": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Count"
+                "$ref": "#/components/schemas/Minimum"
               },
               {
                 "type": "null"

@@ -9,6 +9,9 @@ from tinkeeper.clock import local, today
 from tinkeeper.models import (
     Event,
     EventType,
+    Minimum,
+    MinimumUnit,
+    Moved,
     Package,
     PackageShape,
     ParentSummary,
@@ -163,10 +166,9 @@ def shelf(parent: ParentSummary) -> list[Drawing]:
 
     for package in parent.packages:
         put(draw(package), package.count)
-    if parent.minimum is not None and parent.count < parent.minimum:
-        last = parent.packages[-1] if parent.packages else None
-        symbol = _symbol(last.shape, last.product_id) if last else PackageShape.OTHER.value
-        put(Drawing(symbol, *DRAWING_SIZES[symbol], None), parent.minimum - parent.count)
+    if missing := parent.missing:
+        symbol = _symbol(missing.shape, missing.product_id)
+        put(Drawing(symbol, *DRAWING_SIZES[symbol], None), missing.count)
     return result
 
 
@@ -190,6 +192,13 @@ def size(value: Size) -> str:
     return f"{number:.3f}".rstrip("0").rstrip(".") + f" {unit}"
 
 
+def minimum(value: Minimum) -> str:
+    """A plain number means items."""
+    if value.unit == MinimumUnit.ITEMS:
+        return f"{value.value:.0f}"
+    return size(Size(value=value.value, unit=SizeUnit(value.unit.value)))
+
+
 def total_size(products: Iterable[Product]) -> Size | None:
     """Only if the size of everything in stock is known and of the same kind."""
     stocked = [product for product in products if product.count]
@@ -211,13 +220,19 @@ def describe(event: Event) -> tuple[str, str]:
         case EventType.DISCARD:
             return f"Threw away {count}", ""
         case EventType.MOVE:
-            return "Moved", ""
+            return (
+                (f"Moved {event.moved.count}", _to(event.moved)) if event.moved else ("Moved", "")
+            )
         case EventType.CORRECT:
             return "Corrected", f"by {'+' if event.delta > 0 else '−'}{count}"
         case EventType.UNDO:
-            if event.delta == 0:
-                return "Undid a move of", ""
+            if event.moved:
+                return f"Moved {event.moved.count}", f"back {_to(event.moved)}"
             return f"Undid a change: {count}", "back in" if event.delta > 0 else "out again"
+
+
+def _to(moved: Moved) -> str:
+    return f"to {moved.location}"
 
 
 def by_day(events: Sequence[Event]) -> list[tuple[date, list[Event]]]:

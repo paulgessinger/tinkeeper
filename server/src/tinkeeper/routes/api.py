@@ -22,6 +22,7 @@ from tinkeeper.models import (
     LoginExchange,
     ParentCreate,
     ParentDetail,
+    ParentMerge,
     ParentSummary,
     ParentUpdate,
     Product,
@@ -82,6 +83,11 @@ def update_parent(
     db: Db, session: ApiSession, parent_id: UUID, body: ParentUpdate
 ) -> ParentSummary:
     return stock.update_parent(db, parent_id, body)
+
+
+@router.post("/parents/{parent_id}/merge")
+def merge_parent(db: Db, session: ApiSession, parent_id: UUID, body: ParentMerge) -> ParentSummary:
+    return stock.merge_parent(db, parent_id, body)
 
 
 @router.post("/products")
