@@ -27,6 +27,7 @@ struct StockView: View {
     @Environment(AppModel.self) private var model
     @Environment(StockChanges.self) private var changes
     @State private var path: [ParentRoute] = []
+    @State private var isLeavingPage = false
     @State private var question: Question?
     @State private var chosen: Lot?
     @State private var isAsking = false
@@ -39,6 +40,8 @@ struct StockView: View {
     @State private var width: CGFloat = 0
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var showsTabBar: Bool { path.isEmpty || isLeavingPage }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -79,13 +82,16 @@ struct StockView: View {
                 }
             }
             .navigationDestination(for: ParentRoute.self) { route in
-                ParentView(api: api, route: route, locations: stock.value?.locations ?? [])
+                ParentView(api: api, route: route, locations: stock.value?.locations ?? []) {
+                    isLeavingPage = $0 && !path.isEmpty
+                }
             }
         }
         // Hidden from here and not by the page itself: then the bar would only come back, without an animation,
         // once the page has gone.
-        .toolbarVisibility(path.isEmpty ? .visible : .hidden, for: .tabBar)
-        .animation(.default, value: path.isEmpty)
+        .toolbarVisibility(showsTabBar ? .visible : .hidden, for: .tabBar)
+        .animation(.default, value: showsTabBar)
+        .onChange(of: path) { isLeavingPage = false }
     }
 
     // MARK: Loading

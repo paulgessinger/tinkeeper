@@ -5,6 +5,7 @@ struct ParentView: View {
     let api: any TinkeeperAPI
     let route: ParentRoute
     let locations: [Location]
+    var onLeaving: (Bool) -> Void = { _ in }
 
     private enum Editor: Identifiable {
         case parent(ParentSummary)
@@ -32,6 +33,7 @@ struct ParentView: View {
     @State private var chosen: Lot?
     @State private var width: CGFloat = 0
     @State private var isScrolled = false
+    @State private var isLeaving = false
 
     private var name: String { page.value?.parent.name ?? route.name }
 
@@ -59,6 +61,10 @@ struct ParentView: View {
         .background(Theme.background)
         .refreshable { await load() }
         .task(id: model.stockRevision) { await load() }
+        .onLeaving {
+            isLeaving = $0
+            onLeaving($0)
+        }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -67,6 +73,9 @@ struct ParentView: View {
                 ChangeConfirmation()
                 if let detail = page.value { actions(detail) }
             }
+            // The tab bar appears in the same place.
+            .opacity(isLeaving ? 0 : 1)
+            .animation(.default, value: isLeaving)
         }
         .sheet(item: $editor) { editor in
             switch editor {
