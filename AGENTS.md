@@ -4,7 +4,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, the local Open Food Facts copy is missing (only its API is used), and so is photo recognition. Reading expiry dates with the camera is new and has not been tried on real packages. `docs/design.md`, "Not built yet", lists what was put off.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, and photo recognition is missing. Reading expiry dates with the camera is new and has not been tried on real packages. `docs/design.md`, "Not built yet", lists what was put off.
 
 ## Commands
 
@@ -40,7 +40,7 @@ Ideas that shape the code in several places:
 - **Two product levels, in separate tables.** A parent product ("Canned tomatoes") holds the minimum, default location and expiry setting, but never a barcode or stock. A child product is a specific thing you can buy. Every child has exactly one parent, and a parent's total is the sum of its children.
 - **Stock changes are events.** Events are relative ("add 2", not "set to 5") and carry an id created on the phone, so resending is harmless and simultaneous changes both count. Undo adds a reversing event and never deletes history. The first version is online-only, but offline use is meant to build on this.
 - **Product data is merged when read.** Each source is converted to `ProductInfo`, where every field is optional, and the first source with a field wins: local edits, then Open Food Facts. Upstream records belong to a barcode and are never edited; local edits belong to a product and are never sent upstream.
-- **The Open Food Facts copy is disposable.** It lives in its own SQLite file (about 3 GB, all countries), separate from household data, and can be rebuilt at any time. Imports must stream to stay within the memory limit. The API is only a fallback and is rate limited.
+- **The Open Food Facts copy is disposable.** It lives in its own SQLite file (all countries), separate from household data, and can be rebuilt at any time. `offcopy.py` fills it in a process of its own, which the server starts every day. Imports must stream to stay within the memory limit. The API is only a fallback and is rate limited.
 - **The server is the OIDC client, not the app.** The app only ever sees Tinkeeper sessions. Users and identities are separate tables so that password login can be added later. OIDC groups decide who is an administrator, at each login; app sessions never have administrator rights.
 
 ## Conventions

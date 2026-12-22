@@ -73,6 +73,24 @@
 
 <section aria-labelledby="open-food-facts">
   <h2 id="open-food-facts">Open Food Facts</h2>
-  <p>The local copy is not built yet. Products are looked up with the Open Food Facts API, and what it finds is stored here: {{ record_count }} {{ "record" if record_count == 1 else "records" }}.</p>
+  {% macro time(when) %}<time datetime="{{ when.isoformat() }}">{{ when|local|full_date }}, {{ (when|local).strftime("%H:%M") }}</time>{% endmacro %}
+  {% if copy is none %}
+  <p>The local copy is switched off on this server (TINKEEPER_OPENFOODFACTS_COPY). Products are looked up with the Open Food Facts API.</p>
+  {% else %}
+  {% if copy.covered_until %}
+  <p>The local copy has {{ "{:,}".format(copy.count) }} products and all changes until {{ time(copy.covered_until) }}. It is updated every day.</p>
+  {% else %}
+  <p>There is no complete local copy yet{% if copy.count %}, only {{ "{:,}".format(copy.count) }} products{% endif %}. Until there is, other products are looked up with the Open Food Facts API.</p>
+  {% endif %}
+  {% if copy.is_running %}
+  <p role="status">{{ "Importing all products" if copy.is_full else "Importing the latest changes" }}{% if copy.percent is not none %}: {{ copy.percent }} %{% endif %}.</p>
+  {% else %}
+  {% if copy.error %}<p class="error">The last update failed. {{ copy.error }} It is tried again after {{ time(next_update(copy)) }}.</p>{% endif %}
+  <form method="post" action="/settings/open-food-facts/update">
+    <button class="soft">{{ "Update now" if copy.covered_until else "Import now" }}</button>
+  </form>
+  {% endif %}
+  {% endif %}
+  <p class="secondary">What is known about products that were scanned here is also kept separately: {{ record_count }} {{ "record" if record_count == 1 else "records" }}.</p>
 </section>
 {% endblock %}

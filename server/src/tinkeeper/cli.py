@@ -1,5 +1,6 @@
 import json
 import secrets
+import signal
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date
@@ -10,7 +11,7 @@ import typer
 import uvicorn
 from sqlalchemy import Connection, insert, select
 
-from tinkeeper import auth, demo
+from tinkeeper import auth, demo, offcopy
 from tinkeeper.app import build_app, create_app
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
@@ -39,6 +40,23 @@ def openapi(path: Annotated[Path, typer.Argument(help="File to write")]) -> None
 def migration(message: Annotated[str, typer.Argument(help="What changed")]) -> None:
     """Draft a migration from the changes in schema.py. Check it before use."""
     draft_migration(message)
+
+
+@app.command()
+def update_openfoodfacts() -> None:
+    """Update the local copy of Open Food Facts, or make it. The server does this by itself."""
+    # The server ends it this way when it stops.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
+    settings = Settings()
+    try:
+        offcopy.run_update(settings)
+    except offcopy.AlreadyRunning:
+        typer.echo("An update is running already", err=True)
+        raise typer.Exit(1) from None
+    except (offcopy.UpdateFailed, OSError) as error:
+        typer.echo(f"Open Food Facts: {error}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"Open Food Facts: {offcopy.read_status(settings).count} products")
 
 
 @app.command(name="demo")

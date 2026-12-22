@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from sqlalchemy import Connection
 
-from tinkeeper import admin, auth, presentation, stock
+from tinkeeper import admin, auth, offcopy, presentation, stock
 from tinkeeper.auth import DEV_ISSUER, SESSION_COOKIE, Identity, SignedIn, WebAdmin, WebSession
 from tinkeeper.clock import local, today
 from tinkeeper.config import Settings
@@ -35,6 +35,7 @@ DONE = {
     "location-added": "The location was added.",
     "location-renamed": "The location was renamed.",
     "location-deleted": "The location was deleted.",
+    "update-started": "The update was started. It can take a few minutes.",
     "sessions-ended": "All sessions of this user were ended.",
 }
 """Messages after a redirect. The address only holds the key, so nobody can make up others."""
@@ -399,6 +400,15 @@ def end_sessions(db: Db, session: WebAdmin, user_id: UUID) -> Response:
     return _done("sessions-ended")
 
 
+@router.post("/settings/open-food-facts/update", dependencies=FROM_THIS_SITE)
+def update_open_food_facts(request: Request, session: WebAdmin) -> Response:
+    updater = cast(offcopy.Updater | None, request.app.state.updater)
+    if updater is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The local copy is switched off.")
+    updater.request()
+    return _done("update-started")
+
+
 @dataclass(frozen=True)
 class _Problem:
     """Why a location was not changed, and what was typed, so that it can be corrected."""
@@ -434,6 +444,8 @@ def _settings_page(
         "users": admin.list_users(db),
         "admin_groups": sorted(settings.oidc_admin_groups),
         "dev_login": settings.dev_login,
+        "copy": offcopy.read_status(settings) if settings.openfoodfacts_copy else None,
+        "next_update": offcopy.next_update,
         "record_count": admin.count_source_records(db),
         "problem": problem,
         "done": done,

@@ -7,6 +7,7 @@ Settings are environment variables:
 | Name | Meaning |
 |---|---|
 | `TINKEEPER_DATA_DIR` | Where the databases and pictures are kept, `data` by default |
+| `TINKEEPER_OPENFOODFACTS_COPY` | `false` to only use the API of Open Food Facts. By default the server keeps a local copy in the data folder and updates it every day. The first import downloads 1.6 GB. The settings page shows its state, and `tinkeeper update-openfoodfacts` updates it by hand |
 | `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach. Its sessions end when the server starts without it |
 | `TINKEEPER_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | Pocket ID, or another OpenID Connect provider. The client has to allow the address `https://<server>/login/callback` |
 | `TINKEEPER_OIDC_NAME` | Its name on the login page, `Pocket ID` by default |

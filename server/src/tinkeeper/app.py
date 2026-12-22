@@ -1,4 +1,7 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import cast
 
 from fastapi import FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -7,12 +10,13 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from tinkeeper import auth
+from tinkeeper import auth, products
 from tinkeeper.config import Settings
 from tinkeeper.db import migrate, open_database
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.limits import LimitBody
 from tinkeeper.models import ErrorDetail, ErrorResponse
+from tinkeeper.offcopy import Updater
 from tinkeeper.oidc import Provider
 from tinkeeper.routes import api, web
 
@@ -25,15 +29,31 @@ def create_app(settings: Settings) -> FastAPI:
     app.state.settings = settings
     engine = app.state.engine = open_database(settings.database_path)
     app.state.oidc = Provider(settings) if settings.oidc_issuer else None
+
+    def refresh() -> None:
+        with engine.connect() as db:
+            products.refresh_records(db, settings)
+
+    app.state.updater = Updater(settings, refresh) if settings.openfoodfacts_copy else None
     if not settings.dev_login:
         with engine.connect() as db:
             auth.end_dev_sessions(db)
     return app
 
 
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    updater = cast(Updater | None, getattr(app.state, "updater", None))
+    if updater:
+        updater.start()
+    yield
+    if updater:
+        updater.stop()
+
+
 def build_app() -> FastAPI:
     """The routes alone, without settings or a database, to generate the API description."""
-    app = FastAPI(title="Tinkeeper", version="1")
+    app = FastAPI(title="Tinkeeper", version="1", lifespan=_lifespan)
     app.add_middleware(LimitBody, limit=1_000_000)
     app.include_router(api.router)
     app.include_router(web.router)

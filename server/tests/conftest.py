@@ -19,6 +19,11 @@ TODAY = date(2026, 12, 22)
 TOKEN = "app-token-of-the-demo-user"
 
 
+@pytest.fixture(autouse=True)
+def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_COPY", "false")
+
+
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings(data_dir=tmp_path, dev_login=True)

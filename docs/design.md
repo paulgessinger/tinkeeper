@@ -112,13 +112,15 @@ The server keeps its own copy of all products worldwide, in a separate SQLite fi
 
 Besides the fields for `ProductInfo`, it keeps ingredients, allergens, traces, additives, labels, serving size, Nutri-Score, NOVA group and the eight main nutrition values per 100 g. These are not used yet. The remaining columns of the export (mostly rare nutrients) are dropped; the complete file would be about 14 GB uncompressed.
 
-Expected size: about 3 GB for 5.0 million products, without pictures. This is an estimate from the first 100 MB of the export, not a full measurement. Lookups by barcode took 0.1 ms in a test copy with 1.8 million products.
+Measured on 22 December 2026 on a Mac: 1.7 GB for 4.8 million products, without pictures. The first import took 12 minutes and the import process needed up to 155 MB of memory, besides the server itself. Reading one product takes about 1 ms.
 
-- **Records in use** are also kept in the household database, so that the stock keeps its names and sizes while the copy is missing or being rebuilt. They are refreshed from the copy after each update. Local edits still take priority.
-- **First import**: starts by itself when the server first runs, in the background. It reads the daily CSV export (1.6 GB compressed) as a stream so that memory use stays low. Until it finishes, lookups go to the API. In a test, the download ran at 1.9 MB/s, which makes about 14 minutes; processing adds little. A repeated full import updates the existing file in batches, so it does not need space for a second copy.
-- **Updates**: the daily change files (about 50 MB each, kept for about two weeks). If the server was off for longer than that, it imports the full export again.
-- **Barcodes not in the copy**: asked for from the API and added to the copy. "Not found" is remembered and tried again after 7 days. Errors and rate limiting are not remembered as "not found" and are retried with increasing delays.
-- **Control**: the web interface shows administrators the state of the copy and has an "Import now" button. Nothing has to be done there for normal use.
+- **Records in use** are also kept in the household database, so that the stock keeps its names and sizes while the copy is missing or being rebuilt. They are refreshed from the copy after each update. The copy has fewer fields than the API, so what only the API said is kept. Local edits still take priority.
+- **First import**: starts by itself when the server first runs, in the background. It reads the daily CSV export (1.6 GB compressed) as a stream so that memory use stays low. Until it finishes, lookups go to the API. If the connection breaks, the download goes on where it stopped. If the server stops, the import starts from the beginning. A repeated full import updates the existing file in batches, so it does not need space for a second copy.
+- **Names**: the export gives the English name where there is one, not the one in the package's own language. The API and the change files have both. The original is preferred as soon as it is known, so a product from the export can have an English name until it is changed upstream.
+- **Updates**: the daily change files (20 to 50 MB each, kept for about two weeks). If the server was off for longer than that, it imports the full export again.
+- **Running it**: the server starts an update every day, as a separate process. Only one runs at a time. After a failure it tries again after 10 minutes, then with growing delays up to a day. `TINKEEPER_OPENFOODFACTS_COPY=false` switches the copy off; `just serve` does that.
+- **Barcodes not in the copy**: asked for from the API and stored with the records in use. The copy gets them with the next changes. "Not found" is remembered and tried again after 7 days. Errors and rate limiting are not remembered as "not found" and are retried with increasing delays.
+- **Control**: the web interface shows administrators the state of the copy and has a button to import or update it now. Nothing has to be done there for normal use.
 - **Not in the Docker image**: it would be out of date at once, make the image much larger, and publishing the image would mean publishing the Open Food Facts data under its licence.
 - **Pictures**: fetched when a product is first used, in the small size, and stored on the server.
 
@@ -213,7 +215,6 @@ Put off by the owner on 22 December 2026, in no particular order:
 
 - **Docker image** for x86, and a check that the server stays within its memory limit in it.
 - **Deployment** to the home server. Until then the server runs on a Mac, reachable over Tailscale.
-- **Local copy of Open Food Facts** with its daily updates and the administrators' controls. Only the API is used so far.
 - **Photo recognition** for products that the lookup does not find.
 - **Package colours from the product picture.** The drawings use fixed colours.
 

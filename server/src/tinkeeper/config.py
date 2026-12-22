@@ -13,6 +13,9 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
 
+    # Keep a local copy of Open Food Facts (about 2 GB) and update it every day.
+    openfoodfacts_copy: bool = True
+
     dev_login: bool = False
     oidc_issuer: str | None = None
     # Shown on the button, as in "Sign in with Pocket ID".
@@ -29,6 +32,10 @@ class Settings(BaseSettings):
     @property
     def database_path(self) -> Path:
         return self.data_dir / "tinkeeper.sqlite3"
+
+    @property
+    def openfoodfacts_path(self) -> Path:
+        return self.data_dir / "openfoodfacts.sqlite3"
 
     @property
     def pictures_dir(self) -> Path:

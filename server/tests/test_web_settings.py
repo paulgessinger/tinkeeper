@@ -24,6 +24,7 @@ FORMS: list[tuple[str, dict[str, str]]] = [
     (f"/settings/locations/{FRIDGE}", {"name": "Attic"}),
     (f"/settings/locations/{FRIDGE}/delete", {}),
     (f"/settings/users/{USER_ID}/end-sessions", {}),
+    ("/settings/open-food-facts/update", {}),
 ]
 
 
@@ -297,6 +298,6 @@ def test_administrator_groups(
 
 def test_open_food_facts(admin: TestClient) -> None:
     page = admin.get("/settings").text
-    assert "local copy is not built yet" in page
-    assert "stored here: 0 records" in page
+    assert "local copy is switched off" in page
+    assert "0 records" in page
     assert "Import now" not in page

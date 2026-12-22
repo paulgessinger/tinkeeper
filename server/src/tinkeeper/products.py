@@ -10,7 +10,7 @@ from uuid import UUID
 from sqlalchemy import JSON, Connection, Row, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
-from tinkeeper import openfoodfacts
+from tinkeeper import offcopy, openfoodfacts
 from tinkeeper.barcodes import is_shop_internal, normalise
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
@@ -255,6 +255,9 @@ def look_up(db: Connection, settings: Settings, code: str) -> BarcodeLookup:
         return known
 
     record = _record(db, code)
+    if (record is None or record.payload is None) and (copied := _copied(db, settings, code)):
+        _store_copied(db, {code: copied})
+        record = _record(db, code)
     if record is None or now() - record.fetched_at >= (
         NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME
     ):
@@ -309,10 +312,46 @@ def _record(db: Connection, code: str) -> Row[Any] | None:
     ).one_or_none()
 
 
+def _copied(db: Connection, settings: Settings, code: str) -> dict[str, Any] | None:
+    db.rollback()  # As in _ask: the copy can be busy
+    return offcopy.find(settings, [code]).get(code)
+
+
+def refresh_records(db: Connection, settings: Settings) -> None:
+    """Take over what has changed in the local copy of Open Food Facts."""
+    this_source = source_records.c.source == openfoodfacts.SOURCE
+    codes = db.scalars(select(source_records.c.code).where(this_source)).all()
+    db.rollback()
+    _store_copied(db, offcopy.find(settings, codes))
+
+
+def _store_copied(db: Connection, payloads: Mapping[str, dict[str, Any]]) -> None:
+    """The copy has fewer fields than the API, so what only the API said is kept."""
+    this_source = source_records.c.source == openfoodfacts.SOURCE
+    with transaction(db):
+        for code, payload in payloads.items():
+            record = _record(db, code)
+            if record is None:
+                db.execute(
+                    insert(source_records).values(
+                        source=openfoodfacts.SOURCE, code=code, payload=payload, fetched_at=now()
+                    )
+                )
+            else:
+                db.execute(
+                    update(source_records)
+                    .where(this_source, source_records.c.code == code)
+                    .values(payload=(record.payload or {}) | payload, fetched_at=now())
+                )
+
+
 def _ask(db: Connection, code: str) -> None:
     """Ask Open Food Facts and store the answer."""
     db.rollback()  # Ends the snapshot, so that nothing is open while waiting
-    payload = openfoodfacts.client.fetch(code)
+    _store_record(db, code, openfoodfacts.client.fetch(code))
+
+
+def _store_record(db: Connection, code: str, payload: dict[str, Any] | None) -> None:
     values: dict[str, Any] = {"fetched_at": now()}
     # Something that has disappeared upstream is still the same product here, so an old
     # record is kept.
