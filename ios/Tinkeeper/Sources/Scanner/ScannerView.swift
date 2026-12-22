@@ -12,6 +12,7 @@ struct ScannerView: View {
     @State private var sortsBeforeLeaving = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// Sorting out opened over the scanner.
@@ -104,18 +105,34 @@ struct ScannerView: View {
             .padding(.top, 60)
             .padding(.bottom, 46)
         }
+        // Just above the list, within reach of the thumb.
         .overlay(alignment: .bottomTrailing) {
-            if camera.state == .running {
-                // Goes back in the place where it was opened.
-                roundButton(isTyping ? "Use the camera" : "Type a barcode", icon: isTyping ? "camera.fill" : "keyboard") {
-                    isTyping.toggle()
+            HStack(alignment: .bottom, spacing: 8) {
+                if showsField {
+                    BarcodeField(scanned: { code in
+                        isTyping = false
+                        session.scanned(code)
+                    }, isFocusedAtOnce: isTyping)
+                    .transition(.opacity)
                 }
-                    .padding(.trailing, 16).padding(.bottom, 50)
+                if camera.state == .running {
+                    // Goes back in the place where it was opened.
+                    roundButton(isTyping ? "Use the camera" : "Type a barcode", icon: isTyping ? "camera.fill" : "keyboard") {
+                        isTyping.toggle()
+                    }
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 50)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: isTyping)
         }
         .overlay(alignment: .bottom) {
-            ScanBadge(feedback: session.feedback).padding(.bottom, 52)
+            ScanBadge(feedback: session.feedback).padding(.bottom, showsField ? 106 : 52)
         }
+    }
+
+    private var showsField: Bool {
+        isTyping || camera.state == .missing || camera.state == .denied
     }
 
     @ViewBuilder private var middle: some View {
@@ -127,19 +144,15 @@ struct ScannerView: View {
                     Link("Open Settings", destination: settings)
                         .font(.headline).frame(minHeight: 44)
                 }
-                BarcodeField(scanned: session.scanned)
             }
             .foregroundStyle(.white)
         case .missing:
-            BarcodeField(scanned: session.scanned)
+            EmptyView()
         case .off, .starting, .running:
-            if isTyping {
-                BarcodeField(scanned: { code in
-                    isTyping = false
-                    session.scanned(code)
-                }, isFocusedAtOnce: true)
-            } else {
-                VStack(spacing: 12) {
+            ScanFrame().stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .frame(width: 170, height: 112)
+                .accessibilityHidden(true)
+                .overlay(alignment: .top) {
                     Text("Now the expiry date, or the next barcode")
                         .font(.subheadline.weight(.semibold))
                         .multilineTextAlignment(.center)
@@ -147,13 +160,14 @@ struct ScannerView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
                         .background(Color(hex: 0x1E2421).opacity(0.6), in: .capsule)
+                        .frame(width: 350)
+                        .fixedSize()
+                        .alignmentGuide(.top) { $0[.bottom] + 12 }
                         .opacity(session.awaitsDate ? 1 : 0)
                         .accessibilityHidden(!session.awaitsDate)
-                    ScanFrame().stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                        .frame(width: 170, height: 112)
-                        .accessibilityHidden(true)
                 }
-            }
+                .opacity(isTyping ? 0 : 1)
+                .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: isTyping)
         }
     }
 
@@ -385,6 +399,14 @@ private struct BarcodeField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if isWrong {
+                Text("This is not a complete barcode. Check the digits.")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(Color(hex: 0x1E2421).opacity(0.6), in: .capsule)
+            }
             HStack(spacing: 8) {
                 TextField("Type a barcode", text: $text)
                     .keyboardType(.numberPad)
@@ -392,23 +414,17 @@ private struct BarcodeField: View {
                     .focused($isFocused)
                     .onSubmit(send)
                     .padding(.horizontal, 16)
-                    .frame(minHeight: 48)
+                    .frame(minHeight: 44)
                     .background(Theme.background, in: .capsule)
                     .foregroundStyle(Theme.ink)
                     .accessibilityIdentifier("barcode-field")
                 Button("Look up", action: send)
                     .font(.headline)
                     .padding(.horizontal, 16)
-                    .frame(minHeight: 48)
+                    .frame(minHeight: 44)
                     .foregroundStyle(Theme.onTint)
                     .background(Theme.tint, in: .capsule)
                     .buttonStyle(.plain)
-            }
-            if isWrong {
-                Text("This is not a complete barcode. Check the digits.")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
             }
         }
         .onChange(of: text) { isWrong = false }
