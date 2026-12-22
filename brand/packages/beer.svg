@@ -1,8 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="31" viewBox="0 0 14 31">
+  <!-- Glass -->
   <path d="M4.6 2h4.8v6C9.4 10.6 13.5 9.4 13.5 14V28Q13.5 31 10.5 31h-7Q.5 31 .5 28V14C.5 9.4 4.6 10.6 4.6 8z" fill="#8f5423"/>
+  <rect x="4.6" y="5.2" width="4.8" height="1.5" fill="#f7e8c6" opacity=".85"/>
+  <!-- Label -->
+  <rect x=".5" y="16" width="13" height="10.4" fill="#f7e8c6"/>
+  <rect x=".5" y="16.6" width="13" height=".5" fill="#c8982f"/>
+  <rect x=".5" y="25.3" width="13" height=".5" fill="#c8982f"/>
+  <circle cx="7" cy="20.2" r="2.4" fill="#c8982f"/>
+  <circle cx="6.21" cy="19.34" r=".65" fill="#fff" opacity=".45"/>
+  <rect x="3.8" y="23.3" width="6.4" height="1.1" rx=".55" fill="#8f5423"/>
+  <!-- Light -->
+  <rect x="1.8" y="13.6" width="1.2" height="15" rx=".6" fill="#fff" opacity=".28"/>
+  <rect x="5.3" y="3.6" width=".8" height="4.8" rx=".4" fill="#fff" opacity=".35"/>
+  <path d="M8.3 3H9.4V8C9.4 10.6 13.5 9.4 13.5 14V28Q13.5 31 10.5 31H9.1Q11.3 30.4 11.3 28V14.6C11.3 11.2 8.3 11.4 8.3 8.4z" fill="#000" opacity=".14"/>
+  <!-- Cap -->
   <rect x="3.4" width="7.2" height="3" rx=".9" fill="#c8982f"/>
-  <rect x="3.4" y="2" width="7.2" height="1" fill="#000" opacity=".2"/>
-  <rect x="2" y="14.5" width="1.5" height="14" rx=".75" fill="#fff" opacity=".22"/>
-  <rect x=".5" y="17" width="13" height="9" fill="#f7e8c6"/>
-  <circle cx="7" cy="21.5" r="2.8" fill="#c8982f"/>
+  <path d="M4.1 1.5h.6v1.5h-.6zM5.4 1.5h.6v1.5h-.6zM6.7 1.5h.6v1.5h-.6zM8 1.5h.6v1.5h-.6zM9.3 1.5h.6v1.5h-.6z" fill="#000" opacity=".22"/>
+  <rect x="4.1" y=".4" width="5.8" height=".5" rx=".25" fill="#fff" opacity=".45"/>
 </svg>

@@ -1,9 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="44" viewBox="0 0 12 44">
+  <!-- Glass -->
   <path d="M4.2 3h3.6v9C7.8 14.6 11.5 12.9 11.5 17.5V41Q11.5 44 8.5 44h-5Q.5 44 .5 41V17.5C.5 12.9 4.2 14.6 4.2 12z" fill="#3f5538"/>
+  <!-- Label -->
+  <rect x=".5" y="23.6" width="11" height="14" fill="#f5ecd7"/>
+  <rect x=".5" y="24.2" width="11" height=".5" fill="#7c2338" opacity=".7"/>
+  <rect x=".5" y="36.5" width="11" height=".5" fill="#7c2338" opacity=".7"/>
+  <rect x="2.5" y="26.2" width="7" height="1.6" rx=".8" fill="#3f5538"/>
+  <rect x="3.6" y="28.7" width="4.8" height="1" rx=".5" fill="#3f5538" opacity=".6"/>
+  <circle cx="6" cy="33" r="2" fill="#7c2338"/>
+  <circle cx="5.34" cy="32.28" r=".54" fill="#fff" opacity=".45"/>
+  <!-- Light -->
+  <rect x="1.7" y="17.4" width="1.2" height="24" rx=".6" fill="#fff" opacity=".28"/>
+  <rect x="4.8" y="10.4" width=".7" height="2.8" rx=".35" fill="#fff" opacity=".35"/>
+  <path d="M6.9 10H7.8V12C7.8 14.6 11.5 12.9 11.5 17.5V41Q11.5 44 8.5 44H7.2Q9.4 43.4 9.4 41V18.2C9.4 14.8 6.9 15 6.9 12.2z" fill="#000" opacity=".16"/>
+  <!-- Capsule -->
   <rect x="3.8" width="4.4" height="10" rx=".9" fill="#7c2338"/>
-  <rect x="3.8" y="7.8" width="4.4" height="1" fill="#fff" opacity=".35"/>
-  <rect x="2" y="18" width="1.4" height="23" rx=".7" fill="#fff" opacity=".22"/>
-  <rect x=".5" y="24" width="11" height="13" fill="#f5ecd7"/>
-  <rect x="2.5" y="26.5" width="7" height="1.6" rx=".8" fill="#3f5538"/>
-  <circle cx="6" cy="32.5" r="2" fill="#7c2338"/>
+  <rect x="3.8" y="1.9" width="4.4" height=".4" fill="#000" opacity=".25"/>
+  <rect x="3.8" y="7.8" width="4.4" height=".9" fill="#fff" opacity=".4"/>
+  <rect x="4.4" y=".6" width=".7" height="8.8" rx=".35" fill="#fff" opacity=".35"/>
+  <path d="M7 0H7.3A.9 .9 0 0 1 8.2 .9V9.1A.9 .9 0 0 1 7.3 10H7z" fill="#000" opacity=".16"/>
 </svg>

@@ -1,14 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20">
+  <!-- Pots -->
   <path d="M1.1 2L11.9 2L10.5 20L2.5 20z" fill="#f6dcdd"/>
-  <path d="M2.1 15L10.9 15L10.8 16.4L2.2 16.4z" fill="#000" opacity=".14"/>
-  <rect x="0.5" width="12" height="3" rx="1" fill="#8e2b3e"/>
+  <path d="M3.1 15.6H4.4L4.7 19.4H3.4z" fill="#fff" opacity=".6"/>
+  <path d="M9.2 2H11.9L10.5 20H8.4z" fill="#000" opacity=".09"/>
+  <path d="M2.1 15L10.9 15L10.8 16.4L2.2 16.4z" fill="#000" opacity=".16"/>
+  <rect x=".5" width="12" height="3" rx="1" fill="#8e2b3e"/>
+  <rect x=".5" y="2.1" width="12" height=".9" rx=".45" fill="#000" opacity=".2"/>
+  <rect x="1.4" y=".45" width="10.2" height=".5" rx=".25" fill="#fff" opacity=".4"/>
   <path d="M14.6 2L25.4 2L24 20L16 20z" fill="#f6dcdd"/>
-  <path d="M15.6 15L24.4 15L24.3 16.4L15.7 16.4z" fill="#000" opacity=".14"/>
+  <path d="M16.6 15.6H17.9L18.2 19.4H16.9z" fill="#fff" opacity=".6"/>
+  <path d="M22.7 2H25.4L24 20H21.9z" fill="#000" opacity=".09"/>
+  <path d="M15.6 15L24.4 15L24.3 16.4L15.7 16.4z" fill="#000" opacity=".16"/>
   <rect x="14" width="12" height="3" rx="1" fill="#8e2b3e"/>
+  <rect x="14" y="2.1" width="12" height=".9" rx=".45" fill="#000" opacity=".2"/>
+  <rect x="14.9" y=".45" width="10.2" height=".5" rx=".25" fill="#fff" opacity=".4"/>
   <path d="M28.1 2L38.9 2L37.5 20L29.5 20z" fill="#f6dcdd"/>
-  <path d="M29.1 15L37.9 15L37.8 16.4L29.2 16.4z" fill="#000" opacity=".14"/>
+  <path d="M30.1 15.6H31.4L31.7 19.4H30.4z" fill="#fff" opacity=".6"/>
+  <path d="M36.2 2H38.9L37.5 20H35.4z" fill="#000" opacity=".09"/>
+  <path d="M29.1 15L37.9 15L37.8 16.4L29.2 16.4z" fill="#000" opacity=".16"/>
   <rect x="27.5" width="12" height="3" rx="1" fill="#8e2b3e"/>
+  <rect x="27.5" y="2.1" width="12" height=".9" rx=".45" fill="#000" opacity=".2"/>
+  <rect x="28.4" y=".45" width="10.2" height=".5" rx=".25" fill="#fff" opacity=".4"/>
+  <!-- Sleeve around them -->
   <rect y="5" width="40" height="10" rx="1" fill="#c8455a"/>
-  <rect x="12" y="7.5" width="16" height="5" rx="2.5" fill="#f6dcdd"/>
-  <rect x="15.5" y="9.1" width="9" height="1.8" rx=".9" fill="#8e2b3e"/>
+  <path d="M1 5H39A1 1 0 0 1 40 6V6.2H0V6A1 1 0 0 1 1 5z" fill="#fff" opacity=".25"/>
+  <rect y="13.6" width="40" height=".5" fill="#f6dcdd" opacity=".7"/>
+  <rect x="11.6" y="7.3" width="16.8" height="5" rx="2.5" fill="#f6dcdd"/>
+  <rect x="14.8" y="8.4" width="10.4" height="1.6" rx=".8" fill="#8e2b3e"/>
+  <rect x="17" y="10.7" width="6" height=".8" rx=".4" fill="#c8455a"/>
+  <circle cx="6.2" cy="9.8" r="2.7" fill="#f6dcdd"/>
+  <circle cx="6.2" cy="9.8" r="1.8" fill="#8e2b3e"/>
+  <circle cx="5.6" cy="9.2" r=".5" fill="#fff" opacity=".45"/>
+  <circle cx="33.8" cy="9.8" r="2.7" fill="#f6dcdd"/>
+  <circle cx="33.8" cy="9.8" r="1.8" fill="#8e2b3e"/>
+  <circle cx="33.2" cy="9.2" r=".5" fill="#fff" opacity=".45"/>
+  <rect x="1" y="6.2" width=".8" height="8" fill="#fff" opacity=".28"/>
+  <path d="M37.6 5H39A1 1 0 0 1 40 6V14A1 1 0 0 1 39 15H37.6z" fill="#000" opacity=".14"/>
 </svg>

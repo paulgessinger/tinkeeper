@@ -1,12 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="30" viewBox="0 0 12 30">
+  <!-- Lid -->
   <rect x=".5" width="11" height="7" rx="1.6" fill="#2a4c78"/>
-  <g fill="#fff" opacity=".55">
-    <circle cx="3.5" cy="2.3" r=".75"/>
-    <circle cx="6" cy="2.3" r=".75"/>
-    <circle cx="8.5" cy="2.3" r=".75"/>
+  <g fill="#fff" opacity=".6">
+    <circle cx="3.5" cy="2.1" r=".7"/>
+    <circle cx="6" cy="2.1" r=".7"/>
+    <circle cx="8.5" cy="2.1" r=".7"/>
   </g>
+  <path d="M1.6 3.9h.5v2.2h-.5zM3.05 3.9h.5v2.2h-.5zM4.5 3.9h.5v2.2h-.5zM5.95 3.9h.5v2.2h-.5zM7.4 3.9h.5v2.2h-.5zM8.85 3.9h.5v2.2h-.5zM10.3 3.9h.5v2.2h-.5z" fill="#fff" opacity=".22"/>
+  <path d="M9.4 0H9.9A1.6 1.6 0 0 1 11.5 1.6V6.5H9.4z" fill="#000" opacity=".16"/>
   <rect y="6.5" width="12" height="23.5" rx="2" fill="#3f6fa8"/>
-  <rect y="6.5" width="12" height="1.4" fill="#000" opacity=".16"/>
-  <rect y="14" width="12" height="10" fill="#f3f6fa"/>
-  <circle cx="6" cy="19" r="2.4" fill="#2a4c78"/>
+  <path d="M0 8.5A2 2 0 0 1 2 6.5H10A2 2 0 0 1 12 8.5V8.6H0z" fill="#000" opacity=".18"/>
+  <!-- Label -->
+  <rect x="2.8" y="10.4" width="6.4" height="1.6" rx=".8" fill="#f3f6fa"/>
+  <rect y="14" width="12" height="10.4" fill="#f3f6fa"/>
+  <rect y="14.5" width="12" height=".45" fill="#3f6fa8" opacity=".7"/>
+  <rect y="23.4" width="12" height=".45" fill="#3f6fa8" opacity=".7"/>
+  <circle cx="6" cy="18" r="2.2" fill="#2a4c78"/>
+  <circle cx="5.27" cy="17.21" r=".59" fill="#fff" opacity=".45"/>
+  <rect x="2.9" y="21.3" width="6.2" height="1.1" rx=".55" fill="#2a4c78" opacity=".75"/>
+  <rect x="3.3" y="26.4" width="5.4" height="1" rx=".5" fill="#f3f6fa" opacity=".75"/>
+  <!-- Light -->
+  <rect x="1.2" y="9" width="1.1" height="19" rx=".55" fill="#fff" opacity=".32"/>
+  <path d="M9.6 6.5H10A2 2 0 0 1 12 8.5V28A2 2 0 0 1 10 30H9.6z" fill="#000" opacity=".12"/>
 </svg>

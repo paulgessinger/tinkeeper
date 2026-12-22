@@ -1,7 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="13" viewBox="0 0 16 13">
   <path d="M2.5 0h11L16 4v9H0V4z" fill="#e9c55c"/>
-  <path d="M2.5 0h11L16 4H0z" fill="#fff" opacity=".35"/>
+  <!-- Folded foil -->
+  <path d="M2.5 0h11L16 4H0z" fill="#fff" opacity=".32"/>
+  <path d="M3.4 .7H6L4.8 3.3H1.8z" fill="#fff" opacity=".4"/>
   <path d="M0 4l4 4.5L0 13zM16 4l-4 4.5 4 4.5z" fill="#000" opacity=".16"/>
-  <circle cx="8" cy="8.5" r="3" fill="#fff6d8"/>
-  <circle cx="8" cy="8.5" r="1.5" fill="#2f5d9a"/>
+  <path d="M0 4L4 8.5L0 13" fill="none" stroke="#fff" stroke-width=".4" opacity=".45"/>
+  <path d="M0 4H16V4.5H0z" fill="#000" opacity=".14"/>
+  <path d="M4.4 5.4l1 .9M11.6 5.4l-1 .9M4.4 11.9l1-.9M11.6 11.9l-1-.9M8 .9V3.1M10.6 .9l.5 2.2" fill="none" stroke="#000" stroke-width=".4" stroke-linecap="round" opacity=".18"/>
+  <path d="M0 12.2H16V13H0z" fill="#000" opacity=".12"/>
+  <!-- Label -->
+  <circle cx="8" cy="8.6" r="3" fill="#fff6d8"/>
+  <circle cx="8" cy="8.6" r="2.5" fill="none" stroke="#2f5d9a" stroke-width=".35" opacity=".7"/>
+  <circle cx="8" cy="8.6" r="1.6" fill="#2f5d9a"/>
+  <circle cx="7.47" cy="8.02" r=".43" fill="#fff" opacity=".45"/>
 </svg>

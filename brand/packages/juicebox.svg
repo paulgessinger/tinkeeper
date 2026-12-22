@@ -1,7 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="30" viewBox="0 0 18 30">
+  <!-- Straw -->
   <path d="M11.5 9V3.5L16.5 1.2" fill="none" stroke="#c7432f" stroke-width="1.8"/>
+  <path d="M10.6 4.8h1.8M10.6 5.7h1.8M10.6 6.6h1.8" fill="none" stroke="#000" stroke-width=".4" opacity=".28"/>
+  <path d="M11.1 8V3.4L16.2 1" fill="none" stroke="#fff" stroke-width=".4" opacity=".45"/>
   <rect y="8" width="18" height="22" rx="1" fill="#7fb04a"/>
-  <rect y="8" width="18" height="2.6" rx="1" fill="#000" opacity=".14"/>
-  <rect y="14.5" width="18" height="11" fill="#f8f8e2"/>
-  <circle cx="9" cy="20" r="3.3" fill="#c7432f"/>
+  <!-- Top -->
+  <path d="M0 9A1 1 0 0 1 1 8H17A1 1 0 0 1 18 9V10.6H0z" fill="#000" opacity=".16"/>
+  <rect x=".8" y="8.3" width="16.4" height=".5" rx=".25" fill="#fff" opacity=".4"/>
+  <ellipse cx="11.5" cy="9.3" rx="1.5" ry=".6" fill="#000" opacity=".3"/>
+  <!-- Label -->
+  <rect x="3" y="11.7" width="9.4" height="1.7" rx=".85" fill="#f8f8e2"/>
+  <rect y="14.8" width="18" height="11" fill="#f8f8e2"/>
+  <rect y="15.4" width="18" height=".5" fill="#7fb04a" opacity=".8"/>
+  <rect y="24.7" width="18" height=".5" fill="#7fb04a" opacity=".8"/>
+  <circle cx="8.4" cy="21" r="2.8" fill="#c7432f"/>
+  <path d="M8.4 18.5C8.5 17.1 9.6 16.5 11.3 16.7C11.1 18.1 10 18.8 8.4 18.5z" fill="#7fb04a"/>
+  <circle cx="7.48" cy="19.99" r=".76" fill="#fff" opacity=".45"/>
+  <rect x="3" y="27.2" width="6.6" height="1.1" rx=".55" fill="#f8f8e2" opacity=".85"/>
+  <!-- Light -->
+  <rect x=".9" y="11.2" width=".8" height="17.8" fill="#fff" opacity=".28"/>
+  <path d="M15 8H17A1 1 0 0 1 18 9V29A1 1 0 0 1 17 30H15z" fill="#000" opacity=".12"/>
 </svg>

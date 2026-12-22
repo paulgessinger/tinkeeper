@@ -1,9 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="30" height="18" viewBox="0 0 30 18">
   <path d="M0 18h30V3z" fill="#f2c64e"/>
-  <path d="M27.5 4.25L30 3v15h-2.5z" fill="#c0392b"/>
+  <!-- Holes -->
   <g fill="#d9a42e">
     <circle cx="20" cy="13.2" r="2"/>
     <circle cx="24.3" cy="9.3" r="1.4"/>
-    <circle cx="13.5" cy="15.6" r="1.1"/>
+    <circle cx="13.5" cy="15.2" r="1.1"/>
+    <circle cx="16.7" cy="11.6" r=".8"/>
+    <circle cx="24.6" cy="14.9" r=".8"/>
+    <circle cx="9" cy="16" r=".6"/>
   </g>
+  <g fill="#000" opacity=".16">
+    <path d="M18 13.2A2 2 0 0 1 22 13.2A2.5 2.5 0 0 0 18 13.2z"/>
+    <path d="M22.9 9.3A1.4 1.4 0 0 1 25.7 9.3A1.75 1.75 0 0 0 22.9 9.3z"/>
+    <path d="M12.4 15.2A1.1 1.1 0 0 1 14.6 15.2A1.38 1.38 0 0 0 12.4 15.2z"/>
+    <path d="M15.9 11.6A.8 .8 0 0 1 17.5 11.6A1 1 0 0 0 15.9 11.6z"/>
+    <path d="M23.8 14.9A.8 .8 0 0 1 25.4 14.9A1 1 0 0 0 23.8 14.9z"/>
+    <path d="M8.4 16A.6 .6 0 0 1 9.6 16A.75 .75 0 0 0 8.4 16z"/>
+  </g>
+  <!-- Light on the top edge, shade at the bottom -->
+  <path d="M0 18L27.5 4.25V5.5L2.5 18z" fill="#fff" opacity=".4"/>
+  <path d="M2.5 18L4.7 16.9H27.5V18z" fill="#000" opacity=".1"/>
+  <!-- Rind -->
+  <path d="M27.5 4.25L30 3v15h-2.5z" fill="#c0392b"/>
+  <path d="M27.5 4.25L28.1 3.95V18H27.5z" fill="#fff" opacity=".3"/>
+  <path d="M29.2 3.4L30 3V18H29.2z" fill="#000" opacity=".18"/>
 </svg>

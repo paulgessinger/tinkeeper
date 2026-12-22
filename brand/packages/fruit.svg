@@ -1,6 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="21" height="24" viewBox="0 0 21 24">
+  <!-- Leaf -->
   <path d="M10.5 7C11.5 2.5 14.5 .5 19 .5C18.5 5 15.5 7.5 10.5 7Z" fill="#6f9a45"/>
+  <path d="M10.5 7C11.5 2.5 14.5 .5 19 .5C15.6 2.2 12.6 4.4 10.5 7z" fill="#fff" opacity=".22"/>
+  <path d="M11.4 6.3C13.4 4.4 15.4 2.8 17.6 1.5" fill="none" stroke="#000" stroke-width=".5" stroke-linecap="round" opacity=".25"/>
   <path d="M10.5 7.5C5.5 4.5 0 7.5 0 14C0 19.5 3.5 24 7 24C8.5 24 9.3 23.4 10.5 23.4C11.7 23.4 12.5 24 14 24C17.5 24 21 19.5 21 14C21 7.5 15.5 4.5 10.5 7.5Z" fill="#c5382f"/>
+  <!-- Light -->
+  <path d="M17.63 7.19C19.63 8.38 21 10.75 21 14C21 19.5 17.5 24 14 24C12.5 24 11.7 23.4 10.5 23.4C15.8 21.8 19.2 15.5 17.63 7.19z" fill="#000" opacity=".13"/>
+  <path d="M7 7.6C8.6 9.6 12.4 9.6 14 7.6C12.8 6.8 11.5 6.9 10.5 7.5C9.5 6.9 8.2 6.8 7 7.6z" fill="#000" opacity=".18"/>
+  <path d="M3 14.5C3 11.8 4.2 10 6 9.3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity=".45"/>
+  <circle cx="3.5" cy="17.2" r=".75" fill="#fff" opacity=".4"/>
+  <g fill="#fff" opacity=".4">
+    <circle cx="8" cy="13" r=".35"/>
+    <circle cx="11.8" cy="12.2" r=".3"/>
+    <circle cx="14.8" cy="13.8" r=".35"/>
+    <circle cx="10.2" cy="16.4" r=".35"/>
+    <circle cx="6.8" cy="18.6" r=".3"/>
+    <circle cx="13.4" cy="18.2" r=".35"/>
+    <circle cx="9.6" cy="20.6" r=".3"/>
+  </g>
+  <!-- Stem -->
   <path d="M10.5 9.5C10.5 6.5 9.8 4.5 8.2 2.8" fill="none" stroke="#6b4a2e" stroke-width="1.6" stroke-linecap="round"/>
-  <path d="M3 14.5C3 11.8 4.2 10 6 9.3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity=".4"/>
+  <path d="M10 7C9.7 5.4 9.1 4.2 8.2 3" fill="none" stroke="#fff" stroke-width=".4" stroke-linecap="round" opacity=".4"/>
 </svg>
