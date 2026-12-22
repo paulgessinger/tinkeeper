@@ -29,7 +29,7 @@ private struct MainView: View {
     }
 
     var body: some View {
-        TabView(selection: selection) {
+        TabView(selection: $page) {
             Tab("Stock", systemImage: "square.stack.3d.up", value: .stock) {
                 StockView(api: api, onOpenInbox: { isSorting = true })
             }
@@ -43,6 +43,13 @@ private struct MainView: View {
                 Color.clear
             }
         }
+        // The scan button opens the scanner over the current page instead of becoming one. The tab bar has
+        // switched by then, so the page has to change and go back. Refusing the change would leave it there.
+        .onChange(of: page) { old, new in
+            guard new == .scan else { return }
+            isScanning = true
+            page = old
+        }
         .environment(changes)
         .stockChangeProblem(changes)
         .fullScreenCover(isPresented: $isScanning) {
@@ -54,13 +61,6 @@ private struct MainView: View {
             model.stockChanged()
         } content: {
             InboxView(api: api)
-        }
-    }
-
-    /// The scan button opens the scanner over the current page instead of becoming one.
-    private var selection: Binding<Page> {
-        Binding { page } set: { new in
-            if new == .scan { isScanning = true } else { page = new }
         }
     }
 }
