@@ -11,7 +11,9 @@ nonisolated struct Size: Codable, Hashable {
 }
 
 nonisolated enum PackageShape: String, Codable, CaseIterable {
-    case tin, can, jar, bottle, carton, box, bag, pouch, tub, tube, shaker, tray, punnet, bar, loaf, wedge, net, other
+    case tin, can, jar, bottle, carton, box, bag, pouch, tub, tube, shaker, tray, punnet, bar, loaf, wedge, net, block,
+        pack, cone, jug, bunch, fruit, head, clamshell, sausage, wine, beer, crate, multipack, portion, foil, babyjar,
+        bucket, sack, cup, canister, squeeze, oiltin, juicebox, jerrycan, other
 
     /// A newer server may know more shapes.
     init(from decoder: any Decoder) throws {
