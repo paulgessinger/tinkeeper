@@ -209,18 +209,28 @@ Login, a read-only list of stock with search, and a page for each parent product
 
 The Shelf look needs a shape for each product. About forty shapes cover most food, from tins, jars, bottles and boxes to fresh produce, fridge packs and drinks; `PackageShape` in `server/src/tinkeeper/models.py` lists them, plus a plain fallback. The shape is guessed from Open Food Facts packaging and category data and can be changed. The colour comes from the product picture.
 
-## Not built yet
+## Next steps
 
-Put off by the owner on 22 December 2026, in no particular order:
+### Requested
+
+On hold until there is a proof of concept of the Android app:
+
+- **Adding a new product from its parent's page.** The + there only offers known products. Proposed: a "New product…" row that either opens the scanner or the form without a barcode, with the parent already chosen. The form is also missing for food without any barcode; it only opens after a shop's own barcode was scanned.
+- **Counting what is in a package, such as eggs.** Wanted: "always 12 eggs", whether that is one box of 12 or two of 6. Today a box counts as one item, so a minimum can only be a number of boxes. Proposed: pieces as a third kind of size, next to weight and volume. A product then holds "6 pieces", the parent shows "2 at home, 18 pieces", and a minimum can be "12 pieces". It follows the rules for amounts: products without a known number are left out, and the page says so. Boxes are still put in and taken out whole, because partly used items are not tracked. Open: whether single eggs should be taken out too, which would change that decision, and whether the unit can have a name ("eggs").
+
+### Put off
+
+By the owner on 22 December 2026, in no particular order:
 
 - **Docker image** for x86, and a check that the server stays within its memory limit in it.
 - **Deployment** to the home server. Until then the server runs on a Mac, reachable over Tailscale.
 - **Photo recognition** for products that the lookup does not find.
 - **Package colours from the product picture.** The drawings use fixed colours.
 
-Also described above or worth doing, but not built:
+### Other ideas
 
-- Adding a product that is new from its parent's page. The + there only offers known products. Proposed: a "New product…" row that either opens the scanner or the form without a barcode, with the parent already chosen. The form is also missing for food without any barcode; it only opens after a shop's own barcode was scanned. On hold until there is a proof of concept of the Android app.
+Described above or worth doing, but not built:
+
 - Offering to rename a parent when a second product joins it.
 - Offline use.
 - Trying the app with VoiceOver and with Reduce Motion.
