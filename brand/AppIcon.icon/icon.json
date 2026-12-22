@@ -1,0 +1,131 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.08235,0.41961,0.32549,1.00000",
+          "srgb:0.04314,0.28235,0.21961,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.07059,0.21961,0.17647,1.00000",
+          "srgb:0.02745,0.09412,0.07059,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "face.svg",
+          "name": "Face"
+        },
+        {
+          "glass": false,
+          "image-name": "cheeks.svg",
+          "name": "Cheeks"
+        },
+        {
+          "glass": true,
+          "image-name": "label.svg",
+          "name": "Label"
+        }
+      ],
+      "name": "Face",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.25
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "rims.svg",
+          "name": "Rims"
+        },
+        {
+          "glass": false,
+          "image-name": "band.svg",
+          "name": "Band"
+        },
+        {
+          "glass": true,
+          "image-name": "can.svg",
+          "name": "Can"
+        }
+      ],
+      "name": "Tin",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      },
+      "lighting": "individual"
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "plank.svg",
+          "name": "Plank"
+        }
+      ],
+      "name": "Shelf",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.3
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "jar.svg",
+          "name": "Jar"
+        },
+        {
+          "glass": true,
+          "image-name": "small-tin.svg",
+          "name": "Small tin"
+        }
+      ],
+      "name": "Neighbours",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.3
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.35
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}
