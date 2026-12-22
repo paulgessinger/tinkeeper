@@ -13,6 +13,7 @@ from tinkeeper.db import migrate, open_database
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.limits import LimitBody
 from tinkeeper.models import ErrorDetail, ErrorResponse
+from tinkeeper.oidc import Provider
 from tinkeeper.routes import api, web
 
 
@@ -23,6 +24,7 @@ def create_app(settings: Settings) -> FastAPI:
     app = build_app()
     app.state.settings = settings
     engine = app.state.engine = open_database(settings.database_path)
+    app.state.oidc = Provider(settings) if settings.oidc_issuer else None
     if not settings.dev_login:
         with engine.connect() as db:
             auth.end_dev_sessions(db)

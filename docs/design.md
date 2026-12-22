@@ -175,6 +175,8 @@ The server, not the app, is the OIDC client. The app opens the server's login pa
 
 Users and login methods are separate tables: a user has one or more identities, each identified by issuer and subject. The app only ever sees Tinkeeper sessions, so password login would be a second identity type and a form on the login page. The app would not change.
 
+On the web the login page has a button, so that signing out does not sign in again at once. From the app it goes straight to Pocket ID.
+
 An account is created at first login. Who may log in is controlled in Pocket ID by limiting the client to a user group.
 
 ### Administrators

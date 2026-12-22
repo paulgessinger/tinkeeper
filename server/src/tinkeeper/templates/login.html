@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Sign in – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Sign in</h1>
+{% if message %}<p class="error" role="alert">{{ message }}</p>{% endif %}
+<p><a class="button" href="/login/start{{ query }}">Sign in with {{ provider }}</a></p>
+{% endblock %}

@@ -15,6 +15,8 @@ class Settings(BaseSettings):
 
     dev_login: bool = False
     oidc_issuer: str | None = None
+    # Shown on the button, as in "Sign in with Pocket ID".
+    oidc_name: str = "Pocket ID"
     oidc_client_id: str | None = None
     oidc_client_secret: SecretStr | None = None
     # Names of the OIDC groups whose members are administrators, as a JSON list.

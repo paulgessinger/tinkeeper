@@ -10,3 +10,4 @@ ios/Tinkeeper/Info.plist
 ios/build/
 DerivedData/
 xcuserdata/
+.env

@@ -10,6 +10,11 @@ default:
 serve *args:
   TINKEEPER_DEV_LOGIN=true uv run tinkeeper serve {{args}}
 
+# Run the server with the settings in server/.env, such as those for Pocket ID.
+[working-directory: 'server']
+serve-env *args:
+  uv run --env-file .env tinkeeper serve {{args}}
+
 # Fill an empty database with the stock from the mockups.
 [working-directory: 'server']
 demo:

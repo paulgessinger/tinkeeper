@@ -8,7 +8,17 @@ Settings are environment variables:
 |---|---|
 | `TINKEEPER_DATA_DIR` | Where the databases and pictures are kept, `data` by default |
 | `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach. Its sessions end when the server starts without it |
-| `TINKEEPER_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | Pocket ID, not used yet |
+| `TINKEEPER_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | Pocket ID, or another OpenID Connect provider. The client has to allow the address `https://<server>/login/callback` |
+| `TINKEEPER_OIDC_NAME` | Its name on the login page, `Pocket ID` by default |
 | `TINKEEPER_OIDC_ADMIN_GROUPS` | Groups whose members are administrators, as a JSON list such as `["admins"]` |
 | `TZ` | Time zone for dates on the web pages and for what expires soon |
 | `FORWARDED_ALLOW_IPS` | Read by uvicorn: address of the HTTPS proxy in front of the server, needed for secure cookies unless it is 127.0.0.1 |
+
+## Pocket ID
+
+Create a client in Pocket ID with the callback address above, not public, and limit it to the group of people who may sign in. Put the settings into `server/.env`, which git ignores, and run `just serve-env`:
+
+    TINKEEPER_OIDC_ISSUER=https://id.example.org
+    TINKEEPER_OIDC_CLIENT_ID=…
+    TINKEEPER_OIDC_CLIENT_SECRET=…
+    TINKEEPER_OIDC_ADMIN_GROUPS=["admins"]

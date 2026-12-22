@@ -20,9 +20,13 @@ from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import LocationCreate, Package, PackageShape, Product
+from tinkeeper.oidc import LoginAttempt, Oidc
 from tinkeeper.schema import events
 
 APP_CALLBACK = "tinkeeper://login"
+
+LOGIN_COOKIE = "tinkeeper_login"
+LOGIN_LIFETIME = 600
 
 HISTORY_PAGE = 50
 LATEST_CHANGES = 5
@@ -142,7 +146,83 @@ def finish_login(
 
 @router.get("/login")
 def login_page(request: Request, settings: AppSettings, target: LoginTarget) -> Response:
-    return _login_problem(request, settings, target) or _dev_login_page(request)
+    if problem := _login_problem(request, settings, target):
+        return problem
+    if settings.dev_login:
+        return _dev_login_page(request)
+    if target is not None:
+        # The app has its own button, so nobody has to press another one.
+        return RedirectResponse(f"/login/start?{request.url.query}", status.HTTP_303_SEE_OTHER)
+    return _login_page(request, settings)
+
+
+@router.get("/login/start")
+def start_login(
+    request: Request, settings: AppSettings, oidc: Oidc, target: LoginTarget
+) -> Response:
+    if problem := _login_problem(request, settings, target):
+        return problem
+    if oidc is None:
+        return RedirectResponse("/login", status.HTTP_303_SEE_OTHER)
+    if isinstance(target, AppLogin):
+        attempt = LoginAttempt.new(target.state, target.code_challenge)
+    else:
+        attempt = LoginAttempt.new()
+    try:
+        url = oidc.login_url(attempt, _callback(request))
+    except TinkeeperError:
+        message = f"{settings.oidc_name} cannot be reached at the moment."
+        return _login_page(request, settings, message, attempt, 503)
+    response = RedirectResponse(url, status.HTTP_303_SEE_OTHER, {"Cache-Control": "no-store"})
+    response.set_cookie(
+        LOGIN_COOKIE,
+        attempt.to_cookie(),
+        max_age=LOGIN_LIFETIME,
+        path="/login",
+        httponly=True,
+        # Not strict, or it would be missing when the provider sends the browser back.
+        samesite="lax",
+        secure=request.url.scheme != "http",
+    )
+    return response
+
+
+@router.get("/login/callback")
+def oidc_callback(request: Request, db: Db, settings: AppSettings, oidc: Oidc) -> Response:
+    if oidc is None:
+        return RedirectResponse("/login", status.HTTP_303_SEE_OTHER)
+    query = request.query_params
+    attempt = LoginAttempt.from_cookie(request.cookies.get(LOGIN_COOKIE, ""))
+    if attempt is None:
+        response = _login_page(request, settings, "This took too long. Please sign in again.")
+    elif query.get("error") == "access_denied":
+        response = _login_page(request, settings, "You were not signed in.", attempt)
+    else:
+        try:
+            identity = oidc.finish(
+                attempt,
+                query.get("state", ""),
+                query.get("code", ""),
+                query.get("iss"),
+                _callback(request),
+            )
+        except TinkeeperError as error:
+            response = _login_page(request, settings, error.message, attempt)
+        else:
+            response = finish_login(request, db, settings, _app_login(attempt), identity)
+    response.delete_cookie(LOGIN_COOKIE, path="/login", httponly=True, samesite="lax")
+    return response
+
+
+def _app_login(attempt: LoginAttempt) -> AppLogin | None:
+    if attempt.app_state is None or attempt.app_challenge is None:
+        return None
+    return AppLogin(attempt.app_state, attempt.app_challenge)
+
+
+def _callback(request: Request) -> str:
+    """Has to be allowed at the provider, which also protects against a forged host."""
+    return str(request.url_for("oidc_callback"))
 
 
 @router.post("/login", dependencies=FROM_THIS_SITE)
@@ -156,6 +236,8 @@ def dev_login(
 ) -> Response:
     if problem := _login_problem(request, settings, target):
         return problem
+    if not settings.dev_login:
+        raise HTTPException(status.HTTP_405_METHOD_NOT_ALLOWED, "This login is switched off")
     assert not isinstance(target, InvalidLogin)
     name = name.strip()
     if not 1 <= len(name) <= 200:
@@ -397,13 +479,33 @@ def error_page(request: Request, status_code: int, message: str) -> Response:
 def _login_problem(
     request: Request, settings: Settings, target: AppLogin | InvalidLogin | None
 ) -> Response | None:
-    if not settings.dev_login:
+    if not settings.dev_login and settings.oidc_issuer is None:
         message = "Login is not configured on this server."
         return _page(request, "message.html", {"message": message}, 503)
     if isinstance(target, InvalidLogin):
         message = "This login link is not valid. Start again from the app."
         return _page(request, "message.html", {"message": message}, 400)
     return None
+
+
+def _login_page(
+    request: Request,
+    settings: Settings,
+    message: str | None = None,
+    attempt: LoginAttempt | None = None,
+    status_code: int | None = None,
+) -> Response:
+    """With a message if signing in did not work. Trying again still leads back to the app."""
+    app = _app_login(attempt) if attempt else None
+    query = (
+        {"client": "app", "state": app.state, "code_challenge": app.code_challenge} if app else {}
+    )
+    context: dict[str, object] = {
+        "message": message,
+        "provider": settings.oidc_name,
+        "query": f"?{urlencode(query)}" if query else "",
+    }
+    return _page(request, "login.html", context, status_code or (400 if message else 200))
 
 
 def _dev_login_page(request: Request, error: str | None = None) -> Response:
