@@ -457,9 +457,17 @@ def test_size(value: float, unit: SizeUnit, expected: str) -> None:
 
 def test_drawings_are_up_to_date() -> None:
     """Otherwise run `just drawings`."""
+    number = re.compile(r"-?\d+(?:\.\d+)?")
+
+    def numbers(text: str) -> list[float]:
+        return [float(found) for found in number.findall(text)]
+
     script = runpy.run_path(str(REPOSITORY / "brand/packages.py"))
     for file, text in script["outputs"]().items():
-        assert file.read_text("utf-8") == text, file.name
+        written = file.read_text("utf-8")
+        assert number.sub("0", written) == number.sub("0", text), file.name
+        # The last digit differs between systems, which calculate arcs a little differently.
+        assert numbers(written) == pytest.approx(numbers(text), rel=0, abs=0.011), file.name
 
 
 @pytest.mark.parametrize(
