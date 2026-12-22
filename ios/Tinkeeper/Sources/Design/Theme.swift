@@ -20,8 +20,9 @@ enum Theme {
     /// Outlines of what is missing.
     static let ghost = color(light: 0x7D8A84, dark: 0x82908A)
 
-    private static func color(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
+    /// SwiftUI also resolves colours outside the main actor, while it draws animations.
+    nonisolated private static func color(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { @Sendable traits in
             UIColor(Color(hex: traits.userInterfaceStyle == .dark ? dark : light))
         })
     }
