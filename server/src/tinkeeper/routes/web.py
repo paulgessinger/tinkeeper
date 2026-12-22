@@ -1,26 +1,63 @@
-"""Web pages: signing in and out. The pages for the stock are still to be written."""
+"""Web pages: signing in and out, the stock for everyone, and settings for administrators."""
 
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any, cast
 from urllib.parse import urlencode, urlsplit
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 from sqlalchemy import Connection
 
-from tinkeeper import auth
-from tinkeeper.auth import SESSION_COOKIE, Identity
+from tinkeeper import admin, auth, presentation, stock
+from tinkeeper.auth import SESSION_COOKIE, Identity, SignedIn, WebAdmin, WebSession
 from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
-from tinkeeper.errors import TinkeeperError
+from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.models import LocationCreate, Package, PackageShape, Product
+from tinkeeper.schema import events
 
 APP_CALLBACK = "tinkeeper://login"
 DEV_ISSUER = "dev"
 
+HISTORY_PAGE = 50
+LATEST_CHANGES = 5
+
+DONE = {
+    "location-added": "The location was added.",
+    "location-renamed": "The location was renamed.",
+    "location-deleted": "The location was deleted.",
+    "sessions-ended": "All sessions of this user were ended.",
+}
+"""Messages after a redirect. The address only holds the key, so nobody can make up others."""
+
+ICONS = Path(__file__).parents[1] / "static" / "root"
+"""Copies of ``brand/web``."""
+ICON_TYPES = {
+    "apple-touch-icon.png": "image/png",
+    "favicon-32.png": "image/png",
+    "favicon.ico": "image/vnd.microsoft.icon",
+    "favicon.svg": "image/svg+xml",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+    "icon-maskable-512.png": "image/png",
+    "manifest.webmanifest": "application/manifest+json",
+}
+
 templates = Jinja2Templates(directory=Path(__file__).parents[1] / "templates")
+cast(dict[str, Any], templates.env.filters).update(
+    day=presentation.day,
+    past_day=presentation.past_day,
+    full_date=presentation.full_date,
+    local=presentation.local,
+    size=presentation.size,
+    describe=presentation.describe,
+    shelf=presentation.shelf,
+)
 
 
 def _same_origin(request: Request) -> None:
@@ -137,12 +174,224 @@ def logout(request: Request, db: Db) -> Response:
 
 
 @router.get("/")
-def home(request: Request, db: Db) -> Response:
+def home(
+    request: Request,
+    db: Db,
+    session: WebSession,
+    q: str = "",
+    low: bool = False,
+    location: UUID | None = None,
+) -> Response:
+    """Search, low stock or one location. Search comes first, because it covers everything."""
+    everything = stock.get_stock(db)
+    names = {place.id: place.name for place in everything.locations}
+    query = q.strip()
+    parents = everything.parents
+    if query:
+        parents = stock.search_parents(db, query)
+    elif low:
+        parents = [parent for parent in parents if parent.is_low]
+    elif location is not None:
+        if location not in names:
+            raise TinkeeperError(ErrorCode.NOT_FOUND, "This location does not exist")
+        parents = [parent for parent in parents if location in parent.location_ids]
+    stocked = {place for parent in everything.parents for place in parent.location_ids}
+    context: dict[str, object] = {
+        "stock": everything,
+        "parents": parents,
+        "names": names,
+        "query": query,
+        "low": low and not query,
+        "location": None if query or low else location,
+        "low_count": sum(parent.is_low for parent in everything.parents),
+        "filters": [p for p in everything.locations if p.id in stocked or p.id == location],
+        "use_soon": [
+            (lot, presentation.draw(_one(lot.product_id, lot.shape))) for lot in everything.use_soon
+        ],
+        "today": presentation.today(),
+    }
+    return _page(request, "home.html", context, session=session)
+
+
+@router.get("/parents/{parent_id}")
+def parent_page(request: Request, db: Db, session: WebSession, parent_id: UUID) -> Response:
+    detail = stock.get_parent(db, parent_id)
+    in_parent = events.c.product_id.in_([product.id for product in detail.products])
+    context: dict[str, object] = {
+        "parent": detail.parent,
+        "products": [_product_view(product) for product in detail.products],
+        "total_size": presentation.total_size(detail.products),
+        "names": {place.id: place.name for place in admin.list_locations(db)},
+        "changes": stock._events(db, in_parent, LATEST_CHANGES),  # pyright: ignore[reportPrivateUsage]
+        "today": presentation.today(),
+    }
+    return _page(request, "parent.html", context, session=session)
+
+
+@router.get("/history")
+def history_page(
+    request: Request, db: Db, session: WebSession, before: UUID | None = None
+) -> Response:
+    history = stock.get_history(db, before, HISTORY_PAGE)
+    context: dict[str, object] = {
+        "days": presentation.by_day(history.events),
+        "next_before": history.next_before,
+        "is_newest": before is None,
+    }
+    return _page(request, "history.html", context, session=session)
+
+
+def _one(product_id: UUID, shape: PackageShape) -> Package:
+    return Package(product_id=product_id, shape=shape, count=1)
+
+
+def _product_view(product: Product) -> dict[str, object]:
+    shape = product.info.shape or PackageShape.OTHER
+    return {
+        "name": stock._full_name(product),  # pyright: ignore[reportPrivateUsage]
+        "size": product.info.size,
+        "count": product.count,
+        "lots": product.lots,
+        "drawing": presentation.draw(_one(product.id, shape)),
+    }
+
+
+# Settings
+
+
+@router.get("/settings")
+def settings_page(
+    request: Request, db: Db, settings: AppSettings, session: WebAdmin, done: str = ""
+) -> Response:
+    return _settings_page(request, db, settings, session, done=DONE.get(done))
+
+
+@router.post("/settings/locations", dependencies=FROM_THIS_SITE)
+def add_location(
+    request: Request,
+    db: Db,
+    settings: AppSettings,
+    session: WebAdmin,
+    name: Annotated[str, Form()] = "",
+) -> Response:
     try:
-        session = auth.web_session(request, db)
-    except TinkeeperError:
-        return RedirectResponse("/login", status.HTTP_303_SEE_OTHER)
-    return _page(request, "home.html", {"user": session.user})
+        stock.create_location(db, _location(uuid4(), name))
+    except TinkeeperError as error:
+        return _settings_page(request, db, settings, session, _Problem(error, None, name))
+    return _done("location-added")
+
+
+@router.post("/settings/locations/{location_id}", dependencies=FROM_THIS_SITE)
+def rename_location(
+    request: Request,
+    db: Db,
+    settings: AppSettings,
+    session: WebAdmin,
+    location_id: UUID,
+    name: Annotated[str, Form()] = "",
+) -> Response:
+    try:
+        admin.rename_location(db, location_id, _location(location_id, name).name)
+    except TinkeeperError as error:
+        if error.code == ErrorCode.NOT_FOUND:
+            raise
+        return _settings_page(request, db, settings, session, _Problem(error, location_id, name))
+    return _done("location-renamed")
+
+
+@router.post("/settings/locations/{location_id}/delete", dependencies=FROM_THIS_SITE)
+def delete_location(
+    request: Request, db: Db, settings: AppSettings, session: WebAdmin, location_id: UUID
+) -> Response:
+    try:
+        admin.delete_location(db, location_id)
+    except admin.LocationInUse as error:
+        return _settings_page(request, db, settings, session, _Problem(error))
+    return _done("location-deleted")
+
+
+@router.post("/settings/users/{user_id}/end-sessions", dependencies=FROM_THIS_SITE)
+def end_sessions(db: Db, session: WebAdmin, user_id: UUID) -> Response:
+    admin.end_sessions(db, user_id)
+    return _done("sessions-ended")
+
+
+@dataclass(frozen=True)
+class _Problem:
+    """Why a location was not changed, and what was typed, so that it can be corrected."""
+
+    error: TinkeeperError | admin.LocationInUse
+    location_id: UUID | None = None
+    typed: str | None = None
+
+
+def _location(location_id: UUID, name: str) -> LocationCreate:
+    try:
+        return LocationCreate(id=location_id, name=name)
+    except ValidationError:
+        message = "Enter a name of up to 200 characters."
+        raise TinkeeperError(ErrorCode.INVALID_REQUEST, message) from None
+
+
+def _done(key: str) -> Response:
+    """Redirect, so that reloading does not send the form again."""
+    return RedirectResponse(f"/settings?done={key}", status.HTTP_303_SEE_OTHER)
+
+
+def _settings_page(
+    request: Request,
+    db: Connection,
+    settings: Settings,
+    session: SignedIn,
+    problem: _Problem | None = None,
+    done: str | None = None,
+) -> Response:
+    context: dict[str, object] = {
+        "locations": admin.list_locations(db),
+        "users": admin.list_users(db),
+        "admin_groups": sorted(settings.oidc_admin_groups),
+        "dev_login": settings.dev_login,
+        "record_count": admin.count_source_records(db),
+        "problem": problem,
+        "done": done,
+    }
+    status_code = 200
+    if problem is not None:
+        error = problem.error
+        status_code = error.status if isinstance(error, TinkeeperError) else 409
+    return _page(request, "settings.html", context, status_code, session)
+
+
+# Icons
+
+
+def _icon(name: str, media_type: str) -> None:
+    def icon() -> FileResponse:
+        headers = {"Cache-Control": "public, max-age=86400"}
+        return FileResponse(ICONS / name, media_type=media_type, headers=headers)
+
+    router.add_api_route(f"/{name}", icon, methods=["GET"])
+
+
+for _name, _media_type in ICON_TYPES.items():
+    _icon(_name, _media_type)
+
+
+# Errors
+
+
+def is_page(request: Request) -> bool:
+    """Whether errors are shown as a page. The API has its own format."""
+    return not request.url.path.startswith("/api/")
+
+
+def error_page(request: Request, status_code: int, message: str) -> Response:
+    if status_code == status.HTTP_401_UNAUTHORIZED:
+        return RedirectResponse(
+            "/login", status.HTTP_303_SEE_OTHER, headers={"Cache-Control": "no-store"}
+        )
+    context: dict[str, object] = {"message": message, "link_home": True}
+    return _page(request, "message.html", context, status_code)
 
 
 def _login_problem(
@@ -162,11 +411,17 @@ def _dev_login_page(request: Request, error: str | None = None) -> Response:
 
 
 def _page(
-    request: Request, template: str, context: dict[str, object], status_code: int = 200
+    request: Request,
+    template: str,
+    context: dict[str, object],
+    status_code: int = 200,
+    session: SignedIn | None = None,
 ) -> Response:
     headers = {
         "Cache-Control": "no-store",
         # No form-action: it would also block the redirect to the app.
-        "Content-Security-Policy": "default-src 'none'; style-src 'self'; frame-ancestors 'none'",
+        "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; "
+        "manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'",
     }
+    context = {"user": session.user if session else None, **context}
     return templates.TemplateResponse(request, template, context, status_code, headers)

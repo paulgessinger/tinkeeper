@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Settings – Tinkeeper{% endblock %}
+{% macro described() %}{% if problem %} aria-invalid="true" aria-describedby="location-problem" autofocus{% endif %}{% endmacro %}
+{% block content %}
+<h1>Settings</h1>
+{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}
+
+<section aria-labelledby="locations">
+  <h2 id="locations">Locations</h2>
+  {% if problem %}<p class="error" id="location-problem" role="alert">{{ problem.error }}</p>{% endif %}
+  <ul class="rows">
+    {% for location in locations %}
+    {% set is_wrong = problem and problem.location_id == location.id %}
+    <li>
+      <form class="inline" method="post" action="/settings/locations/{{ location.id }}">
+        <label class="hidden" for="name-{{ location.id }}">Name of {{ location.name }}</label>
+        <input id="name-{{ location.id }}" name="name" value="{{ problem.typed if is_wrong else location.name }}" required maxlength="200" autocomplete="off"{% if is_wrong %}{{ described() }}{% endif %}>
+        <button class="soft">Rename<span class="hidden"> {{ location.name }}</span></button>
+      </form>
+      {% if location.reasons %}
+      <span class="secondary">In use: {{ location.reasons|join(", ") }}</span>
+      {% else %}
+      <form method="post" action="/settings/locations/{{ location.id }}/delete">
+        <button class="soft">Delete<span class="hidden"> {{ location.name }}</span></button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% set is_wrong = problem and problem.typed is not none and problem.location_id is none %}
+  <form class="stacked" method="post" action="/settings/locations">
+    <label for="new-location">New location</label>
+    <div class="inline">
+      <input id="new-location" name="name" value="{{ problem.typed if is_wrong }}" required maxlength="200" autocomplete="off"{% if is_wrong %}{{ described() }}{% endif %}>
+      <button>Add</button>
+    </div>
+  </form>
+</section>
+
+<section aria-labelledby="users">
+  <h2 id="users">Users</h2>
+  {% if dev_login %}
+  <p>The development login is on: everyone chooses for themselves whether to be an administrator.</p>
+  {% else %}
+  <p>Administrators come from groups in Pocket ID and cannot be chosen here. A change there takes effect when the person signs in again.
+  {% if admin_groups %}Members of {% for group in admin_groups %}{{ " or " if not loop.first }}<strong>{{ group }}</strong>{% endfor %} are administrators.
+  {% else %}No group is set on this server (TINKEEPER_OIDC_ADMIN_GROUPS), so nobody becomes one.{% endif %}</p>
+  {% endif %}
+  <ul class="rows">
+    {% for access in users %}
+    <li>
+      <div class="text">
+        <span class="name">{{ access.user.name }}</span>{% if access.user.is_admin %} <span class="badge">Administrator</span>{% endif %}
+        <div class="secondary">
+          {%- if access.last_sign_in %}{% set time = access.last_sign_in|local %}Last sign-in <time datetime="{{ access.last_sign_in.isoformat() }}">{{ time|full_date }}, {{ time.strftime("%H:%M") }}</time>{% else %}Last sign-in not known{% endif -%}
+          . Signed in {% if access.app_sessions or access.web_sessions %}
+          {%- if access.app_sessions %}in the app{% if access.app_sessions > 1 %} ({{ access.app_sessions }} times){% endif %}{% endif %}
+          {%- if access.app_sessions and access.web_sessions %} and {% endif %}
+          {%- if access.web_sessions %}on the web{% if access.web_sessions > 1 %} ({{ access.web_sessions }} times){% endif %}{% endif %}
+          {%- else %}nowhere{% endif %}.
+        </div>
+      </div>
+      {% if access.app_sessions or access.web_sessions %}
+      <form method="post" action="/settings/users/{{ access.user.id }}/end-sessions">
+        <button class="soft">End all sessions<span class="hidden"> of {{ access.user.name }}</span></button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="secondary">Ending sessions signs the person out everywhere. They can sign in again unless Pocket ID no longer lets them. The last sign-in is only known until they sign out or the session ends.</p>
+</section>
+
+<section aria-labelledby="open-food-facts">
+  <h2 id="open-food-facts">Open Food Facts</h2>
+  <p>The local copy is not built yet. Products are looked up with the Open Food Facts API, and what it finds is stored here: {{ record_count }} {{ "record" if record_count == 1 else "records" }}.</p>
+</section>
+{% endblock %}

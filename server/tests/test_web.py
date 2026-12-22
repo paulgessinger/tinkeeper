@@ -1,0 +1,412 @@
+"""The pages everyone can see: stock, parent products and history."""
+
+import re
+from collections.abc import Generator
+from datetime import timedelta
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from conftest import TODAY
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Connection, delete, insert, update
+
+from tinkeeper import presentation, schema
+from tinkeeper.clock import now
+from tinkeeper.db import transaction
+from tinkeeper.demo import CELLAR, FREEZER, PANTRY, USER_ID, demo_id
+from tinkeeper.models import (
+    AddRequest,
+    CorrectRequest,
+    EventRequest,
+    Package,
+    PackageShape,
+    ParentCreate,
+    ParentSummary,
+    Size,
+    SizeUnit,
+    TakeRequest,
+    UndoRequest,
+    User,
+)
+from tinkeeper.routes.web import ICON_TYPES, ICONS
+from tinkeeper.stock import create_parent, record_event
+
+SAME_SITE = {"Origin": "http://testserver"}
+DEMO = User(id=USER_ID, name="Demo", is_admin=False)
+TOMATOES = demo_id("Canned tomatoes")
+MUTTI = demo_id("Mutti Peeled tomatoes")
+BRAND = Path(__file__).parents[2] / "brand" / "web"
+
+
+@pytest.fixture
+def browser(app: FastAPI, db: Connection) -> Generator[TestClient]:
+    """Signed in as a regular user."""
+    with TestClient(app, follow_redirects=False) as client:
+        assert client.post("/login", data={"name": "Ada"}, headers=SAME_SITE).status_code == 303
+        yield client
+
+
+def text(html: str) -> str:
+    """What is read out: without tags, drawings and extra spaces."""
+    html = re.sub(r"<svg.*?</svg>", "", html, flags=re.DOTALL)
+    return " ".join(re.sub(r"<[^>]*>", " ", html).split())
+
+
+def rows(html: str) -> dict[str, str]:
+    """The parent products listed, by name, with their HTML."""
+    found = re.search(r'<ul class="shelves">(.*?)</ul>', html, re.DOTALL)
+    if found is None:
+        return {}
+    items = re.findall(r"<li>.*?</li>", found[1], re.DOTALL)
+    return {re.findall(r'class="name">(.*?)<', item)[0]: item for item in items}
+
+
+def change(db: Connection, request: EventRequest) -> None:
+    record_event(db, DEMO, request)
+    db.rollback()
+
+
+def take(count: int = 1) -> TakeRequest:
+    return TakeRequest(type="use", id=uuid4(), lot_id=demo_id("lot 5 0"), count=count)
+
+
+# Stock
+
+
+def test_home(browser: TestClient) -> None:
+    page = browser.get("/")
+    assert page.status_code == 200
+    found = rows(page.text)
+    assert list(found)[:3] == ["Apple juice", "Canned tomatoes", "Chickpeas"]
+    assert len(found) == 9
+    assert text(found["Canned tomatoes"]) == "Canned tomatoes Cellar, Pantry 7 at home"
+    assert text(found["Spaghetti"]) == "Spaghetti Pantry, keep 4 2 at home"
+    assert found["Spaghetti"].count('href="#box"') == 2
+    assert found["Spaghetti"].count('href="#box-missing"') == 2
+    assert f'href="/parents/{TOMATOES}"' in found["Canned tomatoes"]
+    assert "waiting" not in page.text
+    assert "Ada" in page.text and "(administrator)" not in page.text
+    assert "/settings" not in page.text
+
+
+def test_pages_only_read(browser: TestClient) -> None:
+    """The only form that changes something is the one to sign out."""
+    for path in ("/", f"/parents/{TOMATOES}", "/history"):
+        assert re.findall(r'method="post" action="(.*?)"', browser.get(path).text) == ["/logout"]
+        assert browser.post(path, headers=SAME_SITE).status_code == 405
+
+
+def test_use_soon(browser: TestClient, db: Connection) -> None:
+    today = presentation.today()
+    with transaction(db):
+        db.execute(update(schema.lots).values(expires_on=None).where(schema.lots.c.count == 6))
+        for number, days in ((8, -1), (9, 3)):
+            db.execute(
+                update(schema.lots)
+                .where(schema.lots.c.id == demo_id(f"lot {number} 0"))
+                .values(expires_on=today + timedelta(days=days))
+            )
+    page = browser.get("/").text
+    assert "Use soon" in page
+    section = text(page.split("Use soon")[1])
+    yesterday = today - timedelta(days=1)
+    eggs = f"Expired {yesterday.day} {yesterday:%b} Eggs"
+    assert eggs in section
+    assert section.index(eggs) < section.index(
+        f"{presentation.day(today + timedelta(days=3))} Tortilla wraps"
+    )
+    assert "Use soon" not in browser.get("/", params={"low": "true"}).text
+
+
+def test_filters(browser: TestClient) -> None:
+    page = browser.get("/").text
+    assert '<a href="/?low=true">Low 2</a>' in page
+    assert f'<a href="/?location={CELLAR}">Cellar</a>' in page
+    assert "Fridge" not in page  # nothing is there
+    assert '<a href="/" aria-current="true">All</a>' in page
+
+    low = browser.get("/", params={"low": "true"}).text
+    assert list(rows(low)) == ["Olive oil", "Spaghetti"]
+    assert 'aria-current="true">Low 2</a>' in low
+
+    cellar = browser.get("/", params={"location": str(CELLAR)}).text
+    assert list(rows(cellar)) == ["Apple juice", "Canned tomatoes"]
+    assert 'aria-current="true">Cellar</a>' in cellar
+
+    assert browser.get("/", params={"location": str(uuid4())}).status_code == 404
+    assert browser.get("/", params={"location": "x"}).status_code == 422
+
+
+def test_search(browser: TestClient, db: Connection) -> None:
+    create_parent(db, ParentCreate(id=uuid4(), name="Müsli", default_location_id=PANTRY))
+    assert "Müsli" not in browser.get("/").text
+    found = browser.get("/", params={"q": " MÜS "}).text
+    assert text(rows(found)["Müsli"]) == "Müsli None left 0 at home"
+    assert 'value="MÜS"' in found
+    assert "1 found for “MÜS”" in found
+    # Not a pattern.
+    assert rows(browser.get("/", params={"q": "%"}).text) == {}
+    assert "No product has this in its name" in browser.get("/", params={"q": "%"}).text
+    assert len(rows(browser.get("/", params={"q": "  "}).text)) == 9
+
+
+def test_inbox_count(browser: TestClient, db: Connection) -> None:
+    for expected in ("1 scanned item is waiting", "2 scanned items are waiting"):
+        with transaction(db):
+            db.execute(
+                insert(schema.inbox).values(
+                    id=uuid4(), code="4000000000990", scans=5, user_id=USER_ID, created_at=now()
+                )
+            )
+        assert expected in browser.get("/").text
+
+
+def test_empty_household(browser: TestClient, db: Connection) -> None:
+    with transaction(db):
+        for table in ("event_changes", "events", "lots", "barcodes", "product_edits", "products"):
+            db.execute(delete(schema.metadata.tables[table]))
+        db.execute(delete(schema.parents))
+    assert "Nothing is at home yet" in browser.get("/").text
+    assert "Nothing is below its minimum" in browser.get("/", params={"low": "true"}).text
+    assert "Nothing has changed yet" in browser.get("/history").text
+
+
+def summary(count: int, minimum: int | None, shape: PackageShape) -> ParentSummary:
+    return ParentSummary(
+        id=uuid4(),
+        name="Test",
+        count=count,
+        minimum=minimum,
+        is_low=False,
+        default_location_id=PANTRY,
+        asks_for_expiry=False,
+        location_ids=[],
+        next_expiry=None,
+        packages=[Package(product_id=uuid4(), shape=shape, count=count)] if count else [],
+    )
+
+
+@pytest.mark.parametrize("shape", PackageShape)
+def test_drawings_fit(shape: PackageShape) -> None:
+    for parent in (summary(10_000, None, shape), summary(1, 10_000, shape)):
+        drawings = presentation.shelf(parent)
+        width = sum(d.width + presentation.GAP for d in drawings) - presentation.GAP
+        assert 0 < width <= presentation.SHELF_WIDTH
+        assert drawings[0].colour is not None
+
+
+def test_drawings_exist(browser: TestClient) -> None:
+    page = browser.get("/").text
+    for shape in PackageShape:
+        assert f'id="{shape}"' in page
+        assert f'id="{shape}-missing"' in page
+    assert [d.colour for d in presentation.shelf(summary(0, 2, PackageShape.TIN))] == [None, None]
+
+
+# Parent products
+
+
+def test_parent(browser: TestClient, db: Connection, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(presentation, "today", lambda: TODAY)
+    change(db, take())
+    page = browser.get(f"/parents/{TOMATOES}")
+    assert page.status_code == 200
+    shown = text(page.text)
+    assert "Canned tomatoes 6 at home, 2.4 kg Keep at least 4" in shown
+    assert "New items go to Pantry" in shown
+    assert "Mutti Peeled tomatoes 400 g 4 at home" in shown
+    assert "1 Pantry by 14 Mar 2027 3 Cellar by 29 Aug 2028" in shown
+    assert "Cirio Chopped tomatoes 400 g 2 at home" in shown
+    assert "15 Jan 2027" not in shown  # the empty lot
+    changes = shown.split("Latest changes")[1]
+    assert changes.index("Used 1 Cirio Chopped tomatoes Demo") < changes.index("Put in 2 Cirio")
+
+
+def test_latest_changes_are_of_this_parent_and_limited(browser: TestClient, db: Connection) -> None:
+    for _ in range(6):
+        add = AddRequest(
+            type="add",
+            id=uuid4(),
+            product_id=demo_id("Bonduelle Chickpeas"),
+            location_id=FREEZER,
+            count=9,
+        )
+        change(db, add)
+    assert "Put in 9" not in browser.get(f"/parents/{TOMATOES}").text
+    assert browser.get(f"/parents/{demo_id('Chickpeas')}").text.count("Put in 9") == 5
+
+
+def test_parent_without_products(browser: TestClient, db: Connection) -> None:
+    parent = ParentCreate(id=uuid4(), name="Rice", default_location_id=PANTRY, minimum=3)
+    create_parent(db, parent)
+    page = browser.get(f"/parents/{parent.id}").text
+    assert "Rice 0 at home Keep at least 3" in text(page)
+    assert "no products of this kind" in page
+    assert page.count('href="#other-missing"') == 3
+
+
+# History
+
+
+def test_history(browser: TestClient, db: Connection) -> None:
+    used = take()
+    change(db, used)
+    change(db, UndoRequest(type="undo", id=uuid4(), event_id=used.id))
+    change(db, CorrectRequest(type="correct", id=uuid4(), lot_id=used.lot_id, delta=2))
+    change(db, TakeRequest(type="discard", id=uuid4(), lot_id=used.lot_id, count=3))
+    page = browser.get("/history")
+    lines = [
+        text(line).split(" Demo,")[0]
+        for line in re.findall(r"<li>(.*?)</li>", page.text, re.DOTALL)
+        if "Demo" in line
+    ]
+    assert lines[:4] == [
+        "Threw away 3 Cirio Chopped tomatoes",
+        "Corrected Cirio Chopped tomatoes by +2",
+        "Undid a change: 1 Cirio Chopped tomatoes back in",
+        "Used 1 Cirio Chopped tomatoes (undone)",
+    ]
+    assert "Older changes" not in page.text
+
+
+def test_history_paging(browser: TestClient, db: Connection) -> None:
+    for number in range(1, 101):
+        add = AddRequest(
+            type="add", id=uuid4(), product_id=MUTTI, location_id=PANTRY, count=100 + number
+        )
+        change(db, add)
+    seen: list[str] = []
+    path = "/history"
+    for _ in range(3):
+        page = browser.get(path).text
+        assert ("Newest changes" in page) == (path != "/history")
+        seen += re.findall(r"Put in (\d+)", page)
+        older = re.search(r'href="(/history\?before=[^"]*)"', page)
+        path = older[1] if older else ""
+    assert path == ""
+    assert seen[:100] == [str(100 + number) for number in range(100, 0, -1)]
+    assert len(seen) == 112
+    assert browser.get("/history", params={"before": str(uuid4())}).status_code == 404
+
+
+# Sessions, errors and safety
+
+
+@pytest.mark.parametrize("path", ["/", f"/parents/{TOMATOES}", "/history", "/settings"])
+def test_pages_need_a_session(
+    app: FastAPI, browser: TestClient, db: Connection, client: TestClient, path: str
+) -> None:
+    with TestClient(app, follow_redirects=False) as stranger:
+        response = stranger.get(path)
+        assert (response.status_code, response.headers["location"]) == (303, "/login")
+        assert response.headers["cache-control"] == "no-store"
+    # The token of the app is no web session.
+    response = client.get(path, follow_redirects=False)
+    assert (response.status_code, response.headers["location"]) == (303, "/login")
+    with transaction(db):
+        db.execute(update(schema.sessions).values(expires_at=now()))
+    assert browser.get(path).headers["location"] == "/login"
+
+
+def test_errors_are_pages(browser: TestClient) -> None:
+    for path in ("/nothing", f"/parents/{uuid4()}", "/parents/x", "/static/nothing"):
+        response = browser.get(path)
+        assert response.status_code == 404
+        assert response.headers["content-type"].startswith("text/html")
+        assert "does not exist" in response.text
+        assert 'href="/"' in response.text
+    cross_site = browser.post("/logout", headers={"Origin": "https://evil.example"})
+    assert cross_site.status_code == 403
+    assert "sent by another site" in cross_site.text
+    assert browser.put("/history").headers["allow"] == "GET"
+
+
+def test_api_errors_stay_json(browser: TestClient, client: TestClient) -> None:
+    assert browser.get("/api/v1/stock").json()["error"]["code"] == "not_signed_in"
+    assert client.get(f"/api/v1/parents/{uuid4()}").json()["error"]["code"] == "not_found"
+    assert client.get("/api/v1/parents/x").json()["error"]["code"] == "invalid_request"
+    assert client.get("/api/v1/nothing").json() == {"detail": "Not Found"}
+
+
+def test_unexpected_errors(
+    app: FastAPI, browser: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: object) -> None:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr("tinkeeper.stock.get_stock", fail)
+    with TestClient(app, raise_server_exceptions=False, cookies=browser.cookies) as client:
+        response = client.get("/")
+    assert response.status_code == 500
+    assert "Something went wrong" in response.text
+    assert "secret detail" not in response.text
+
+
+def test_names_are_escaped(browser: TestClient, db: Connection) -> None:
+    name = "<script>alert('\"&"
+    escaped = "&lt;script&gt;alert(&#39;&#34;&amp;"
+    with transaction(db):
+        db.execute(update(schema.parents).where(schema.parents.c.id == TOMATOES).values(name=name))
+        db.execute(
+            update(schema.locations).where(schema.locations.c.id == PANTRY).values(name=name)
+        )
+        db.execute(update(schema.users).values(name=name))
+        db.execute(
+            update(schema.product_edits)
+            .where(
+                schema.product_edits.c.product_id == MUTTI, schema.product_edits.c.field == "name"
+            )
+            .values(value=name)
+        )
+    for path in ("/", f"/?location={PANTRY}", f"/parents/{TOMATOES}", "/history"):
+        page = browser.get(path).text
+        assert "<script" not in page
+        assert page.count(escaped) >= 3
+    page = browser.get("/", params={"q": name}).text
+    assert "<script" not in page
+    assert f'value="{escaped}"' in page
+
+
+def test_policy_allows_all_that_pages_use(browser: TestClient) -> None:
+    for path in ("/", f"/parents/{TOMATOES}", "/history", "/login", "/nothing"):
+        response = browser.get(path)
+        policy = response.headers["content-security-policy"]
+        assert "default-src 'none'" in policy
+        assert "unsafe" not in policy
+        assert " style=" not in response.text
+        assert "<script" not in response.text
+        assert "<style" not in response.text
+
+
+# Icons
+
+
+def test_icons_equal_the_originals(app: FastAPI) -> None:
+    originals = {file.name for file in BRAND.iterdir()}
+    assert {file.name for file in ICONS.iterdir()} == originals == set(ICON_TYPES)
+    with TestClient(app) as stranger:
+        for name, media_type in ICON_TYPES.items():
+            response = stranger.get(f"/{name}")
+            assert response.content == (BRAND / name).read_bytes()
+            assert response.headers["content-type"] == media_type
+        for icon in stranger.get("/manifest.webmanifest").json()["icons"]:
+            assert icon["src"] in ICON_TYPES
+        login = stranger.get("/login").text
+    for name in ("favicon.ico", "favicon.svg", "apple-touch-icon.png", "manifest.webmanifest"):
+        assert f'href="/{name}"' in login
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "expected"),
+    [
+        (400, SizeUnit.GRAM, "400 g"),
+        (1000, SizeUnit.MILLILITRE, "1 l"),
+        (1500, SizeUnit.GRAM, "1.5 kg"),
+        (37.5, SizeUnit.GRAM, "37.5 g"),
+        (100_000, SizeUnit.GRAM, "100 kg"),
+    ],
+)
+def test_size(value: float, unit: SizeUnit, expected: str) -> None:
+    assert presentation.size(Size(value=value, unit=unit)) == expected
