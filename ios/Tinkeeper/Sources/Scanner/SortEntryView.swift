@@ -237,7 +237,7 @@ struct SortEntryView: View {
             }
             PackageView(
                 shape: entry.attachTo?.info.shape ?? entry.details.shape ?? .other,
-                productId: entry.attachTo?.id ?? entry.product?.id ?? entry.newProductId, scale: 1.4)
+                productId: entry.finalProductId, scale: 1.4)
                 .padding(3)
                 .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.tint, lineWidth: 2.5) }
         }

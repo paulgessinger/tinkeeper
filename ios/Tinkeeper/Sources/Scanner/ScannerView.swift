@@ -242,7 +242,9 @@ struct ScannerView: View {
         guard let row = finished.row else { dismiss(); return }
         guard let entry = finished.model.entries.first else { return }
         switch entry.state {
-        case .done: session.markSorted(row, as: entry.parentName ?? "")
+        case .done:
+            session.markSorted(
+                row, as: entry.parentName ?? "", count: entry.itemCount, productId: entry.finalProductId)
         case .discarded: session.markSorted(row, as: "")
         case .waiting, .skipped: break
         }

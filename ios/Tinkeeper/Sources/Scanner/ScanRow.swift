@@ -74,6 +74,8 @@ final class ScanRow: Identifiable {
     var stored: [Stored] = []
     var storedPlace: Place?
     var inboxItems: [InboxItem] = []
+    /// Where it went once it was sorted out.
+    var sortedProductId: UUID?
     /// Being sent, or failed. Sent again unchanged, because it may have arrived.
     var pending: Step?
     /// The server refused `pending`, so it certainly has no effect.
@@ -107,6 +109,13 @@ final class ScanRow: Identifiable {
 
     var isUpToDate: Bool {
         pending == nil && storedCount == target.count && (stored.isEmpty || storedPlace == target.place)
+    }
+
+    var isCounted: Bool {
+        switch phase {
+        case .counting, .sorted: true
+        default: false
+        }
     }
 
     /// Something the user expects to happen has not happened yet.

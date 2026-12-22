@@ -43,7 +43,7 @@ final class ScanSession {
 
     // MARK: State for the views
 
-    var itemCount: Int { rows.reduce(0) { $0 + ($1.phase == .counting ? $1.target.count : 0) } }
+    var itemCount: Int { rows.reduce(0) { $0 + ($1.isCounted ? $1.target.count : 0) } }
     var unsentRows: [ScanRow] { rows.filter(\.isUnsent) }
     /// The next question about which item to take. The oldest comes first.
     var rowChoosingLot: ScanRow? { rows.last { $0.phase == .choosingLot } }
@@ -151,9 +151,12 @@ final class ScanSession {
     }
 
     /// An unknown product has been sorted out, or a shop's own barcode has been added by hand.
-    func markSorted(_ row: ScanRow, as text: String) {
+    /// `count` is what went into the stock, and `productId` the product it went to.
+    func markSorted(_ row: ScanRow, as text: String, count: Int = 0, productId: UUID? = nil) {
         changes.removeAll { $0.row === row }
         row.inboxItems = []
+        row.target.count = count
+        row.sortedProductId = productId
         row.phase = .sorted(text)
     }
 

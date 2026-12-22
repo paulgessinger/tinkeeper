@@ -113,6 +113,9 @@ final class SortEntry: Identifiable {
         isPrepared = true
     }
 
+    /// The product it belongs to, or will once it is saved.
+    var finalProductId: UUID { attachTo?.id ?? product?.id ?? newProductId }
+
     var itemCount: Int { scans * (code == nil ? 1 : itemsPerScan) }
     var title: String {
         if let product { return ScanText.title(product.info, fallback: product.displayName) }

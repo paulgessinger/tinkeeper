@@ -186,6 +186,16 @@ import Testing
         #expect(session.unsentRows.isEmpty)
     }
 
+    @Test func sortedItemsStillCount() async {
+        await scan("9", "9", mode: .putIn)
+        session.markSorted(session.rows[0], as: "Oat drink", count: 2, productId: UUID())
+        #expect(session.itemCount == 2)
+        #expect(session.waitingItems.isEmpty)
+        await scan("8", mode: .putIn)
+        session.markSorted(session.rows[0], as: "")
+        #expect(session.itemCount == 2)
+    }
+
     @Test func unknownCountCanBeCorrected() async {
         await scan("9", mode: .putIn)
         session.changeCount(of: session.rows[0], by: 1)
