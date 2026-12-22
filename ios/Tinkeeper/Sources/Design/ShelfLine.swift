@@ -72,26 +72,61 @@ struct ShelfLineView: View {
     /// Whether the number of items left out comes before the packages or after them.
     var labelLeads = true
 
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    /// A package on the line. An item that runs out keeps its place and becomes an outline, as outlines count on
+    /// from the last product.
+    private struct Place: Identifiable {
+        struct ID: Hashable {
+            let productId: UUID
+            let number: Int
+        }
+
+        let id: ID
+        let item: ShelfLine.Item
+    }
+
+    private var places: [Place] {
+        var counts: [UUID: Int] = [:]
+        return line.items.map { item in
+            let number = counts[item.productId, default: 0]
+            counts[item.productId] = number + 1
+            return Place(id: Place.ID(productId: item.productId, number: number), item: item)
+        }
+    }
+
     var body: some View {
         HStack(alignment: .bottom, spacing: ShelfLine.gap * line.scale) {
-            if labelLeads { label }
-            packages(line.items.filter { !$0.isMissing })
-            if !labelLeads { label }
-            packages(line.items.filter(\.isMissing))
+            if labelLeads || line.hidden == 0 {
+                label
+                packages(places)
+            } else {
+                packages(places.filter { !$0.item.isMissing })
+                label
+                packages(places.filter(\.item.isMissing))
+            }
         }
         .accessibilityHidden(true)
     }
 
-    private func packages(_ items: [ShelfLine.Item]) -> some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-            PackageView(
-                shape: item.shape, productId: item.productId, isMissing: item.isMissing, scale: line.scale)
+    private func packages(_ places: [Place]) -> some View {
+        ForEach(places) { place in
+            let item = place.item
+            ZStack(alignment: .bottom) {
+                if item.isMissing {
+                    PackageView(shape: item.shape, productId: item.productId, isMissing: true, scale: line.scale)
+                } else {
+                    PackageView(shape: item.shape, productId: item.productId, scale: line.scale)
+                }
+            }
+            .transition(reducesMotion ? .opacity : .scale(scale: 0.5, anchor: .bottom).combined(with: .opacity))
         }
     }
 
     @ViewBuilder private var label: some View {
         if line.hidden > 0 {
             Text("+\(line.hidden)")
+                .contentTransition(.numericText(value: Double(line.hidden)))
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)

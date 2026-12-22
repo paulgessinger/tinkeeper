@@ -26,6 +26,7 @@ struct StockView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(StockChanges.self) private var changes
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var path: [ParentRoute] = []
     @State private var isLeavingPage = false
     @State private var question: Question?
@@ -145,24 +146,33 @@ struct StockView: View {
     }
 
     @ViewBuilder private func content(_ stock: Stock) -> some View {
+        let isHomeList = trimmedQuery.isEmpty
+        let parents = isHomeList ? StockList.parents(in: stock, filter: filter, order: order) : results(in: stock)
         LazyVStack(alignment: .leading, spacing: 0) {
             if let problem = self.stock.problem {
                 RefreshProblem(message: problem) { await load() }
             }
-            if trimmedQuery.isEmpty {
+            if isHomeList {
                 if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon) }
                 if stock.inboxCount > 0 { inbox(stock.inboxCount) }
-                let parents = StockList.parents(in: stock, filter: filter, order: order)
                 if !parents.isEmpty || filter != .all { filters(stock) }
-                rows(parents, in: stock)
-            } else {
-                if let problem = found.problem {
-                    RefreshProblem(message: problem) { await search() }
-                }
-                rows(results(in: stock), in: stock)
+            } else if let problem = found.problem {
+                RefreshProblem(message: problem) { await search() }
             }
+            // One list for both, so that a row found by searching moves up instead of being replaced.
+            rows(parents, in: stock)
         }
         .padding(.bottom, 24)
+        // Filtering, sorting and searching. What the server changes is animated by the loader.
+        .animation(
+            reducesMotion ? nil : .snappy(duration: 0.3),
+            value: Shown(isHomeList: isHomeList, filter: filter, parents: parents.map(\.id)))
+    }
+
+    private struct Shown: Equatable {
+        let isHomeList: Bool
+        let filter: StockList.Filter
+        let parents: [UUID]
     }
 
     /// What is already here answers at once, the server adds what is not in stock.
@@ -329,7 +339,7 @@ struct StockRow: View {
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(isStacked ? 4 : 2)
-                    subtitle.font(.subheadline).lineLimit(isStacked ? 4 : 2)
+                    subtitle.contentTransition(.opacity).font(.subheadline).lineLimit(isStacked ? 4 : 2)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -355,6 +365,10 @@ struct StockRow: View {
         }
         .padding(.leading, 20)
         .contentShape(.rect)
+        // Rows that pass each other do not show through.
+        .background(Theme.background)
+        // Moves as a whole, whatever changes in it at the same time.
+        .geometryGroup()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(StockText.label(for: parent, locations: locations))
     }
