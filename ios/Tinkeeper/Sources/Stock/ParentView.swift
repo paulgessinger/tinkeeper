@@ -66,7 +66,7 @@ struct ParentView: View {
             isScrolled = $1
         }
         .background(Theme.background)
-        .refreshable { await load() }
+        .pullToRefresh { await load() }
         .task(id: model.stockRevision) { await load() }
         .onLeaving {
             isLeaving = $0

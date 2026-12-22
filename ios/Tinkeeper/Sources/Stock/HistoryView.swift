@@ -35,10 +35,11 @@ struct HistoryView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.background)
             .overlay { placeholder }
-            .refreshable { await history.reload(model) }
+            .contentMargins(.top, 0, for: .scrollContent)
+            .pullToRefresh { await history.reload(model) }
             .task(id: model.stockRevision) { await history.reload(model) }
             .navigationTitle("History")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .pageTitleStyle()
             .toolbar { PageTitle(text: "History") }
             .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
         }

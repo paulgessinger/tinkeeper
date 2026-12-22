@@ -58,13 +58,13 @@ struct StockView: View {
             .overlay { placeholder }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             .background(Theme.background)
-            .refreshable { await load() }
+            .pullToRefresh { await load() }
             .task(id: model.stockRevision) { await load() }
             .task(id: SearchKey(query: trimmedQuery, revision: model.stockRevision)) { await search() }
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle("At home")
-            .toolbarTitleDisplayMode(.inlineLarge)
-            .toolbar { PageTitle(text: "At home", isHidden: isSearching) }
+            .pageTitleStyle()
+            .toolbar { toolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
             // Sent only once the sheet has gone, so that an error can be shown.
             .sheet(item: $question) {
@@ -89,14 +89,9 @@ struct StockView: View {
                     .id(route)
             }
         }
-        // Over the navigation bar and not in it. While refreshing, the bar grows for the spinner, and its buttons
-        // would jump down and back.
+        // Over the navigation bar, which stays there without its buttons: the list would jump without it.
         .overlay(alignment: .top) {
-            if !isHome {
-                EmptyView()
-            } else if !isSearching {
-                buttons.transition(.opacity)
-            } else {
+            if isSearching, isHome {
                 SearchBar(prompt: "Search all products", text: $query) {
                     withAnimation {
                         isSearching = false
@@ -134,32 +129,23 @@ struct StockView: View {
 
     // MARK: Content
 
-    private var buttons: some View {
-        HStack(spacing: 12) {
-            Menu {
-                Picker("Sort by", selection: $order) {
-                    ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        PageTitle(text: "At home", isHidden: isSearching)
+        if !isSearching {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Sort", systemImage: "line.3.horizontal.decrease") {
+                    Picker("Sort by", selection: $order) {
+                        ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
+                    }
                 }
-            } label: {
-                barButton("Sort", "line.3.horizontal.decrease")
+                .tint(Theme.ink)
             }
-            Button { withAnimation { isSearching = true } } label: { barButton("Search", "magnifyingglass") }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Search", systemImage: "magnifyingglass") { withAnimation { isSearching = true } }
+                    .tint(Theme.ink)
+            }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(Theme.ink)
-        .frame(maxWidth: .infinity, alignment: .trailing)
-        .padding(.horizontal, 16)
-        // As in the navigation bar.
-        .dynamicTypeSize(...DynamicTypeSize.large)
-    }
-
-    private func barButton(_ title: String, _ symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .labelStyle(.iconOnly)
-            .font(.system(size: 22))
-            .frame(width: 44, height: 44)
-            .contentShape(.circle)
-            .glassEffect(.regular.interactive(), in: .circle)
     }
 
     @ViewBuilder private func content(_ stock: Stock) -> some View {

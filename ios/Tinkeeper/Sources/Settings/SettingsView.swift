@@ -46,10 +46,10 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Color(uiColor: .systemGroupedBackground))
             .navigationTitle("Settings")
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .pageTitleStyle()
             .toolbar { PageTitle(text: "Settings") }
             .task { await load() }
-            .refreshable { await load() }
+            .pullToRefresh { await load() }
             .alert(
                 "The server could not be told",
                 isPresented: Binding { signOutProblem != nil } set: { if !$0 { signOutProblem = nil } },
