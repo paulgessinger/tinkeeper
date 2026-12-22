@@ -220,6 +220,7 @@ Put off by the owner on 22 December 2026, in no particular order:
 
 Also described above or worth doing, but not built:
 
+- Adding a product that is new from its parent's page. The + there only offers known products. Proposed: a "New product…" row that either opens the scanner or the form without a barcode, with the parent already chosen. The form is also missing for food without any barcode; it only opens after a shop's own barcode was scanned. On hold until there is a proof of concept of the Android app.
 - Offering to rename a parent when a second product joins it.
 - Offline use.
 - Trying the app with VoiceOver and with Reduce Motion.
