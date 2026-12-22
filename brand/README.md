@@ -9,6 +9,7 @@ A smiling tomato tin on a shelf, taken from the Shelf mockups (`docs/mockups`): 
 | `svg/mark.svg` | The tin alone on a transparent background |
 | `svg/mark-mono.svg` | One-colour tin; follows the CSS `color` when inlined |
 | `web/` | Favicons, home screen icons and web app manifest |
+| `../android/app/src/main/res/` | `ic_launcher*` for the Android app, and `mark.xml`, the tin alone |
 | `packages/` | Package drawings, see below |
 | `preview/` | `AppIcon.icon` as the system draws it, in each appearance |
 

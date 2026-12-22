@@ -15,7 +15,7 @@ Know what food is at home. Tinkeeper is a self-hosted food inventory for one hou
 
 ## Status
 
-This is an early version, made for my own household. There is no Docker image yet, and the app has to be built with Xcode.
+This is an early version, made for my own household. There is no Docker image yet, and the app has to be built with Xcode. An Android app is being built; it cannot scan yet.
 
 ## Trying it out
 
@@ -27,6 +27,8 @@ The server needs [uv](https://docs.astral.sh/uv/) and [just](https://just.system
 `just serve` uses the development login, which lets anyone sign in as an administrator without a password. **Never use it on a server that others can reach.** [server/README.md](server/README.md) explains the settings and how to set up Pocket ID.
 
 The app needs iOS 27, Xcode 27.2, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and xcbeautify. `just build-ios` builds it for the simulator. To run it on an iPhone, set your own team and bundle identifier in `ios/Config/Shared.xcconfig`.
+
+The Android app is explained in [android/README.md](android/README.md).
 
 ## More
 

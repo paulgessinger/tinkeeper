@@ -4,7 +4,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, and photo recognition is missing. Reading expiry dates with the camera is new and has not been tried on real packages. `docs/design.md`, "Next steps", lists what is planned and what was put off.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, and the web interface, with Pocket ID or the development login. Not there yet: there is no Docker image, and photo recognition is missing. Reading expiry dates with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. `docs/design.md`, "Next steps", lists what is planned and what was put off.
 
 ## Commands
 
@@ -13,6 +13,7 @@ Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a s
     just demo           # fill an empty database with the stock from the mockups
     just check-server   # format, lint, type-check, test
     just test-ios       # generate the project, build, test
+    just test-android   # unit tests and lint; android/README.md has the setup
     just migration "…"  # draft a migration after changing schema.py
     just openapi        # after changing the API models or routes
     just drawings       # after changing the SVGs in brand/packages
@@ -34,7 +35,7 @@ Monorepo:
 
 - `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone sees stock there read-only; only administrators can change anything.
 - `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later.
-- `android/`: native Kotlin app with Jetpack Compose. Not started yet. Both apps are the main interface and have the same features.
+- `android/`: native Kotlin app with Jetpack Compose, Android 12 or later. The scanner is still missing. Both apps are the main interface and have the same features.
 - `api/`: the contract between the server and the apps. **Read `api/README.md` before touching any side of it.**
 
 Ideas that shape the code in several places:
@@ -65,6 +66,13 @@ iOS:
 - Views get the `TinkeeperAPI` protocol, never a concrete client. Tests use Swift Testing.
 - Colours and the wide font come from `Design/Theme.swift`.
 - Where the design leaves something open, follow the owner's other apps: `~/dev/parton` (networking, keychain, project setup) and `~/dev/obelisk` (iOS 27 look, tabs, small helpers).
+
+Android:
+
+- There are no view models. `AppModel` lives in the application, and the page models are remembered in `MainView`, once per signed-in server.
+- Views get the `TinkeeperApi` interface, never a concrete client. Tests are plain JUnit and run without a phone.
+- Colours, type and the wide font come from `design/Theme.kt`, dates and numbers from `design/Formats.kt`.
+- What the app does and says follows the iPhone app; how it looks and behaves as an Android app follows Material 3. When changing one app, change the other.
 
 ## Terminology
 

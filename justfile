@@ -60,4 +60,17 @@ build-ios: generate
 test-ios: generate
   xcodebuild -project Tinkeeper.xcodeproj -scheme Tinkeeper -destination 'platform=iOS Simulator,name={{simulator}}' -derivedDataPath DerivedData test | xcbeautify --quiet
 
+[working-directory: 'android']
+build-android:
+  ./gradlew assembleDebug
+
+# Build the Android app and install it on the connected phone or emulator.
+[working-directory: 'android']
+install-android:
+  ./gradlew installDebug
+
+[working-directory: 'android']
+test-android:
+  ./gradlew testDebugUnitTest lintDebug
+
 check: check-server test-ios

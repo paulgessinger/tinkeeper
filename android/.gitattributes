@@ -1,0 +1,4 @@
+# The build tools need these line endings on every system.
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

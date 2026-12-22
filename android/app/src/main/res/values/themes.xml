@@ -1,0 +1,7 @@
+<resources>
+    <!-- Only seen until the first frame. The rest is in design/Theme.kt. -->
+    <style name="Theme.Tinkeeper" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:windowSplashScreenBackground">@color/brand</item>
+    </style>
+</resources>

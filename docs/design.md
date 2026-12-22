@@ -230,6 +230,10 @@ Still proposed: rules that have to give the same result everywhere (picking a dr
 
 ## Next steps
 
+### In progress
+
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates.
+
 ### Requested
 
 On hold until there is a proof of concept of the Android app:

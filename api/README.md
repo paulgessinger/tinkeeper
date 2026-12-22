@@ -1,9 +1,9 @@
 # API contract
 
 - `openapi.json` is generated from `server/src/tinkeeper/models.py` and `routes/api.py` with `just openapi`. A test fails if it is out of date.
-- `examples/` holds one file per important request and response. The server tests check them against the models, the iOS tests against the Swift types, and the app can run on them alone (`ExampleAPI`).
+- `examples/` holds one file per important request and response. The server tests check them against the models, the app tests against the Swift and Kotlin types, and the apps can run on them alone (`ExampleAPI`, `ExampleApi`).
 
-To change the contract: change the models, run `just openapi`, update the examples and `ios/Tinkeeper/Sources/API/Models.swift`, then run `just check`.
+To change the contract: change the models, run `just openapi`, update the examples, `ios/Tinkeeper/Sources/API/Models.swift` and `api/Models.kt` in the Android app, then run `just check` and `just test-android`.
 
 ## Rules that the types do not show
 
