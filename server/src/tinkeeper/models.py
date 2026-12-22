@@ -45,7 +45,7 @@ class SizeUnit(StrEnum):
 
 
 class Size(BaseModel):
-    value: Annotated[float, Field(gt=0)]
+    value: Annotated[float, Field(gt=0, allow_inf_nan=False)]
     unit: SizeUnit
 
 

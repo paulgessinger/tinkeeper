@@ -1,6 +1,5 @@
 """Child products: barcodes, local edits, and information merged from all sources."""
 
-import math
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from datetime import timedelta
@@ -192,8 +191,6 @@ def _edits(info: ProductInfo) -> dict[str, Any]:
     """The fields that are set, as they are stored."""
     if info.picture is not None:
         raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The picture cannot be edited")
-    if info.size is not None and not math.isfinite(info.size.value):
-        raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The size is not a number")
     return info.model_dump(mode="json", exclude_none=True)
 
 

@@ -2,6 +2,7 @@ from collections.abc import Callable
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import Connection, func, insert, select
 
 from tinkeeper.clock import now
@@ -115,14 +116,6 @@ def test_failed_create_leaves_nothing(db: Connection) -> None:
             ErrorCode.INVALID_REQUEST,
             ProductCreate(id=uuid4(), parent_id=EGGS, edits=ProductInfo(picture="/x")),
         ),
-        (
-            ErrorCode.INVALID_REQUEST,
-            ProductCreate(
-                id=uuid4(),
-                parent_id=EGGS,
-                edits=ProductInfo(size=Size(value=float("inf"), unit=SizeUnit.GRAM)),
-            ),
-        ),
     ):
         fails(code, lambda bad=bad: create_product(db, bad))
     assert db.scalar(select(func.count()).select_from(products)) == before
@@ -182,3 +175,14 @@ def test_add_barcode(db: Connection) -> None:
     fails(ErrorCode.BARCODE_TAKEN, lambda: add_barcode(db, JUICE, Barcode(code=CODE)))
     fails(ErrorCode.NOT_FOUND, lambda: add_barcode(db, uuid4(), Barcode(code="96385074")))
     fails(ErrorCode.INVALID_BARCODE, lambda: add_barcode(db, JUICE, Barcode(code="2012345678903")))
+
+
+def test_infinite_size(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/products",
+        content=f'{{"id": "{uuid4()}", "parent_id": "{EGGS}", '
+        '"edits": {"size": {"value": 1e999, "unit": "g"}}}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "invalid_request"
