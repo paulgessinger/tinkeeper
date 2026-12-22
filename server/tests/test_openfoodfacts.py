@@ -1,0 +1,339 @@
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+
+from tinkeeper.models import PackageShape, ProductInfo, Size, SizeUnit
+from tinkeeper.openfoodfacts import (
+    FIELDS,
+    PICTURE_LIMIT,
+    Client,
+    Unavailable,
+    to_product_info,
+)
+
+RECORDED = Path(__file__).parent / "openfoodfacts"
+NUTELLA = "3017620422003"
+JPEG = b"\xff\xd8\xff\xe0" + b"picture" * 100
+PICTURE = "https://images.openfoodfacts.org/images/products/front.jpg"
+
+
+def recorded(code: str) -> dict[str, Any]:
+    return json.loads((RECORDED / f"{code}.json").read_text("utf-8"))
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.time = 1000.0
+
+    def __call__(self) -> float:
+        return self.time
+
+
+@pytest.mark.parametrize(
+    ("code", "name", "brand", "size", "shape", "category"),
+    [
+        (NUTELLA, "Nutella", "Ferrero", "400 g", "jar", "Confectionary-based spreads"),
+        ("8076800195057", "Spaghetti Nº5", "Barilla", "500 g", "box", "Dry durum wheat pasta"),
+        ("8076809513753", "Barilla PESTO alla GENOVESE", "Barilla", "190 g", "jar", "Green pestos"),
+        (
+            "7394376616228",
+            "The original oat-ly barista edition oat drink",
+            "Oatly",
+            "1000 ml",
+            "carton",
+            "Oat-based drinks",
+        ),
+        (
+            "3083680085304",
+            "Petits Pois sélection 'tendres et fondants'",
+            "Cassegrain",
+            "400 g",
+            "tin",
+            "Canned peas",
+        ),
+    ],
+)
+def test_recorded_products(
+    code: str, name: str, brand: str, size: str, shape: str, category: str
+) -> None:
+    info = to_product_info(code, recorded(code)["product"])
+    assert (info.name, info.brand, info.shape) == (name, brand, shape)
+    assert info.size and f"{info.size.value:g} {info.size.unit}" == size
+    assert info.categories and info.categories[-1] == category
+    assert info.picture == f"/api/v1/pictures/{code}"
+
+
+@pytest.mark.parametrize(
+    "junk",
+    [None, "", " ", 0, -1, True, 10**400, float("nan"), [], [None, 3, {}], {}, {"a": 1}, "\ud800"],
+)
+def test_never_fails(junk: Any) -> None:
+    info = to_product_info(NUTELLA, dict.fromkeys(FIELDS, junk))
+    assert info == ProductInfo()
+    info.model_dump_json()
+    # One bad field does not spoil the others.
+    for field in FIELDS:
+        to_product_info(NUTELLA, recorded(NUTELLA)["product"] | {field: junk}).model_dump_json()
+
+
+@pytest.mark.parametrize(
+    ("payload", "name"),
+    [
+        ({"product_name": " Rösti \n &quot;Original&quot; "}, 'Rösti "Original"'),
+        ({"product_name": "", "product_name_fr": "Lait", "product_name_de": "Milch"}, "Milch"),
+        ({"product_name_en": "Milk", "product_name_fr": "Lait"}, "Lait"),
+        ({"product_name": "x" * 500}, "x" * 200),
+        ({"product_name": "a\x00b\ud800"}, "ab"),
+    ],
+)
+def test_name(payload: dict[str, Any], name: str) -> None:
+    assert to_product_info(NUTELLA, payload).name == name
+
+
+@pytest.mark.parametrize(
+    ("quantity", "value", "unit"),
+    [
+        ("400 g", 400, "g"),
+        ("400 g e", 400, "g"),
+        ("400g ℮", 400, "g"),
+        ("1,5 l", 1500, "ml"),
+        ("6 x 1 l", 6000, "ml"),
+        ("6x33cl", 1980, "ml"),
+        ("33 cl x 6", 1980, "ml"),
+        ("2 x 6 x 33 cl", 3960, "ml"),
+        ("75 cl", 750, "ml"),
+        ("2.5kg", 2500, "g"),
+        ("0,750 L", 750, "ml"),
+        ("400 g (280 g net égoutté)", 400, "g"),
+        ("1 kg (2 x 500 g)", 1000, "g"),
+    ],
+)
+def test_size_from_text(quantity: str, value: float, unit: str) -> None:
+    size = to_product_info(NUTELLA, {"quantity": quantity}).size
+    assert size == Size(value=value, unit=SizeUnit(unit))
+
+
+@pytest.mark.parametrize(
+    "quantity",
+    [
+        "400",
+        "6 Stück",
+        "ca. 400 g",
+        "1.000 g",
+        "250 g + 50 g",
+        "125 g (x 4)",
+        "500 g (6 x 500 g)",
+        "0 g",
+        "12 oz",
+        "400 g / 240 g",
+        "0 x 5 g",
+    ],
+)
+def test_unclear_size(quantity: str) -> None:
+    assert to_product_info(NUTELLA, {"quantity": quantity}).size is None
+
+
+def test_size_from_numbers_first() -> None:
+    payload = {"product_quantity": "1.5", "product_quantity_unit": "l", "quantity": "2 l"}
+    assert to_product_info(NUTELLA, payload).size == Size(value=1500, unit=SizeUnit.MILLILITRE)
+    del payload["product_quantity_unit"]
+    assert to_product_info(NUTELLA, payload).size == Size(value=2000, unit=SizeUnit.MILLILITRE)
+
+
+def test_categories() -> None:
+    tags = ["en:plant-based-foods", "en:non-alcoholic-beverages", "fr:pates", "pt:cafeína", "en:Ü"]
+    info = to_product_info(NUTELLA, {"categories_tags": tags})
+    assert info.categories == ["Plant-based foods", "Non-alcoholic beverages"]
+
+
+@pytest.mark.parametrize(
+    ("payload", "shape"),
+    [
+        ({"packaging_tags": ["en:plastic", "en:film"]}, None),
+        ({"packaging_tags": ["en:bottle-cap", "en:lid"]}, None),
+        ({"packaging_tags": ["en:glass-jar-with-metal-lid"]}, "jar"),
+        ({"packaging_tags": ["en:bag", "en:cardboard-box"]}, "box"),
+        ({"packaging_tags": ["fr:boîte", "en:metal"]}, "tin"),
+        ({"packaging_tags": ["fr:pot-en-verre"]}, "jar"),
+        ({"packaging_tags": ["en:plastic-pot"]}, "tub"),
+        ({"packaging_tags": ["de:Beutel"]}, "bag"),
+        ({"packaging_tags": ["en:tubes"]}, "tube"),
+        ({"packaging_tags": ["fr:boite-a-oeufs"]}, "tray"),
+        ({"packagings": [{"shape": "en:bottle-cap"}, {"shape": "en:bottle"}]}, "bottle"),
+        ({"packagings": [{"shape": "en:drink-can", "material": "en:aluminium"}]}, "tin"),
+        ({"categories_tags": ["en:canned-foods", "en:canned-tomatoes"]}, "tin"),
+        ({"categories_tags": ["en:beverages", "en:wines"]}, "bottle"),
+        ({"packaging_tags": ["en:jar"], "categories_tags": ["en:canned-foods"]}, "jar"),
+        ({"categories_tags": ["en:snacks"]}, None),
+    ],
+)
+def test_shape(payload: dict[str, Any], shape: str | None) -> None:
+    assert to_product_info(NUTELLA, payload).shape == (PackageShape(shape) if shape else None)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://images.openfoodfacts.org/a.jpg",
+        "https://example.org/a.jpg",
+        "https://openfoodfacts.org.example.org/a.jpg",
+        "https://notopenfoodfacts.org/a.jpg",
+        "https://images.openfoodfacts.org@example.org/a.jpg",
+        "https://images.openfoodfacts.org:8443/a.jpg",
+        "file:///etc/passwd",
+        "https://[",
+    ],
+)
+def test_only_trusted_pictures(url: str) -> None:
+    assert to_product_info(NUTELLA, {"image_front_small_url": url}).picture is None
+
+
+def answering(
+    answer: Callable[[httpx2.Request], httpx2.Response], clock: Clock | None = None
+) -> tuple[Client, list[httpx2.Request], Clock]:
+    clock = clock or Clock()
+    requests: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return answer(request)
+
+    return Client(httpx2.MockTransport(handle), clock), requests, clock
+
+
+def test_fetch() -> None:
+    client, requests, _ = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
+    assert client.fetch(NUTELLA) == recorded(NUTELLA)["product"]
+    (request,) = requests
+    assert request.url.host == "world.openfoodfacts.org"
+    assert request.url.path == f"/api/v2/product/{NUTELLA}"
+    assert request.url.params["fields"] == ",".join(FIELDS)
+    assert request.headers["User-Agent"] == "Tinkeeper/0.1"
+
+
+@pytest.mark.parametrize("status", [200, 404])
+def test_fetch_not_found(status: int) -> None:
+    body = recorded("4000000002741")
+    client, _, _ = answering(lambda _: httpx2.Response(status, json=body))
+    assert client.fetch("4000000002741") is None
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(429),
+        httpx2.Response(503, json={"status": 0}),
+        httpx2.Response(404, text="<html>Not Found</html>"),
+        httpx2.Response(200, text="<html>Maintenance</html>"),
+        httpx2.Response(200, json=[]),
+        httpx2.Response(200, json={"status": 1, "product": None}),
+        httpx2.Response(302, headers={"Location": "https://example.org/"}),
+    ],
+)
+def test_errors_are_not_answers(response: httpx2.Response) -> None:
+    client, requests, _ = answering(lambda _: response)
+    with pytest.raises(Unavailable):
+        client.fetch(NUTELLA)
+    with pytest.raises(Unavailable):
+        client.fetch(NUTELLA)
+    assert len(requests) == 1
+
+
+def test_delays_increase_until_it_works() -> None:
+    working = False
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if working:
+            return httpx2.Response(200, json=recorded(NUTELLA))
+        raise httpx2.ReadTimeout("Too slow", request=request)
+
+    client, requests, clock = answering(answer)
+    for sent, delay in enumerate((10, 20, 40), start=1):
+        with pytest.raises(Unavailable):
+            client.fetch(NUTELLA)
+        clock.time += delay - 1
+        with pytest.raises(Unavailable):
+            client.fetch(NUTELLA)
+        assert len(requests) == sent
+        clock.time += 1
+    working = True
+    assert client.fetch(NUTELLA)
+    working = False
+    with pytest.raises(Unavailable):
+        client.fetch(NUTELLA)
+    clock.time += 10
+    working = True
+    assert client.fetch(NUTELLA)
+
+
+def test_obeys_retry_after() -> None:
+    client, requests, clock = answering(
+        lambda _: httpx2.Response(429, headers={"Retry-After": "120"})
+    )
+    for seconds, sent in ((0, 1), (119, 1), (1, 2)):
+        clock.time += seconds
+        with pytest.raises(Unavailable):
+            client.fetch(NUTELLA)
+        assert len(requests) == sent
+
+
+def test_at_most_15_requests_per_minute() -> None:
+    client, requests, clock = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
+    times: list[float] = []
+    for _ in range(300):
+        clock.time += 1
+        try:
+            client.fetch(NUTELLA)
+            times.append(clock.time)
+        except Unavailable:
+            pass
+    assert len(times) == len(requests) >= 60
+    assert all(later - earlier > 60 for earlier, later in zip(times, times[15:], strict=False))
+
+
+@pytest.mark.parametrize(
+    ("content", "suffix"),
+    [
+        (JPEG, ".jpg"),
+        (b"\x89PNG\r\n\x1a\n" + b"0" * 20, ".png"),
+        (b"RIFF\x00\x00\x00\x00WEBPVP8 ", ".webp"),
+    ],
+)
+def test_picture(tmp_path: Path, content: bytes, suffix: str) -> None:
+    client, requests, _ = answering(lambda _: httpx2.Response(200, content=content))
+    folder = tmp_path / "pictures"
+    for _ in range(2):
+        path = client.fetch_picture(NUTELLA, {"image_front_small_url": PICTURE}, folder)
+        assert path == folder / f"{NUTELLA}{suffix}"
+        assert path and path.read_bytes() == content
+    assert len(requests) == 1
+    assert list(folder.iterdir()) == [folder / f"{NUTELLA}{suffix}"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(404),
+        httpx2.Response(302, headers={"Location": "https://example.org/a.jpg"}),
+        httpx2.Response(200, content=b"<svg onload='alert(1)'/>"),
+        httpx2.Response(200, content=b""),
+        httpx2.Response(200, content=JPEG + b"0" * PICTURE_LIMIT),
+    ],
+)
+def test_bad_picture_is_retried_later(tmp_path: Path, response: httpx2.Response) -> None:
+    good = False
+    client, requests, clock = answering(
+        lambda _: httpx2.Response(200, content=JPEG) if good else response
+    )
+    payload = {"image_front_small_url": PICTURE}
+    assert client.fetch_picture(NUTELLA, payload, tmp_path) is None
+    assert list(tmp_path.iterdir()) == []
+    good = True
+    assert client.fetch_picture(NUTELLA, payload, tmp_path) is None
+    assert len(requests) == 1
+    clock.time += 60
+    assert client.fetch_picture(NUTELLA, payload, tmp_path)

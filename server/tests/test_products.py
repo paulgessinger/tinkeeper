@@ -1,12 +1,26 @@
-from uuid import uuid4
+from collections.abc import Callable
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Connection
+from sqlalchemy import Connection, func, insert, select
 
+from tinkeeper.clock import now
+from tinkeeper.db import transaction
 from tinkeeper.demo import demo_id
-from tinkeeper.errors import TinkeeperError
-from tinkeeper.models import ProductInfo, Size, SizeUnit
-from tinkeeper.products import get_products, merge
+from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.models import (
+    Barcode,
+    PackageShape,
+    ProductCreate,
+    ProductField,
+    ProductInfo,
+    ProductUpdate,
+    Size,
+    SizeUnit,
+)
+from tinkeeper.openfoodfacts import SOURCE
+from tinkeeper.products import add_barcode, create_product, get_products, merge, update_product
+from tinkeeper.schema import product_edits, products, source_records
 
 
 def test_merge() -> None:
@@ -30,3 +44,141 @@ def test_get_products(db: Connection) -> None:
 def test_unknown_product(db: Connection) -> None:
     with pytest.raises(TinkeeperError):
         get_products(db, [uuid4()])
+
+
+CODE = "3017620422003"
+EGGS = demo_id("Eggs")
+TOMATOES = demo_id("Mutti Peeled tomatoes")
+JUICE = demo_id("Rauch Apple juice")
+
+
+def request(
+    product_id: UUID, code: str | None = CODE, parent_id: UUID = EGGS, name: str | None = "Mine"
+) -> ProductCreate:
+    return ProductCreate(
+        id=product_id,
+        parent_id=parent_id,
+        barcode=Barcode(code=code, items_per_scan=6) if code else None,
+        edits=ProductInfo(name=name),
+    )
+
+
+def fails(code: ErrorCode, action: Callable[[], object]) -> None:
+    with pytest.raises(TinkeeperError) as error:
+        action()
+    assert error.value.code == code
+
+
+def test_create_product(db: Connection) -> None:
+    with transaction(db):
+        db.execute(
+            insert(source_records).values(
+                source=SOURCE,
+                code=CODE,
+                payload={"product_name": "Theirs", "brands": "Ferrero"},
+                fetched_at=now(),
+            )
+        )
+    product = create_product(db, request(uuid4(), code=f"0{CODE}"))
+    assert product.info == ProductInfo(name="Mine", brand="Ferrero")
+    assert product.edited_fields == ["name"]
+    assert product.barcodes == [Barcode(code=CODE, items_per_scan=6)]
+    assert (product.parent.id, product.count) == (EGGS, 0)
+
+
+def test_name_falls_back_to_parent(db: Connection) -> None:
+    product = create_product(db, request(uuid4(), code=None, name=None))
+    assert (product.info.name, product.display_name) == (None, "Eggs")
+
+
+def test_create_product_again(db: Connection) -> None:
+    product_id = uuid4()
+    first = create_product(db, request(product_id))
+    assert create_product(db, request(product_id, code=f"0{CODE}")) == first
+    for other in (
+        request(product_id, name="Other"),
+        request(product_id, code=None),
+        request(product_id, parent_id=demo_id("Spaghetti")),
+    ):
+        fails(ErrorCode.ID_REUSED, lambda other=other: create_product(db, other))
+    assert get_products(db, [product_id]) == [first]
+
+
+def test_failed_create_leaves_nothing(db: Connection) -> None:
+    before = db.scalar(select(func.count()).select_from(products))
+    for code, bad in (
+        (ErrorCode.BARCODE_TAKEN, request(uuid4(), code="4000000000044")),
+        (ErrorCode.INVALID_BARCODE, request(uuid4(), code="2012345678903")),
+        (ErrorCode.INVALID_BARCODE, request(uuid4(), code="123")),
+        (ErrorCode.NOT_FOUND, request(uuid4(), parent_id=uuid4())),
+        (
+            ErrorCode.INVALID_REQUEST,
+            ProductCreate(id=uuid4(), parent_id=EGGS, edits=ProductInfo(picture="/x")),
+        ),
+        (
+            ErrorCode.INVALID_REQUEST,
+            ProductCreate(
+                id=uuid4(),
+                parent_id=EGGS,
+                edits=ProductInfo(size=Size(value=float("inf"), unit=SizeUnit.GRAM)),
+            ),
+        ),
+    ):
+        fails(code, lambda bad=bad: create_product(db, bad))
+    assert db.scalar(select(func.count()).select_from(products)) == before
+
+
+def test_update_product(db: Connection) -> None:
+    change = ProductUpdate(
+        parent_id=EGGS,
+        edits=ProductInfo(name="New", shape=PackageShape.JAR),
+        clear=[ProductField.BRAND, ProductField.CATEGORIES],
+        reset=[ProductField.SIZE],
+    )
+    product = update_product(db, TOMATOES, change)
+    assert product.info == ProductInfo(name="New", shape=PackageShape.JAR)
+    assert product.edited_fields == ["name", "brand", "categories", "shape"]
+    assert product.parent.id == EGGS
+    assert update_product(db, TOMATOES, change) == product
+    # A JSON null, not an SQL NULL.
+    row = db.execute(
+        select(product_edits).where(
+            product_edits.c.product_id == TOMATOES, product_edits.c.field == "brand"
+        )
+    ).one()
+    assert row.value is None
+
+    product = update_product(db, TOMATOES, ProductUpdate(reset=[ProductField.BRAND]))
+    assert "brand" not in product.edited_fields
+    assert product.parent.id == EGGS
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        ProductUpdate(edits=ProductInfo(name="A"), clear=[ProductField.NAME]),
+        ProductUpdate(edits=ProductInfo(name="A"), reset=[ProductField.NAME]),
+        ProductUpdate(clear=[ProductField.NAME], reset=[ProductField.NAME]),
+        ProductUpdate(edits=ProductInfo(picture="/x")),
+    ],
+)
+def test_invalid_update(db: Connection, change: ProductUpdate) -> None:
+    before = get_products(db, [TOMATOES])
+    fails(ErrorCode.INVALID_REQUEST, lambda: update_product(db, TOMATOES, change))
+    assert get_products(db, [TOMATOES]) == before
+
+
+def test_update_needs_product_and_parent(db: Connection) -> None:
+    fails(ErrorCode.NOT_FOUND, lambda: update_product(db, uuid4(), ProductUpdate()))
+    change = ProductUpdate(parent_id=uuid4(), edits=ProductInfo(name="A"))
+    fails(ErrorCode.NOT_FOUND, lambda: update_product(db, TOMATOES, change))
+
+
+def test_add_barcode(db: Connection) -> None:
+    first = Barcode(code="4000000000044")
+    for items in (1, 6, 6):
+        product = add_barcode(db, TOMATOES, Barcode(code=f"0{CODE}", items_per_scan=items))
+        assert product.barcodes == [first, Barcode(code=CODE, items_per_scan=items)]
+    fails(ErrorCode.BARCODE_TAKEN, lambda: add_barcode(db, JUICE, Barcode(code=CODE)))
+    fails(ErrorCode.NOT_FOUND, lambda: add_barcode(db, uuid4(), Barcode(code="96385074")))
+    fails(ErrorCode.INVALID_BARCODE, lambda: add_barcode(db, JUICE, Barcode(code="2012345678903")))

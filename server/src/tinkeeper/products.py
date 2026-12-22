@@ -1,19 +1,26 @@
 """Child products: barcodes, local edits, and information merged from all sources."""
 
+import math
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Connection, select
+from sqlalchemy import JSON, Connection, Row, delete, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 
 from tinkeeper import openfoodfacts
+from tinkeeper.barcodes import is_shop_internal, normalise
+from tinkeeper.clock import now
 from tinkeeper.config import Settings
+from tinkeeper.db import transaction
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
     Barcode,
     BarcodeLookup,
+    LookupStatus,
     Lot,
     ParentRef,
     Product,
@@ -23,6 +30,10 @@ from tinkeeper.models import (
     ProductUpdate,
 )
 from tinkeeper.schema import barcodes, lots, parents, product_edits, products, source_records
+
+# How long an answer of Open Food Facts is used before asking again.
+RECORD_LIFETIME = timedelta(days=30)
+NOT_FOUND_LIFETIME = timedelta(days=7)
 
 
 def merge(edits: Mapping[str, Any], sources: Sequence[ProductInfo]) -> ProductInfo:
@@ -105,23 +116,264 @@ def get_products(db: Connection, product_ids: Collection[UUID]) -> list[Product]
 
 
 def create_product(db: Connection, request: ProductCreate) -> Product:
-    raise NotImplementedError
+    edits = _edits(request.edits)
+    barcode = _checked(request.barcode) if request.barcode else None
+    with transaction(db):
+        _require_parent(db, request.parent_id)
+        try:
+            with db.begin_nested():
+                db.execute(
+                    insert(products).values(
+                        id=request.id, parent_id=request.parent_id, created_at=now()
+                    )
+                )
+        except IntegrityError:
+            # The request itself is not kept, so compare it with what it would have made.
+            product = get_products(db, [request.id])[0]
+            stored = _stored_edits(db, request.id)
+            first = product.barcodes[0] if product.barcodes else None
+            if (product.parent.id, stored, first) != (request.parent_id, edits, barcode):
+                raise TinkeeperError(
+                    ErrorCode.ID_REUSED, "Another product was created with this id"
+                ) from None
+            return product
+        _store_edits(db, request.id, edits)
+        if barcode:
+            _store_barcode(db, request.id, barcode)
+        return get_products(db, [request.id])[0]
 
 
 def update_product(db: Connection, product_id: UUID, request: ProductUpdate) -> Product:
-    raise NotImplementedError
+    edits = _edits(request.edits)
+    clear, reset = set(request.clear), set(request.reset)
+    if clear & reset or (clear | reset) & set(edits):
+        raise TinkeeperError(
+            ErrorCode.INVALID_REQUEST, "A field can only be set, cleared or reset, not several"
+        )
+    with transaction(db):
+        _require_product(db, product_id)
+        if request.parent_id is not None:
+            _require_parent(db, request.parent_id)
+            db.execute(
+                update(products)
+                .where(products.c.id == product_id)
+                .values(parent_id=request.parent_id)
+            )
+        changed = [*edits, *clear, *reset]
+        db.execute(
+            delete(product_edits).where(
+                product_edits.c.product_id == product_id, product_edits.c.field.in_(changed)
+            )
+        )
+        _store_edits(db, product_id, edits | dict.fromkeys(clear))
+        return get_products(db, [product_id])[0]
 
 
 def add_barcode(db: Connection, product_id: UUID, barcode: Barcode) -> Product:
     """Adding a barcode the product already has updates ``items_per_scan``."""
-    raise NotImplementedError
+    barcode = _checked(barcode)
+    with transaction(db):
+        _require_product(db, product_id)
+        _store_barcode(db, product_id, barcode)
+        return get_products(db, [product_id])[0]
+
+
+def _require_parent(db: Connection, parent_id: UUID) -> None:
+    if db.scalar(select(parents.c.id).where(parents.c.id == parent_id)) is None:
+        raise TinkeeperError(ErrorCode.NOT_FOUND, "This parent product does not exist")
+
+
+def _require_product(db: Connection, product_id: UUID) -> None:
+    if db.scalar(select(products.c.id).where(products.c.id == product_id)) is None:
+        raise TinkeeperError(ErrorCode.NOT_FOUND, "This product does not exist")
+
+
+def _edits(info: ProductInfo) -> dict[str, Any]:
+    """The fields that are set, as they are stored."""
+    if info.picture is not None:
+        raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The picture cannot be edited")
+    if info.size is not None and not math.isfinite(info.size.value):
+        raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The size is not a number")
+    return info.model_dump(mode="json", exclude_none=True)
+
+
+def _stored_edits(db: Connection, product_id: UUID) -> dict[str, Any]:
+    rows = db.execute(select(product_edits).where(product_edits.c.product_id == product_id))
+    return {row.field: row.value for row in rows}
+
+
+def _store_edits(db: Connection, product_id: UUID, edits: Mapping[str, Any]) -> None:
+    for field, value in edits.items():
+        db.execute(
+            insert(product_edits).values(
+                product_id=product_id, field=field, value=JSON.NULL if value is None else value
+            )
+        )
+
+
+def _checked(barcode: Barcode) -> Barcode:
+    code = normalise(barcode.code)
+    if is_shop_internal(code):
+        raise TinkeeperError(
+            ErrorCode.INVALID_BARCODE, "This barcode only means something in one shop"
+        )
+    return Barcode(code=code, items_per_scan=barcode.items_per_scan)
+
+
+def _store_barcode(db: Connection, product_id: UUID, barcode: Barcode) -> None:
+    owner = _owner(db, barcode.code)
+    if owner is None:
+        last = db.scalar(
+            select(func.max(barcodes.c.position)).where(barcodes.c.product_id == product_id)
+        )
+        try:
+            with db.begin_nested():
+                db.execute(
+                    insert(barcodes).values(
+                        code=barcode.code,
+                        product_id=product_id,
+                        position=0 if last is None else last + 1,
+                        items_per_scan=barcode.items_per_scan,
+                    )
+                )
+            return
+        except IntegrityError:
+            owner = _owner(db, barcode.code)
+            if owner is None:
+                raise
+    if owner != product_id:
+        raise TinkeeperError(ErrorCode.BARCODE_TAKEN, "Another product has this barcode")
+    db.execute(
+        update(barcodes)
+        .where(barcodes.c.code == barcode.code)
+        .values(items_per_scan=barcode.items_per_scan)
+    )
+
+
+def _owner(db: Connection, code: str) -> UUID | None:
+    return db.scalar(select(barcodes.c.product_id).where(barcodes.c.code == code))
 
 
 def look_up(db: Connection, settings: Settings, code: str) -> BarcodeLookup:
-    """May ask Open Food Facts. Must not hold a transaction while waiting for it."""
-    raise NotImplementedError
+    """May ask Open Food Facts. Must not be called in a transaction, see ``_ask``."""
+    code = normalise(code)
+    if is_shop_internal(code):
+        return _lookup(code, LookupStatus.SHOP_INTERNAL)
+    if known := _look_up_here(db, code):
+        return known
+
+    record = _record(db, code)
+    if record is None or now() - record.fetched_at >= (
+        NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME
+    ):
+        try:
+            _ask(db, code)
+        except openfoodfacts.Unavailable:
+            if record is None or record.payload is None:
+                return _lookup(code, LookupStatus.UNAVAILABLE)
+        # Someone else may have created the product in the meantime.
+        if known := _look_up_here(db, code):
+            return known
+
+    info = stored_info(db, [code]).get(code)
+    if info is None or info == ProductInfo():
+        return _lookup(code, LookupStatus.NOT_FOUND)
+    return _lookup(code, LookupStatus.FOUND, info=info, suggested_parent=_suggest_parent(db, info))
+
+
+def _lookup(
+    code: str,
+    status: LookupStatus,
+    *,
+    items_per_scan: int = 1,
+    product: Product | None = None,
+    info: ProductInfo | None = None,
+    suggested_parent: ParentRef | None = None,
+) -> BarcodeLookup:
+    return BarcodeLookup(
+        code=code,
+        status=status,
+        items_per_scan=items_per_scan,
+        product=product,
+        info=info,
+        suggested_parent=suggested_parent,
+    )
+
+
+def _look_up_here(db: Connection, code: str) -> BarcodeLookup | None:
+    owner = _owner(db, code)
+    if owner is None:
+        return None
+    product = get_products(db, [owner])[0]
+    items = next(b.items_per_scan for b in product.barcodes if b.code == code)
+    return _lookup(code, LookupStatus.KNOWN, items_per_scan=items, product=product)
+
+
+def _record(db: Connection, code: str) -> Row[Any] | None:
+    return db.execute(
+        select(source_records).where(
+            source_records.c.source == openfoodfacts.SOURCE, source_records.c.code == code
+        )
+    ).one_or_none()
+
+
+def _ask(db: Connection, code: str) -> None:
+    """Ask Open Food Facts and store the answer."""
+    db.rollback()  # Ends the snapshot, so that nothing is open while waiting
+    payload = openfoodfacts.client.fetch(code)
+    values: dict[str, Any] = {"fetched_at": now()}
+    # Something that has disappeared upstream is still the same product here, so an old
+    # record is kept.
+    if payload is not None:
+        values["payload"] = payload
+    this = (source_records.c.source == openfoodfacts.SOURCE) & (source_records.c.code == code)
+    change = update(source_records).where(this).values(values)
+    with transaction(db):
+        if db.execute(change).rowcount:
+            return
+        try:
+            with db.begin_nested():
+                db.execute(
+                    insert(source_records).values(
+                        {"source": openfoodfacts.SOURCE, "code": code, "payload": None} | values
+                    )
+                )
+        except IntegrityError:
+            db.execute(change)
+
+
+def _suggest_parent(db: Connection, info: ProductInfo) -> ParentRef | None:
+    """Only a clear match, because a wrong suggestion is easily accepted."""
+    categories = info.categories or []
+    # The product's name first, then the most specific category.
+    names = [name.casefold() for name in (info.name, *reversed(categories)) if name]
+    by_key = {
+        row.name_key: ParentRef(id=row.id, name=row.name)
+        for row in db.execute(select(parents).where(parents.c.name_key.in_(names)))
+    }
+    for name in names:
+        if name in by_key:
+            return by_key[name]
+
+    # The last category alone says too little: spaghetti and penne can both end with
+    # "Dry durum wheat pasta". Short lists end with something as wide as "Beverages".
+    if len(categories) < 3:
+        return None
+    alike = {
+        product.parent.id: product.parent
+        for product in get_products(db, db.scalars(select(products.c.id)).all())
+        if (product.info.categories or [])[-2:] == categories[-2:]
+    }
+    return next(iter(alike.values())) if len(alike) == 1 else None
 
 
 def picture_file(db: Connection, settings: Settings, code: str) -> Path:
     """Fetched when first asked for, then kept."""
-    raise NotImplementedError
+    code = normalise(code)
+    record = _record(db, code)
+    db.rollback()  # As in _ask
+    if record is not None and record.payload is not None:
+        path = openfoodfacts.client.fetch_picture(code, record.payload, settings.pictures_dir)
+        if path:
+            return path
+    raise TinkeeperError(ErrorCode.NOT_FOUND, "There is no picture")

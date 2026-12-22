@@ -1,0 +1,65 @@
+{
+  "code": "7394376616228",
+  "product": {
+    "brands": "Oatly",
+    "categories_tags": [
+      "en:beverages-and-beverages-preparations",
+      "en:plant-based-foods-and-beverages",
+      "en:beverages",
+      "en:plant-based-foods",
+      "en:cereals-and-potatoes",
+      "en:dairy-substitutes",
+      "en:cereals-and-their-products",
+      "en:milk-substitutes",
+      "en:plant-based-beverages",
+      "en:plant-based-milk-alternatives",
+      "en:cereal-based-drinks",
+      "en:oat-based-drinks"
+    ],
+    "code": "7394376616228",
+    "image_front_small_url": "https://images.openfoodfacts.org/images/products/739/437/661/6228/front_en.197.200.jpg",
+    "image_front_url": "https://images.openfoodfacts.org/images/products/739/437/661/6228/front_en.197.400.jpg",
+    "lang": "en",
+    "packaging_tags": [
+      "en:tetra-pak",
+      "en:container",
+      "en:card-carton",
+      "en:fsc-mix-board",
+      "en:hdpe-cap",
+      "en:paper-carton",
+      "en:plastic-cap",
+      "en:produkt"
+    ],
+    "packagings": [
+      {
+        "material": "en:paper",
+        "shape": "en:backing"
+      },
+      {
+        "material": "en:paper",
+        "shape": "en:Container"
+      },
+      {
+        "material": "en:hdpe-2-high-density-polyethylene",
+        "shape": "en:bottle-cap"
+      },
+      {
+        "material": "en:tetra-pak",
+        "shape": "en:brick"
+      },
+      {
+        "material": "en:cardboard",
+        "shape": "en:card"
+      }
+    ],
+    "product_name": "The original oat-ly barista edition oat drink",
+    "product_name_de": "",
+    "product_name_en": "The original oat-ly barista edition oat drink",
+    "product_name_fr": "",
+    "product_quantity": 1000,
+    "product_quantity_unit": "ml",
+    "quantity": "1 l"
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}
