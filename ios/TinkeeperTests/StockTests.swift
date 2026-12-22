@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Tinkeeper
 
@@ -141,16 +142,68 @@ private func event(
 }
 
 @Suite struct PackageArtTests {
-    @Test func sameColoursOnEveryLaunch() throws {
-        // A changed value here means that everybody's products change their colours.
-        let id = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
-        #expect(PackageArt.stableHash(id) == 0x8820_1fb9_60ff_6465)
-        #expect(PackageArt(shape: .tin, productId: id) == PackageArt(shape: .tin, productId: id))
+    /// The same products as in `test_products_look_the_same_as_in_the_app` on the server. A changed value here means
+    /// that everybody's products change their looks.
+    @Test(arguments: [
+        ("00000000-0000-0000-0000-000000000000", PackageShape.tin, PackageArt("tin", "amber")),
+        ("00000000-0000-0000-0000-000000000000", .box, PackageArt("flat-box", "forest")),
+        ("00000000-0000-0000-0000-000000000000", .multipack, PackageArt("multipack", "multipack-vanilla")),
+        ("6f1c2a9e-3b47-4d58-8e21-9a0b7c5d4e3f", .tin, PackageArt("tin", "amber")),
+        ("6f1c2a9e-3b47-4d58-8e21-9a0b7c5d4e3f", .box, PackageArt("tall-box", "ochre")),
+        ("6f1c2a9e-3b47-4d58-8e21-9a0b7c5d4e3f", .multipack, PackageArt("multipack", "multipack-peach")),
+        ("c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", .tin, PackageArt("tin", "teal")),
+        ("c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", .box, PackageArt("tall-box", "pasta")),
+        ("c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", .multipack, PackageArt("multipack", "multipack-strawberry")),
+    ])
+    func sameAsOnTheWeb(id: String, shape: PackageShape, expected: PackageArt) throws {
+        #expect(try PackageArt(shape: shape, productId: #require(UUID(uuidString: id))) == expected)
     }
 
     @Test func productsDiffer() {
         let looks = Set((0..<200).map { _ in PackageArt(shape: .tin, productId: UUID()) })
-        #expect(looks.count == PackageArt.palette(for: .tin).count)
+        #expect(looks.count == PackageArt("tin", "teal").shape.palettes.count)
+    }
+
+    @Test func everyShapeIsDrawn() {
+        // Reading the file fails if a path, a colour or a role is not understood.
+        let file = PackageFile.shared
+        let names = Set(PackageShape.allCases.map(\.rawValue)).subtracting(["box"]).union(["tall-box", "flat-box"])
+        #expect(Set(file.shapes.keys) == names)
+        for (name, shape) in file.shapes {
+            #expect(shape.width > 0 && shape.height > 0, "\(name)")
+            #expect(!shape.parts.isEmpty, "\(name)")
+            #expect(!shape.missing.path.isEmpty, "\(name)")
+            #expect(!shape.palettes.isEmpty, "\(name)")
+            #expect(shape.palettes.allSatisfy { file.palettes[$0] != nil }, "\(name)")
+            // With some room for the ends of lines.
+            let bounds = CGRect(origin: .zero, size: shape.size).insetBy(dx: -1, dy: -1)
+            #expect((shape.parts.map(\.path) + [shape.missing]).allSatisfy { bounds.contains($0.path.boundingRect) }, "\(name)")
+        }
+    }
+
+    @Test func signInPageUsesWhatExists() {
+        for art in SignInShelves.shelves.flatMap(\.items) {
+            #expect(PackageFile.shared.shapes[art.drawing] != nil, "\(art.drawing)")
+            #expect(PackageFile.shared.palettes[art.palette] != nil, "\(art.palette)")
+        }
+    }
+
+    @Test func paths() throws {
+        let path = try #require(Path(packagePath: "M 0 1.5 L -2 3 C 1 2 3 4 5 6 Z M 7 8 L 9 9"))
+        let expected = Path { path in
+            path.move(to: CGPoint(x: 0, y: 1.5))
+            path.addLine(to: CGPoint(x: -2, y: 3))
+            path.addCurve(to: CGPoint(x: 5, y: 6), control1: CGPoint(x: 1, y: 2), control2: CGPoint(x: 3, y: 4))
+            path.closeSubpath()
+            path.move(to: CGPoint(x: 7, y: 8))
+            path.addLine(to: CGPoint(x: 9, y: 9))
+        }
+        #expect(path == expected)
+    }
+
+    @Test(arguments: ["", "L 1 2", "M 1", "M 1 2 Q 1 2 3 4", "M 1 2 3 4", "M 1,2", "M 1 2  L 3 4", "m 1 2"])
+    func otherPathsAreRefused(text: String) {
+        #expect(Path(packagePath: text) == nil)
     }
 }
 

@@ -462,30 +462,37 @@ def test_drawings_are_up_to_date() -> None:
         assert file.read_text("utf-8") == text, file.name
 
 
-def test_products_look_the_same_as_in_the_app() -> None:
-    """Until the iPhone app draws from the same file as well."""
-    swift = (REPOSITORY / "ios/Tinkeeper/Sources/Design/PackageArt.swift").read_text("utf-8")
-
-    def css_name(name: str) -> str:
-        return re.sub("[A-Z]", lambda match: "-" + match[0].lower(), name)
-
-    palettes = {
-        "other" if drawing == "parcel" else css_name(drawing): [
-            css_name(c) for c in colours.split(", ")
-        ]
-        for drawing, colours in re.findall(r"case \.(\w+): \[([\w, ]+)\]", swift)
-    }
-    shapes = presentation.PACKAGES["shapes"]
-    assert palettes == {name: shape["palettes"] for name, shape in shapes.items()}
-    colours = re.findall(
-        r"let (\w+) = PackageColors\(body: 0x(\w+), label: 0x(\w+), detail: 0x(\w+)\)", swift
-    )
-    assert {
-        css_name(name): {
-            role: f"#{value.lower()}"
-            for role, value in zip(("body", "label", "detail"), values, strict=True)
-        }
-        for name, *values in colours
-    } == presentation.PACKAGES["palettes"]
-    # The same number as in the app's tests.
-    assert presentation.stable_hash(UUID(int=0)) == 0x88201FB960FF6465
+@pytest.mark.parametrize(
+    ("product_id", "tin", "box", "multipack"),
+    [
+        (
+            "00000000-0000-0000-0000-000000000000",
+            ("tin", "amber"),
+            ("flat-box", "forest"),
+            ("multipack", "multipack-vanilla"),
+        ),
+        (
+            "6f1c2a9e-3b47-4d58-8e21-9a0b7c5d4e3f",
+            ("tin", "amber"),
+            ("tall-box", "ochre"),
+            ("multipack", "multipack-peach"),
+        ),
+        (
+            "c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3",
+            ("tin", "teal"),
+            ("tall-box", "pasta"),
+            ("multipack", "multipack-strawberry"),
+        ),
+    ],
+)
+def test_products_look_the_same_as_in_the_app(
+    product_id: str, tin: tuple[str, str], box: tuple[str, str], multipack: tuple[str, str]
+) -> None:
+    """The same products as in the app's `PackageArtTests`."""
+    for shape, expected in (
+        (PackageShape.TIN, tin),
+        (PackageShape.BOX, box),
+        (PackageShape.MULTIPACK, multipack),
+    ):
+        drawing = presentation.draw(Package(product_id=UUID(product_id), shape=shape, count=1))
+        assert (drawing.symbol, drawing.colour) == expected

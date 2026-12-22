@@ -26,6 +26,10 @@ targets:
       - path: ../brand/AppIcon.icon
         type: file
         buildPhase: resources
+      # Read by PackageFile.
+      - path: ../brand/packages.json
+        type: file
+        buildPhase: resources
       # Read by ExampleAPI, in debug builds only.
       - path: ../api/examples
         type: folder

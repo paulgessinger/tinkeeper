@@ -15,8 +15,6 @@ enum Theme {
     /// Expiry tags.
     static let tag = Color(hex: 0xF3B72F)
     static let onTag = Color(hex: 0x2A1C00)
-    static let metal = color(light: 0xC6CECB, dark: 0xAAB4AF)
-    static let metalEdge = color(light: 0xA2ADA8, dark: 0x7E8984)
     /// Outlines of what is missing.
     static let ghost = color(light: 0x7D8A84, dark: 0x82908A)
 
@@ -25,7 +23,7 @@ enum Theme {
     static let brandShelf = Color(hex: 0x2F7A63)
 
     /// SwiftUI also resolves colours outside the main actor, while it draws animations.
-    nonisolated private static func color(light: UInt32, dark: UInt32) -> Color {
+    nonisolated static func color(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { @Sendable traits in
             UIColor(Color(hex: traits.userInterfaceStyle == .dark ? dark : light))
         })

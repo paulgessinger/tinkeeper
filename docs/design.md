@@ -217,7 +217,7 @@ The colour comes from the product picture. Until then it is picked from a fixed 
 
 ### One source (decided)
 
-The web uses it. The iPhone app still draws its own copy in `PackageArt.swift`, with less detail, until it is changed too. Details are in `brand/README.md`.
+The web and the iPhone app draw from it. Details are in `brand/README.md`.
 
 - **Source**: the SVGs in `brand/packages/`, one for each shape and one for its outline when it is missing. They are the only reference for how a package looks. Colours stand for roles, such as body, label or detail.
 - **Script**: turns them into one `packages.json` with sizes, paths, roles and palettes. It only writes a few basic path commands, so that a short parser is enough.

@@ -139,33 +139,33 @@ struct SignInView: View {
 }
 
 /// The full shelves of the mockup.
-private struct SignInShelves: View {
+struct SignInShelves: View {
     private typealias Art = PackageArt
 
-    private let shelves: [(start: CGFloat, items: [PackageArt])] = [
+    static let shelves: [(start: CGFloat, items: [PackageArt])] = [
         (26, [
-            Art(.tallBox, Art.pasta), Art(.tallBox, Art.pasta), Art(.tin, Art.tomato), Art(.tin, Art.tomato),
-            Art(.tin, Art.basil), Art(.jar, Art.apricot), Art(.jar, Art.honey), Art(.carton, Art.apple),
+            Art("tall-box", "pasta"), Art("tall-box", "pasta"), Art("tin", "tomato"), Art("tin", "tomato"),
+            Art("tin", "basil"), Art("jar", "apricot"), Art("jar", "honey"), Art("carton", "apple"),
         ]),
         (0, [
-            Art(.carton, Art.milk), Art(.carton, Art.milk), Art(.tray, Art.eggs), Art(.bottle, Art.bottleGreen),
-            Art(.tin, Art.teal), Art(.tin, Art.teal), Art(.bag, Art.wrap),
+            Art("carton", "milk"), Art("carton", "milk"), Art("tray", "eggs"), Art("bottle", "bottle-green"),
+            Art("tin", "teal"), Art("tin", "teal"), Art("bag", "wrap"),
         ]),
         (22, [
-            Art(.jar, Art.honey), Art(.flatBox, Art.ice), Art(.tin, Art.amber), Art(.tin, Art.amber),
-            Art(.tin, Art.amber), Art(.carton, Art.apple), Art(.carton, Art.apple), Art(.bottle, Art.bottleGreen),
+            Art("jar", "honey"), Art("flat-box", "ice"), Art("tin", "amber"), Art("tin", "amber"),
+            Art("tin", "amber"), Art("carton", "apple"), Art("carton", "apple"), Art("bottle", "bottle-green"),
         ]),
     ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(shelves.indices, id: \.self) { index in
+            ForEach(Self.shelves.indices, id: \.self) { index in
                 HStack(alignment: .bottom, spacing: 10) {
-                    ForEach(shelves[index].items.indices, id: \.self) { item in
-                        PackageDrawing(art: shelves[index].items[item], scale: 2)
+                    ForEach(Self.shelves[index].items.indices, id: \.self) { item in
+                        PackageDrawing(art: Self.shelves[index].items[item], scale: 2)
                     }
                 }
-                .padding(.leading, shelves[index].start)
+                .padding(.leading, Self.shelves[index].start)
                 .fixedSize()
                 .frame(height: 104, alignment: .bottom)
                 Rectangle().fill(Theme.brandShelf).frame(height: 4)
