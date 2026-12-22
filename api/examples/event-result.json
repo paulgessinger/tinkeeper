@@ -1,0 +1,47 @@
+{
+  "event": {
+    "id": "efd7e606-a0f8-51ac-9704-36d263b0879a",
+    "type": "add",
+    "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+    "product_name": "Monini Classico",
+    "parent": {
+      "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
+      "name": "Olive oil"
+    },
+    "delta": 1,
+    "user_name": "Demo",
+    "created_at": "2026-12-20T18:04:00Z",
+    "undoes": null,
+    "undone_by": null
+  },
+  "replayed": false,
+  "lots": [
+    {
+      "id": "e49906cd-ac54-5789-91ce-b0aeba485a37",
+      "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+      "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "expires_on": null,
+      "count": 2
+    }
+  ],
+  "parent": {
+    "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
+    "name": "Olive oil",
+    "count": 2,
+    "minimum": 2,
+    "is_low": false,
+    "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+    "asks_for_expiry": false,
+    "location_ids": [
+      "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+    ],
+    "next_expiry": null,
+    "packages": [
+      {
+        "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+        "shape": "bottle",
+        "count": 2
+      }
+    ]
+  }
+}

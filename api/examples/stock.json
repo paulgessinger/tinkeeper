@@ -1,0 +1,244 @@
+{
+  "parents": [
+    {
+      "id": "7a7eee0b-e718-56eb-8df2-a5d37c24c278",
+      "name": "Apple juice",
+      "count": 6,
+      "minimum": null,
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
+      "asks_for_expiry": true,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
+      ],
+      "next_expiry": "2027-07-10",
+      "packages": [
+        {
+          "product_id": "9c496fd0-5235-572b-b79a-055f75de2391",
+          "shape": "carton",
+          "count": 6
+        }
+      ]
+    },
+    {
+      "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+      "name": "Canned tomatoes",
+      "count": 7,
+      "minimum": 4,
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": true,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
+      ],
+      "next_expiry": "2027-01-15",
+      "packages": [
+        {
+          "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+          "shape": "tin",
+          "count": 4
+        },
+        {
+          "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+          "shape": "tin",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "aa7a354c-5c1e-5b34-b56a-6fbf8b27dab5",
+      "name": "Chickpeas",
+      "count": 5,
+      "minimum": null,
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": true,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+      ],
+      "next_expiry": "2028-05-05",
+      "packages": [
+        {
+          "product_id": "f69f9ef6-0556-50b3-b3e1-5c8ce07d27f5",
+          "shape": "tin",
+          "count": 5
+        }
+      ]
+    },
+    {
+      "id": "d66b700e-f502-58ed-9c69-4928f3acf3af",
+      "name": "Coconut milk",
+      "count": 2,
+      "minimum": null,
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": true,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+      ],
+      "next_expiry": "2027-01-02",
+      "packages": [
+        {
+          "product_id": "b7d2141d-ead2-5b19-b6c8-7fff4ff69f5f",
+          "shape": "tin",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "71b8c328-fa76-5e64-8fab-fd4d93441abc",
+      "name": "Eggs",
+      "count": 1,
+      "minimum": null,
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": true,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+      ],
+      "next_expiry": "2026-12-28",
+      "packages": [
+        {
+          "product_id": "8675f204-734c-5560-9238-56a4f7e13a63",
+          "shape": "tray",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "976aeba4-0b66-5590-b6c2-4c1d27e8d683",
+      "name": "Fish fingers",
+      "count": 2,
+      "minimum": null,
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
+      "asks_for_expiry": true,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
+      ],
+      "next_expiry": "2027-05-21",
+      "packages": [
+        {
+          "product_id": "d8ba9d5a-4ef8-505f-a19e-916aa7ba5a7a",
+          "shape": "box",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
+      "name": "Olive oil",
+      "count": 1,
+      "minimum": 2,
+      "is_low": true,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": false,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+      ],
+      "next_expiry": null,
+      "packages": [
+        {
+          "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+          "shape": "bottle",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "08fae452-a164-5294-b115-53b67330f783",
+      "name": "Spaghetti",
+      "count": 2,
+      "minimum": 4,
+      "is_low": true,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": false,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+      ],
+      "next_expiry": null,
+      "packages": [
+        {
+          "product_id": "7f57181d-df45-5aa7-a8dc-dc7839d2fb85",
+          "shape": "box",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "fbba1207-ef43-53e4-895a-b52e7dfd1db0",
+      "name": "Tortilla wraps",
+      "count": 1,
+      "minimum": null,
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": true,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+      ],
+      "next_expiry": "2026-12-24",
+      "packages": [
+        {
+          "product_id": "649a3ab6-4869-50f5-89fe-0a5c7971e1c3",
+          "shape": "bag",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "use_soon": [
+    {
+      "lot_id": "805126fc-29b9-5eca-b1f1-4847c092d3ea",
+      "product_id": "649a3ab6-4869-50f5-89fe-0a5c7971e1c3",
+      "parent": {
+        "id": "fbba1207-ef43-53e4-895a-b52e7dfd1db0",
+        "name": "Tortilla wraps"
+      },
+      "shape": "bag",
+      "expires_on": "2026-12-24",
+      "count": 1
+    },
+    {
+      "lot_id": "cbf9ee46-5607-563c-a6a9-56a21837df70",
+      "product_id": "8675f204-734c-5560-9238-56a4f7e13a63",
+      "parent": {
+        "id": "71b8c328-fa76-5e64-8fab-fd4d93441abc",
+        "name": "Eggs"
+      },
+      "shape": "tray",
+      "expires_on": "2026-12-28",
+      "count": 1
+    },
+    {
+      "lot_id": "d8c9ec98-d2b8-5840-9972-28373d458f20",
+      "product_id": "b7d2141d-ead2-5b19-b6c8-7fff4ff69f5f",
+      "parent": {
+        "id": "d66b700e-f502-58ed-9c69-4928f3acf3af",
+        "name": "Coconut milk"
+      },
+      "shape": "tin",
+      "expires_on": "2027-01-02",
+      "count": 2
+    }
+  ],
+  "locations": [
+    {
+      "id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
+      "name": "Cellar"
+    },
+    {
+      "id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
+      "name": "Freezer"
+    },
+    {
+      "id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a04",
+      "name": "Fridge"
+    },
+    {
+      "id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "name": "Pantry"
+    }
+  ],
+  "inbox_count": 1
+}

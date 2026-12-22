@@ -1,0 +1,55 @@
+{
+  "code": "4000000000044",
+  "status": "known",
+  "items_per_scan": 1,
+  "product": {
+    "id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+    "parent": {
+      "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+      "name": "Canned tomatoes"
+    },
+    "info": {
+      "name": "Peeled tomatoes",
+      "brand": "Mutti",
+      "size": {
+        "value": 400.0,
+        "unit": "g"
+      },
+      "categories": null,
+      "shape": "tin",
+      "picture": null
+    },
+    "display_name": "Peeled tomatoes",
+    "edited_fields": [
+      "name",
+      "brand",
+      "size",
+      "shape"
+    ],
+    "barcodes": [
+      {
+        "code": "4000000000044",
+        "items_per_scan": 1
+      }
+    ],
+    "count": 4,
+    "lots": [
+      {
+        "id": "c31d97e3-f44e-580e-a5d7-6ca0aa892701",
+        "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+        "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "expires_on": "2027-03-14",
+        "count": 1
+      },
+      {
+        "id": "052f552f-45ce-54bc-b95f-0bd80c01ec55",
+        "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+        "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
+        "expires_on": "2028-08-29",
+        "count": 3
+      }
+    ]
+  },
+  "info": null,
+  "suggested_parent": null
+}

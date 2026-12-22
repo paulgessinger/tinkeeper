@@ -1,0 +1,141 @@
+{
+  "parent": {
+    "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+    "name": "Canned tomatoes",
+    "count": 7,
+    "minimum": 4,
+    "is_low": false,
+    "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+    "asks_for_expiry": true,
+    "location_ids": [
+      "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
+    ],
+    "next_expiry": "2027-01-15",
+    "packages": [
+      {
+        "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+        "shape": "tin",
+        "count": 4
+      },
+      {
+        "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+        "shape": "tin",
+        "count": 3
+      }
+    ]
+  },
+  "products": [
+    {
+      "id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+      "parent": {
+        "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+        "name": "Canned tomatoes"
+      },
+      "info": {
+        "name": "Peeled tomatoes",
+        "brand": "Mutti",
+        "size": {
+          "value": 400.0,
+          "unit": "g"
+        },
+        "categories": null,
+        "shape": "tin",
+        "picture": null
+      },
+      "display_name": "Peeled tomatoes",
+      "edited_fields": [
+        "name",
+        "brand",
+        "size",
+        "shape"
+      ],
+      "barcodes": [
+        {
+          "code": "4000000000044",
+          "items_per_scan": 1
+        }
+      ],
+      "count": 4,
+      "lots": [
+        {
+          "id": "c31d97e3-f44e-580e-a5d7-6ca0aa892701",
+          "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+          "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+          "expires_on": "2027-03-14",
+          "count": 1
+        },
+        {
+          "id": "052f552f-45ce-54bc-b95f-0bd80c01ec55",
+          "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+          "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
+          "expires_on": "2028-08-29",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+      "parent": {
+        "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+        "name": "Canned tomatoes"
+      },
+      "info": {
+        "name": "Chopped tomatoes",
+        "brand": "Cirio",
+        "size": {
+          "value": 400.0,
+          "unit": "g"
+        },
+        "categories": null,
+        "shape": "tin",
+        "picture": null
+      },
+      "display_name": "Chopped tomatoes",
+      "edited_fields": [
+        "name",
+        "brand",
+        "size",
+        "shape"
+      ],
+      "barcodes": [
+        {
+          "code": "4000000000051",
+          "items_per_scan": 1
+        }
+      ],
+      "count": 3,
+      "lots": [
+        {
+          "id": "4f556b87-13c9-5bb0-b56f-87e4a218cf02",
+          "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+          "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+          "expires_on": "2027-01-15",
+          "count": 1
+        },
+        {
+          "id": "3e0ecbfa-4db3-5786-b6fe-012923f395d3",
+          "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+          "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+          "expires_on": "2027-11-30",
+          "count": 2
+        }
+      ]
+    }
+  ],
+  "last_event": {
+    "id": "8053d681-02f2-55a7-a7b1-a1244ed700fb",
+    "type": "use",
+    "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+    "product_name": "Cirio Chopped tomatoes",
+    "parent": {
+      "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+      "name": "Canned tomatoes"
+    },
+    "delta": -1,
+    "user_name": "Demo",
+    "created_at": "2026-12-20T18:04:00Z",
+    "undoes": null,
+    "undone_by": null
+  }
+}

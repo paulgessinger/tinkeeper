@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+@testable import Tinkeeper
+
+/// The examples are checked against the server's models too, so both sides agree on them.
+@Suite struct ContractTests {
+    @Test func responses() throws {
+        try roundTrip("stock", Stock.self)
+        try roundTrip("parent", ParentDetail.self)
+        try roundTrip("history", History.self)
+        try roundTrip("inbox", [InboxItem].self)
+        try roundTrip("lookup-known", BarcodeLookup.self)
+        try roundTrip("lookup-found", BarcodeLookup.self)
+        try roundTrip("lookup-not-found", BarcodeLookup.self)
+        try roundTrip("event-result", EventResult.self)
+        try roundTrip("session", Session.self)
+        try roundTrip("error", ErrorResponse.self)
+    }
+
+    @Test func requests() throws {
+        try roundTrip("request-product", ProductCreate.self)
+        try roundTrip("request-product-update", ProductUpdate.self)
+
+        let add = try fields("request-add"), use = try fields("request-use")
+        let correct = try fields("request-correct"), undo = try fields("request-undo")
+        try expect(
+            EventRequest.add(
+                id: id(add["id"]), productId: id(add["product_id"]), locationId: id(add["location_id"]),
+                expiresOn: nil, count: 1), encodesAs: "request-add")
+        try expect(EventRequest.use(id: id(use["id"]), lotId: id(use["lot_id"]), count: 1), encodesAs: "request-use")
+        try expect(
+            EventRequest.correct(id: id(correct["id"]), lotId: id(correct["lot_id"]), delta: -1),
+            encodesAs: "request-correct")
+        try expect(
+            EventRequest.undo(id: id(undo["id"]), eventId: id(undo["event_id"])), encodesAs: "request-undo")
+    }
+
+    /// Decoding ignores unknown fields, so encode again to notice any the app has missed.
+    private func roundTrip<T: Codable>(_ name: String, _ type: T.Type) throws {
+        try expect(ExampleAPI.load(name, as: type), encodesAs: name)
+    }
+
+    private func expect(_ value: some Encodable, encodesAs name: String) throws {
+        let ours = try JSONSerialization.jsonObject(with: JSONEncoder.tinkeeper.encode(value))
+        #expect(normalised(ours) == normalised(try example(name)), "\(name)")
+    }
+
+    /// Without nulls, which Swift leaves out, and with ids in one case.
+    private func normalised(_ value: Any) -> NSObject {
+        switch value {
+        case let object as [String: Any]:
+            object.filter { !($0.value is NSNull) }.mapValues(normalised) as NSDictionary
+        case let array as [Any]: array.map(normalised) as NSArray
+        case let text as String: (UUID(uuidString: text)?.uuidString ?? text) as NSString
+        default: value as! NSObject
+        }
+    }
+
+    private func example(_ name: String) throws -> Any {
+        let url = try #require(Bundle.main.url(forResource: name, withExtension: "json", subdirectory: "examples"))
+        return try JSONSerialization.jsonObject(with: Data(contentsOf: url))
+    }
+
+    private func fields(_ name: String) throws -> [String: Any] {
+        try #require(try example(name) as? [String: Any])
+    }
+
+    private func id(_ value: Any?) throws -> UUID {
+        try #require((value as? String).flatMap { UUID(uuidString: $0) })
+    }
+}
+
+@Suite struct LocalDateTests {
+    @Test func text() {
+        #expect(LocalDate("2026-12-24")?.description == "2026-12-24")
+        #expect(LocalDate("2026-02-30") == nil)
+        #expect(LocalDate("24.12.2026") == nil)
+    }
+
+    @Test func order() throws {
+        #expect(try #require(LocalDate("2026-12-31")) < #require(LocalDate("2027-01-01")))
+    }
+
+    @Test func staysTheSameDay() throws {
+        let day = try #require(LocalDate("2026-12-24"))
+        #expect(LocalDate(day.date) == day)
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "parent_id": null,
+  "edits": {
+    "name": null,
+    "brand": "Oatly",
+    "size": null,
+    "categories": null,
+    "shape": null,
+    "picture": null
+  },
+  "clear": [
+    "size"
+  ],
+  "reset": [
+    "name"
+  ]
+}

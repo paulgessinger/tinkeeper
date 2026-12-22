@@ -1,0 +1,362 @@
+"""The API contract. ``api/openapi.json`` is generated from these models.
+
+Ids are UUIDs. Where a request carries an ``id``, the phone creates it, so that the same
+request can be sent again without having its effect twice.
+"""
+
+from datetime import date
+from enum import StrEnum
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+
+from tinkeeper.errors import ErrorCode
+
+type Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+type Count = Annotated[int, Field(ge=1, le=10_000)]
+
+
+class Response(BaseModel):
+    pass
+
+
+class Request(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ErrorDetail(Response):
+    code: ErrorCode
+    message: str
+
+
+class ErrorResponse(Response):
+    error: ErrorDetail
+
+
+# Product information
+
+
+class SizeUnit(StrEnum):
+    """Sizes are stored in grams or millilitres. Clients choose how to show them."""
+
+    GRAM = "g"
+    MILLILITRE = "ml"
+
+
+class Size(BaseModel):
+    value: Annotated[float, Field(gt=0)]
+    unit: SizeUnit
+
+
+class PackageShape(StrEnum):
+    TIN = "tin"
+    JAR = "jar"
+    BOTTLE = "bottle"
+    CARTON = "carton"
+    BOX = "box"
+    BAG = "bag"
+    TUB = "tub"
+    TUBE = "tube"
+    TRAY = "tray"
+    OTHER = "other"
+
+
+class ProductField(StrEnum):
+    NAME = "name"
+    BRAND = "brand"
+    SIZE = "size"
+    CATEGORIES = "categories"
+    SHAPE = "shape"
+    PICTURE = "picture"
+
+
+class ProductInfo(BaseModel):
+    """What a source knows about a product. ``None`` means that it does not know."""
+
+    name: Name | None = None
+    brand: Name | None = None
+    size: Size | None = None
+    categories: list[str] | None = None
+    shape: PackageShape | None = None
+    picture: str | None = Field(default=None, description="Path of the picture on this server")
+
+
+# Places, parents, products, lots
+
+
+class Location(Response):
+    id: UUID
+    name: str
+
+
+class LocationCreate(Request):
+    id: UUID
+    name: Name
+
+
+class ParentRef(Response):
+    id: UUID
+    name: str
+
+
+class Package(Response):
+    """How many items of one product to draw on the shelf."""
+
+    product_id: UUID
+    shape: PackageShape
+    count: int
+
+
+class ParentSummary(Response):
+    id: UUID
+    name: str
+    count: int
+    minimum: int | None
+    is_low: bool
+    default_location_id: UUID
+    asks_for_expiry: bool
+    location_ids: list[UUID] = Field(description="Where there is stock now")
+    next_expiry: date | None
+    packages: list[Package]
+
+
+class ParentCreate(Request):
+    """A name that exists already, ignoring case, is an error (``name_taken``)."""
+
+    id: UUID
+    name: Name
+    default_location_id: UUID
+    minimum: Count | None = None
+    asks_for_expiry: bool = False
+
+
+class ParentUpdate(Request):
+    """Replaces all settings of the parent product."""
+
+    name: Name
+    default_location_id: UUID
+    minimum: Count | None
+    asks_for_expiry: bool
+
+
+class Lot(Response):
+    id: UUID
+    product_id: UUID
+    location_id: UUID
+    expires_on: date | None
+    count: int
+
+
+class Barcode(BaseModel):
+    code: str
+    items_per_scan: Count = 1
+
+
+class Product(Response):
+    id: UUID
+    parent: ParentRef
+    info: ProductInfo = Field(description="Merged from all sources")
+    display_name: str = Field(description="Falls back to the name of the parent product")
+    edited_fields: list[ProductField] = Field(description="Fields with a local edit")
+    barcodes: list[Barcode]
+    count: int
+    lots: list[Lot] = Field(description="Not empty lots, earliest expiry date first, none last")
+
+
+class ProductCreate(Request):
+    id: UUID
+    parent_id: UUID
+    barcode: Barcode | None = None
+    edits: ProductInfo = Field(
+        default_factory=ProductInfo,
+        description="Only what the user typed or changed, not what was looked up",
+    )
+
+
+class ProductUpdate(Request):
+    parent_id: UUID | None = Field(default=None, description="Moves the product if set")
+    edits: ProductInfo = Field(default_factory=ProductInfo, description="Fields to set")
+    clear: list[ProductField] = Field(
+        default_factory=list[ProductField],
+        description="Fields to make deliberately empty, whatever other sources say",
+    )
+    reset: list[ProductField] = Field(
+        default_factory=list[ProductField], description="Fields whose local edit is removed"
+    )
+
+
+class ParentDetail(Response):
+    parent: ParentSummary
+    products: list[Product]
+    last_event: Event | None
+
+
+class ExpiringLot(Response):
+    lot_id: UUID
+    product_id: UUID
+    parent: ParentRef
+    shape: PackageShape
+    expires_on: date
+    count: int
+
+
+class Stock(Response):
+    """Everything Home shows."""
+
+    parents: list[ParentSummary] = Field(
+        description="By name, without those that have neither stock nor a minimum"
+    )
+    use_soon: list[ExpiringLot] = Field(description="Earliest date first")
+    locations: list[Location]
+    inbox_count: int
+
+
+# Events
+
+
+class AddRequest(Request):
+    type: Literal["add"]
+    id: UUID
+    product_id: UUID
+    location_id: UUID
+    expires_on: date | None = None
+    count: Count
+
+
+class TakeRequest(Request):
+    type: Literal["use", "discard"]
+    id: UUID
+    lot_id: UUID
+    count: Count
+
+
+class CorrectRequest(Request):
+    """Counted differently than expected. ``delta`` is the difference, never the new count."""
+
+    type: Literal["correct"]
+    id: UUID
+    lot_id: UUID
+    delta: Annotated[int, Field(ge=-10_000, le=10_000)]
+
+
+class UndoRequest(Request):
+    type: Literal["undo"]
+    id: UUID
+    event_id: UUID
+
+
+type EventRequest = Annotated[
+    AddRequest | TakeRequest | CorrectRequest | UndoRequest, Field(discriminator="type")
+]
+
+
+class EventType(StrEnum):
+    ADD = "add"
+    USE = "use"
+    DISCARD = "discard"
+    MOVE = "move"
+    CORRECT = "correct"
+    UNDO = "undo"
+
+
+class Event(Response):
+    id: UUID
+    type: EventType
+    product_id: UUID
+    product_name: str
+    parent: ParentRef
+    delta: int = Field(description="Change of the product's count, negative when taken out")
+    user_name: str
+    created_at: AwareDatetime
+    undoes: UUID | None = Field(description="The event this one reverses")
+    undone_by: UUID | None = Field(description="The event that reversed this one")
+
+
+class EventResult(Response):
+    event: Event
+    replayed: bool = Field(description="The event had been stored before")
+    lots: list[Lot] = Field(description="The lots it changed, as they are now, even if empty")
+    parent: ParentSummary
+
+
+class History(Response):
+    events: list[Event] = Field(description="Newest first")
+    next_before: UUID | None = Field(description="Pass as ``before`` for the next page")
+
+
+# Scanning
+
+
+class LookupStatus(StrEnum):
+    KNOWN = "known"
+    """A product here has this barcode."""
+    FOUND = "found"
+    """No product yet, but a source has information about it."""
+    NOT_FOUND = "not_found"
+    SHOP_INTERNAL = "shop_internal"
+    """Only means something in one shop. Never looked up or remembered."""
+    UNAVAILABLE = "unavailable"
+    """The source could not be asked now. Not the same as not found."""
+
+
+class BarcodeLookup(Response):
+    code: str = Field(description="In normal form, use this one from here on")
+    status: LookupStatus
+    items_per_scan: int
+    product: Product | None = Field(description="Only if known")
+    info: ProductInfo | None = Field(description="Only if found")
+    suggested_parent: ParentRef | None
+
+
+class InboxItem(Response):
+    """Something put in that nobody has sorted out yet. Not part of the stock."""
+
+    id: UUID
+    code: str
+    scans: int
+    location_id: UUID | None
+    expires_on: date | None
+    info: ProductInfo | None
+    user_name: str
+    created_at: AwareDatetime
+
+
+class InboxCreate(Request):
+    id: UUID
+    code: str
+    scans: Count
+    location_id: UUID | None = None
+    expires_on: date | None = None
+
+
+class InboxResolve(Request):
+    """Adds ``scans`` x ``items_per_scan`` items of a product that has this barcode."""
+
+    event_id: UUID
+    product_id: UUID
+    location_id: UUID
+    expires_on: date | None = None
+
+
+# Users
+
+
+class User(Response):
+    id: UUID
+    name: str
+    is_admin: bool
+
+
+class LoginExchange(Request):
+    code: str
+    code_verifier: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9._~-]{43,128}$")]
+
+
+class Session(Response):
+    token: str = Field(description="Sent as ``Authorization: Bearer``")
+    expires_at: AwareDatetime
+    user: User
+
+
+ParentDetail.model_rebuild()

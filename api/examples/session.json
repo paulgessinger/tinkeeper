@@ -1,0 +1,9 @@
+{
+  "token": "example-token",
+  "expires_at": "2027-12-22T18:00:00Z",
+  "user": {
+    "id": "a6897c53-de59-5542-9f63-9239534db626",
+    "name": "Demo",
+    "is_admin": false
+  }
+}

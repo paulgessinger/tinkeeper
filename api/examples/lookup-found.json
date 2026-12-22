@@ -1,0 +1,21 @@
+{
+  "code": "4000000002741",
+  "status": "found",
+  "items_per_scan": 1,
+  "product": null,
+  "info": {
+    "name": "Oat drink Barista",
+    "brand": "Oatly",
+    "size": {
+      "value": 1000.0,
+      "unit": "ml"
+    },
+    "categories": [
+      "Plant-based milk alternatives",
+      "Oat milks"
+    ],
+    "shape": "carton",
+    "picture": "/api/v1/pictures/4000000002741"
+  },
+  "suggested_parent": null
+}

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "not_enough_stock",
+    "message": "Only 1 item is left"
+  }
+}

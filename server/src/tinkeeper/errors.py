@@ -1,0 +1,44 @@
+from enum import StrEnum
+
+
+class ErrorCode(StrEnum):
+    """Codes the app can react to. The message is for people and may change."""
+
+    INVALID_REQUEST = "invalid_request"
+    INVALID_BARCODE = "invalid_barcode"
+    NOT_SIGNED_IN = "not_signed_in"
+    NOT_ADMIN = "not_admin"
+    NOT_FOUND = "not_found"
+    ID_REUSED = "id_reused"
+    NOT_ENOUGH_STOCK = "not_enough_stock"
+    ALREADY_UNDONE = "already_undone"
+    CANNOT_UNDO = "cannot_undo"
+    NAME_TAKEN = "name_taken"
+    BARCODE_TAKEN = "barcode_taken"
+    ALREADY_RESOLVED = "already_resolved"
+    LOGIN_FAILED = "login_failed"
+    NOT_IMPLEMENTED = "not_implemented"
+
+
+STATUS: dict[ErrorCode, int] = {
+    ErrorCode.INVALID_REQUEST: 422,
+    ErrorCode.INVALID_BARCODE: 422,
+    ErrorCode.NOT_SIGNED_IN: 401,
+    ErrorCode.NOT_ADMIN: 403,
+    ErrorCode.NOT_FOUND: 404,
+    ErrorCode.LOGIN_FAILED: 400,
+    ErrorCode.NOT_IMPLEMENTED: 501,
+}
+
+
+class TinkeeperError(Exception):
+    """Reported to the client as an ``ErrorResponse``. Conflicts (409) are the default."""
+
+    def __init__(self, code: ErrorCode, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+    @property
+    def status(self) -> int:
+        return STATUS.get(self.code, 409)

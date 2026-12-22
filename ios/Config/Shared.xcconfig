@@ -1,0 +1,5 @@
+#include "Version.xcconfig"
+
+APP_BUNDLE_IDENTIFIER = com.paulgessinger.Tinkeeper
+DEVELOPMENT_TEAM = ZHKJ4NHK6F
+CODE_SIGN_STYLE = Automatic

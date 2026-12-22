@@ -1,0 +1,144 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Query, status
+from fastapi.responses import FileResponse
+
+from tinkeeper import auth, products, stock
+from tinkeeper.auth import ApiSession, BearerToken
+from tinkeeper.deps import AppSettings, Db
+from tinkeeper.models import (
+    Barcode,
+    BarcodeLookup,
+    ErrorResponse,
+    EventRequest,
+    EventResult,
+    History,
+    InboxCreate,
+    InboxItem,
+    InboxResolve,
+    Location,
+    LocationCreate,
+    LoginExchange,
+    ParentCreate,
+    ParentDetail,
+    ParentSummary,
+    ParentUpdate,
+    Product,
+    ProductCreate,
+    ProductUpdate,
+    Session,
+    Stock,
+    User,
+)
+
+router = APIRouter(prefix="/api/v1", responses={"4XX": {"model": ErrorResponse}})
+
+
+@router.post("/session")
+def create_session(db: Db, body: LoginExchange) -> Session:
+    return auth.exchange(db, body)
+
+
+@router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
+def delete_session(db: Db, session: ApiSession, token: BearerToken) -> None:
+    auth.sign_out(db, token)
+
+
+@router.get("/me")
+def get_me(session: ApiSession) -> User:
+    return session.user
+
+
+@router.get("/stock")
+def get_stock(db: Db, session: ApiSession) -> Stock:
+    return stock.get_stock(db)
+
+
+@router.post("/locations")
+def create_location(db: Db, session: ApiSession, body: LocationCreate) -> Location:
+    return stock.create_location(db, body)
+
+
+@router.get("/parents")
+def search_parents(db: Db, session: ApiSession, query: str = "") -> list[ParentSummary]:
+    return stock.search_parents(db, query)
+
+
+@router.post("/parents")
+def create_parent(db: Db, session: ApiSession, body: ParentCreate) -> ParentSummary:
+    return stock.create_parent(db, body)
+
+
+@router.get("/parents/{parent_id}")
+def get_parent(db: Db, session: ApiSession, parent_id: UUID) -> ParentDetail:
+    return stock.get_parent(db, parent_id)
+
+
+@router.put("/parents/{parent_id}")
+def update_parent(
+    db: Db, session: ApiSession, parent_id: UUID, body: ParentUpdate
+) -> ParentSummary:
+    return stock.update_parent(db, parent_id, body)
+
+
+@router.post("/products")
+def create_product(db: Db, session: ApiSession, body: ProductCreate) -> Product:
+    return products.create_product(db, body)
+
+
+@router.patch("/products/{product_id}")
+def update_product(db: Db, session: ApiSession, product_id: UUID, body: ProductUpdate) -> Product:
+    return products.update_product(db, product_id, body)
+
+
+@router.post("/products/{product_id}/barcodes")
+def add_barcode(db: Db, session: ApiSession, product_id: UUID, body: Barcode) -> Product:
+    return products.add_barcode(db, product_id, body)
+
+
+@router.get("/barcodes/{code}")
+def look_up_barcode(db: Db, settings: AppSettings, session: ApiSession, code: str) -> BarcodeLookup:
+    return products.look_up(db, settings, code)
+
+
+@router.get("/pictures/{code}", response_class=FileResponse)
+def get_picture(db: Db, settings: AppSettings, session: ApiSession, code: str) -> FileResponse:
+    return FileResponse(products.picture_file(db, settings, code))
+
+
+@router.post("/events")
+def record_event(db: Db, session: ApiSession, body: EventRequest) -> EventResult:
+    return stock.record_event(db, session.user, body)
+
+
+@router.get("/events")
+def get_history(
+    db: Db,
+    session: ApiSession,
+    before: UUID | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> History:
+    return stock.get_history(db, before, limit)
+
+
+@router.get("/inbox")
+def list_inbox(db: Db, session: ApiSession) -> list[InboxItem]:
+    return stock.list_inbox(db)
+
+
+@router.post("/inbox")
+def add_to_inbox(db: Db, session: ApiSession, body: InboxCreate) -> InboxItem:
+    return stock.add_to_inbox(db, session.user, body)
+
+
+@router.post("/inbox/{item_id}/resolve")
+def resolve_inbox_item(
+    db: Db, session: ApiSession, item_id: UUID, body: InboxResolve
+) -> EventResult:
+    return stock.resolve_inbox_item(db, session.user, item_id, body)
+
+
+@router.delete("/inbox/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def discard_inbox_item(db: Db, session: ApiSession, item_id: UUID) -> None:
+    stock.discard_inbox_item(db, item_id)

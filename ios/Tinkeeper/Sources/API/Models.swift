@@ -1,0 +1,290 @@
+import Foundation
+
+// The API contract, see `api/openapi.json`. Names match the server's, which writes them in
+// snake_case. Every type here is checked against `api/examples` in ContractTests.
+
+nonisolated struct Size: Codable, Hashable {
+    enum Unit: String, Codable { case gram = "g", millilitre = "ml" }
+
+    var value: Double
+    var unit: Unit
+}
+
+nonisolated enum PackageShape: String, Codable, CaseIterable {
+    case tin, jar, bottle, carton, box, bag, tub, tube, tray, other
+
+    /// A newer server may know more shapes.
+    init(from decoder: any Decoder) throws {
+        self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .other
+    }
+}
+
+nonisolated enum ProductField: String, Codable, CaseIterable {
+    case name, brand, size, categories, shape, picture
+}
+
+nonisolated struct ProductInfo: Codable, Hashable {
+    var name: String?
+    var brand: String?
+    var size: Size?
+    var categories: [String]?
+    var shape: PackageShape?
+    /// Path on the server. Loading it needs the session, see ``TinkeeperAPI/picture(at:)``.
+    var picture: String?
+}
+
+nonisolated struct Location: Codable, Hashable, Identifiable {
+    let id: UUID
+    var name: String
+}
+
+nonisolated struct ParentRef: Codable, Hashable, Identifiable {
+    let id: UUID
+    var name: String
+}
+
+nonisolated struct Package: Codable, Hashable {
+    let productId: UUID
+    var shape: PackageShape
+    var count: Int
+}
+
+nonisolated struct ParentSummary: Codable, Hashable, Identifiable {
+    let id: UUID
+    var name: String
+    var count: Int
+    var minimum: Int?
+    var isLow: Bool
+    var defaultLocationId: UUID
+    var asksForExpiry: Bool
+    var locationIds: [UUID]
+    var nextExpiry: LocalDate?
+    var packages: [Package]
+}
+
+nonisolated struct ParentCreate: Codable, Hashable {
+    let id: UUID
+    var name: String
+    var defaultLocationId: UUID
+    var minimum: Int?
+    var asksForExpiry = false
+}
+
+nonisolated struct ParentUpdate: Codable, Hashable {
+    var name: String
+    var defaultLocationId: UUID
+    var minimum: Int?
+    var asksForExpiry: Bool
+
+    /// The server wants every field, including an absent minimum.
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(name, forKey: .name)
+        try container.encode(defaultLocationId, forKey: .defaultLocationId)
+        try container.encode(minimum, forKey: .minimum)
+        try container.encode(asksForExpiry, forKey: .asksForExpiry)
+    }
+}
+
+nonisolated struct Lot: Codable, Hashable, Identifiable {
+    let id: UUID
+    let productId: UUID
+    var locationId: UUID
+    var expiresOn: LocalDate?
+    var count: Int
+}
+
+nonisolated struct Barcode: Codable, Hashable {
+    var code: String
+    var itemsPerScan = 1
+}
+
+nonisolated struct Product: Codable, Hashable, Identifiable {
+    let id: UUID
+    var parent: ParentRef
+    var info: ProductInfo
+    var displayName: String
+    var editedFields: [ProductField]
+    var barcodes: [Barcode]
+    var count: Int
+    var lots: [Lot]
+}
+
+nonisolated struct ProductCreate: Codable, Hashable {
+    let id: UUID
+    var parentId: UUID
+    var barcode: Barcode?
+    /// Only what the user typed or changed, not what was looked up.
+    var edits = ProductInfo()
+}
+
+nonisolated struct ProductUpdate: Codable, Hashable {
+    var parentId: UUID?
+    var edits = ProductInfo()
+    /// Makes fields deliberately empty, whatever other sources say.
+    var clear: [ProductField] = []
+    /// Removes the local edit of these fields.
+    var reset: [ProductField] = []
+}
+
+nonisolated struct ParentDetail: Codable, Hashable {
+    var parent: ParentSummary
+    var products: [Product]
+    var lastEvent: StockEvent?
+}
+
+nonisolated struct ExpiringLot: Codable, Hashable, Identifiable {
+    let lotId: UUID
+    let productId: UUID
+    var parent: ParentRef
+    var shape: PackageShape
+    var expiresOn: LocalDate
+    var count: Int
+
+    var id: UUID { lotId }
+}
+
+nonisolated struct Stock: Codable, Hashable {
+    var parents: [ParentSummary]
+    var useSoon: [ExpiringLot]
+    var locations: [Location]
+    var inboxCount: Int
+}
+
+/// A change to send. Keep the same `id` when sending it again, so that it counts once.
+nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
+    case add(id: UUID, productId: UUID, locationId: UUID, expiresOn: LocalDate?, count: Int)
+    case use(id: UUID, lotId: UUID, count: Int)
+    case discard(id: UUID, lotId: UUID, count: Int)
+    case correct(id: UUID, lotId: UUID, delta: Int)
+    case undo(id: UUID, eventId: UUID)
+
+    var id: UUID {
+        switch self {
+        case let .add(id, _, _, _, _), let .use(id, _, _), let .discard(id, _, _),
+             let .correct(id, _, _), let .undo(id, _): id
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type, id, productId, locationId, expiresOn, count, lotId, delta, eventId
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        switch self {
+        case let .add(_, productId, locationId, expiresOn, count):
+            try container.encode("add", forKey: .type)
+            try container.encode(productId, forKey: .productId)
+            try container.encode(locationId, forKey: .locationId)
+            try container.encode(expiresOn, forKey: .expiresOn)
+            try container.encode(count, forKey: .count)
+        case let .use(_, lotId, count), let .discard(_, lotId, count):
+            let isUse = if case .use = self { true } else { false }
+            try container.encode(isUse ? "use" : "discard", forKey: .type)
+            try container.encode(lotId, forKey: .lotId)
+            try container.encode(count, forKey: .count)
+        case let .correct(_, lotId, delta):
+            try container.encode("correct", forKey: .type)
+            try container.encode(lotId, forKey: .lotId)
+            try container.encode(delta, forKey: .delta)
+        case let .undo(_, eventId):
+            try container.encode("undo", forKey: .type)
+            try container.encode(eventId, forKey: .eventId)
+        }
+    }
+}
+
+nonisolated struct StockEvent: Codable, Hashable, Identifiable {
+    enum Kind: String, Codable { case add, use, discard, move, correct, undo }
+
+    let id: UUID
+    let type: Kind
+    let productId: UUID
+    let productName: String
+    let parent: ParentRef
+    let delta: Int
+    let userName: String
+    let createdAt: Date
+    let undoes: UUID?
+    let undoneBy: UUID?
+}
+
+nonisolated struct EventResult: Codable, Hashable {
+    let event: StockEvent
+    let replayed: Bool
+    let lots: [Lot]
+    let parent: ParentSummary
+}
+
+nonisolated struct History: Codable, Hashable {
+    var events: [StockEvent]
+    var nextBefore: UUID?
+}
+
+nonisolated struct BarcodeLookup: Codable, Hashable {
+    enum Status: String, Codable {
+        case known, found, notFound = "not_found", shopInternal = "shop_internal", unavailable
+    }
+
+    /// In the server's normal form. Use this one from here on.
+    let code: String
+    let status: Status
+    let itemsPerScan: Int
+    let product: Product?
+    let info: ProductInfo?
+    let suggestedParent: ParentRef?
+}
+
+nonisolated struct InboxItem: Codable, Hashable, Identifiable {
+    let id: UUID
+    let code: String
+    let scans: Int
+    let locationId: UUID?
+    let expiresOn: LocalDate?
+    let info: ProductInfo?
+    let userName: String
+    let createdAt: Date
+}
+
+nonisolated struct InboxCreate: Codable, Hashable {
+    let id: UUID
+    var code: String
+    var scans: Int
+    var locationId: UUID?
+    var expiresOn: LocalDate?
+}
+
+nonisolated struct InboxResolve: Codable, Hashable {
+    let eventId: UUID
+    var productId: UUID
+    var locationId: UUID
+    var expiresOn: LocalDate?
+}
+
+nonisolated struct User: Codable, Hashable, Identifiable {
+    let id: UUID
+    var name: String
+    var isAdmin: Bool
+}
+
+nonisolated struct LoginExchange: Codable, Hashable {
+    let code: String
+    let codeVerifier: String
+}
+
+nonisolated struct Session: Codable, Hashable {
+    let token: String
+    let expiresAt: Date
+    let user: User
+}
+
+nonisolated struct ErrorResponse: Codable, Hashable {
+    struct Detail: Codable, Hashable {
+        let code: String
+        let message: String
+    }
+
+    let error: Detail
+}

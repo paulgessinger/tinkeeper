@@ -1,0 +1,24 @@
+# API contract
+
+- `openapi.json` is generated from `server/src/tinkeeper/models.py` and `routes/api.py` with `just openapi`. A test fails if it is out of date.
+- `examples/` holds one file per important request and response. The server tests check them against the models, the iOS tests against the Swift types, and the app can run on them alone (`ExampleAPI`).
+
+To change the contract: change the models, run `just openapi`, update the examples and `ios/Tinkeeper/Sources/API/Models.swift`, then run `just check`.
+
+## Rules that the types do not show
+
+- Errors are always `{"error": {"code", "message"}}`. Clients act on the code.
+- **Sending again**: every request that creates something carries an id from the phone. The same id with the same content succeeds and has no further effect; with different content it fails with `id_reused`. An event sent again returns `replayed: true` and current counts.
+- **Lots and events** follow the rules in `docs/design.md`, "Stock".
+- **Unknown barcodes**: the app puts them in the inbox while scanning. To sort one out, it creates the product with the barcode (`POST /products`) or adds the barcode to an existing one, then resolves the inbox item, which adds the stock.
+- **Taking out** starts with a lookup. The app picks a lot from `product.lots` and sends `use` with its id. An empty list means it is not in stock; nothing is sent.
+- **Shop-internal barcodes** cannot be stored on a product or in the inbox (`invalid_barcode`).
+- **`unavailable`** means that the product database could not be asked. The app treats the item like an unknown one; its information may appear in the inbox later.
+
+## Signing in
+
+1. The app opens `/login?client=app&state=<random>&code_challenge=<S256>` on the server in a system browser sheet.
+2. The server signs the user in (development page now, Pocket ID later) and redirects to `tinkeeper://login?code=<one-time code>&state=<same>`.
+3. The app checks `state` and sends `POST /api/v1/session` with the code and its `code_verifier`.
+
+A code works once and for 60 seconds. The challenge is `BASE64URL(SHA256(code_verifier))` without padding. The web interface uses `/login` without parameters and gets a cookie, which the API does not accept.

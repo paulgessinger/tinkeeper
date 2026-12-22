@@ -1,0 +1,16 @@
+{
+  "id": "a6e56088-3516-59eb-8dcd-513ba385fc0d",
+  "parent_id": "2e4ac8c3-36bd-554a-a119-0db3bc009915",
+  "barcode": {
+    "code": "4000000002741",
+    "items_per_scan": 1
+  },
+  "edits": {
+    "name": "Oat drink Barista",
+    "brand": null,
+    "size": null,
+    "categories": null,
+    "shape": null,
+    "picture": null
+  }
+}

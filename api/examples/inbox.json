@@ -1,0 +1,25 @@
+[
+  {
+    "id": "09089d56-dfa9-5302-8134-76f58f116ca1",
+    "code": "4000000002741",
+    "scans": 2,
+    "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+    "expires_on": null,
+    "info": {
+      "name": "Oat drink Barista",
+      "brand": "Oatly",
+      "size": {
+        "value": 1000.0,
+        "unit": "ml"
+      },
+      "categories": [
+        "Plant-based milk alternatives",
+        "Oat milks"
+      ],
+      "shape": "carton",
+      "picture": "/api/v1/pictures/4000000002741"
+    },
+    "user_name": "Demo",
+    "created_at": "2026-12-20T18:04:00Z"
+  }
+]

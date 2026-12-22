@@ -1,0 +1,48 @@
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+simulator := env("TINKEEPER_SIMULATOR", "iPhone 18 Pro")
+
+default:
+  @just --list
+
+# Run the server with the development login, on http://127.0.0.1:8377.
+[working-directory: 'server']
+serve *args:
+  TINKEEPER_DEV_LOGIN=true uv run tinkeeper serve {{args}}
+
+# Fill an empty database with the stock from the mockups.
+[working-directory: 'server']
+demo:
+  uv run tinkeeper demo
+
+# Print an app session token for the demo user.
+[working-directory: 'server']
+dev-token:
+  @TINKEEPER_DEV_LOGIN=true uv run tinkeeper dev-token
+
+# Write api/openapi.json after changing the models or routes.
+[working-directory: 'server']
+openapi:
+  uv run tinkeeper openapi ../api/openapi.json
+
+# Format, lint, type-check and test the server.
+[working-directory: 'server']
+check-server:
+  uv run ruff format
+  uv run ruff check
+  uv run pyright
+  uv run pytest -q
+
+[working-directory: 'ios']
+generate:
+  xcodegen generate --quiet
+
+[working-directory: 'ios']
+build-ios: generate
+  xcodebuild -project Tinkeeper.xcodeproj -scheme Tinkeeper -destination 'platform=iOS Simulator,name={{simulator}}' -derivedDataPath DerivedData build | xcbeautify --quiet
+
+[working-directory: 'ios']
+test-ios: generate
+  xcodebuild -project Tinkeeper.xcodeproj -scheme Tinkeeper -destination 'platform=iOS Simulator,name={{simulator}}' -derivedDataPath DerivedData test | xcbeautify --quiet
+
+check: check-server test-ios

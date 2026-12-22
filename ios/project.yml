@@ -1,0 +1,75 @@
+name: Tinkeeper
+options:
+  xcodeVersion: "27.2"
+  deploymentTarget:
+    iOS: "27.0"
+  developmentLanguage: en
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Shared.xcconfig
+  Release: Config/Shared.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  Tinkeeper:
+    type: application
+    platform: iOS
+    sources:
+      - path: Tinkeeper/Sources
+      - path: ../brand/AppIcon.icon
+        type: file
+        buildPhase: resources
+      # Read by ExampleAPI, in debug builds only.
+      - path: ../api/examples
+        type: folder
+        buildPhase: resources
+    info:
+      path: Tinkeeper/Info.plist
+      properties:
+        CFBundleDisplayName: Tinkeeper
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: Tinkeeper uses the camera to scan barcodes.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).login
+            CFBundleURLSchemes: [tinkeeper]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_PREVIEWS: YES
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: examples
+  TinkeeperTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [TinkeeperTests]
+    dependencies:
+      - target: Tinkeeper
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Tinkeeper:
+    build:
+      targets:
+        Tinkeeper: all
+        TinkeeperTests: [test]
+    test:
+      targets: [TinkeeperTests]

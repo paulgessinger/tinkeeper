@@ -4,7 +4,19 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **Nothing is built yet.** The repository holds only `docs/design.md` and mockups, so there are no build, lint or test commands. Add them here when the first code lands.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The foundation exists, the features do not.** The API contract, database schema, demo data and both skeletons are in place. Functions that raise `NotImplementedError` (server) and views that say "Not built yet" (iOS) are still to be written.
+
+## Commands
+
+    just serve          # server with the development login, http://127.0.0.1:8377
+    just demo           # fill an empty database with the stock from the mockups
+    just check-server   # format, lint, type-check, test
+    just test-ios       # generate the project, build, test
+    just openapi        # after changing the API models or routes
+
+`TINKEEPER_SIMULATOR` picks the simulator (default iPhone 18 Pro). For one server test: `cd server && uv run pytest tests/test_barcodes.py -k normalise`.
+
+Debug builds skip signing in with launch arguments: `-examples YES` runs without a server, `-server <url> -token <token>` uses a token from `just dev-token` (needs `just demo` first).
 
 ## Design document
 
@@ -13,12 +25,13 @@ Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a s
 - **Decided**: chosen by the owner. Do not deviate without asking.
 - **Proposed**: a suggestion until the owner confirms it. This covers most of the technical design, including the repository layout, the server stack and the login flow.
 
-## Planned architecture
+## Architecture
 
-Monorepo (the layout and stack are proposed):
+Monorepo:
 
-- `server/`: Rust (axum) with SQLite, one small binary in Docker on x86, reachable over Tailscale. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build.
+- `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone sees stock there read-only; only administrators can change anything.
 - `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later. This is the main interface.
+- `api/`: the contract between the two. **Read `api/README.md` before touching either side of it.**
 
 Ideas that shape the code in several places:
 
@@ -26,7 +39,25 @@ Ideas that shape the code in several places:
 - **Stock changes are events.** Events are relative ("add 2", not "set to 5") and carry an id created on the phone, so resending is harmless and simultaneous changes both count. Undo adds a reversing event and never deletes history. The first version is online-only, but offline use is meant to build on this.
 - **Product data is merged when read.** Each source is converted to `ProductInfo`, where every field is optional, and the first source with a field wins: local edits, then Open Food Facts. Upstream records belong to a barcode and are never edited; local edits belong to a product and are never sent upstream.
 - **The Open Food Facts copy is disposable.** It lives in its own SQLite file (about 3 GB, all countries), separate from household data, and can be rebuilt at any time. Imports must stream to stay within the memory limit. The API is only a fallback and is rate limited.
-- **The server is the OIDC client, not the app.** The app only ever sees Tinkeeper sessions. Users and identities are separate tables so that password login can be added later.
+- **The server is the OIDC client, not the app.** The app only ever sees Tinkeeper sessions. Users and identities are separate tables so that password login can be added later. OIDC groups decide who is an administrator, at each login; app sessions never have administrator rights.
+
+## Conventions
+
+Server:
+
+- Plain SQL through `sqlite3`, no ORM. Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one.
+- Route functions stay thin; the logic is in `stock.py`, `products.py` and `auth.py`. Expected failures raise `TinkeeperError`.
+- Times come from `clock.now()`. Names are compared by their casefolded `*_key` column, because SQLite's `NOCASE` only knows ASCII.
+- Migrations are numbered SQL files. Until the first real installation `001_initial.sql` may still be edited, after that only add new ones.
+- `pyright` runs in strict mode. Typer arguments use `Annotated`.
+
+iOS:
+
+- `ios/Tinkeeper.xcodeproj` and `Info.plist` are generated and not committed. Change `project.yml`.
+- Strict concurrency with `MainActor` as the default. Models and services are marked `nonisolated`.
+- Views get the `TinkeeperAPI` protocol, never a concrete client. Tests use Swift Testing.
+- Colours and the wide font come from `Design/Theme.swift`.
+- Where the design leaves something open, follow the owner's other apps: `~/dev/parton` (networking, keychain, project setup) and `~/dev/obelisk` (iOS 27 look, tabs, small helpers).
 
 ## Terminology
 
