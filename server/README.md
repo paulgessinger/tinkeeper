@@ -40,3 +40,36 @@ Create a client in Pocket ID with the callback address above, not public, and li
     TINKEEPER_OIDC_CLIENT_ID=…
     TINKEEPER_OIDC_CLIENT_SECRET=…
     TINKEEPER_OIDC_ADMIN_GROUPS=["admins"]
+
+## Docker
+
+`docker build -t tinkeeper server` makes the image. It runs as a normal user (uid 10001) and keeps everything in `/data`. An example for Docker Compose, with an HTTPS proxy in another container:
+
+    services:
+      tinkeeper:
+        image: tinkeeper
+        restart: unless-stopped
+        environment:
+          TINKEEPER_PUBLIC_URL: https://tinkeeper.example.org
+          FORWARDED_ALLOW_IPS: 172.30.0.2   # the proxy, and nothing else
+          TZ: Europe/Zurich
+        volumes: [tinkeeper:/data]
+        networks: [proxy]
+        mem_limit: 512m
+        read_only: true
+        tmpfs: [/tmp]
+        cap_drop: [ALL]
+        security_opt: ["no-new-privileges:true"]
+
+There are no `ports` on purpose: the server must only be reachable through the proxy. The proxy
+
+- has to pass on the original `Host`. Other names are refused with status 421.
+- has to replace `X-Forwarded-For` and `X-Forwarded-Proto` that come from outside, not add to them. Attempts to sign in are limited per address, and without this everyone shares one limit or can make up addresses.
+
+The commands run in the container, such as `docker compose exec tinkeeper tinkeeper invite`.
+
+## Backups
+
+`tinkeeper backup` writes a copy of the household database to `backups` in the data folder, or to `--folder`. It works while the server runs. Run it every night with cron or a systemd timer, and copy the result to another machine. Backups older than 14 days (`--keep`) are deleted, also those that the server makes before it changes the layout of the database. The other files in the data folder are fetched again when they are missing.
+
+To restore one, stop the server, delete `tinkeeper.sqlite3-wal` and `tinkeeper.sqlite3-shm`, put the backup in place of `tinkeeper.sqlite3`, and start it again. The file has to belong to the user of the server (uid 10001 in the container). Links and sessions that were made invalid since the backup work again until they expire, so check the members and withdraw links that are still open.

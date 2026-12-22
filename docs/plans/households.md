@@ -1,6 +1,6 @@
 # Plan: several households on a public server
 
-Status: steps 0 to 3 are done, except for the credit in the apps, which is part of step 5. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
+Status: steps 0 to 4 are done, as far as they concern the code. Open are the deployment itself (domain, proxy, nightly backup to another machine, trying to restore one), and step 5. `../design.md` describes the result and wins where the two differ. This file is about how to get there.
 
 ## Goal
 
@@ -137,7 +137,7 @@ The local copy of Open Food Facts exists by now and is shared as it is, so the A
 - **Headers**: HSTS, and `Referrer-Policy: same-origin`. Not `no-referrer`, because browsers then send `Origin: null` with forms, which the check against forged forms refuses over plain HTTP.
 - Refuse requests for other host names. Switch off FastAPI's `/docs`, `/redoc` and `/openapi.json`.
 - **Rate limits** per address for signing in, invites and the code exchange, in memory. Tokens are too long to guess, so this is against overload.
-- **Backups** every night with SQLite's backup function (`tinkeeper backup`), copied to another machine. Pictures can be fetched again. Restoring is tried once before anyone is invited.
+- **Backups** every night with SQLite's backup function (`tinkeeper backup`, started by the host), kept for 14 days and copied to another machine. Pictures can be fetched again. Restoring is tried once before anyone is invited.
 - **Deleting a household** removes all its rows, users and sessions. Backups expire after a fixed time.
 - **Review** of steps 1 to 4 for security before the first invite.
 

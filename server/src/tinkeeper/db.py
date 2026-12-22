@@ -1,6 +1,8 @@
 import sqlite3
+import time
 from collections.abc import Generator
 from contextlib import contextmanager
+from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -94,13 +96,37 @@ def _back_up(path: Path, revision: str) -> None:
     folder = path.parent / "backups"
     folder.mkdir(exist_ok=True)
     # One for each schema, so that a server that fails and starts again and again does not
-    # fill the disk. Renamed at the end, so that a good backup is never half overwritten.
-    target = folder / f"{path.stem}-schema-{revision}.sqlite3"
+    # fill the disk.
+    copy_database(path, folder / f"{path.stem}-schema-{revision}.sqlite3")
+
+
+def back_up_daily(path: Path, folder: Path, day: date, keep: timedelta) -> Path:
+    """Works while the server runs. Older backups are deleted, also those of migrations.
+
+    That is why someone who leaves is gone from the backups as well after this time.
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"{path.stem}-{day.isoformat()}.sqlite3"
+    copy_database(path, target)
+    oldest = time.time() - keep.total_seconds()
+    for old in folder.glob(f"{path.stem}-*.sqlite3"):
+        if old != target and old.stat().st_mtime < oldest:
+            old.unlink()
+    return target
+
+
+def copy_database(path: Path, target: Path) -> None:
+    """Renamed at the end, so that a good backup is never half overwritten."""
     unfinished = target.with_suffix(".unfinished")
     unfinished.unlink(missing_ok=True)
     source, copy = sqlite3.connect(path), sqlite3.connect(unfinished)
     try:
         source.backup(copy)
+        # One file, without the two that belong to a database in use
+        copy.execute("PRAGMA journal_mode = DELETE")
+        (result,) = copy.execute("PRAGMA quick_check").fetchone()
+        if result != "ok":
+            raise RuntimeError(f"The backup of {path} is damaged: {result}")
     finally:
         copy.close()
         source.close()

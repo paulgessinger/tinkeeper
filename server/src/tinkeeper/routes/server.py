@@ -4,16 +4,17 @@ Only here can a request name a household other than the one of the session. Ther
 with the stock of another household, on purpose.
 """
 
-from typing import cast
+from typing import Annotated, cast
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, Form, HTTPException, Request, Response, status
+from sqlalchemy import Connection
 
 from tinkeeper import admin, invites, offcopy
 from tinkeeper.auth import ServerAdmin, SignedIn
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
-from tinkeeper.routes.pages import DONE, FROM_THIS_SITE, go, link_page, page
+from tinkeeper.routes.pages import DONE, FROM_THIS_SITE, clean_name, go, link_page, page
 
 router = APIRouter(prefix="/server", include_in_schema=False)
 
@@ -71,6 +72,29 @@ def recover_user(
     return link_page(request, session, link, about, "24 hours", back)
 
 
+@router.post("/households/{household_id}/delete", dependencies=FROM_THIS_SITE)
+def delete_household(
+    request: Request,
+    db: Db,
+    settings: AppSettings,
+    session: ServerAdmin,
+    household_id: UUID,
+    name: Annotated[str, Form()] = "",
+) -> Response:
+    """The name has to be typed, because this cannot be undone."""
+    can_invite = settings.public_url is not None
+    household = _find(db, household_id)
+    problem = None
+    if household_id == session.household_id:
+        problem = "This is your own household. You would lock yourself out."
+    elif clean_name(name) != household.name:
+        problem = "This is not the name of the household."
+    if problem:
+        return _household_page(request, db, can_invite, session, household_id, problem)
+    admin.delete_household(db, household_id)
+    return go("/server", "household-deleted")
+
+
 @router.post("/open-food-facts/update", dependencies=FROM_THIS_SITE)
 def update_open_food_facts(request: Request, session: ServerAdmin) -> Response:
     updater = cast(offcopy.Updater | None, request.app.state.updater)
@@ -80,16 +104,26 @@ def update_open_food_facts(request: Request, session: ServerAdmin) -> Response:
     return go("/server", "update-started")
 
 
+def _find(db: Connection, household_id: UUID) -> admin.HouseholdSummary:
+    for household in admin.list_households(db):
+        if household.id == household_id:
+            return household
+    raise TinkeeperError(ErrorCode.NOT_FOUND, "This household does not exist")
+
+
 def _household_page(
-    request: Request, db: Db, can_invite: bool, session: SignedIn, household_id: UUID
+    request: Request,
+    db: Connection,
+    can_invite: bool,
+    session: SignedIn,
+    household_id: UUID,
+    problem: str | None = None,
 ) -> Response:
-    household = next((h for h in admin.list_households(db) if h.id == household_id), None)
-    if household is None:
-        raise TinkeeperError(ErrorCode.NOT_FOUND, "This household does not exist")
     context: dict[str, object] = {
-        "household": household,
+        "household": _find(db, household_id),
         "users": admin.list_users(db, household_id),
         "can_invite": can_invite,
         "is_own": household_id == session.household_id,
+        "problem": problem,
     }
-    return page(request, "household.html", context, session=session)
+    return page(request, "household.html", context, 422 if problem else 200, session)

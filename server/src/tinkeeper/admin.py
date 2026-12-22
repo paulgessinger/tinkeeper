@@ -25,6 +25,7 @@ from tinkeeper.schema import (
     locations,
     login_codes,
     lots,
+    metadata,
     one,
     parents,
     passkeys,
@@ -273,6 +274,22 @@ def list_households(db: Connection) -> list[HouseholdSummary]:
             db.execute(select(households)), key=lambda row: (fold(row.name), row.created_at)
         )
     ]
+
+
+def delete_household(db: Connection, household_id: UUID) -> None:
+    """With everything in it and everyone's access. Only backups still have it."""
+    people = select(users.c.id).where(in_household(users, household_id))
+    with transaction(db):
+        # Links to other households that they made as administrators of the server
+        made = delete(invites).where(invites.c.created_by.in_(people))
+        db.execute(made.execution_options(**ALL_HOUSEHOLDS))
+        for table in (sessions, login_codes, passkeys, identities):
+            db.execute(delete(table).where(table.c.user_id.in_(people)))
+        for table in reversed(metadata.sorted_tables):
+            if "household_id" in table.c:
+                db.execute(delete(table).where(in_household(table, household_id)))
+        if db.execute(delete(households).where(households.c.id == household_id)).rowcount != 1:
+            raise TinkeeperError(ErrorCode.NOT_FOUND, "This household does not exist")
 
 
 def household_choices(db: Connection) -> list[tuple[UUID, str]]:

@@ -22,6 +22,7 @@ DONE = {
     "update-started": "The update was started. It can take a few minutes.",
     "sessions-ended": "All sessions of this user were ended.",
     "household-renamed": "The household was renamed.",
+    "household-deleted": "The household was deleted.",
     "role-changed": "The role was changed.",
     "user-removed": "The member was removed.",
     "invite-withdrawn": "The link was withdrawn.",

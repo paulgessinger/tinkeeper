@@ -24,5 +24,20 @@
   <p class="secondary">“New passkey” makes a link for someone who has lost theirs. The administrators of the household can do this as well.</p>
 </section>
 
+{% if not is_own %}
+<section aria-labelledby="delete">
+  <h2 id="delete">Delete the household</h2>
+  <p>This deletes its stock, products and history, and everyone in it loses access. It cannot be undone. Backups still have it until they expire.</p>
+  {% if problem %}<p class="error" id="delete-problem" role="alert">{{ problem }}</p>{% endif %}
+  <form class="stacked" method="post" action="/server/households/{{ household.id }}/delete">
+    <label for="household-name">Type “{{ household.name }}” to confirm</label>
+    <div class="inline">
+      <input id="household-name" name="name" required maxlength="200" autocomplete="off"{% if problem %} aria-invalid="true" aria-describedby="delete-problem" autofocus{% endif %}>
+      <button>Delete</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
 <p><a href="/server">Back</a></p>
 {% endblock %}

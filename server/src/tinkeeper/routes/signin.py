@@ -19,6 +19,7 @@ from tinkeeper.households import household_names
 from tinkeeper.invites import InviteKind, OpenedInvite
 from tinkeeper.oidc import LoginAttempt, Oidc
 from tinkeeper.passkeys import Challenges, PasskeyChallenges
+from tinkeeper.public import LIMITED
 from tinkeeper.routes.pages import FROM_THIS_SITE, clean_name, go, page
 
 APP_CALLBACK = "tinkeeper://login"
@@ -118,7 +119,7 @@ def login_page(
     return _login_page(request, db, settings, challenges, _app(target))
 
 
-@router.post("/login/passkey", dependencies=FROM_THIS_SITE)
+@router.post("/login/passkey", dependencies=[LIMITED, *FROM_THIS_SITE])
 def passkey_login(
     request: Request,
     db: Db,
@@ -136,7 +137,7 @@ def passkey_login(
     return finish_login(request, db, settings, _app(target), user_id)
 
 
-@router.get("/login/start")
+@router.get("/login/start", dependencies=[LIMITED])
 def start_login(
     request: Request,
     db: Db,
@@ -187,7 +188,7 @@ def _to_provider(settings: Settings, oidc: Oidc, attempt: LoginAttempt) -> Respo
     return response
 
 
-@router.get("/login/callback")
+@router.get("/login/callback", dependencies=[LIMITED])
 def oidc_callback(
     request: Request, db: Db, settings: AppSettings, challenges: PasskeyChallenges, oidc: Oidc
 ) -> Response:
@@ -340,7 +341,7 @@ def open_invite(request: Request) -> Response:
     return page(request, "invite_open.html", {}, has_script=True)
 
 
-@router.post("/invite", dependencies=FROM_THIS_SITE)
+@router.post("/invite", dependencies=[LIMITED, *FROM_THIS_SITE])
 def show_invite(
     request: Request,
     db: Db,
@@ -352,7 +353,7 @@ def show_invite(
     return _invite_page(request, db, settings, challenges, invite, token)
 
 
-@router.post("/invite/accept", dependencies=FROM_THIS_SITE)
+@router.post("/invite/accept", dependencies=[LIMITED, *FROM_THIS_SITE])
 def accept_invite(
     request: Request,
     db: Db,

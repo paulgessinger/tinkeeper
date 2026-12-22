@@ -2,7 +2,7 @@ import json
 import signal
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -14,7 +14,7 @@ from sqlalchemy import Connection, select
 from tinkeeper import admin, auth, demo, invites, offcopy
 from tinkeeper.app import build_app, create_app
 from tinkeeper.config import Settings
-from tinkeeper.db import draft_migration, migrate, open_database, transaction
+from tinkeeper.db import back_up_daily, draft_migration, migrate, open_database, transaction
 from tinkeeper.errors import TinkeeperError
 from tinkeeper.schema import parents, users
 
@@ -27,7 +27,7 @@ def serve(
     port: Annotated[int, typer.Option(help="Port to listen on")] = 8377,
 ) -> None:
     """Run the server."""
-    uvicorn.run(create_app(Settings()), host=host, port=port)
+    uvicorn.run(create_app(Settings()), host=host, port=port, server_header=False)
 
 
 @app.command()
@@ -69,6 +69,23 @@ def fill_demo() -> None:
             raise typer.Exit(1)
         demo.fill(db, date.today())
     typer.echo(f"Filled {settings.database_path}")
+
+
+@app.command()
+def backup(
+    folder: Annotated[
+        Path | None, typer.Option(help="Where to write it. By default `backups` with the data")
+    ] = None,
+    keep: Annotated[int, typer.Option(help="Days after which old ones are deleted", min=1)] = 14,
+) -> None:
+    """Back up the database of the households. This can be done while the server runs."""
+    settings = Settings()
+    if not settings.database_path.exists():
+        typer.echo(f"There is no database at {settings.database_path}", err=True)
+        raise typer.Exit(1)
+    folder = folder or settings.data_dir / "backups"
+    path = back_up_daily(settings.database_path, folder, date.today(), timedelta(days=keep))
+    typer.echo(path)
 
 
 @app.command()

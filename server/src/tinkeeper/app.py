@@ -19,6 +19,7 @@ from tinkeeper.models import ErrorDetail, ErrorResponse
 from tinkeeper.offcopy import Updater
 from tinkeeper.oidc import Provider
 from tinkeeper.passkeys import Challenges
+from tinkeeper.public import Attempts, PublicAddress
 from tinkeeper.routes import account, api, pages, server, signin, web
 
 
@@ -27,9 +28,11 @@ def create_app(settings: Settings) -> FastAPI:
     migrate(settings.database_path)
 
     app = build_app()
+    app.add_middleware(PublicAddress, settings=settings)
     app.state.settings = settings
     engine = app.state.engine = open_database(settings.database_path)
     app.state.challenges = Challenges()
+    app.state.attempts = Attempts()
     app.state.oidc = Provider(settings) if settings.oidc_issuer else None
 
     def refresh() -> None:
@@ -55,7 +58,8 @@ async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 def build_app() -> FastAPI:
     """The routes alone, without settings or a database, to generate the API description."""
-    app = FastAPI(title="Tinkeeper", version="1", lifespan=_lifespan)
+    # The description of the API is in api/openapi.json, not on the server.
+    app = FastAPI(title="Tinkeeper", version="1", lifespan=_lifespan, openapi_url=None)
     app.add_middleware(LimitBody, limit=1_000_000)
     app.include_router(api.router)
     for part in (signin, web, account, server):

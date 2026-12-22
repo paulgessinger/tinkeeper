@@ -32,11 +32,12 @@ from tinkeeper.models import (
     Stock,
     User,
 )
+from tinkeeper.public import LIMITED
 
 router = APIRouter(prefix="/api/v1", responses={"4XX": {"model": ErrorResponse}})
 
 
-@router.post("/session")
+@router.post("/session", dependencies=[LIMITED])
 def create_session(db: Db, settings: AppSettings, body: LoginExchange) -> Session:
     return auth.exchange(db, body, settings.app_session_lifetime)
 

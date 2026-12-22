@@ -16,7 +16,7 @@ Know what food is at home. Tinkeeper is a self-hosted food inventory for a few h
 
 ## Status
 
-This is an early version, made for my own household. There is no Docker image yet, and the app has to be built with Xcode. An Android app is being built; it cannot scan yet.
+This is an early version, made for my own household. The apps have to be built from the source, and there is no published Docker image, only a Dockerfile. An Android app is being built; it cannot scan yet.
 
 ## Trying it out
 

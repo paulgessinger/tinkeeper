@@ -291,6 +291,7 @@ WITHOUT_IDS = {
     ("POST", "/server/invites/{}/delete"),
     ("GET", "/server/households/{}"),
     ("POST", "/server/households/{}/users/{}/recover"),
+    ("POST", "/server/households/{}/delete"),
     ("POST", "/server/open-food-facts/update"),
 }
 """Routes that take no id of anything in a household."""

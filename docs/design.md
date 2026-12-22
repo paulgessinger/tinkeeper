@@ -272,9 +272,11 @@ Plain HTML from the server, no JavaScript build. Only the pages that use passkey
 ## Hosting (proposed)
 
 - An HTTPS proxy is in front, and the server cannot be reached around it.
-- Signing in, invites and the code exchange are rate limited.
+- Signing in, invites and the code exchange are limited to 30 attempts a minute for one address.
+- Requests for other host names are refused, and the server does not describe its API.
 - The database is backed up every night to another machine. Restoring is tried before anyone is invited.
-- Deleting a household removes all its data. Backups expire after a fixed time.
+- Deleting a household removes all its data. Backups expire after 14 days.
+- The Docker image runs as a normal user, with a read-only file system and one volume.
 
 ## Package drawings (proposed)
 
@@ -313,7 +315,6 @@ On hold until there is a proof of concept of the Android app:
 
 By the owner on 22 December 2026, in no particular order:
 
-- **Docker image** for x86, and a check that the server stays within its memory limit in it.
 - **Deployment** to the home server. Until then the server runs on a Mac, reachable over Tailscale.
 - **Photo recognition** for products that the lookup does not find.
 - **Package colours from the product picture.** The drawings use fixed colours.

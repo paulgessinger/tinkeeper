@@ -4,9 +4,9 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Not there yet: there is no Docker image, and photo recognition is missing. Reading expiry dates with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. `docs/design.md`, "Next steps", lists what is planned and what was put off.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Not there yet: photo recognition. Reading expiry dates with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. `docs/design.md`, "Next steps", lists what is planned and what was put off.
 
-The server is being prepared for the public internet. `docs/plans/households.md` has the steps and says which are done.
+The server can be put on the public internet, but has not been yet. `docs/plans/households.md` has the steps and says which are done.
 
 ## Commands
 
@@ -18,6 +18,7 @@ The server is being prepared for the public internet. `docs/plans/households.md`
     just test-android   # unit tests and lint; android/README.md has the setup
     just migration "…"  # draft a migration after changing schema.py
     just openapi        # after changing the API models or routes
+    docker build -t tinkeeper server   # the image; server/README.md explains how to run it
     just drawings       # after changing the SVGs in brand/packages
 
 `TINKEEPER_SIMULATOR` picks the simulator (default iPhone 18 Pro). For one server test: `cd server && uv run pytest tests/test_barcodes.py -k normalise`.
@@ -56,6 +57,7 @@ Ideas that shape the code in several places:
 Server:
 
 - SQLAlchemy Core, no ORM. Tables are in `schema.py`. Only SQLite is used and tested, but PostgreSQL may come later: avoid SQLite-only SQL.
+- A route that works without a session needs `LIMITED` from `public.py`, and every web form `FROM_THIS_SITE` from `routes/pages.py`. Tests check the first.
 - Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one.
 - Do not rely on SQLite's single writer. Put the condition in the statement (`UPDATE lots SET count = count - 2 WHERE id = ? AND count >= 2`, then check the row count), and let unique constraints detect repeated ids.
 - Route functions stay thin; the logic is in `stock.py`, `products.py`, `auth.py`, `passkeys.py`, `invites.py` and `admin.py`. Expected failures raise `TinkeeperError`.
