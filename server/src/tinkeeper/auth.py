@@ -1,17 +1,18 @@
 """Users, sessions and the one-time codes that the app exchanges for a session."""
 
 import hashlib
-import sqlite3
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import Connection, select
 
 from tinkeeper.clock import now
 from tinkeeper.deps import Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import LoginExchange, Session, User
+from tinkeeper.schema import sessions, users
 
 SESSION_COOKIE = "tinkeeper_session"
 
@@ -29,15 +30,19 @@ def hash_secret(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-def find_session(db: sqlite3.Connection, token: str, kind: Literal["web", "app"]) -> SignedIn:
+def find_session(db: Connection, token: str, kind: Literal["web", "app"]) -> SignedIn:
     row = db.execute(
-        """SELECT u.id, u.name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id
-           WHERE s.token_hash = ? AND s.kind = ? AND s.expires_at > ?""",
-        (hash_secret(token), kind, now().isoformat()),
-    ).fetchone()
+        select(users.c.id, users.c.name, users.c.is_admin)
+        .join_from(sessions, users)
+        .where(
+            sessions.c.token_hash == hash_secret(token),
+            sessions.c.kind == kind,
+            sessions.c.expires_at > now(),
+        )
+    ).one_or_none()
     if row is None:
         raise TinkeeperError(ErrorCode.NOT_SIGNED_IN, "Sign in to continue")
-    return SignedIn(User(id=row["id"], name=row["name"], is_admin=bool(row["is_admin"])), kind)
+    return SignedIn(User(id=row.id, name=row.name, is_admin=row.is_admin), kind)
 
 
 def bearer_token(
@@ -71,9 +76,9 @@ type WebSession = Annotated[SignedIn, Depends(web_session)]
 type WebAdmin = Annotated[SignedIn, Depends(web_admin)]
 
 
-def exchange(db: sqlite3.Connection, request: LoginExchange) -> Session:
+def exchange(db: Connection, request: LoginExchange) -> Session:
     raise NotImplementedError
 
 
-def sign_out(db: sqlite3.Connection, token: str) -> None:
+def sign_out(db: Connection, token: str) -> None:
     raise NotImplementedError

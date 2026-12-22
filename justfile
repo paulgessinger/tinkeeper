@@ -25,6 +25,11 @@ dev-token:
 openapi:
   uv run tinkeeper openapi ../api/openapi.json
 
+# Draft a migration after changing schema.py, e.g. `just migration "add tags"`.
+[working-directory: 'server']
+migration message:
+  uv run tinkeeper migration {{quote(message)}}
+
 # Format, lint, type-check and test the server.
 [working-directory: 'server']
 check-server:

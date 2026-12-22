@@ -1,17 +1,21 @@
 import json
 import secrets
+from collections.abc import Generator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Annotated
 
 import typer
 import uvicorn
+from sqlalchemy import Connection, insert, select
 
 from tinkeeper import auth, demo
 from tinkeeper.app import build_app, create_app
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
-from tinkeeper.db import connect, transaction
+from tinkeeper.db import draft_migration, migrate, open_database, transaction
+from tinkeeper.schema import parents, sessions, users
 
 app = typer.Typer(no_args_is_help=True, help="Tinkeeper server")
 
@@ -31,14 +35,18 @@ def openapi(path: Annotated[Path, typer.Argument(help="File to write")]) -> None
     path.write_text(json.dumps(build_app().openapi(), indent=2, ensure_ascii=False) + "\n", "utf-8")
 
 
+@app.command()
+def migration(message: Annotated[str, typer.Argument(help="What changed")]) -> None:
+    """Draft a migration from the changes in schema.py. Check it before use."""
+    draft_migration(message)
+
+
 @app.command(name="demo")
 def fill_demo() -> None:
     """Fill an empty database with the stock from the mockups."""
     settings = Settings()
-    create_app(settings)
-    db = connect(settings.database_path)
-    with transaction(db):
-        if db.execute("SELECT 1 FROM parents").fetchone():
+    with _database(settings) as db, transaction(db):
+        if db.execute(select(parents.c.id).limit(1)).first():
             typer.echo("There are parent products already, nothing changed", err=True)
             raise typer.Exit(1)
         demo.fill(db, date.today())
@@ -52,21 +60,30 @@ def dev_token() -> None:
     if not settings.dev_login:
         typer.echo("Set TINKEEPER_DEV_LOGIN=true to use this", err=True)
         raise typer.Exit(1)
-    create_app(settings)
-    db = connect(settings.database_path)
     token = secrets.token_urlsafe(32)
-    with transaction(db):
-        user = db.execute("SELECT id FROM users WHERE id = ?", (demo.USER_ID,)).fetchone()
-        if user is None:
+    with _database(settings) as db, transaction(db):
+        if db.execute(select(users.c.id).where(users.c.id == demo.USER_ID)).first() is None:
             typer.echo("Run `tinkeeper demo` first", err=True)
             raise typer.Exit(1)
         db.execute(
-            "INSERT INTO sessions VALUES (?, ?, 'app', ?, ?)",
-            (
-                auth.hash_secret(token),
-                demo.USER_ID,
-                now().isoformat(),
-                (now() + settings.app_session_lifetime).isoformat(),
-            ),
+            insert(sessions).values(
+                token_hash=auth.hash_secret(token),
+                user_id=demo.USER_ID,
+                kind="app",
+                created_at=now(),
+                expires_at=now() + settings.app_session_lifetime,
+            )
         )
     typer.echo(token)
+
+
+@contextmanager
+def _database(settings: Settings) -> Generator[Connection]:
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    migrate(settings.database_path)
+    engine = open_database(settings.database_path)
+    try:
+        with engine.connect() as db:
+            yield db
+    finally:
+        engine.dispose()

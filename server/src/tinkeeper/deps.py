@@ -1,11 +1,10 @@
-import sqlite3
 from collections.abc import Generator
 from typing import Annotated, cast
 
 from fastapi import Depends, Request
+from sqlalchemy import Connection, Engine
 
 from tinkeeper.config import Settings
-from tinkeeper.db import connect
 
 
 def get_settings(request: Request) -> Settings:
@@ -15,12 +14,10 @@ def get_settings(request: Request) -> Settings:
 type AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
-def get_db(settings: AppSettings) -> Generator[sqlite3.Connection]:
-    db = connect(settings.database_path)
-    try:
+def get_db(request: Request) -> Generator[Connection]:
+    engine = cast(Engine, request.app.state.engine)
+    with engine.connect() as db:
         yield db
-    finally:
-        db.close()
 
 
-type Db = Annotated[sqlite3.Connection, Depends(get_db)]
+type Db = Annotated[Connection, Depends(get_db)]

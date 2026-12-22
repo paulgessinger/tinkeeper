@@ -12,6 +12,7 @@ Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a s
     just demo           # fill an empty database with the stock from the mockups
     just check-server   # format, lint, type-check, test
     just test-ios       # generate the project, build, test
+    just migration "…"  # draft a migration after changing schema.py
     just openapi        # after changing the API models or routes
 
 `TINKEEPER_SIMULATOR` picks the simulator (default iPhone 18 Pro). For one server test: `cd server && uv run pytest tests/test_barcodes.py -k normalise`.
@@ -45,10 +46,12 @@ Ideas that shape the code in several places:
 
 Server:
 
-- Plain SQL through `sqlite3`, no ORM. Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one.
+- SQLAlchemy Core, no ORM. Tables are in `schema.py`. Only SQLite is used and tested, but PostgreSQL may come later: avoid SQLite-only SQL.
+- Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one.
+- Do not rely on SQLite's single writer. Put the condition in the statement (`UPDATE lots SET count = count - 2 WHERE id = ? AND count >= 2`, then check the row count), and let unique constraints detect repeated ids.
 - Route functions stay thin; the logic is in `stock.py`, `products.py` and `auth.py`. Expected failures raise `TinkeeperError`.
-- Times come from `clock.now()`. Names are compared by their casefolded `*_key` column, because SQLite's `NOCASE` only knows ASCII.
-- Migrations are numbered SQL files. Until the first real installation `001_initial.sql` may still be edited, after that only add new ones.
+- Times come from `clock.now()`. Names are compared by their casefolded `*_key` column, so that it works the same way in every database.
+- After changing `schema.py`, run `just migration "<what changed>"` and check the Alembic file it drafts. Migrations run when the server starts, after a backup. Until the first real installation `0001_initial.py` may be replaced instead; keep its default locations.
 - `pyright` runs in strict mode. Typer arguments use `Annotated`.
 
 iOS:

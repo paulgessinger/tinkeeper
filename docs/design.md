@@ -76,7 +76,7 @@ With an amount, only products with a known size of the same kind (weight or volu
     brand/    icon and web icons
     docs/     design notes and mockups
 
-FastAPI with Pydantic, and SQLite through the standard `sqlite3` module with plain SQL. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import runs as a separate process that ends when it is done.
+FastAPI with Pydantic, and SQLite through SQLAlchemy Core, without its ORM. Alembic handles changes to the database layout: they are applied when the server starts, after a backup, and a server refuses a database made by a newer version. PostgreSQL is not supported, but may be later, so nothing should depend on SQLite where it can be avoided. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import runs as a separate process that ends when it is done.
 
 A minimal test server used about 80 MB of memory in Python (FastAPI) and about 5 MB in Rust, measured on a Mac after 300 requests. Python was chosen because it fits the 256 MB target, is quicker to change, and generates the API description from the code. Memory has to be measured again with the real server and an import running together.
 
@@ -105,6 +105,7 @@ Besides the fields for `ProductInfo`, it keeps ingredients, allergens, traces, a
 
 Expected size: about 3 GB for 5.0 million products, without pictures. This is an estimate from the first 100 MB of the export, not a full measurement. Lookups by barcode took 0.1 ms in a test copy with 1.8 million products.
 
+- **Records in use** are also kept in the household database, so that the stock keeps its names and sizes while the copy is missing or being rebuilt. They are refreshed from the copy after each update. Local edits still take priority.
 - **First import**: starts by itself when the server first runs, in the background. It reads the daily CSV export (1.6 GB compressed) as a stream so that memory use stays low. Until it finishes, lookups go to the API. In a test, the download ran at 1.9 MB/s, which makes about 14 minutes; processing adds little. A repeated full import updates the existing file in batches, so it does not need space for a second copy.
 - **Updates**: the daily change files (about 50 MB each, kept for about two weeks). If the server was off for longer than that, it imports the full export again.
 - **Barcodes not in the copy**: asked for from the API and added to the copy. "Not found" is remembered and tried again after 7 days. Errors and rate limiting are not remembered as "not found" and are retried with increasing delays.

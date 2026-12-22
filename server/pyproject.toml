@@ -4,12 +4,14 @@ version = "0.1.0"
 description = "Self-hosted household food inventory"
 requires-python = ">=3.14"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.168.4",
     "httpx2>=2.18.1",
     "jinja2>=3.1.6",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "python-multipart>=0.0.37",
+    "sqlalchemy>=2.1.10",
     "typer>=0.29.5",
     "uvicorn>=0.58.0",
 ]
@@ -34,6 +36,9 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 extend-ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/tinkeeper/migrations/versions/*" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

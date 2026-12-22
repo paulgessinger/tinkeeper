@@ -1,49 +1,117 @@
 import sqlite3
 from collections.abc import Generator
 from contextlib import contextmanager
-from importlib import resources
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from alembic import command
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import Connection, Engine, create_engine, event
+
+from tinkeeper.clock import now
+
+_WRITING = "tinkeeper_writing"
 
 
-def connect(path: Path) -> sqlite3.Connection:
-    # FastAPI may open and use a request's connection in different worker threads,
-    # but never in two at the same time.
-    db = sqlite3.connect(path, autocommit=True, check_same_thread=False, timeout=10)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys = ON")
-    db.execute("PRAGMA journal_mode = WAL")
-    db.execute("PRAGMA synchronous = FULL")
-    return db
+def open_database(path: Path, *, foreign_keys: bool = True) -> Engine:
+    # A request may hold its connection for as long as it runs, so allow one for each
+    # of FastAPI's 40 worker threads. Only a few are kept open.
+    engine = create_engine(
+        f"sqlite:///{path}", pool_size=5, max_overflow=40, connect_args={"timeout": 10}
+    )
+
+    def on_connect(connection: sqlite3.Connection, _record: object) -> None:
+        # Python must not start transactions by itself, on_begin does.
+        connection.isolation_level = None
+        connection.execute(f"PRAGMA foreign_keys = {'ON' if foreign_keys else 'OFF'}")
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA synchronous = FULL")
+
+    def on_begin(connection: Connection) -> None:
+        writing = connection.info.get(_WRITING, False)
+        connection.exec_driver_sql("BEGIN IMMEDIATE" if writing else "BEGIN")
+
+    event.listen(engine, "connect", on_connect)
+    event.listen(engine, "begin", on_begin)
+    return engine
 
 
 @contextmanager
-def transaction(db: sqlite3.Connection) -> Generator[None]:
-    """Hold the write lock from the start, so that what is read inside stays true.
+def transaction(db: Connection) -> Generator[None]:
+    """Every change to the database belongs in one of these.
 
-    Every change to the database belongs in one of these. They cannot be nested.
+    Reading outside of one opens a snapshot that lasts until the next ``transaction`` or
+    the end of the request, so read again inside what a change depends on.
     """
-    db.execute("BEGIN IMMEDIATE")
+    if db.info.get(_WRITING):
+        raise RuntimeError("Transactions cannot be nested")
+    db.rollback()
+    db.info[_WRITING] = True
     try:
-        yield
-    except BaseException:
-        db.execute("ROLLBACK")
-        raise
-    db.execute("COMMIT")
+        with db.begin():
+            yield
+    finally:
+        db.info[_WRITING] = False
 
 
-def migrate(db: sqlite3.Connection) -> None:
-    """Apply the migrations that are missing. Never edit one that has been released."""
-    files = sorted(
-        (f for f in resources.files("tinkeeper.migrations").iterdir() if f.name.endswith(".sql")),
-        key=lambda f: f.name,
-    )
-    done: int = db.execute("PRAGMA user_version").fetchone()[0]
-    for number, file in enumerate(files, start=1):
-        if number > done:
-            sql = file.read_text("utf-8")
-            try:
-                db.executescript(f"BEGIN IMMEDIATE; {sql}; PRAGMA user_version = {number}; COMMIT;")
-            except sqlite3.Error:
-                if db.in_transaction:
-                    db.execute("ROLLBACK")
-                raise
+def _alembic_config() -> Config:
+    config = Config()
+    config.set_main_option("script_location", "tinkeeper:migrations")
+    config.set_main_option("path_separator", "os")
+    return config
+
+
+def migrate(path: Path) -> None:
+    """Bring the database up to date, or create it. An existing one is backed up first."""
+    config = _alembic_config()
+    script = ScriptDirectory.from_config(config)
+    # Changing a table can mean replacing it, which foreign keys would prevent.
+    engine = open_database(path, foreign_keys=False)
+    try:
+        with engine.connect() as db:
+            current = MigrationContext.configure(db).get_current_revision()
+            db.rollback()
+            if current == script.get_current_head():
+                return
+            if current is not None:
+                if current not in {revision.revision for revision in script.walk_revisions()}:
+                    raise RuntimeError(
+                        f"{path} was made by a newer version of Tinkeeper (schema {current})"
+                    )
+                _back_up(path, current)
+            with transaction(db):
+                config.attributes["connection"] = db
+                command.upgrade(config, "head")
+                broken = db.exec_driver_sql("PRAGMA foreign_key_check").all()
+                if broken:
+                    raise RuntimeError(f"The migration broke references: {broken[:5]}")
+    finally:
+        engine.dispose()
+
+
+def _back_up(path: Path, revision: str) -> None:
+    folder = path.parent / "backups"
+    folder.mkdir(exist_ok=True)
+    target = folder / f"{path.stem}-{now():%Y%m%dT%H%M%SZ}-schema-{revision}.sqlite3"
+    source, copy = sqlite3.connect(path), sqlite3.connect(target)
+    try:
+        source.backup(copy)
+    finally:
+        copy.close()
+        source.close()
+
+
+def draft_migration(message: str) -> None:
+    """Compare the schema with the existing migrations and write the difference."""
+    config = _alembic_config()
+    number = len(list(ScriptDirectory.from_config(config).walk_revisions())) + 1
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "empty.sqlite3"
+        migrate(path)
+        engine = open_database(path)
+        with engine.connect() as db:
+            config.attributes["connection"] = db
+            command.revision(config, message, autogenerate=True, rev_id=f"{number:04}")
+        engine.dispose()

@@ -1,16 +1,19 @@
-import sqlite3
 from collections.abc import Generator
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+from typing import cast
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import Connection, Engine, insert
 
 from tinkeeper import auth, demo
 from tinkeeper.app import create_app
+from tinkeeper.clock import now
 from tinkeeper.config import Settings
-from tinkeeper.db import connect, transaction
+from tinkeeper.db import transaction
+from tinkeeper.schema import sessions
 
 TODAY = date(2026, 12, 22)
 TOKEN = "app-token-of-the-demo-user"
@@ -27,21 +30,27 @@ def app(settings: Settings) -> FastAPI:
 
 
 @pytest.fixture
-def db(app: FastAPI, settings: Settings) -> Generator[sqlite3.Connection]:
+def db(app: FastAPI) -> Generator[Connection]:
     """The server's database, filled with the demo stock."""
-    connection = connect(settings.database_path)
-    with transaction(connection):
-        demo.fill(connection, TODAY)
-        connection.execute(
-            "INSERT INTO sessions VALUES (?, ?, 'app', '2026-01-01', '9999-01-01')",
-            (auth.hash_secret(TOKEN), demo.USER_ID),
-        )
-    yield connection
-    connection.close()
+    engine = cast(Engine, app.state.engine)
+    with engine.connect() as connection:
+        with transaction(connection):
+            demo.fill(connection, TODAY)
+            connection.execute(
+                insert(sessions).values(
+                    token_hash=auth.hash_secret(TOKEN),
+                    user_id=demo.USER_ID,
+                    kind="app",
+                    created_at=now(),
+                    expires_at=now() + timedelta(days=1),
+                )
+            )
+        yield connection
+    engine.dispose()
 
 
 @pytest.fixture
-def client(app: FastAPI, db: sqlite3.Connection) -> Generator[TestClient]:
+def client(app: FastAPI, db: Connection) -> Generator[TestClient]:
     """Signed in as the demo user."""
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as test_client:
         yield test_client

@@ -4,7 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from tinkeeper.config import Settings
-from tinkeeper.db import connect, migrate
+from tinkeeper.db import migrate, open_database
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import ErrorDetail, ErrorResponse
 from tinkeeper.routes import api
@@ -12,14 +12,11 @@ from tinkeeper.routes import api
 
 def create_app(settings: Settings) -> FastAPI:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    db = connect(settings.database_path)
-    try:
-        migrate(db)
-    finally:
-        db.close()
+    migrate(settings.database_path)
 
     app = build_app()
     app.state.settings = settings
+    app.state.engine = open_database(settings.database_path)
     return app
 
 

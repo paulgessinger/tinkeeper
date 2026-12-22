@@ -1,0 +1,222 @@
+"""initial"""
+
+from uuid import UUID
+
+import sqlalchemy as sa
+from alembic import op
+
+from tinkeeper import schema
+
+revision = "0001"
+down_revision = None
+
+
+def upgrade() -> None:
+    locations = op.create_table(
+        "locations",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(), nullable=False),
+        sa.Column("name_key", sa.String(), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_locations")),
+        sa.UniqueConstraint("name_key", name=op.f("uq_locations_name_key")),
+    )
+    op.create_table(
+        "source_records",
+        sa.Column("source", sa.String(), nullable=False),
+        sa.Column("code", sa.String(), nullable=False),
+        sa.Column("payload", sa.JSON(none_as_null=True), nullable=True),
+        sa.Column("fetched_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("source", "code", name=op.f("pk_source_records")),
+    )
+    op.create_table(
+        "users",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(), nullable=False),
+        sa.Column("is_admin", sa.Boolean(), nullable=False),
+        sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_users")),
+    )
+    op.create_table(
+        "identities",
+        sa.Column("issuer", sa.String(), nullable=False),
+        sa.Column("subject", sa.String(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_identities_user_id")),
+        sa.PrimaryKeyConstraint("issuer", "subject", name=op.f("pk_identities")),
+    )
+    op.create_table(
+        "login_codes",
+        sa.Column("code_hash", sa.String(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("code_challenge", sa.String(), nullable=False),
+        sa.Column("expires_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_login_codes_user_id")),
+        sa.PrimaryKeyConstraint("code_hash", name=op.f("pk_login_codes")),
+    )
+    op.create_table(
+        "parents",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("name", sa.String(), nullable=False),
+        sa.Column("name_key", sa.String(), nullable=False),
+        sa.Column("default_location_id", sa.Uuid(), nullable=False),
+        sa.Column("asks_for_expiry", sa.Boolean(), nullable=False),
+        sa.Column("minimum_value", sa.Float(), nullable=True),
+        sa.Column("minimum_unit", sa.String(), nullable=True),
+        sa.CheckConstraint(
+            "minimum_unit IN ('items', 'g', 'ml')", name=op.f("ck_parents_minimum_unit")
+        ),
+        sa.CheckConstraint(
+            "(minimum_value IS NULL) = (minimum_unit IS NULL)", name=op.f("ck_parents_minimum")
+        ),
+        sa.CheckConstraint("minimum_value > 0", name=op.f("ck_parents_minimum_value")),
+        sa.ForeignKeyConstraint(
+            ["default_location_id"], ["locations.id"], name=op.f("fk_parents_default_location_id")
+        ),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_parents")),
+        sa.UniqueConstraint("name_key", name=op.f("uq_parents_name_key")),
+    )
+    op.create_table(
+        "sessions",
+        sa.Column("token_hash", sa.String(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("kind", sa.String(), nullable=False),
+        sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.Column("expires_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_sessions_user_id")),
+        sa.PrimaryKeyConstraint("token_hash", name=op.f("pk_sessions")),
+    )
+    op.create_table(
+        "products",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("parent_id", sa.Uuid(), nullable=False),
+        sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.ForeignKeyConstraint(["parent_id"], ["parents.id"], name=op.f("fk_products_parent_id")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_products")),
+    )
+    with op.batch_alter_table("products", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_products_parent_id"), ["parent_id"], unique=False)
+
+    op.create_table(
+        "barcodes",
+        sa.Column("code", sa.String(), nullable=False),
+        sa.Column("product_id", sa.Uuid(), nullable=False),
+        sa.Column("position", sa.Integer(), nullable=False),
+        sa.Column("items_per_scan", sa.Integer(), nullable=False),
+        sa.CheckConstraint("items_per_scan > 0", name=op.f("ck_barcodes_items_per_scan")),
+        sa.ForeignKeyConstraint(
+            ["product_id"], ["products.id"], name=op.f("fk_barcodes_product_id")
+        ),
+        sa.PrimaryKeyConstraint("code", name=op.f("pk_barcodes")),
+        sa.UniqueConstraint("product_id", "position", name=op.f("uq_barcodes_product_id_position")),
+    )
+    op.create_table(
+        "events",
+        sa.Column("seq", sa.Integer(), nullable=False),
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("type", sa.String(), nullable=False),
+        sa.Column("product_id", sa.Uuid(), nullable=False),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("undoes", sa.Uuid(), nullable=True),
+        sa.Column("request", sa.JSON(), nullable=False),
+        sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.CheckConstraint("(type = 'undo') = (undoes IS NOT NULL)", name=op.f("ck_events_undo")),
+        sa.CheckConstraint(
+            "type IN ('add', 'use', 'discard', 'move', 'correct', 'undo')",
+            name=op.f("ck_events_type"),
+        ),
+        sa.ForeignKeyConstraint(["product_id"], ["products.id"], name=op.f("fk_events_product_id")),
+        sa.ForeignKeyConstraint(["undoes"], ["events.id"], name=op.f("fk_events_undoes")),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_events_user_id")),
+        sa.PrimaryKeyConstraint("seq", name=op.f("pk_events")),
+        sa.UniqueConstraint("id", name=op.f("uq_events_id")),
+        sa.UniqueConstraint("undoes", name=op.f("uq_events_undoes")),
+    )
+    with op.batch_alter_table("events", schema=None) as batch_op:
+        batch_op.create_index("ix_events_product_id_seq", ["product_id", "seq"], unique=False)
+
+    op.create_table(
+        "lots",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("product_id", sa.Uuid(), nullable=False),
+        sa.Column("location_id", sa.Uuid(), nullable=False),
+        sa.Column("expires_on", sa.Date(), nullable=True),
+        sa.Column("count", sa.Integer(), nullable=False),
+        sa.CheckConstraint("count >= 0", name=op.f("ck_lots_count")),
+        sa.ForeignKeyConstraint(
+            ["location_id"], ["locations.id"], name=op.f("fk_lots_location_id")
+        ),
+        sa.ForeignKeyConstraint(["product_id"], ["products.id"], name=op.f("fk_lots_product_id")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_lots")),
+        sa.UniqueConstraint(
+            "product_id",
+            "location_id",
+            "expires_on",
+            name=op.f("uq_lots_product_id_location_id_expires_on"),
+        ),
+    )
+    with op.batch_alter_table("lots", schema=None) as batch_op:
+        batch_op.create_index(
+            "ix_lots_without_date",
+            ["product_id", "location_id"],
+            unique=True,
+            sqlite_where=sa.text("expires_on IS NULL"),
+            postgresql_where=sa.text("expires_on IS NULL"),
+        )
+
+    op.create_table(
+        "product_edits",
+        sa.Column("product_id", sa.Uuid(), nullable=False),
+        sa.Column("field", sa.String(), nullable=False),
+        sa.Column("value", sa.JSON(), nullable=False),
+        sa.ForeignKeyConstraint(
+            ["product_id"], ["products.id"], name=op.f("fk_product_edits_product_id")
+        ),
+        sa.PrimaryKeyConstraint("product_id", "field", name=op.f("pk_product_edits")),
+    )
+    op.create_table(
+        "event_changes",
+        sa.Column("event_id", sa.Uuid(), nullable=False),
+        sa.Column("lot_id", sa.Uuid(), nullable=False),
+        sa.Column("delta", sa.Integer(), nullable=False),
+        sa.CheckConstraint("delta <> 0", name=op.f("ck_event_changes_delta")),
+        sa.ForeignKeyConstraint(
+            ["event_id"], ["events.id"], name=op.f("fk_event_changes_event_id")
+        ),
+        sa.ForeignKeyConstraint(["lot_id"], ["lots.id"], name=op.f("fk_event_changes_lot_id")),
+        sa.PrimaryKeyConstraint("event_id", "lot_id", name=op.f("pk_event_changes")),
+    )
+    with op.batch_alter_table("event_changes", schema=None) as batch_op:
+        batch_op.create_index(batch_op.f("ix_event_changes_lot_id"), ["lot_id"], unique=False)
+
+    op.create_table(
+        "inbox",
+        sa.Column("id", sa.Uuid(), nullable=False),
+        sa.Column("code", sa.String(), nullable=False),
+        sa.Column("scans", sa.Integer(), nullable=False),
+        sa.Column("location_id", sa.Uuid(), nullable=True),
+        sa.Column("expires_on", sa.Date(), nullable=True),
+        sa.Column("user_id", sa.Uuid(), nullable=False),
+        sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
+        sa.Column("event_id", sa.Uuid(), nullable=True),
+        sa.Column("discarded_at", schema.UtcDateTime(timezone=True), nullable=True),
+        sa.CheckConstraint("scans > 0", name=op.f("ck_inbox_scans")),
+        sa.ForeignKeyConstraint(["event_id"], ["events.id"], name=op.f("fk_inbox_event_id")),
+        sa.ForeignKeyConstraint(
+            ["location_id"], ["locations.id"], name=op.f("fk_inbox_location_id")
+        ),
+        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_inbox_user_id")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_inbox")),
+        sa.UniqueConstraint("event_id", name=op.f("uq_inbox_event_id")),
+    )
+
+    op.bulk_insert(
+        locations,
+        [
+            {
+                "id": UUID(f"7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a0{number}"),
+                "name": name,
+                "name_key": name.casefold(),
+            }
+            for number, name in enumerate(["Pantry", "Cellar", "Freezer", "Fridge"], start=1)
+        ],
+    )
