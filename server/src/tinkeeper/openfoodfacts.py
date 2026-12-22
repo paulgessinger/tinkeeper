@@ -521,6 +521,8 @@ class Client:
             except httpx2.HTTPError:
                 return None
             finally:
+                # Windows cannot delete an open file.
+                file.close()
                 temporary.unlink(missing_ok=True)
 
 
