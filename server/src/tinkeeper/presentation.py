@@ -2,9 +2,9 @@
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date
 
-from tinkeeper.clock import now
+from tinkeeper.clock import local, today
 from tinkeeper.models import (
     Event,
     EventType,
@@ -67,15 +67,6 @@ def shelf(parent: ParentSummary) -> list[Drawing]:
         shape = parent.packages[-1].shape if parent.packages else PackageShape.OTHER
         put(Drawing(shape, *DRAWING_SIZES[shape], None), parent.minimum - parent.count)
     return result
-
-
-def local(time: datetime) -> datetime:
-    """In the time zone of the server, set with ``TZ``. The browser's is not known."""
-    return time.astimezone()
-
-
-def today() -> date:
-    return local(now()).date()
 
 
 def day(value: date) -> str:

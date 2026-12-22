@@ -17,7 +17,7 @@ class ErrorCode(StrEnum):
     BARCODE_TAKEN = "barcode_taken"
     ALREADY_RESOLVED = "already_resolved"
     LOGIN_FAILED = "login_failed"
-    NOT_IMPLEMENTED = "not_implemented"
+    INTERNAL = "internal"
 
 
 STATUS: dict[ErrorCode, int] = {
@@ -27,7 +27,7 @@ STATUS: dict[ErrorCode, int] = {
     ErrorCode.NOT_ADMIN: 403,
     ErrorCode.NOT_FOUND: 404,
     ErrorCode.LOGIN_FAILED: 400,
-    ErrorCode.NOT_IMPLEMENTED: 501,
+    ErrorCode.INTERNAL: 500,
 }
 
 

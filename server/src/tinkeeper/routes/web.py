@@ -14,7 +14,8 @@ from pydantic import ValidationError
 from sqlalchemy import Connection
 
 from tinkeeper import admin, auth, presentation, stock
-from tinkeeper.auth import SESSION_COOKIE, Identity, SignedIn, WebAdmin, WebSession
+from tinkeeper.auth import DEV_ISSUER, SESSION_COOKIE, Identity, SignedIn, WebAdmin, WebSession
+from tinkeeper.clock import local, today
 from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
@@ -22,7 +23,6 @@ from tinkeeper.models import LocationCreate, Package, PackageShape, Product
 from tinkeeper.schema import events
 
 APP_CALLBACK = "tinkeeper://login"
-DEV_ISSUER = "dev"
 
 HISTORY_PAGE = 50
 LATEST_CHANGES = 5
@@ -53,7 +53,7 @@ cast(dict[str, Any], templates.env.filters).update(
     day=presentation.day,
     past_day=presentation.past_day,
     full_date=presentation.full_date,
-    local=presentation.local,
+    local=local,
     size=presentation.size,
     describe=presentation.describe,
     shelf=presentation.shelf,
@@ -208,7 +208,7 @@ def home(
         "use_soon": [
             (lot, presentation.draw(_one(lot.product_id, lot.shape))) for lot in everything.use_soon
         ],
-        "today": presentation.today(),
+        "today": today(),
     }
     return _page(request, "home.html", context, session=session)
 
@@ -222,8 +222,8 @@ def parent_page(request: Request, db: Db, session: WebSession, parent_id: UUID) 
         "products": [_product_view(product) for product in detail.products],
         "total_size": presentation.total_size(detail.products),
         "names": {place.id: place.name for place in admin.list_locations(db)},
-        "changes": stock._events(db, in_parent, LATEST_CHANGES),  # pyright: ignore[reportPrivateUsage]
-        "today": presentation.today(),
+        "changes": stock.find_events(db, in_parent, LATEST_CHANGES),
+        "today": today(),
     }
     return _page(request, "parent.html", context, session=session)
 
@@ -248,7 +248,7 @@ def _one(product_id: UUID, shape: PackageShape) -> Package:
 def _product_view(product: Product) -> dict[str, object]:
     shape = product.info.shape or PackageShape.OTHER
     return {
-        "name": stock._full_name(product),  # pyright: ignore[reportPrivateUsage]
+        "name": stock.full_name(product),
         "size": product.info.size,
         "count": product.count,
         "lots": product.lots,

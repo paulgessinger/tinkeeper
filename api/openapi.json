@@ -1080,7 +1080,7 @@
           "barcode_taken",
           "already_resolved",
           "login_failed",
-          "not_implemented"
+          "internal"
         ],
         "title": "ErrorCode",
         "description": "Codes the app can react to. The message is for people and may change."

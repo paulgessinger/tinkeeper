@@ -10,7 +10,7 @@ from sqlalchemy import ColumnElement, Connection, func, insert, or_, select, upd
 from sqlalchemy.exc import IntegrityError
 
 from tinkeeper import barcodes as barcode_rules
-from tinkeeper.clock import now
+from tinkeeper.clock import now, today
 from tinkeeper.db import transaction
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
@@ -67,7 +67,7 @@ _WAITING = inbox.c.event_id.is_(None) & inbox.c.discarded_at.is_(None)
 def get_stock(db: Connection) -> Stock:
     in_stock = select(products.c.parent_id).where(_IN_STOCK).correlate(None)
     shelves = _shelves(db, or_(parents.c.minimum_unit == _ITEMS, parents.c.id.in_(in_stock)))
-    last_day = now().date() + USE_SOON
+    last_day = today() + USE_SOON
     use_soon = [
         ExpiringLot(
             lot_id=lot.id,
@@ -164,7 +164,7 @@ def get_parent(db: Connection, parent_id: UUID) -> ParentDetail:
     ids = db.scalars(
         select(products.c.id).where(in_parent).order_by(products.c.created_at, products.c.id)
     ).all()
-    last = _events(db, events.c.product_id.in_(select(products.c.id).where(in_parent)), limit=1)
+    last = find_events(db, events.c.product_id.in_(select(products.c.id).where(in_parent)), limit=1)
     return ParentDetail(
         parent=summary, products=get_products(db, ids), last_event=last[0] if last else None
     )
@@ -460,7 +460,7 @@ def _check_product(db: Connection, product_id: UUID) -> None:
 
 
 def _event_result(db: Connection, event_id: UUID, *, replayed: bool) -> EventResult:
-    (event,) = _events(db, events.c.id == event_id, limit=1)
+    (event,) = find_events(db, events.c.id == event_id, limit=1)
     changed = db.execute(
         select(lots)
         .join_from(lots, event_changes)
@@ -475,7 +475,7 @@ def _event_result(db: Connection, event_id: UUID, *, replayed: bool) -> EventRes
     )
 
 
-def _events(db: Connection, condition: ColumnElement[bool] | None, limit: int) -> list[Event]:
+def find_events(db: Connection, condition: ColumnElement[bool] | None, limit: int) -> list[Event]:
     """Newest first."""
     undo = events.alias("undo")
     delta = (
@@ -510,7 +510,7 @@ def _events(db: Connection, condition: ColumnElement[bool] | None, limit: int) -
             id=row.id,
             type=EventType(row.type),
             product_id=row.product_id,
-            product_name=_full_name(product_of[row.product_id]),
+            product_name=full_name(product_of[row.product_id]),
             parent=product_of[row.product_id].parent,
             delta=row.delta,
             user_name=row.user_name,
@@ -522,7 +522,7 @@ def _events(db: Connection, condition: ColumnElement[bool] | None, limit: int) -
     ]
 
 
-def _full_name(product: Product) -> str:
+def full_name(product: Product) -> str:
     """With the brand in front, unless the name starts with it already."""
     name, brand = product.display_name, product.info.brand
     if brand is None or name.casefold().startswith(brand.casefold()):
@@ -537,7 +537,7 @@ def get_history(db: Connection, before: UUID | None, limit: int) -> History:
         if seq is None:
             raise TinkeeperError(ErrorCode.NOT_FOUND, "This change does not exist")
         condition = events.c.seq < seq
-    found = _events(db, condition, limit + 1)
+    found = find_events(db, condition, limit + 1)
     page = found[:limit]
     return History(events=page, next_before=page[-1].id if len(found) > limit else None)
 

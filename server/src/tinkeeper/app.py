@@ -2,9 +2,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
-from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
@@ -53,16 +52,15 @@ def build_app() -> FastAPI:
         )
         return _error_response(request, TinkeeperError(ErrorCode.INVALID_REQUEST, problems))
 
-    @app.exception_handler(NotImplementedError)
-    def not_implemented(request: Request, error: NotImplementedError) -> Response:
-        return _error_response(request, TinkeeperError(ErrorCode.NOT_IMPLEMENTED, "Not built yet"))
-
     @app.exception_handler(HTTPException)
-    async def http_error(request: Request, error: HTTPException) -> Response:
-        if not web.is_page(request):
-            return await http_exception_handler(request, error)
-        message = "This page does not exist." if error.status_code == 404 else error.detail
-        response = web.error_page(request, error.status_code, message)
+    def http_error(request: Request, error: HTTPException) -> Response:
+        if web.is_page(request):
+            message = "This page does not exist." if error.status_code == 404 else error.detail
+            response = web.error_page(request, error.status_code, message)
+        else:
+            missing = error.status_code == 404
+            code = ErrorCode.NOT_FOUND if missing else ErrorCode.INVALID_REQUEST
+            response = _json_error(code, error.detail, error.status_code)
         response.headers.update(error.headers or {})
         return response
 
@@ -70,7 +68,7 @@ def build_app() -> FastAPI:
     def unexpected_error(request: Request, error: Exception) -> Response:
         if web.is_page(request):
             return web.error_page(request, 500, "Something went wrong on the server.")
-        return PlainTextResponse("Internal Server Error", 500)
+        return _json_error(ErrorCode.INTERNAL, "Something went wrong on the server", 500)
 
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, str]:
@@ -82,5 +80,9 @@ def build_app() -> FastAPI:
 def _error_response(request: Request, error: TinkeeperError) -> Response:
     if web.is_page(request):
         return web.error_page(request, error.status, error.message)
-    body = ErrorResponse(error=ErrorDetail(code=error.code, message=error.message))
-    return JSONResponse(jsonable_encoder(body), status_code=error.status)
+    return _json_error(error.code, error.message, error.status)
+
+
+def _json_error(code: ErrorCode, message: str, status_code: int) -> Response:
+    body = ErrorResponse(error=ErrorDetail(code=code, message=message))
+    return JSONResponse(jsonable_encoder(body), status_code)

@@ -14,6 +14,7 @@ from tinkeeper.clock import now
 from tinkeeper.db import transaction
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import User
+from tinkeeper.names import fold
 from tinkeeper.schema import (
     inbox,
     locations,
@@ -84,7 +85,7 @@ def list_locations(db: Connection) -> list[LocationUse]:
             default_of=default_of.get(row.id, 0),
             in_history=row.id in items or row.id in scanned,
         )
-        for row in db.execute(select(locations).order_by(locations.c.name_key))
+        for row in sorted(db.execute(select(locations)), key=lambda row: fold(row.name))
     ]
 
 
@@ -155,7 +156,7 @@ def list_users(db: Connection) -> list[UserAccess]:
             web_sessions=active(sessions_of[row.id], "web"),
             app_sessions=active(sessions_of[row.id], "app"),
         )
-        for row in sorted(db.execute(select(users)), key=lambda row: (row.name.casefold(), row.id))
+        for row in sorted(db.execute(select(users)), key=lambda row: (fold(row.name), row.id))
     ]
 
 

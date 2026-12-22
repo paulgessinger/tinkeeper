@@ -327,7 +327,7 @@ def test_api_errors_stay_json(browser: TestClient, client: TestClient) -> None:
     assert browser.get("/api/v1/stock").json()["error"]["code"] == "not_signed_in"
     assert client.get(f"/api/v1/parents/{uuid4()}").json()["error"]["code"] == "not_found"
     assert client.get("/api/v1/parents/x").json()["error"]["code"] == "invalid_request"
-    assert client.get("/api/v1/nothing").json() == {"detail": "Not Found"}
+    assert client.get("/api/v1/nothing").json()["error"]["code"] == "not_found"
 
 
 def test_unexpected_errors(

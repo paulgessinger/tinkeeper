@@ -113,3 +113,14 @@ def test_names_that_look_the_same(client: TestClient) -> None:
 def test_strange_dates(client: TestClient, expires_on: object) -> None:
     item = {"id": str(uuid4()), "code": "4000000002741", "scans": 1, "expires_on": expires_on}
     assert client.post("/api/v1/inbox", json=item).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "status", "code"),
+    [("GET", "nothing", 404, "not_found"), ("DELETE", "stock", 405, "invalid_request")],
+)
+def test_all_api_errors_have_the_same_format(
+    client: TestClient, method: str, path: str, status: int, code: str
+) -> None:
+    response = client.request(method, f"/api/v1/{path}")
+    assert (response.status_code, response.json()["error"]["code"]) == (status, code)

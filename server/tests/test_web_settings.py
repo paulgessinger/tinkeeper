@@ -285,7 +285,9 @@ def test_administrator_groups(
     admin: TestClient, settings: Settings, groups: list[str], expected: str
 ) -> None:
     update = {"dev_login": False, "oidc_admin_groups": frozenset(groups)}
-    app = create_app(settings.model_copy(update=update))
+    app = create_app(settings)
+    # Only now, because starting without the development login would end this session.
+    app.state.settings = settings.model_copy(update=update)
     with TestClient(app, cookies=admin.cookies) as client:
         page = client.get("/settings").text
     app.state.engine.dispose()
