@@ -45,6 +45,8 @@ struct ParentView: View {
     @State private var merged: ParentSummary?
     @State private var hasSkeleton = true
     @State private var showsSkeleton = false
+    /// The content has taken the place of the skeleton.
+    @State private var isRevealed = false
 
     private var name: String { page.value?.parent.name ?? route.name }
 
@@ -54,27 +56,25 @@ struct ParentView: View {
         ScrollView {
             ZStack(alignment: .topLeading) {
                 if let detail = page.value {
-                    content(detail)
+                    // Not a transition, which would make the menus appear with an animation of their own.
+                    content(detail).opacity(isRevealed ? 1 : 0)
                 }
-                // Fades while the content is there already. As a transition, it would make the menus in the
-                // content appear with an animation of their own.
+                // Its name stays until the one below it is there, only the rest fades.
                 if hasSkeleton {
-                    ParentSkeleton(name: name, isShown: showsSkeleton)
-                        .opacity(isLoading ? 1 : 0)
-                        .animation(.easeOut(duration: 0.2), value: isLoading)
+                    ParentSkeleton(name: name, isShown: showsSkeleton && !isRevealed)
+                        .opacity(page.value == nil && !isLoading ? 0 : 1)
                         .allowsHitTesting(false)
                         .accessibilityHidden(!isLoading)
                 }
             }
         }
-        .task(id: isLoading) {
-            guard !isLoading, (try? await Task.sleep(for: .milliseconds(300))) != nil else { return }
-            hasSkeleton = false
+        .onChange(of: page.value != nil) {
+            withAnimation(.easeInOut(duration: 0.35)) { isRevealed = true } completion: { hasSkeleton = false }
         }
         .scrollDisabled(isLoading)
         .task {
             // Most answers come before that, and nothing should flash.
-            guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
+            guard (try? await Task.sleep(for: .milliseconds(200))) != nil, isLoading else { return }
             withAnimation(.easeOut(duration: 0.2)) { showsSkeleton = true }
         }
         .swipeActionsContainer()
@@ -103,7 +103,7 @@ struct ParentView: View {
             VStack(spacing: 0) {
                 ChangeConfirmation()
                 if page.value != nil || isLoading {
-                    actions(page.value).animation(.easeOut(duration: 0.2), value: isLoading)
+                    actions(page.value).animation(.easeInOut(duration: 0.35), value: isLoading)
                 }
             }
             // The tab bar appears in the same place.
