@@ -1,0 +1,233 @@
+import SwiftUI
+
+/// One line of a form: what it is, then its value. Looks the same in a ``FormSheet`` and in a ``FieldList``.
+struct FieldRow<Content: View>: View {
+    let title: String
+    var isChanged = false
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            Text(title).font(.subheadline).foregroundStyle(Theme.secondary)
+                .frame(minWidth: 74, alignment: .leading)
+                .accessibilityHidden(true)
+            content
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+            if isChanged {
+                Text("Changed").font(.footnote).foregroundStyle(Theme.secondary).fixedSize()
+            }
+        }
+    }
+}
+
+/// Lines of a form outside of a `Form`.
+struct FieldList<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(subviews: content) { field in
+                field.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                Theme.hairline.frame(height: 1)
+            }
+        }
+    }
+}
+
+/// Everything the user can say about a product.
+struct ProductFields: View {
+    @Binding var details: ProductDetails
+    let productId: UUID
+    var namePrompt = "Add name"
+    /// Marks what the user has changed.
+    var original: ProductInfo?
+    /// Fields that cannot be changed now.
+    var locked: Set<ProductField> = []
+
+    var body: some View {
+        row(.name, "Name") {
+            TextField("Name", text: $details.name, prompt: Text(namePrompt))
+        }
+        row(.brand, "Brand") {
+            TextField("Brand", text: $details.brand, prompt: Text("Add brand"))
+        }
+        row(.size, "Size") {
+            TextField("Size", text: $details.size, prompt: Text("Add size"))
+                .keyboardType(.decimalPad)
+                .foregroundStyle(details.hasInvalidSize ? Theme.attention : Theme.ink)
+            Picker("Unit", selection: $details.unit) {
+                ForEach(SizeUnit.allCases, id: \.self) { Text($0.rawValue) }
+            }
+            .labelsHidden()
+            .tint(Theme.ink)
+            .fixedSize()
+        }
+        row(.shape, "Shape") {
+            ShapeField(shape: $details.shape, productId: productId)
+        }
+    }
+
+    private func row(
+        _ field: ProductField, _ title: String, @ViewBuilder content: () -> some View
+    ) -> some View {
+        FieldRow(title: title, isChanged: original.map { !details.isSame(field, as: $0) } ?? false) {
+            HStack(spacing: 8, content: content)
+        }
+        .disabled(locked.contains(field))
+    }
+}
+
+/// The settings of a parent product.
+struct ParentFields: View {
+    @Binding var draft: ParentDraft
+    @Binding var locationId: UUID?
+    let locations: [Location]
+
+    private var hasMinimum: Binding<Bool> {
+        Binding { draft.minimum != nil } set: { draft.minimum = $0 ? MinimumDraft() : nil }
+    }
+
+    private var minimum: Binding<MinimumDraft> {
+        Binding { draft.minimum ?? MinimumDraft() } set: { if draft.minimum != nil { draft.minimum = $0 } }
+    }
+
+    var body: some View {
+        FieldRow(title: "Name") {
+            TextField("Name of the parent product", text: $draft.name, prompt: Text("Canned tomatoes"))
+        }
+        FieldRow(title: "Kept in") {
+            Picker("Usually kept in", selection: $locationId) {
+                if locationId == nil { Text("Choose").tag(UUID?.none) }
+                ForEach(locations) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .labelsHidden()
+            .tint(Theme.ink)
+            .fixedSize()
+            .padding(.leading, -12)
+            Spacer(minLength: 0)
+        }
+        Toggle("Keep a minimum", isOn: hasMinimum.animation()).tint(Theme.tint)
+        if draft.minimum != nil {
+            FieldRow(title: "At least") {
+                if minimum.wrappedValue.unit == nil {
+                    CountField(title: "Minimum", count: minimum.count, range: 1...10_000, showsTitle: false)
+                } else {
+                    AmountField(title: "Minimum", amount: minimum.amount, prompt: "Add amount")
+                        .multilineTextAlignment(.trailing)
+                        .font(.wide(.title3))
+                }
+                Picker("Counted in", selection: minimum.unit) { MinimumDraft.unitChoices }
+                    .labelsHidden()
+                    .tint(Theme.ink)
+                    .fixedSize()
+            }
+        }
+        Toggle("Ask for expiry dates", isOn: $draft.asksForExpiry).tint(Theme.tint)
+    }
+}
+
+/// Shows the drawing of a package and opens all of them to choose from.
+struct ShapeField: View {
+    @Binding var shape: PackageShape?
+    let productId: UUID
+    @State private var isChoosing = false
+
+    var body: some View {
+        Button {
+            // The keyboard would leave little room for the choice.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            isChoosing = true
+        } label: {
+            HStack(spacing: 10) {
+                ShapeDrawing(shape: shape, productId: productId, size: CGSize(width: 34, height: 34))
+                Text(ScanText.name(of: shape)).foregroundStyle(Theme.ink)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Shape")
+        .accessibilityValue(ScanText.name(of: shape))
+        .popover(isPresented: $isChoosing) {
+            ShapeChooser(selection: shape, productId: productId) {
+                shape = $0
+                isChoosing = false
+            }
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+}
+
+private struct ShapeDrawing: View {
+    /// Nil draws an outline.
+    let shape: PackageShape?
+    let productId: UUID
+    let size: CGSize
+
+    var body: some View {
+        let art = PackageArt(shape: shape ?? .other, productId: productId)
+        PackageDrawing(art: art, isMissing: shape == nil, scale: art.scale(filling: size, limit: 1.3))
+            .frame(width: size.width, height: size.height, alignment: .bottom)
+    }
+}
+
+private struct ShapeChooser: View {
+    let selection: PackageShape?
+    let productId: UUID
+    let onChoose: (PackageShape?) -> Void
+    @ScaledMetric(relativeTo: .caption) private var cellWidth: CGFloat = 72
+
+    private static let choices: [PackageShape?] = PackageShape.allCases.map(Optional.some) + [nil]
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: cellWidth), spacing: 4)], spacing: 4) {
+                    ForEach(Self.choices, id: \.self) { shape in cell(shape).id(shape) }
+                }
+                .padding(12)
+            }
+            .onAppear { if selection != nil { scroll.scrollTo(selection, anchor: .center) } }
+        }
+        .frame(idealWidth: 340, maxWidth: 340, idealHeight: 440)
+    }
+
+    private func cell(_ shape: PackageShape?) -> some View {
+        let isOn = shape == selection
+        return Button { onChoose(shape) } label: {
+            VStack(spacing: 6) {
+                ShapeDrawing(shape: shape, productId: productId, size: CGSize(width: 50, height: 42))
+                Text(ScanText.name(of: shape))
+                    .font(.caption.weight(isOn ? .semibold : .regular))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(isOn ? Theme.tint.opacity(0.14) : .clear, in: .rect(cornerRadius: 12))
+            .overlay {
+                if isOn { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.tint, lineWidth: 2) }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+#if DEBUG
+#Preview {
+    @Previewable @State var details = ProductDetails(ProductInfo(name: "Peeled tomatoes", shape: .tin))
+    let id = UUID()
+    Form { ProductFields(details: $details, productId: id, original: ProductInfo(name: "Tomatoes")) }
+}
+#endif

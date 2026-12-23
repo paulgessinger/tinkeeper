@@ -183,7 +183,10 @@ Shop-internal barcodes (such as weighed produce) are not globally unique and can
 - Taking out asks which item it is, in every mode, with a list by expiry date and location and the earliest date at the top. If there is only one, or all are identical, there is nothing to choose.
 - Items are moved to another location from the menu next to them on the parent product's page.
 - Items can also be taken out without scanning, from the parent product's page. It asks which one in the same way, across all its products.
-- On the home screen, swiping a row to the left takes one item out, and asks which one if there is a choice. Swiping to the right opens the form for putting one in.
+- Swiping a row to the left offers Take out and Discard, on the home screen and for each lot on the parent product's page. Both are for one item, and ask which one if there is a choice. Swiping far takes it out. On the home screen, swiping to the right opens the form for putting one in.
+- Items under "Use soon" stand side by side, so holding one opens a menu with the same choices.
+- In the scan list, swiping takes back what the row did: it discards what was put in, and puts back what was taken out. In the inbox it discards the product, after asking, because that cannot be undone.
+- New and existing products are edited with the same fields in the same order, and so are parent products. The package shape is chosen from the drawings, not from a list of names.
 - Scanning out something that is not in stock changes nothing and says so.
 - Every change can be undone. Undo adds a reversing event and keeps the history.
 
@@ -303,7 +306,7 @@ Still proposed: rules that have to give the same result everywhere (picking a dr
 ### In progress
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
 
 ### Requested
 

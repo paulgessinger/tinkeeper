@@ -533,6 +533,47 @@ import Testing
         #expect(session.itemCount == 2)
     }
 
+    // MARK: Discarding a row
+
+    @Test func discardingTakesEverythingBack() async throws {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", "1", "9", mode: .putIn)
+        for row in session.rows { session.discard(row) }
+        await session.idle()
+        #expect(session.rows.isEmpty)
+        #expect(api.count(of: tin) == 0)
+        #expect(api.inboxItems.isEmpty)
+        #expect(!session.canUndo)
+    }
+
+    @Test func discardingPutsBackWhatWasTaken() async {
+        let jar = api.addProduct("Jar", code: "1", lots: [(api.pantry, nil, 4)])
+        await scan("1", mode: .takeOut)
+        #expect(api.count(of: jar) == 3)
+        session.discard(session.rows[0])
+        await session.idle()
+        #expect(session.rows.isEmpty)
+        #expect(api.count(of: jar) == 4)
+    }
+
+    @Test func discardingRefusedKeepsTheRow() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        api.removeAll(of: tin)
+        session.discard(session.rows[0])
+        await session.idle()
+        #expect(session.rows.count == 1)
+        #expect(session.rows[0].notice != nil)
+    }
+
+    @Test func discardingAQuestion() async {
+        _ = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .ask)
+        session.discard(session.rows[0])
+        #expect(session.rows.isEmpty)
+        #expect(api.sent.isEmpty)
+    }
+
     // MARK: Undo
 
     @Test func undoesInReverseOrder() async {

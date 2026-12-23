@@ -1,0 +1,60 @@
+import Foundation
+
+nonisolated enum SizeUnit: String, CaseIterable {
+    case gram = "g", kilogram = "kg", millilitre = "ml", litre = "l"
+
+    var factor: Double { self == .kilogram || self == .litre ? 1000 : 1 }
+    var base: Size.Unit { self == .gram || self == .kilogram ? .gram : .millilitre }
+}
+
+/// A product's own details as typed, whether it is new or being edited.
+nonisolated struct ProductDetails: Equatable {
+    var name = ""
+    var brand = ""
+    var size = ""
+    var unit = SizeUnit.gram
+    var shape: PackageShape?
+
+    init(_ info: ProductInfo? = nil) {
+        name = info?.name ?? ""
+        brand = info?.brand ?? ""
+        shape = info?.shape
+        guard let known = info?.size else { return }
+        let isLarge = known.value >= 1000
+        unit = known.unit == .gram ? (isLarge ? .kilogram : .gram) : (isLarge ? .litre : .millilitre)
+        size = AmountField.format(known.value / unit.factor)
+    }
+
+    var parsedSize: Size? {
+        guard let value = AmountField.parse(size), value > 0 else { return nil }
+        return Size(value: value * unit.factor, unit: unit.base)
+    }
+
+    var hasInvalidSize: Bool { !size.trimmed.isEmpty && parsedSize == nil }
+
+    /// An untouched size stays as it was, whatever rounding its text had.
+    func hasSameSize(as info: ProductInfo) -> Bool {
+        let shown = Self(info)
+        return size.trimmed == shown.size && (unit == shown.unit || size.trimmed.isEmpty)
+    }
+
+    /// Whether a field still says what it said before.
+    func isSame(_ field: ProductField, as info: ProductInfo) -> Bool {
+        switch field {
+        case .name: name.trimmed == info.name ?? ""
+        case .brand: brand.trimmed == info.brand ?? ""
+        case .size: hasSameSize(as: info)
+        case .shape: shape == info.shape
+        case .categories, .picture: true
+        }
+    }
+}
+
+/// A parent product's settings as typed, whether it is new or being edited.
+nonisolated struct ParentDraft: Equatable {
+    var name = ""
+    /// Nil means no minimum.
+    var minimum: MinimumDraft?
+    var asksForExpiry = false
+    var defaultLocationId: UUID?
+}

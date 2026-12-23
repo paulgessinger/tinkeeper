@@ -1,5 +1,30 @@
 import SwiftUI
 
+/// The two ways an item leaves. Both can be undone.
+enum Removal {
+    case takeOut, discard
+
+    func one(of lot: Lot) -> EventRequest {
+        switch self {
+        case .takeOut: .use(id: UUID(), lotId: lot.id, count: 1)
+        case .discard: .discard(id: UUID(), lotId: lot.id, count: 1)
+        }
+    }
+}
+
+extension View {
+    /// The same swipe on every row that stands for items in the stock.
+    @ViewBuilder func removalSwipes(isEnabled: Bool = true, remove: @escaping (Removal) -> Void) -> some View {
+        swipeActions(edge: .trailing) {
+            if isEnabled {
+                Button("Take out", systemImage: "minus") { remove(.takeOut) }.tint(Theme.brand)
+                // Without the role, which would take the row away before the server has answered.
+                Button("Discard", systemImage: "trash") { remove(.discard) }.tint(.red)
+            }
+        }
+    }
+}
+
 /// Asks which item is meant, earliest date first. Show it only if there is a choice.
 struct LotChooser: View {
     /// With their lots. More than one when asked from a parent product's page.
@@ -71,8 +96,9 @@ struct LotChooser: View {
     }
 }
 
-/// The question as a sheet, for taking out one.
+/// The question as a sheet, for one item.
 struct LotChooserSheet: View {
+    var removal = Removal.takeOut
     let products: [Product]
     let locations: [Location]
     let onChoose: (Lot) -> Void
@@ -81,7 +107,7 @@ struct LotChooserSheet: View {
     var body: some View {
         NavigationStack {
             LotChooser(products: products, locations: locations, onChoose: onChoose)
-                .navigationTitle("Which one?")
+                .navigationTitle(removal == .discard ? "Discard which one?" : "Which one?")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

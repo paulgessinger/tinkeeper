@@ -119,31 +119,8 @@ struct SortEntryView: View {
 
     @ViewBuilder private var details: some View {
         if showsFields {
-            field("Name", hint: hint(entry.details.name.trimmed, entry.info?.name)) {
-                TextField("Add name", text: $entry.details.name).accessibilityLabel("Name")
-            }
-            field("Brand", hint: hint(entry.details.brand.trimmed, entry.info?.brand)) {
-                TextField("Add brand", text: $entry.details.brand).accessibilityLabel("Brand")
-            }
-            field("Size", hint: hint(entry.details.parsedSize, entry.info?.size)) {
-                HStack {
-                    TextField("Add size", text: $entry.details.size)
-                        .keyboardType(.decimalPad)
-                        .foregroundStyle(entry.details.hasInvalidSize ? Theme.attention : Theme.ink)
-                        .accessibilityLabel("Size")
-                    Picker("Unit", selection: $entry.details.unit) {
-                        ForEach(SortEntry.SizeUnit.allCases, id: \.self) { Text($0.rawValue) }
-                    }
-                    .fixedSize()
-                }
-            }
-            field("Shape", hint: hint(entry.details.shape, entry.info?.shape)) {
-                Picker("Shape", selection: $entry.details.shape) {
-                    Text("Not set").tag(PackageShape?.none)
-                    ForEach(PackageShape.allCases, id: \.self) { Text(ScanText.name(of: $0)).tag(Optional($0)) }
-                }
-                .padding(.leading, -12)
-                Spacer(minLength: 0)
+            FieldList {
+                ProductFields(details: $entry.details, productId: entry.newProductId, original: entry.info)
             }
         } else if !entry.isProductFixed, entry.attachTo == nil {
             Button("Edit details") { editsDetails = true }
@@ -151,26 +128,6 @@ struct SortEntryView: View {
                 .foregroundStyle(Theme.tint)
                 .frame(minHeight: 44)
         }
-    }
-
-    private func field(_ title: String, hint: String?, @ViewBuilder content: () -> some View) -> some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
-            Text(title).font(.subheadline).foregroundStyle(Theme.secondary)
-                .frame(minWidth: 58, alignment: .leading)
-                .accessibilityHidden(true)
-            content().font(.body.weight(.semibold))
-            if let hint { Text(hint).font(.footnote).foregroundStyle(Theme.secondary).fixedSize() }
-        }
-        .frame(minHeight: 46)
-        .overlay(alignment: .bottom) { Theme.hairline.frame(height: 1) }
-    }
-
-    /// Where the value of a field comes from.
-    private func hint<Value: Equatable>(_ value: Value?, _ original: Value?) -> String? {
-        guard let original else { return nil }
-        return value == original ? "Open Food Facts" : "Changed"
     }
 
     // MARK: Where it belongs
@@ -275,46 +232,14 @@ struct SortEntryView: View {
     }
 
     private var newParent: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            field("Name", hint: nil) {
-                TextField("Canned tomatoes", text: $entry.newParent.name).accessibilityLabel("Name of the parent product")
-            }
-            field("Kept in", hint: nil) {
-                locationMenu(entry.newParent.defaultLocationId) { model.setDefaultLocation($0, for: entry) }
-                    .accessibilityLabel("Usually kept in")
-                Spacer(minLength: 0)
-            }
-            Toggle("Keep a minimum at home", isOn: Binding {
-                entry.newParent.minimum != nil
-            } set: { entry.newParent.minimum = $0 ? MinimumDraft() : nil })
-                .frame(minHeight: 50)
-            if let minimum = entry.newParent.minimum {
-                HStack {
-                    Text("At least").foregroundStyle(Theme.secondary)
-                    Spacer()
-                    if minimum.unit == nil {
-                        CountStepper(count: minimum.count, label: "Minimum", minimum: 1) {
-                            entry.newParent.minimum?.count = max(1, minimum.count + $0)
-                        }
-                    } else {
-                        AmountField(title: "Amount", amount: Binding { minimum.amount } set: { entry.newParent.minimum?.amount = $0 })
-                            .multilineTextAlignment(.trailing)
-                            .font(.body.weight(.semibold))
-                            .accessibilityLabel("Minimum")
-                    }
-                    Picker("Counted in", selection: Binding { minimum.unit } set: { entry.newParent.minimum?.unit = $0 }) {
-                        MinimumDraft.unitChoices
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                .frame(minHeight: 50)
-            }
-            Theme.hairline.frame(height: 1)
-            Toggle("Ask for an expiry date", isOn: $entry.newParent.asksForExpiry).frame(minHeight: 50)
-            Theme.hairline.frame(height: 1)
+        FieldList {
+            ParentFields(
+                draft: $entry.newParent,
+                locationId: Binding { entry.newParent.defaultLocationId } set: { id in
+                    if let id { model.setDefaultLocation(id, for: entry) }
+                },
+                locations: model.locations)
         }
-        .tint(Theme.tint)
     }
 
     // MARK: What goes into the stock

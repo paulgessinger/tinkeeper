@@ -94,7 +94,7 @@ final class SortingModel {
                 await use(product, itemsPerScan: lookup.itemsPerScan, for: entry)
             } else {
                 entry.info = lookup.info ?? entry.info
-                entry.details = SortEntry.Details(entry.info)
+                entry.details = ProductDetails(entry.info)
                 if let suggested = lookup.suggestedParent, let detail = try? await api.parent(suggested.id) {
                     guard !entry.isPrepared else { return }
                     choose(detail.parent, products: detail.products, for: entry)
@@ -274,7 +274,7 @@ final class SortingModel {
     private func use(_ product: Product, itemsPerScan: Int, for entry: SortEntry) async {
         if let parent = try? await api.parent(product.parent.id).parent { choose(parent, products: [], for: entry) }
         entry.info = product.info
-        entry.details = SortEntry.Details(product.info)
+        entry.details = ProductDetails(product.info)
         entry.product = product
         entry.itemsPerScan = itemsPerScan
         entry.storedItemsPerScan = itemsPerScan

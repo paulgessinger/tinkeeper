@@ -13,12 +13,12 @@ struct StockView: View {
 
     /// A swipe that needs an answer first.
     private enum Question: Identifiable {
-        case takeOut(ParentDetail)
+        case remove(ParentDetail, Removal)
         case putIn(ParentDetail)
 
         var id: String {
             switch self {
-            case let .takeOut(detail): "out \(detail.parent.id)"
+            case let .remove(detail, _): "out \(detail.parent.id)"
             case let .putIn(detail): "in \(detail.parent.id)"
             }
         }
@@ -30,7 +30,7 @@ struct StockView: View {
     @State private var path: [ParentRoute] = []
     @State private var isLeavingPage = false
     @State private var question: Question?
-    @State private var chosen: Lot?
+    @State private var chosen: EventRequest?
     @State private var isAsking = false
     @State private var stock = PageLoader<Stock>()
     @State private var found = PageLoader<[ParentSummary]>()
@@ -68,13 +68,15 @@ struct StockView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
             // Sent only once the sheet has gone, so that an error can be shown.
             .sheet(item: $question) {
-                if let lot = chosen { use(lot) }
+                if let chosen { changes.perform(chosen) }
                 chosen = nil
             } content: { question in
                 switch question {
-                case let .takeOut(detail):
-                    LotChooserSheet(products: detail.products, locations: stock.value?.locations ?? []) { lot in
-                        chosen = lot
+                case let .remove(detail, removal):
+                    LotChooserSheet(
+                        removal: removal, products: detail.products, locations: stock.value?.locations ?? []
+                    ) { lot in
+                        chosen = removal.one(of: lot)
                         self.question = nil
                     }
                 case let .putIn(detail): AddStockSheet(detail: detail, locations: stock.value?.locations ?? [])
@@ -190,11 +192,7 @@ struct StockView: View {
                 StockRow(parent: parent, locations: stock.locations, width: width)
             }
             .buttonStyle(.plain)
-            .swipeActions(edge: .trailing) {
-                if parent.count > 0 {
-                    Button("Take out", systemImage: "minus") { takeOut(parent) }.tint(Theme.brand)
-                }
-            }
+            .removalSwipes(isEnabled: parent.count > 0) { remove(parent, by: $0) }
             .swipeActions(edge: .leading) {
                 Button("Put in", systemImage: "plus") { putIn(parent) }.tint(Theme.brand)
             }
@@ -204,12 +202,12 @@ struct StockView: View {
     // MARK: Swiping
 
     /// One item. Asks which if there is a choice, as everywhere.
-    private func takeOut(_ parent: ParentSummary) {
+    private func remove(_ parent: ParentSummary, by removal: Removal) {
         withDetail(of: parent) { detail in
             if let lot = LotChooser.onlyChoice(in: detail.products) {
-                use(lot)
+                changes.perform(removal.one(of: lot))
             } else if detail.products.contains(where: { !$0.lots.isEmpty }) {
-                question = .takeOut(detail)
+                question = .remove(detail, removal)
             } else {
                 changes.fail("There is none left.")
                 model.stockChanged()
@@ -225,10 +223,6 @@ struct StockView: View {
                 question = .putIn(detail)
             }
         }
-    }
-
-    private func use(_ lot: Lot) {
-        changes.perform(.use(id: UUID(), lotId: lot.id, count: 1))
     }
 
     /// The list does not know the lots.
@@ -394,6 +388,7 @@ struct StockRow: View {
 /// What to use first, with its date hanging from the shelf.
 private struct UseSoonShelf: View {
     let lots: [ExpiringLot]
+    @Environment(StockChanges.self) private var changes
 
     @ScaledMetric(relativeTo: .subheadline) private var itemWidth: CGFloat = 123
     private let standHeight: CGFloat = 48
@@ -410,6 +405,8 @@ private struct UseSoonShelf: View {
                     ForEach(lots) { lot in
                         NavigationLink(value: ParentRoute(id: lot.parent.id, name: lot.parent.name)) { item(lot) }
                             .buttonStyle(.plain)
+                            // They stand side by side, so there is no swipe.
+                            .contextMenu { actions(lot) }
                     }
                 }
                 .padding(.leading, 20)
@@ -418,6 +415,20 @@ private struct UseSoonShelf: View {
             .background(alignment: .top) { ShelfBoard().padding(.top, standHeight) }
         }
         .padding(.top, 4)
+    }
+
+    @ViewBuilder private func actions(_ lot: ExpiringLot) -> some View {
+        Button("Take one out", systemImage: "minus") {
+            changes.perform(.use(id: UUID(), lotId: lot.id, count: 1))
+        }
+        Button("Discard one", systemImage: "trash") {
+            changes.perform(.discard(id: UUID(), lotId: lot.id, count: 1))
+        }
+        if lot.count > 1 {
+            Button("Discard all \(lot.count)", systemImage: "trash") {
+                changes.perform(.discard(id: UUID(), lotId: lot.id, count: lot.count))
+            }
+        }
     }
 
     private func item(_ lot: ExpiringLot) -> some View {

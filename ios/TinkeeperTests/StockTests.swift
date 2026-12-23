@@ -301,10 +301,10 @@ private func event(
 
     @Test func sendsOnlyChanges() throws {
         var draft = try ProductDraft(product())
-        draft.name = " Whole tomatoes "
-        draft.brand = ""
-        draft.amount = 0.8
-        draft.unit = .kilogram
+        draft.details.name = " Whole tomatoes "
+        draft.details.brand = ""
+        draft.details.size = "0,8"
+        draft.details.unit = .kilogram
         #expect(draft.update.edits == ProductInfo(name: "Whole tomatoes", size: Size(value: 800, unit: .gram)))
         #expect(draft.update.clear == [.brand])
         #expect(draft.update.reset == [])
@@ -312,11 +312,29 @@ private func event(
 
     @Test func resetWinsOverEdit() throws {
         var draft = try ProductDraft(product())
-        draft.name = "Something else"
+        draft.details.name = "Something else"
         draft.toggleReset(.name)
         #expect(draft.update == ProductUpdate(reset: [.name]))
         draft.toggleReset(.name)
         #expect(draft.update.edits.name == "Something else")
+    }
+
+    @Test func untouchedSizeKeepsItsPrecision() throws {
+        var product = try product()
+        product.info.size = Size(value: 1234.56, unit: .gram)
+        var draft = ProductDraft(product)
+        #expect(!draft.isChanged)
+        draft.details.name = "Other"
+        #expect(draft.update.edits.size == nil)
+    }
+
+    @Test func sizeHasToBeANumber() throws {
+        var draft = try ProductDraft(product())
+        draft.details.size = "much"
+        #expect(!draft.canSave)
+        draft.details.size = ""
+        #expect(draft.canSave)
+        #expect(draft.update.clear == [.size])
     }
 }
 

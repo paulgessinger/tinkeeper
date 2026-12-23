@@ -176,6 +176,15 @@ final class ScanSession {
         forget(row)
     }
 
+    /// Takes back all that the row did, and then the row itself. It stays if the server does not answer.
+    func discard(_ row: ScanRow) {
+        guard row.phase == .counting else { return remove(row) }
+        guard row.target.count > 0 || !row.isUpToDate else { return forget(row) }
+        if row.target.count > 0 { change(row) { $0.count = 0 } }
+        row.leavesWhenEmpty = true
+        enqueue(row)
+    }
+
     /// An unknown product has been sorted out, or a shop's own barcode has been added by hand.
     /// `count` is what went into the stock, and `productId` the product it went to. Rows with the same
     /// barcode, which have other dates, were sorted out together with it.

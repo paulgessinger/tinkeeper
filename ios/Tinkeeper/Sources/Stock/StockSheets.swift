@@ -187,65 +187,41 @@ struct ParentEditor: View {
     let locations: [Location]
 
     @Environment(AppModel.self) private var model
-    @State private var name: String
-    @State private var hasMinimum: Bool
-    @State private var minimum: MinimumDraft
-    @State private var locationId: UUID
-    @State private var asksForExpiry: Bool
+    @State private var draft: ParentDraft
 
     init(api: any TinkeeperAPI, parent: ParentSummary, locations: [Location]) {
         self.api = api
         self.locations = locations
         id = parent.id
-        _name = State(initialValue: parent.name)
-        _hasMinimum = State(initialValue: parent.minimum != nil)
-        _minimum = State(initialValue: MinimumDraft(parent.minimum))
-        _locationId = State(initialValue: parent.defaultLocationId)
-        _asksForExpiry = State(initialValue: parent.asksForExpiry)
+        _draft = State(initialValue: ParentDraft(
+            name: parent.name, minimum: parent.minimum.map { MinimumDraft($0) }, asksForExpiry: parent.asksForExpiry,
+            defaultLocationId: parent.defaultLocationId))
     }
 
-    private var canSave: Bool { !trimmedName.isEmpty && (!hasMinimum || minimum.minimum != nil) }
-    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var canSave: Bool { !draft.name.trimmed.isEmpty && (draft.minimum == nil || draft.minimum?.minimum != nil) }
 
     var body: some View {
-        FormSheet(title: "Edit", saveTitle: "Save", canSave: canSave, save: save) {
-            Section("Name") {
-                TextField("Name", text: $name)
-            }
+        FormSheet(title: "Edit parent product", saveTitle: "Save", canSave: canSave, save: save) {
             Section {
-                Toggle("Keep a minimum", isOn: $hasMinimum.animation())
-                if hasMinimum {
-                    if minimum.unit == nil {
-                        CountField(title: "At least", count: $minimum.count, range: 1...10_000)
-                    } else {
-                        LabeledContent("At least") {
-                            AmountField(title: "Amount", amount: $minimum.amount)
-                                .multilineTextAlignment(.trailing)
-                                .font(.wide(.title3))
-                                .foregroundStyle(Theme.ink)
-                        }
-                    }
-                    Picker("Counted in", selection: $minimum.unit) { MinimumDraft.unitChoices }
-                }
+                ParentFields(draft: $draft, locationId: $draft.defaultLocationId, locations: locations)
             } footer: {
-                Text(hasMinimum && minimum.unit != nil
-                    ? "Home shows what is missing. Only products with a known size count."
-                    : "Home shows what is missing.")
-            }
-            Section {
-                LocationPicker(title: "Usually kept in", locations: locations, selection: $locationId)
-                Toggle("Ask for expiry dates", isOn: $asksForExpiry)
-            } footer: {
-                Text("For everything put in from now on. What is there already stays as it is.")
+                Text(footer)
             }
         }
     }
 
+    private var footer: String {
+        let place = "Place and expiry dates apply to everything put in from now on. What is there already stays as it is."
+        guard let minimum = draft.minimum else { return place }
+        return "Home shows what is missing. \(minimum.unit == nil ? "" : "Only products with a known size count. ")\(place)"
+    }
+
     private func save() async -> FormOutcome {
+        guard let locationId = draft.defaultLocationId else { return .ignored }
         do {
             _ = try await api.updateParent(id, ParentUpdate(
-                name: trimmedName, defaultLocationId: locationId, minimum: hasMinimum ? minimum.minimum : nil,
-                asksForExpiry: asksForExpiry))
+                name: draft.name.trimmed, defaultLocationId: locationId, minimum: draft.minimum?.minimum,
+                asksForExpiry: draft.asksForExpiry))
             model.stockChanged()
             return .saved
         } catch {

@@ -111,6 +111,7 @@ struct CountField: View {
     let title: String
     @Binding var count: Int
     let range: ClosedRange<Int>
+    var showsTitle = true
 
     /// Follows every key, because the number pad has no return key to finish with.
     @State private var text = ""
@@ -118,7 +119,7 @@ struct CountField: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(title).accessibilityHidden(true)
+            if showsTitle { Text(title).accessibilityHidden(true) }
             TextField(title, text: $text)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.trailing)

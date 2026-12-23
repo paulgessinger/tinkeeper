@@ -43,10 +43,13 @@ enum ScanText {
         date.date.formatted(.dateTime.day().month(.abbreviated).year())
     }
 
-    static func name(of shape: PackageShape) -> String {
+    static func name(of shape: PackageShape?) -> String {
         switch shape {
-        case .other: "Other"
-        default: shape.rawValue.capitalized
+        case nil: "Not set"
+        case .babyjar: "Baby jar"
+        case .oiltin: "Oil tin"
+        case .juicebox: "Juice box"
+        case let shape?: shape.rawValue.capitalized
         }
     }
 }

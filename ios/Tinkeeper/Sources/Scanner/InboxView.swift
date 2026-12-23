@@ -4,6 +4,8 @@ import SwiftUI
 struct InboxView: View {
     @State private var model: SortingModel
     @State private var path: [String] = []
+    @State private var discarded: SortEntry?
+    @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
 
     init(api: any TinkeeperAPI) {
@@ -29,6 +31,22 @@ struct InboxView: View {
                 }
         }
         .task { await model.load() }
+        // There is no undo for the inbox.
+        .confirmationDialog(
+            "Discard this product?", isPresented: Binding { discarded != nil } set: { if !$0 { discarded = nil } },
+            titleVisibility: .visible, presenting: discarded
+        ) { entry in
+            Button("Discard", role: .destructive) {
+                Task { if await !model.discard(entry) { problem = entry.message } }
+            }
+        } message: { entry in
+            Text("“\(entry.title)” is removed from the inbox and not added to the stock.")
+        }
+        .alert("Not discarded", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(problem ?? "")
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -54,6 +72,9 @@ struct InboxView: View {
                     }
                 }
                 .listRowBackground(Theme.background)
+                .swipeActions(edge: .trailing) {
+                    Button("Discard", systemImage: "trash") { discarded = entry }.tint(.red)
+                }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)

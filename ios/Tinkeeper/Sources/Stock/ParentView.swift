@@ -50,6 +50,7 @@ struct ParentView: View {
                 content(detail)
             }
         }
+        .swipeActionsContainer()
         // An empty scroll view has no width of its own.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
@@ -297,6 +298,8 @@ struct ParentView: View {
                     onMove: { editor = .move(choice.lot, StockText.name(of: product)) },
                     onCorrect: { editor = .correct(choice.lot, StockText.name(of: product)) })
                     .padding(.leading, textSize.isAccessibilitySize ? 0 : 42)
+                    .background(Theme.background)
+                    .removalSwipes { changes.perform($0.one(of: choice.lot)) }
             }
         }
         .padding(.horizontal, 20)

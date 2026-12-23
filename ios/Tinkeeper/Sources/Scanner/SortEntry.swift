@@ -7,47 +7,6 @@ final class SortEntry: Identifiable {
     enum State { case waiting, skipped, done, discarded }
     enum ParentChoice: Equatable { case existing(ParentSummary), new }
 
-    enum SizeUnit: String, CaseIterable {
-        case gram = "g", kilogram = "kg", millilitre = "ml", litre = "l"
-        var factor: Double { self == .kilogram || self == .litre ? 1000 : 1 }
-        var stored: Size.Unit { self == .gram || self == .kilogram ? .gram : .millilitre }
-    }
-
-    /// The product's own details as typed.
-    struct Details: Equatable {
-        var name = ""
-        var brand = ""
-        var size = ""
-        var unit = SizeUnit.gram
-        var shape: PackageShape?
-
-        init(_ info: ProductInfo? = nil) {
-            name = info?.name ?? ""
-            brand = info?.brand ?? ""
-            shape = info?.shape
-            guard let known = info?.size else { return }
-            let isLarge = known.value >= 1000
-            unit = known.unit == .gram ? (isLarge ? .kilogram : .gram) : (isLarge ? .litre : .millilitre)
-            size = (known.value / unit.factor).formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
-        }
-
-        var parsedSize: Size? {
-            let text = size.trimmed.replacing(",", with: ".")
-            guard let value = Double(text), value > 0, value.isFinite else { return nil }
-            return Size(value: value * unit.factor, unit: unit.stored)
-        }
-
-        var hasInvalidSize: Bool { !size.trimmed.isEmpty && parsedSize == nil }
-    }
-
-    struct NewParent: Equatable {
-        var name = ""
-        /// Nil means no minimum.
-        var minimum: MinimumDraft?
-        var asksForExpiry = false
-        var defaultLocationId: UUID?
-    }
-
     let id: String
     /// Nil for something added by hand, which has no inbox items either.
     let code: String?
@@ -63,10 +22,10 @@ final class SortEntry: Identifiable {
 
     /// As looked up, to tell what the user changed.
     var info: ProductInfo?
-    var details = Details()
+    var details = ProductDetails()
     var parent: ParentChoice?
     var isSuggestion = false
-    var newParent = NewParent()
+    var newParent = ParentDraft()
     /// The chosen parent's products, any of which may get the barcode.
     var siblings: [Product] = []
     /// Nil creates a new product.
@@ -103,7 +62,7 @@ final class SortEntry: Identifiable {
         locationId = items.lazy.compactMap(\.locationId).first
         hasChosenLocation = locationId != nil
         expiresOn = Set(items.map(\.expiresOn)).count == 1 ? items[0].expiresOn : nil
-        details = Details(info)
+        details = ProductDetails(info)
     }
 
     /// Something without a usable barcode.
@@ -148,7 +107,7 @@ final class SortEntry: Identifiable {
         let name = details.name.trimmed, brand = details.brand.trimmed
         if !name.isEmpty, name != old.name { edits.name = name }
         if !brand.isEmpty, brand != old.brand { edits.brand = brand }
-        if !hasSameSize(as: old) { edits.size = details.parsedSize }
+        if !details.hasSameSize(as: old) { edits.size = details.parsedSize }
         if details.shape != old.shape { edits.shape = details.shape }
         return edits
     }
@@ -161,12 +120,6 @@ final class SortEntry: Identifiable {
         if info?.size != nil, details.size.trimmed.isEmpty { fields.append(.size) }
         if info?.shape != nil, details.shape == nil { fields.append(.shape) }
         return fields
-    }
-
-    /// An untouched size stays as it was looked up, whatever rounding its text had.
-    private func hasSameSize(as old: ProductInfo) -> Bool {
-        let shown = Details(old)
-        return details.size.trimmed == shown.size && (details.unit == shown.unit || details.size.trimmed.isEmpty)
     }
 
     /// What is missing before it can be saved.

@@ -5,7 +5,7 @@ nonisolated struct MinimumDraft: Equatable {
     var count = 1
     var amount: Double?
     /// Nil means a number of items.
-    var unit: ProductDraft.SizeUnit?
+    var unit: SizeUnit?
 
     init(_ minimum: Minimum? = nil) {
         guard let minimum else { return }
@@ -27,8 +27,8 @@ nonisolated struct MinimumDraft: Equatable {
 
     /// For a picker of ``unit``.
     @MainActor @ViewBuilder static var unitChoices: some View {
-        Text("Items").tag(ProductDraft.SizeUnit?.none)
-        ForEach(ProductDraft.SizeUnit.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+        Text("Items").tag(SizeUnit?.none)
+        ForEach(SizeUnit.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
     }
 }
 

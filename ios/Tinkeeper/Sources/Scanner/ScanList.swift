@@ -51,6 +51,13 @@ struct ScanList: View {
                                 row: row, session: session, isOpen: row.id == openRow,
                                 onExpiry: { onExpiry(row) }, onSort: { onSort(row) },
                                 onOpen: { opened = openRow == row.id ? nil : row.id })
+                                .background(Theme.background)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    if row.phase != .lookingUp {
+                                        Button(discardTitle(row), systemImage: discardIcon(row)) { session.discard(row) }
+                                            .tint(putsBack(row) ? Theme.brand : .red)
+                                    }
+                                }
                                 // Moves as one piece while the rows above it change their height.
                                 .geometryGroup()
                                 .transition(.opacity)
@@ -58,6 +65,7 @@ struct ScanList: View {
                     }
                     .padding(.bottom, 24)
                 }
+                .swipeActionsContainer()
                 .scrollEdgeEffectStyle(.soft, for: .bottom)
             }
         }
@@ -71,6 +79,18 @@ struct ScanList: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: session.rows.map { Look($0, isOpen: $0.id == openRow) })
         .onChange(of: session.rows.first?.id) { opened = nil }
     }
+
+    /// Without what it did, taking out is putting back.
+    private func putsBack(_ row: ScanRow) -> Bool {
+        row.phase == .counting && row.direction == .takeOut && row.target.count > 0
+    }
+
+    private func discardTitle(_ row: ScanRow) -> String {
+        if putsBack(row) { return "Put back" }
+        return row.phase == .counting && row.target.count > 0 ? "Discard" : "Remove"
+    }
+
+    private func discardIcon(_ row: ScanRow) -> String { putsBack(row) ? "arrow.uturn.backward" : "trash" }
 
     private var header: some View {
         let layout = typeSize.isAccessibilitySize
