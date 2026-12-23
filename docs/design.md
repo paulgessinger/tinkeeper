@@ -122,7 +122,7 @@ A product without a name of its own is shown with its parent's name. Such a prod
 
 FastAPI with Pydantic, and SQLite through SQLAlchemy Core, without its ORM. Alembic handles changes to the database layout: they are applied when the server starts, after a backup, and a server refuses a database made by a newer version. PostgreSQL is not supported, but may be later, so nothing should depend on SQLite where it can be avoided. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import runs as a separate process that ends when it is done.
 
-A minimal test server used about 80 MB of memory in Python (FastAPI) and about 5 MB in Rust, measured on a Mac after 300 requests. Python was chosen because it fits the 256 MB target, is quicker to change, and generates the API description from the code. Memory has to be measured again with the real server and an import running together.
+A minimal test server used about 80 MB of memory in Python (FastAPI) and about 5 MB in Rust, measured on a Mac after 300 requests. Python was chosen because it fits the 256 MB target, is quicker to change, and generates the API description from the code. Measurements of the real server with an import are below, under "Local copy of Open Food Facts".
 
 ## Product data (proposed)
 
@@ -149,7 +149,9 @@ The server keeps its own copy of all products worldwide, in a separate SQLite fi
 
 Besides the fields for `ProductInfo`, it keeps ingredients, allergens, traces, additives, labels, serving size, Nutri-Score, NOVA group and the eight main nutrition values per 100 g. These are not used yet. The remaining columns of the export (mostly rare nutrients) are dropped; the complete file would be about 14 GB uncompressed.
 
-Measured on 22 December 2026 on a Mac: 1.7 GB for 4.8 million products, without pictures. The first import took 12 minutes and the import process needed up to 155 MB of memory, besides the server itself. Reading one product takes about 1 ms.
+Measured on 22 December 2026 on a Mac: 1.7 GB for 4.8 million products, without pictures. The first import took 12 minutes, most of it for the download. Reading one product takes about 1 ms.
+
+Memory, measured on 23 December 2026 in Docker on a Mac (arm64) with the limit of 512 MB, during a full import: the import process needs up to 63 MB, the server 120 MB, and both together 148 MB without page cache. With page cache, the container uses everything up to its limit, but gives it back when it is needed. Most of what the import needs are loaded modules, which is why it has an entry point of its own, `offimport.py`: through the command line of the server it needed 129 MB. A line of a change file may have up to 64 MB, though, and a malicious one could need far more memory than there is; real ones have less than 0.3 MB.
 
 - **Records in use** are also kept in the main database, shared by all households, so that the stock keeps its names and sizes while the copy is missing or being rebuilt. They are refreshed from the copy after each update. The copy has fewer fields than the API, so what only the API said is kept. Local edits still take priority.
 - **First import**: starts by itself when the server first runs, in the background. It reads the daily CSV export (1.6 GB compressed) as a stream so that memory use stays low. Until it finishes, lookups go to the API. If the connection breaks, the download goes on where it stopped. If the server stops, the import starts from the beginning. A repeated full import updates the existing file in batches, so it does not need space for a second copy.

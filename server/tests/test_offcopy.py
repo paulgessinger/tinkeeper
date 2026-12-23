@@ -2,6 +2,8 @@
 
 import gzip
 import json
+import signal
+import subprocess
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -12,14 +14,16 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, insert, select
+from typer.testing import CliRunner
 
-from tinkeeper import offcopy, openfoodfacts
+from tinkeeper import cli, offcopy, offimport, openfoodfacts
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.demo import HOUSEHOLD_ID
 from tinkeeper.models import LookupStatus, PackageShape, Size, SizeUnit
-from tinkeeper.offcopy import Status, UpdateFailed, find, next_update, read_status, run_update
+from tinkeeper.offcopy import Status, find, next_update, read_status
+from tinkeeper.offimport import UpdateFailed, run_update
 from tinkeeper.products import look_up, refresh_records
 from tinkeeper.schema import source_records
 
@@ -107,9 +111,9 @@ def http(upstream: Upstream) -> httpx2.Client:
 
 @pytest.fixture
 def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
-    monkeypatch.setattr(offcopy.time, "sleep", lambda seconds: None)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
-    monkeypatch.setattr(offcopy, "SPACE_NEEDED", 0)
-    monkeypatch.setattr(offcopy, "CHUNK", 4)
+    monkeypatch.setattr(offimport.time, "sleep", lambda seconds: None)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    monkeypatch.setattr(offimport, "SPACE_NEEDED", 0)
+    monkeypatch.setattr(offimport, "CHUNK", 4)
     return Settings(data_dir=tmp_path, dev_login=True, openfoodfacts_copy=True)
 
 
@@ -134,7 +138,7 @@ def test_first_import(settings: Settings, upstream: Upstream, http: httpx2.Clien
         {"code": SPAGHETTI, "last_modified_t": 5, "product_name": "Spaghetti"},
         {"code": UNKNOWN, "last_modified_t": 5, "product_name": "Soap", "product_type": "beauty"},
     ]
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert names(settings, NUTELLA, SPAGHETTI, UNKNOWN) == ["Nutella", "Spaghetti", None]
     # The export is taken to be a day older than it says.
     assert upstream.requests[1:] == [
@@ -148,13 +152,13 @@ def test_first_import(settings: Settings, upstream: Upstream, http: httpx2.Clien
 
 
 def test_only_new_changes(settings: Settings, upstream: Upstream, http: httpx2.Client) -> None:
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     upstream.requests.clear()
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert upstream.requests == ["index.txt"]
 
     upstream.changes.append([{"code": NUTELLA, "last_modified_t": 2000, "product_name": "New"}])
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert upstream.requests[1:] == ["index.txt", upstream.name(4)]
     assert names(settings, NUTELLA) == ["New"]
 
@@ -162,12 +166,12 @@ def test_only_new_changes(settings: Settings, upstream: Upstream, http: httpx2.C
 def test_missed_changes_need_the_export(
     settings: Settings, upstream: Upstream, http: httpx2.Client
 ) -> None:
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     upstream.changes += [[], [], []]
     upstream.first = 5
     upstream.requests.clear()
     # The export is still the old one, so the changes after it cannot be applied either.
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert upstream.requests[1] == "en.openfoodfacts.org.products.csv.gz"
     assert names(settings, NUTELLA) == ["Nutella"]
 
@@ -179,7 +183,7 @@ def test_older_record_does_not_replace_newer(
         {"code": NUTELLA, "last_modified_t": 2000, "product_name": "New"},
         {"code": NUTELLA, "last_modified_t": 1999, "product_name": "Old"},
     ]
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert names(settings, NUTELLA) == ["New"]
 
 
@@ -187,17 +191,17 @@ def test_name_in_the_language_of_the_package(
     settings: Settings, upstream: Upstream, http: httpx2.Client
 ) -> None:
     """The export only has the English one."""
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     german = {"product_name": "Nuss-Nougat-Creme", "product_name_en": "Hazelnut spread"}
     upstream.changes.append([{"code": NUTELLA, "last_modified_t": 1000, **german}])
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert names(settings, NUTELLA) == ["Nuss-Nougat-Creme"]
 
 
 def test_connection_breaks(settings: Settings, upstream: Upstream, http: httpx2.Client) -> None:
     upstream.export += [line(SPAGHETTI, "Spaghetti")]
     upstream.break_at = [20, 5, 30]
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert names(settings, NUTELLA, SPAGHETTI) == ["Nutella", "Spaghetti"]
     assert upstream.ranges == [None, "bytes=20-", "bytes=20-", "bytes=28-"]
 
@@ -213,11 +217,11 @@ def test_file_replaced_during_download(
 
     upstream.on_request = replace
     with pytest.raises(UpdateFailed, match="replaced"):
-        run_update(settings, http)
+        run_update(settings.openfoodfacts_path, http)
     status = read_status(settings)
     assert (status.failures, status.covered_until) == (1, None)
     assert "replaced" in (status.error or "")
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert read_status(settings).failures == 0
 
 
@@ -225,16 +229,16 @@ def test_upstream_down(settings: Settings) -> None:
     down = httpx2.Client(transport=httpx2.MockTransport(lambda _: httpx2.Response(503)))
     for _ in range(2):
         with pytest.raises(UpdateFailed, match="503"):
-            run_update(settings, down)
+            run_update(settings.openfoodfacts_path, down)
     assert read_status(settings).failures == 2
 
 
 def test_not_enough_space(
     settings: Settings, http: httpx2.Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(offcopy, "SPACE_NEEDED", 10**18)
+    monkeypatch.setattr(offimport, "SPACE_NEEDED", 10**18)
     with pytest.raises(UpdateFailed, match="not enough space"):
-        run_update(settings, http)
+        run_update(settings.openfoodfacts_path, http)
 
 
 def test_stopped_on_purpose_is_no_failure(
@@ -245,7 +249,7 @@ def test_stopped_on_purpose_is_no_failure(
 
     upstream.on_request = stop
     with pytest.raises(KeyboardInterrupt):
-        run_update(settings, http)
+        run_update(settings.openfoodfacts_path, http)
     status = read_status(settings)
     assert (status.failures, status.error) == (0, None)
     assert next_update(status) <= now()
@@ -256,11 +260,11 @@ def test_one_at_a_time(settings: Settings, upstream: Upstream, http: httpx2.Clie
 
     def try_again(request: httpx2.Request) -> None:
         seen.append(read_status(settings).is_running)
-        with pytest.raises(offcopy.AlreadyRunning):
-            run_update(settings, http)
+        with pytest.raises(offimport.AlreadyRunning):
+            run_update(settings.openfoodfacts_path, http)
 
     upstream.on_request = try_again
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert seen and all(seen)
 
 
@@ -268,14 +272,14 @@ def test_damaged_copy_is_made_again(settings: Settings, http: httpx2.Client) -> 
     settings.openfoodfacts_path.write_bytes(b"This is not a database. " * 100)
     assert find(settings, [NUTELLA]) == {}
     assert read_status(settings) == Status()
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert names(settings, NUTELLA) == ["Nutella"]
 
 
 @pytest.mark.parametrize("content", [b"no gzip", gzip.compress(b"x" * 1000)[:-10]])
 def test_damaged_file(content: bytes) -> None:
     with pytest.raises(UpdateFailed, match=r"damaged|incomplete"):
-        list(offcopy._lines([content]))  # pyright: ignore[reportPrivateUsage]
+        list(offimport._lines([content]))  # pyright: ignore[reportPrivateUsage]
 
 
 def test_lines() -> None:
@@ -283,7 +287,7 @@ def test_lines() -> None:
     content = gzip.compress(text[:7]) + gzip.compress(text[7:])
     for size in (1, 100, len(content)):
         chunks = [content[i : i + size] for i in range(0, len(content), size)]
-        assert list(offcopy._lines(chunks)) == text.split(b"\n")  # pyright: ignore[reportPrivateUsage]
+        assert list(offimport._lines(chunks)) == text.split(b"\n")  # pyright: ignore[reportPrivateUsage]
 
 
 # Converting
@@ -308,7 +312,7 @@ def test_values_of_the_export(settings: Settings, upstream: Upstream, http: http
         line(UNKNOWN, '"broken'),
         line(SPAGHETTI, "Spaghetti", modified=10**30),
     ]
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     assert read_status(settings).count == 2
     info = openfoodfacts.to_product_info(NUTELLA, find(settings, [NUTELLA])[NUTELLA])
     assert info.name == 'The "best" spread'
@@ -334,7 +338,7 @@ def test_values_of_the_changes(settings: Settings, upstream: Upstream, http: htt
         "nutrition": {"aggregated_set": {"per": "100g", "nutrients": {"fat": {"value": 30.9}}}},
     }
     upstream.changes[3] = [changed, {"code": SPAGHETTI, "images": [], "nutrition": 3}]
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     payload = find(settings, [NUTELLA])[NUTELLA]
     info = openfoodfacts.to_product_info(NUTELLA, payload)
     assert info.name == "Pâte ?"
@@ -351,7 +355,7 @@ def test_values_of_the_changes(settings: Settings, upstream: Upstream, http: htt
     [("32 oz", "g"), ("12 fl oz (355 ml)", "ml"), ("6 x 1,5 L", "ml"), ("1 l (900 g)", None)],
 )
 def test_unit(quantity: str, unit: str | None) -> None:
-    assert offcopy._unit(quantity) == unit  # pyright: ignore[reportPrivateUsage]
+    assert offimport._unit(quantity) == unit  # pyright: ignore[reportPrivateUsage]
 
 
 # Using it
@@ -370,7 +374,7 @@ def test_lookup_does_not_ask_the_api(
     monkeypatch.setattr(openfoodfacts, "client", api)
     # Not found is remembered, but the copy may know it later.
     assert look_up(db, HOUSEHOLD_ID, settings, NUTELLA).status == LookupStatus.NOT_FOUND
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     result = look_up(db, HOUSEHOLD_ID, settings, NUTELLA)
     assert result.status == LookupStatus.FOUND
     assert result.info and result.info.name == "Nutella"
@@ -392,7 +396,7 @@ def test_records_in_use_are_refreshed(
                     fetched_at=now() - timedelta(days=40),
                 )
             )
-    run_update(settings, http)
+    run_update(settings.openfoodfacts_path, http)
     refresh_records(db, settings)
     rows = db.execute(select(source_records.c.code, source_records.c.payload))
     payloads = {row.code: row.payload for row in rows}
@@ -400,6 +404,33 @@ def test_records_in_use_are_refreshed(
     # What the export does not have is kept, and so is the name, which is only English there.
     assert payloads[NUTELLA] | from_api == payloads[NUTELLA]
     assert payloads[UNKNOWN] == from_api
+
+
+# As a process
+
+
+def test_the_import_loads_little() -> None:
+    """Loaded modules are most of the memory it needs."""
+    code = "import sys, tinkeeper.offimport; print(*sys.modules)"
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True)
+    loaded = {name.partition(".")[0] for name in result.stdout.decode().split()}
+    assert not loaded & {"alembic", "fastapi", "pydantic", "typer"}
+
+
+def test_command_line(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, http: httpx2.Client
+) -> None:
+    monkeypatch.setattr(offimport, "_http_client", lambda: http)
+    monkeypatch.setenv("TINKEEPER_DATA_DIR", str(settings.data_dir))
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        result = CliRunner().invoke(cli.app, ["update-openfoodfacts"])
+        assert (result.exit_code, result.output) == (0, "Open Food Facts: 1 products\n")
+        with offimport._locked(settings.openfoodfacts_path):  # pyright: ignore[reportPrivateUsage]
+            result = CliRunner().invoke(cli.app, ["update-openfoodfacts"])
+        assert (result.exit_code, result.output) == (1, "An update is running already\n")
+    finally:
+        signal.signal(signal.SIGTERM, before)
 
 
 # When
@@ -442,7 +473,9 @@ def test_updater(settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: 
         assert updated.wait(10)
     finally:
         updater.stop()
-    assert (tmp_path / "started").read_text() == "-m tinkeeper update-openfoodfacts\n" * 2
+    assert (
+        tmp_path / "started"
+    ).read_text() == f"-m tinkeeper.offimport {settings.openfoodfacts_path.resolve()}\n" * 2
 
 
 @needs_sh
@@ -475,7 +508,7 @@ def test_server_page(
         admin.post("/login", data={"name": "Ada", "household": "Demo", "is_server_admin": "true"})
         page = admin.get("/server").text
         assert "There is no complete local copy yet" in page and "Import now" in page
-        run_update(settings, http)
+        run_update(settings.openfoodfacts_path, http)
         page = admin.get("/server").text
         assert "The local copy has 1 products" in page
         page = admin.post("/server/open-food-facts/update").text

@@ -60,8 +60,8 @@ def test_backs_up_before_migrating(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     def pretend_to_upgrade(config: object, revision: str) -> None:
         raise RuntimeError("Broken migration")
 
-    monkeypatch.setattr("tinkeeper.db.ScriptDirectory.get_current_head", lambda self: "0002")  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
-    monkeypatch.setattr("tinkeeper.db.command.upgrade", pretend_to_upgrade)
+    monkeypatch.setattr("alembic.script.ScriptDirectory.get_current_head", lambda self: "0002")  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    monkeypatch.setattr("alembic.command.upgrade", pretend_to_upgrade)
     for _ in range(2):  # As if the container was restarted
         with pytest.raises(RuntimeError, match="Broken"):
             migrate(path)
