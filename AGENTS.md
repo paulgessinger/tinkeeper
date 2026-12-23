@@ -11,7 +11,7 @@ The server can be put on the public internet, but has not been yet. `docs/plans/
 ## Commands
 
     just serve          # server with the development login, http://localhost:8377
-    just serve-env      # server with the settings in server/.env, for Pocket ID
+    just serve-env      # server with the settings in server/.env
     just demo           # fill an empty database with the stock from the mockups
     just check-server   # format, lint, type-check, test
     just test-ios       # generate the project, build, test
@@ -50,7 +50,7 @@ Ideas that shape the code in several places:
 - **Product data is merged when read.** Each source is converted to `ProductInfo`, where every field is optional, and the first source with a field wins: local edits, then Open Food Facts. Upstream records belong to a barcode and are never edited; local edits belong to a product and are never sent upstream.
 - **The Open Food Facts copy is disposable.** It lives in its own SQLite file (all countries), separate from household data, and can be rebuilt at any time. `offcopy.py` fills it in a process of its own, which the server starts every day. Imports must stream to stay within the memory limit. The API is only a fallback and is rate limited.
 - **People sign in on the server's pages, not in the apps.** The apps only ever see Tinkeeper sessions, so they do not depend on how somebody signs in. Everyone has passkeys (`passkeys.py`) and joins through a link that works once (`invites.py`).
-- **Two kinds of administrators.** Household administrators are stored with the user. Rights on the server belong to a web session that was started with OIDC, never to a user, a passkey session or an app session.
+- **Two kinds of administrators.** Both are stored with the user: `is_admin` is about the household, `is_server_admin` about the server. The second only comes from `tinkeeper setup` or `tinkeeper server-admin`, works on the web only, and needs a passkey used in the last 10 minutes (`ServerAdmin` in `auth.py`). No request may let someone else take over such a user, for example with a recovery link.
 
 ## Conventions
 

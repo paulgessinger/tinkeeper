@@ -39,7 +39,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - We shop in Switzerland, Germany and France.
 - People sign in with passkeys. Accounts are only created through invite links. There is no open registration.
 - Only household administrators can invite people to their household.
-- The owner can also sign in with OIDC (Pocket ID), which gives server administrator rights. Pocket ID stays reachable on the tailnet only.
+- The owner is the server administrator, and signs in with a passkey like everyone else. A link made with a command on the server sets this up. There is no Pocket ID or other OIDC provider.
 - A development login is allowed. It is off by default.
 - Nobody has administrator rights in the phone apps for now.
 - The web interface shows stock read-only. Household administrators manage locations and members there.
@@ -102,9 +102,11 @@ A product without a name of its own is shown with its parent's name. Such a prod
 |---|---|---|
 | Member | Joined through an invite | Everything in the app, read-only web pages, own passkeys and sessions |
 | Household administrator | Stored with the user. The first person in a household is one | Also: locations, invites, members and their sessions, on the web |
-| Server administrator | A web session started with OIDC by a member of the configured group | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
+| Server administrator | Stored with the user. Whoever uses the setup link is the first one. Others only with a command on the server | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
 
-- Server administrator rights belong to the session, not to the user. A passkey session never has them, so they can only be obtained on the tailnet. They end with the session, after 12 hours.
+- Server administrator rights only work on the web, and only for 10 minutes after using a passkey. After that the server page asks for it again, and a new session replaces the old one, so a stolen session is not enough.
+- Nobody can take over a server administrator: other administrators can neither make a recovery link for them nor remove them or delete their household. All of that needs a command on the server.
+- App sessions never have administrator rights of either kind.
 - The web interface shows server administrators no stock of other households. Whoever runs the server can still read the database, and people should be told so.
 - The last administrator of a household cannot be removed. Someone who is removed loses all access, but their name stays in the history.
 
@@ -225,7 +227,7 @@ There will be two apps, and people do not update at the same time. Changes withi
 
 The app opens the server's login page in the system browser and receives a one-time code that it exchanges for a Tinkeeper session. The exchange is bound to the app instance that started it (PKCE). The apps only ever see Tinkeeper sessions, so they do not depend on how somebody signs in.
 
-The login page has a button for passkeys, and a smaller link to Pocket ID if that is configured.
+The login page has a button for passkeys and nothing else.
 
 ### Passkeys
 
@@ -233,35 +235,29 @@ The login page has a button for passkeys, and a smaller link to Pocket ID if tha
 - A user can have several. A passkey in iCloud Keychain does not reach an Android phone.
 - User verification (Face ID or similar) is required and checked by the server.
 - Challenges are signed by the server and expire after 10 minutes, so handing them out takes no memory. Only the used ones are remembered, because each works once.
+- Adding one needs a passkey used in the last 10 minutes, so that a stolen session cannot make itself a passkey.
 - They are bound to the server's domain and do not survive a change of it. The domain has to be final before anyone is invited.
-- The public address is a setting. Passkeys, invite links, the OIDC callback and secure cookies use it, not what the request says.
+- The public address is a setting. Passkeys, invite links and secure cookies use it, not what the request says.
 
 ### Invites and recovery
 
 | Link | Created by | Result |
 |---|---|---|
+| Setup | Only a command on the server, while it has no administrator | A household, and its first administrator, who is also the one of the server |
 | New household | Server administrator | A household and its first administrator, who gives it its name |
 | Join | Household administrator | A member of that household |
-| Recovery | Household administrator for their members, server administrator for anyone | One more passkey for an existing user |
+| Recovery | Household administrator for their members, server administrator for anyone, but neither for a server administrator | One more passkey for an existing user |
 
-- A link works once, for 7 days, or 24 hours for recovery. Opening it does not use it up, only creating the passkey does.
+- A link works once, for 7 days, or 24 hours for setup and recovery. Opening it does not use it up, only creating the passkey does.
 - Its token is behind the `#`, so that it is not in server logs or link previews. Only a hash is stored.
-- A command on the server creates the same links. OIDC is therefore optional, and nobody can be locked out for good.
+- A command on the server creates the same links, so nobody can be locked out for good.
+- The first visitor of an empty server gets nothing without the setup link.
 - A passkey made with a recovery link says who made the link, on the account page of its user. An administrator could use the link themselves, and this is how the member can notice.
 - There is no email and there are no passwords.
 
-### OIDC
-
-- The server, not the app, is the OIDC client. The server has to reach Pocket ID over the tailnet. If it cannot, passkeys still work.
-- The server asks for the `groups` scope. Only members of the administrator groups, a server setting, can sign in this way.
-- Signing in with OIDC changes neither the name nor the household role of a user. It creates no account, except the first household and its administrator on an empty server.
-- Someone who joined with a passkey can connect an OIDC identity on their account page, if it is in the group.
-- Removing someone from the group takes effect at their next login. Web sessions therefore last 12 hours. App sessions last longer, and never have server administrator rights.
-- Users and OIDC identities are separate tables, so one user can have passkeys and an identity.
-
 ### Development login
 
-A page on the server that asks for a name, a household and the roles. Everything after it (one-time code, exchange, sessions) is the real flow. It must be switched on by a setting, and the server refuses to start if it is combined with OIDC or with a public HTTPS address.
+A page on the server that asks for a name, a household and the roles. Everything after it (one-time code, exchange, sessions) is the real flow. It must be switched on by a setting, and the server refuses to start if it is combined with a public HTTPS address. Rights on the server that were given this way end when it is switched off.
 
 ## Web interface (proposed)
 

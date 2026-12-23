@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,17 +11,18 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
-from tinkeeper import auth, products
+from tinkeeper import admin, auth, products
 from tinkeeper.config import Settings
 from tinkeeper.db import migrate, open_database
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.limits import LimitBody
 from tinkeeper.models import ErrorDetail, ErrorResponse
 from tinkeeper.offcopy import Updater
-from tinkeeper.oidc import Provider
 from tinkeeper.passkeys import Challenges
 from tinkeeper.public import Attempts, PublicAddress
 from tinkeeper.routes import account, api, pages, server, signin, web
+
+log = logging.getLogger("uvicorn.error")
 
 
 def create_app(settings: Settings) -> FastAPI:
@@ -33,7 +35,6 @@ def create_app(settings: Settings) -> FastAPI:
     engine = app.state.engine = open_database(settings.database_path)
     app.state.challenges = Challenges()
     app.state.attempts = Attempts()
-    app.state.oidc = Provider(settings) if settings.oidc_issuer else None
 
     def refresh() -> None:
         with engine.connect() as db:
@@ -43,6 +44,8 @@ def create_app(settings: Settings) -> FastAPI:
     if not settings.dev_login:
         with engine.connect() as db:
             auth.end_dev_sessions(db)
+            if not admin.has_server_admin(db):
+                log.warning("Nobody administers this server yet. Run `tinkeeper setup`.")
     return app
 
 
@@ -69,6 +72,10 @@ def build_app() -> FastAPI:
     @app.exception_handler(TinkeeperError)
     def tinkeeper_error(request: Request, error: TinkeeperError) -> Response:
         return _error_response(request, error)
+
+    @app.exception_handler(auth.ConfirmNeeded)
+    def confirm_needed(request: Request, error: auth.ConfirmNeeded) -> Response:
+        return pages.go("/confirm?then=server")
 
     @app.exception_handler(RequestValidationError)
     def validation_error(request: Request, error: RequestValidationError) -> Response:

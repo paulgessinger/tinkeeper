@@ -30,7 +30,6 @@ DONE = {
     "passkey-added": "The passkey was added.",
     "passkey-removed": "The passkey was removed.",
     "session-ended": "The session was ended.",
-    "connected": "Connected. You can sign in this way from now on.",
 }
 """Messages after a redirect. The address only holds the key, so nobody can make up others."""
 

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% from "macros.html" import needs_script %}
+{% block title %}Confirm that it is you – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Confirm that it is you</h1>
+<p>You signed in a while ago. {{ "Managing the server" if then == "server" else "This" }} needs your passkey again. If you were just changing something, it was not done yet.</p>
+<p class="error" id="problem" role="alert">{{ message or "" }}</p>
+{% if options %}
+{{ needs_script() }}
+<form method="post" action="/confirm{% if then %}?then={{ then }}{% endif %}" data-passkey="get" data-options="{{ options }}">
+  <input type="hidden" name="passkey">
+  <button>Use your passkey</button>
+</form>
+{% else %}
+<p>You have no passkey that works here. <a href="/login">Sign in again</a> instead.</p>
+{% endif %}
+{% endblock %}

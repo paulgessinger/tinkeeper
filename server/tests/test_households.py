@@ -60,7 +60,12 @@ def add_user(db: Connection, household_id: UUID) -> UUID:
     user_id = uuid4()
     db.execute(
         insert(users).values(
-            id=user_id, household_id=household_id, name="Nora", is_admin=True, created_at=now()
+            id=user_id,
+            household_id=household_id,
+            name="Nora",
+            is_admin=True,
+            is_server_admin=False,
+            created_at=now(),
         )
     )
     return user_id
@@ -266,8 +271,8 @@ WITHOUT_IDS = {
     ("GET", A + "/pictures/{}"),
     ("GET", "/login"),
     ("POST", "/login"),
-    ("GET", "/login/start"),
-    ("GET", "/login/callback"),
+    ("GET", "/confirm"),
+    ("POST", "/confirm"),
     ("POST", "/logout"),
     ("GET", "/settings"),
     ("POST", "/settings/locations"),
@@ -278,7 +283,6 @@ WITHOUT_IDS = {
     ("GET", "/welcome"),
     ("GET", "/account"),
     ("POST", "/account/name"),
-    ("POST", "/account/connect"),
     ("POST", "/account/passkeys"),
     # Tested with those of someone else in test_passkeys.py
     ("POST", "/invite"),

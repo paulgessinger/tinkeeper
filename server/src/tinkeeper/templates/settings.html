@@ -71,17 +71,19 @@
           <button class="soft">End all sessions<span class="hidden"> of {{ access.user.name }}</span></button>
         </form>
         {% endif %}
-        {% if can_invite %}
+        {% if can_invite and not access.is_server_admin %}
         <form method="post" action="/settings/users/{{ access.user.id }}/recover">
           <button class="soft">New passkey<span class="hidden"> for {{ access.user.name }}</span></button>
         </form>
         {% endif %}
+        {% if not access.is_server_admin %}
         <a class="button soft" href="/settings/users/{{ access.user.id }}/remove">Remove<span class="hidden"> {{ access.user.name }}</span></a>
+        {% endif %}
       </div>
     </li>
     {% endfor %}
   </ul>
-  <p class="secondary">Administrators change these settings and invite people. “New passkey” makes a link for someone who has lost theirs. Ending sessions signs the person out everywhere, and they can sign in again.</p>
+  <p class="secondary">Administrators change these settings and invite people. “New passkey” makes a link for someone who has lost theirs. Ending sessions signs the person out everywhere, and they can sign in again.{% if users|selectattr('is_server_admin')|list %} Someone marked “Server” administers the whole server. Only a command on the server can remove them or give them a new passkey.{% endif %}</p>
 </section>
 
 <section aria-labelledby="invites">

@@ -115,13 +115,14 @@ class Passkey:
 # What the browser is asked for
 
 
-def sign_in_options(settings: Settings, challenges: Challenges) -> str:
-    """Without a list of passkeys, so that the browser offers all it has for this server."""
+def sign_in_options(settings: Settings, challenges: Challenges, known: Sequence[bytes] = ()) -> str:
+    """Without a list of passkeys, the browser offers all it has for this server."""
     options = generate_authentication_options(
         rp_id=_host(settings),
         challenge=challenges.new(),
         timeout=CHALLENGE_LIFETIME * 1000,
         user_verification=UserVerificationRequirement.REQUIRED,
+        allow_credentials=[PublicKeyCredentialDescriptor(id=one) for one in known],
     )
     return options_to_json(options)
 

@@ -11,7 +11,7 @@ import typer
 import uvicorn
 from sqlalchemy import Connection, select
 
-from tinkeeper import admin, auth, demo, invites, offcopy
+from tinkeeper import admin, auth, demo, invites, offcopy, passkeys
 from tinkeeper.app import build_app, create_app
 from tinkeeper.config import Settings
 from tinkeeper.db import back_up_daily, draft_migration, migrate, open_database, transaction
@@ -102,6 +102,35 @@ def backup(
 
 
 @app.command()
+def setup() -> None:
+    """Print the link for the first administrator of the server. It works once, for 24 hours."""
+    settings = Settings()
+    with _database(settings) as db, _explained():
+        typer.echo(invites.set_up(db, settings))
+
+
+@app.command()
+def server_admin(
+    person: Annotated[str, typer.Argument(help="Name or id")],
+    household: Annotated[str, typer.Option(help="Name or id of their household")],
+    remove: Annotated[bool, typer.Option("--remove", help="Take the rights away")] = False,
+) -> None:
+    """Make someone an administrator of the server. They have to sign in again."""
+    settings = Settings()
+    with _database(settings) as db, _explained():
+        household_id = _pick("household", household, admin.household_choices(db))
+        user_id = _pick_user(db, household_id, person)
+        admin.set_server_admin(db, household_id, user_id, not remove)
+        if remove:
+            typer.echo(f"{person} is no longer an administrator of the server")
+            return
+        typer.echo(f"{person} is an administrator of the server now, with any of these passkeys:")
+        for passkey in passkeys.list_passkeys(db, user_id):
+            typer.echo(f"  {passkey.name}, created {passkey.created_at:%Y-%m-%d %H:%M} UTC")
+        typer.echo("Ask them to remove those that they do not know, on their account page")
+
+
+@app.command()
 def invite(
     household: Annotated[
         str | None,
@@ -116,22 +145,31 @@ def invite(
     settings = Settings()
     if recover is not None and household is None:
         raise typer.BadParameter("--recover needs --household")
-    with _database(settings) as db:
-        try:
-            if household is None:
-                link = invites.invite_to_new_household(db, settings, None)
+    with _database(settings) as db, _explained():
+        if household is None:
+            link = invites.invite_to_new_household(db, settings, None)
+        else:
+            household_id = _pick("household", household, admin.household_choices(db))
+            if recover is None:
+                link = invites.invite_to_join(db, settings, household_id, None)
             else:
-                household_id = _pick("household", household, admin.household_choices(db))
-                if recover is None:
-                    link = invites.invite_to_join(db, settings, household_id, None)
-                else:
-                    people = [(a.user.id, a.user.name) for a in admin.list_users(db, household_id)]
-                    user_id = _pick("user", recover, people)
-                    link = invites.recover(db, settings, household_id, user_id, None)
-        except TinkeeperError as error:
-            typer.echo(error.message, err=True)
-            raise typer.Exit(1) from None
+                user_id = _pick_user(db, household_id, recover)
+                link = invites.recover(db, settings, household_id, user_id, None)
     typer.echo(link)
+
+
+@contextmanager
+def _explained() -> Generator[None]:
+    try:
+        yield
+    except TinkeeperError as error:
+        typer.echo(error.message, err=True)
+        raise typer.Exit(1) from None
+
+
+def _pick_user(db: Connection, household_id: UUID, wanted: str) -> UUID:
+    people = [(access.user.id, access.user.name) for access in admin.list_users(db, household_id)]
+    return _pick("user", wanted, people)
 
 
 def _pick(what: str, wanted: str, choices: list[tuple[UUID, str]]) -> UUID:

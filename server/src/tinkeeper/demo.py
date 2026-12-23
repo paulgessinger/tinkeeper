@@ -7,7 +7,6 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from sqlalchemy import Connection, insert
 
 from tinkeeper import schema
-from tinkeeper.auth import DEV_ISSUER
 from tinkeeper.clock import now
 from tinkeeper.households import DEFAULT_LOCATIONS
 from tinkeeper.models import AddRequest
@@ -86,14 +85,15 @@ def fill(
         )
     db.execute(
         insert(schema.users).values(
-            **here, id=user_id, name="Demo", is_admin=False, created_at=created_at
+            **here,
+            id=user_id,
+            name="Demo",
+            is_admin=False,
+            is_server_admin=False,
+            created_at=created_at,
         )
     )
-    db.execute(
-        insert(schema.identities).values(
-            issuer=DEV_ISSUER, subject=f"{household_id}/demo", user_id=user_id
-        )
-    )
+    db.execute(insert(schema.dev_users).values(**here, name_key="demo", user_id=user_id))
     first_lots = {product.parent: product.lots[0] for product in reversed(PRODUCTS)}
     for name, (_, location_id, days) in first_lots.items():
         db.execute(

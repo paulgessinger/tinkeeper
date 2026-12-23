@@ -11,21 +11,17 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import Connection
 
 from tinkeeper import auth, invites, passkeys
-from tinkeeper.auth import SESSION_COOKIE, Identity, WebSession
+from tinkeeper.auth import SESSION_COOKIE, SignedIn, WebSession
 from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.households import household_names
 from tinkeeper.invites import InviteKind, OpenedInvite
-from tinkeeper.oidc import LoginAttempt, Oidc
 from tinkeeper.passkeys import Challenges, PasskeyChallenges
 from tinkeeper.public import LIMITED
 from tinkeeper.routes.pages import FROM_THIS_SITE, clean_name, go, page
 
 APP_CALLBACK = "tinkeeper://login"
-
-LOGIN_COOKIE = "tinkeeper_login"
-LOGIN_LIFETIME = 600
 
 router = APIRouter(include_in_schema=False)
 
@@ -72,21 +68,15 @@ def finish_login(
     target: AppLogin | None,
     user_id: UUID,
     *,
-    is_server_admin: bool = False,
     then: str = "/",
 ) -> Response:
-    """The end of every login method, once it is known who is signing in.
-
-    The app never gets the rights of a server administrator.
-    """
+    """The end of every login method, once it is known who is signing in."""
     if target is not None:
         code = auth.start_app_login(db, user_id, target.code_challenge)
         query = urlencode({"code": code, "state": target.state})
         response = RedirectResponse(f"{APP_CALLBACK}?{query}", status.HTTP_303_SEE_OTHER)
     else:
-        token = auth.start_web_session(
-            db, user_id, settings.web_session_lifetime, is_server_admin=is_server_admin
-        )
+        token = auth.start_web_session(db, user_id, settings.web_session_lifetime)
         response = go(then)
         response.set_cookie(
             SESSION_COOKIE,
@@ -137,123 +127,10 @@ def passkey_login(
     return finish_login(request, db, settings, _app(target), user_id)
 
 
-@router.get("/login/start", dependencies=[LIMITED])
-def start_login(
-    request: Request,
-    db: Db,
-    settings: AppSettings,
-    challenges: PasskeyChallenges,
-    oidc: Oidc,
-    target: LoginTarget,
-) -> Response:
-    if problem := _login_problem(request, settings, target):
-        return problem
-    if oidc is None:
-        return go("/login")
-    app = _app(target)
-    attempt = LoginAttempt.new(app.state, app.code_challenge) if app else LoginAttempt.new()
-    try:
-        return _to_provider(settings, oidc, attempt)
-    except TinkeeperError:
-        message = f"{settings.oidc_name} cannot be reached at the moment."
-        return _login_page(request, db, settings, challenges, app, message, 503)
-
-
-@router.post("/account/connect", dependencies=FROM_THIS_SITE)
-def connect_provider(settings: AppSettings, oidc: Oidc, session: WebSession) -> Response:
-    """Let this user also sign in with OIDC."""
-    if oidc is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "No provider is configured.")
-    try:
-        return _to_provider(settings, oidc, LoginAttempt.new(connects=str(session.user.id)))
-    except TinkeeperError:
-        message = f"{settings.oidc_name} cannot be reached at the moment."
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, message) from None
-
-
-def _to_provider(settings: Settings, oidc: Oidc, attempt: LoginAttempt) -> Response:
-    assert oidc is not None
-    url = oidc.login_url(attempt, _callback(settings))
-    response = RedirectResponse(url, status.HTTP_303_SEE_OTHER, {"Cache-Control": "no-store"})
-    response.set_cookie(
-        LOGIN_COOKIE,
-        attempt.to_cookie(),
-        max_age=LOGIN_LIFETIME,
-        path="/login",
-        httponly=True,
-        # Not strict, or it would be missing when the provider sends the browser back.
-        samesite="lax",
-        secure=_callback(settings).startswith("https:"),
-    )
-    return response
-
-
-@router.get("/login/callback", dependencies=[LIMITED])
-def oidc_callback(
-    request: Request, db: Db, settings: AppSettings, challenges: PasskeyChallenges, oidc: Oidc
-) -> Response:
-    if oidc is None:
-        return go("/login")
-    query = request.query_params
-    attempt = LoginAttempt.from_cookie(request.cookies.get(LOGIN_COOKIE, ""))
-    app = None
-    message = None
-    response = None
-    if attempt is None:
-        message = "This took too long. Please sign in again."
-    else:
-        app = _app_login(attempt)
-        if query.get("error") == "access_denied":
-            message = "You were not signed in."
-        else:
-            try:
-                identity = oidc.finish(
-                    attempt,
-                    query.get("state", ""),
-                    query.get("code", ""),
-                    query.get("iss"),
-                    _callback(settings),
-                )
-                if attempt.connects is not None:
-                    response = _connect(request, db, attempt.connects, identity)
-                else:
-                    user_id = auth.oidc_user(db, identity)
-                    response = finish_login(
-                        request, db, settings, app, user_id, is_server_admin=True
-                    )
-            except TinkeeperError as error:
-                message = error.message
-    if response is None:
-        response = _login_page(request, db, settings, challenges, app, message)
-    response.delete_cookie(LOGIN_COOKIE, path="/login", httponly=True, samesite="lax")
-    return response
-
-
-def _connect(request: Request, db: Connection, user_id: str, identity: Identity) -> Response:
-    """Only for the one who asked for it, who still has to be signed in here."""
-    session = auth.web_session(request, db)
-    if str(session.user.id) != user_id:
-        message = "Someone else has signed in meanwhile. Please try again."
-        raise TinkeeperError(ErrorCode.LOGIN_FAILED, message)
-    auth.connect_identity(db, session.user.id, identity)
-    return go("/account", "connected")
-
-
 def _app(target: AppLogin | InvalidLogin | None) -> AppLogin | None:
     """After ``_login_problem``, which has refused an invalid one."""
     assert not isinstance(target, InvalidLogin)
     return target
-
-
-def _app_login(attempt: LoginAttempt) -> AppLogin | None:
-    if attempt.app_state is None or attempt.app_challenge is None:
-        return None
-    return AppLogin(attempt.app_state, attempt.app_challenge)
-
-
-def _callback(settings: Settings) -> str:
-    """Has to be allowed at the provider."""
-    return f"{settings.public_url}/login/callback"
 
 
 @router.post("/login", dependencies=FROM_THIS_SITE)
@@ -278,8 +155,8 @@ def dev_login(
     except TinkeeperError:
         message = "Enter names of up to 200 characters."
         return _login_page(request, db, settings, challenges, app, message, 422)
-    user_id = auth.dev_user(db, name, household, is_admin=is_admin)
-    return finish_login(request, db, settings, app, user_id, is_server_admin=is_server_admin)
+    user_id = auth.dev_user(db, name, household, is_admin=is_admin, is_server_admin=is_server_admin)
+    return finish_login(request, db, settings, app, user_id)
 
 
 @router.post("/logout", dependencies=FROM_THIS_SITE)
@@ -324,12 +201,71 @@ def _login_page(
     context: dict[str, object] = {
         "message": message,
         "options": passkeys.sign_in_options(settings, challenges) if has_passkeys else None,
-        "provider": settings.oidc_name if settings.oidc_issuer else None,
         "query": f"?{urlencode(app.query)}" if app else "",
         "households": (household_names(db) or ["Home"]) if settings.dev_login else None,
     }
     status_code = status_code or (400 if message else 200)
     return page(request, "login.html", context, status_code, has_script=True)
+
+
+# Using the passkey again
+
+AFTER_CONFIRMING = {"server": "/server", "account": "/account"}
+
+
+@router.get("/confirm")
+def confirm_page(
+    request: Request,
+    db: Db,
+    settings: AppSettings,
+    challenges: PasskeyChallenges,
+    session: WebSession,
+    then: str = "",
+) -> Response:
+    return _confirm_page(request, db, settings, challenges, session, then)
+
+
+@router.post("/confirm", dependencies=FROM_THIS_SITE)
+def confirm(
+    request: Request,
+    db: Db,
+    settings: AppSettings,
+    challenges: PasskeyChallenges,
+    session: WebSession,
+    then: str = "",
+    passkey: Annotated[str, Form()] = "",
+) -> Response:
+    """Start a new session in place of this one, so that a copy of the old cookie is worthless."""
+    try:
+        if passkeys.sign_in(db, settings, challenges, passkey) != session.user.id:
+            raise TinkeeperError(ErrorCode.LOGIN_FAILED, "This passkey is for someone else")
+    except TinkeeperError as error:
+        return _confirm_page(request, db, settings, challenges, session, then, error)
+    auth.end_session(db, session.user.id, session.session_id)
+    path = AFTER_CONFIRMING.get(then, "/")
+    return finish_login(request, db, settings, None, session.user.id, then=path)
+
+
+def _confirm_page(
+    request: Request,
+    db: Connection,
+    settings: Settings,
+    challenges: Challenges,
+    session: SignedIn,
+    then: str,
+    error: TinkeeperError | None = None,
+) -> Response:
+    known = passkeys.credential_ids(db, session.user.id)
+    options = None
+    if known and can_use_passkeys(request, settings):
+        options = passkeys.sign_in_options(settings, challenges, known)
+    context: dict[str, object] = {
+        "options": options,
+        "then": then if then in AFTER_CONFIRMING else "",
+        "message": error.message if error else None,
+    }
+    status_code = error.status if error else 200
+    return page(request, "confirm.html", context, status_code, session, has_script=True)
 
 
 # Invites
@@ -367,7 +303,7 @@ def accept_invite(
     invite = invites.find(db, token)
     try:
         user_name = "" if invite.kind == InviteKind.RECOVERY else clean_name(name)
-        household_name = clean_name(household) if invite.kind == InviteKind.HOUSEHOLD else ""
+        household_name = clean_name(household) if invite.starts_household else ""
         new = passkeys.check_new(settings, challenges, passkey, device(request))
         invites.accept(db, token, new, user_name, household_name)
     except TinkeeperError as error:

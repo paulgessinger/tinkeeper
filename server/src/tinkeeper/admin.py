@@ -18,8 +18,8 @@ from tinkeeper.models import User
 from tinkeeper.names import fold
 from tinkeeper.schema import (
     ALL_HOUSEHOLDS,
+    dev_users,
     households,
-    identities,
     in_household,
     inbox,
     invites,
@@ -145,6 +145,7 @@ def _no_location() -> None:
 @dataclass(frozen=True)
 class UserAccess:
     user: User
+    is_server_admin: bool
     last_sign_in: datetime | None
     """Only known while the session is stored. It is deleted by signing out or expiring."""
     web_sessions: int
@@ -165,6 +166,7 @@ def list_users(db: Connection, household_id: UUID) -> list[UserAccess]:
     return [
         UserAccess(
             user=User(id=row.id, name=row.name, is_admin=row.is_admin),
+            is_server_admin=row.is_server_admin,
             last_sign_in=max(
                 (created_at for _, created_at, _ in sessions_of[row.id]), default=None
             ),
@@ -207,19 +209,24 @@ def set_admin(
 
 
 def remove_user(db: Connection, household_id: UUID, user_id: UUID, *, by: UUID) -> None:
-    """They lose all access. Their name stays, because it is in the history."""
+    """They lose all access. Their name stays, because it is in the history.
+
+    Not an administrator of the server, who would lose that as well.
+    """
     allowed = _is_not_the_last(household_id, user_id)
     with transaction(db):
         check_admin(db, household_id, by)
         removed = db.execute(
             update(users)
-            .where(_member(household_id, user_id), allowed)
+            .where(_member(household_id, user_id), allowed, users.c.is_server_admin.is_(False))
             .values(removed_at=now(), is_admin=False)
         )
         if removed.rowcount != 1:
             raise _why_not(db, household_id, user_id)
-        for table in (sessions, login_codes, passkeys, identities):
+        for table in (sessions, login_codes, passkeys):
             db.execute(delete(table).where(table.c.user_id == user_id))
+        this = in_household(dev_users, household_id) & (dev_users.c.user_id == user_id)
+        db.execute(delete(dev_users).where(this))
         # Links for them, and those that they made, which can also be to new households
         about = or_(invites.c.user_id == user_id, invites.c.created_by == user_id)
         db.execute(delete(invites).where(about).execution_options(**ALL_HOUSEHOLDS))
@@ -241,8 +248,15 @@ def _is_not_the_last(household_id: UUID, user_id: UUID) -> ColumnElement[bool]:
 
 
 def _why_not(db: Connection, household_id: UUID, user_id: UUID) -> TinkeeperError:
-    if db.execute(select(users.c.id).where(_member(household_id, user_id))).first() is None:
+    row = db.execute(select(users).where(_member(household_id, user_id))).first()
+    if row is None:
         return _no_user()
+    if row.is_server_admin:
+        message = (
+            "This person is an administrator of the server. "
+            "That has to be taken away first, with a command on the server."
+        )
+        return TinkeeperError(ErrorCode.INVALID_REQUEST, message)
     message = "This is the last administrator. Make someone else one first."
     return TinkeeperError(ErrorCode.INVALID_REQUEST, message)
 
@@ -285,16 +299,53 @@ def delete_household(db: Connection, household_id: UUID) -> None:
     """With everything in it and everyone's access. Only backups still have it."""
     people = select(users.c.id).where(in_household(users, household_id))
     with transaction(db):
+        there = in_household(users, household_id) & users.c.is_server_admin
+        if db.execute(select(users.c.id).where(there)).first() is not None:
+            message = "An administrator of the server lives here, so it cannot be deleted."
+            raise TinkeeperError(ErrorCode.INVALID_REQUEST, message)
         # Links to other households that they made as administrators of the server
         made = delete(invites).where(invites.c.created_by.in_(people))
         db.execute(made.execution_options(**ALL_HOUSEHOLDS))
-        for table in (sessions, login_codes, passkeys, identities):
+        for table in (sessions, login_codes, passkeys):
             db.execute(delete(table).where(table.c.user_id.in_(people)))
         for table in reversed(metadata.sorted_tables):
             if "household_id" in table.c:
                 db.execute(delete(table).where(in_household(table, household_id)))
         if db.execute(delete(households).where(households.c.id == household_id)).rowcount != 1:
             raise TinkeeperError(ErrorCode.NOT_FOUND, "This household does not exist")
+
+
+def has_server_admin(db: Connection) -> bool:
+    """Not counting the development login, which gives these rights to anyone."""
+    real = users.c.is_server_admin & users.c.id.not_in(select(dev_users.c.user_id))
+    statement = select(users.c.id).where(real).limit(1).execution_options(**ALL_HOUSEHOLDS)
+    return db.execute(statement).first() is not None
+
+
+def set_server_admin(
+    db: Connection, household_id: UUID, user_id: UUID, is_server_admin: bool
+) -> None:
+    """Only for the command line. They have to sign in again."""
+    with transaction(db):
+        this = in_household(dev_users, household_id) & (dev_users.c.user_id == user_id)
+        if is_server_admin and db.execute(select(dev_users).where(this)).first() is not None:
+            message = "This user was made by the development login, where anyone can be them."
+            raise TinkeeperError(ErrorCode.INVALID_REQUEST, message)
+        who = update(users).where(_member(household_id, user_id))
+        if db.execute(who.values(is_server_admin=is_server_admin)).rowcount != 1:
+            raise _no_user()
+        for table in (sessions, login_codes):
+            db.execute(delete(table).where(table.c.user_id == user_id))
+        # An administrator of the household may have made one before, to get in as this person.
+        db.execute(
+            delete(invites).where(in_household(invites, household_id), invites.c.user_id == user_id)
+        )
+        if is_server_admin:
+            # The setup link is only for a server without an administrator.
+            others = invites.c.kind == "setup"
+        else:
+            others = (invites.c.kind == "household") & (invites.c.created_by == user_id)
+        db.execute(delete(invites).where(others).execution_options(**ALL_HOUSEHOLDS))
 
 
 def household_choices(db: Connection) -> list[tuple[UUID, str]]:

@@ -32,7 +32,7 @@ from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.errors import TinkeeperError
-from tinkeeper.schema import households, identities, login_codes, sessions, users
+from tinkeeper.schema import dev_users, households, login_codes, sessions, users
 
 
 @pytest.fixture
@@ -231,13 +231,13 @@ def test_counter_has_to_go_up(ada: Person) -> None:
 
 
 def test_forms_from_other_sites(ada: Person) -> None:
-    for path in ("/login/passkey", "/invite", "/invite/accept", "/account/passkeys"):
+    for path in ("/login/passkey", "/invite", "/invite/accept", "/account/passkeys", "/confirm"):
         response = ada.browser.post(path, headers={"Origin": "https://evil.example"})
         assert response.status_code == 403
 
 
 def test_script_is_only_allowed_where_it_is_used(ada: Person) -> None:
-    for path in ("/login", "/invite", "/account"):
+    for path in ("/login", "/invite", "/account", "/confirm"):
         response = ada.get(path)
         assert "script-src 'self';" in response.headers["content-security-policy"]
         assert "unsafe" not in response.headers["content-security-policy"]
@@ -562,9 +562,7 @@ def test_sessions(bob: Person, eve: Person, app: FastAPI, db: Connection) -> Non
 # The administrator of the server
 
 
-def test_passkeys_give_no_rights_on_the_server(ada: Person) -> None:
-    ada.post("/logout")
-    ada.sign_in()
+def test_the_first_in_a_household_has_no_rights_on_the_server(ada: Person) -> None:
     assert 'href="/server"' not in ada.get("/").text
     assert ada.get("/server").status_code == 403
     for path in ("/server/invites", "/server/open-food-facts/update"):
@@ -572,12 +570,149 @@ def test_passkeys_give_no_rights_on_the_server(ada: Person) -> None:
 
 
 @pytest.fixture
-def owner(ada: Person, db: Connection, settings: Settings) -> Person:
-    """Ada after signing in with OIDC, see test_oidc.py."""
-    token = auth.start_web_session(db, ada.id, settings.web_session_lifetime, is_server_admin=True)
-    ada.browser.cookies.clear()
-    ada.browser.cookies.set(auth.SESSION_COOKIE, token)
-    return ada
+def owner(meet: Meet, db: Connection, settings: Settings) -> Person:
+    """The one who has set up the server."""
+    person = meet("Olga")
+    link = invites.set_up(db, settings)
+    assert "Set up this server" in open_link(person.browser, link).text
+    assert person.accept(link, "Number 5").headers["location"] == "/welcome"
+    return person
+
+
+def test_set_up(owner: Person, meet: Meet, db: Connection, settings: Settings) -> None:
+    assert owner.get("/server").status_code == 200
+    assert owner.get("/settings").status_code == 200
+    guest = meet("Bob")
+    guest.accept(link_in(owner.post("/settings/invites")))
+    assert guest.get("/server").status_code == 403
+    # Only for the first one.
+    with pytest.raises(TinkeeperError, match="has an administrator already"):
+        invites.set_up(db, settings)
+
+
+def test_only_the_latest_setup_link_works(meet: Meet, db: Connection, settings: Settings) -> None:
+    earlier, link = invites.set_up(db, settings), invites.set_up(db, settings)
+    dead(open_link(meet("Late").browser, earlier))
+    ada = meet("Ada")
+    ada.accept(invites.invite_to_new_household(db, settings, None), "Number 5")
+    household_id = db.scalars(select(households.c.id)).one()
+    admin.set_server_admin(db, household_id, ada.id, True)
+    dead(open_link(meet("Late").browser, link))
+
+
+def later(db: Connection, person: Person, age: timedelta = timedelta(minutes=11)) -> None:
+    """Some time after signing in."""
+    with transaction(db):
+        old = update(sessions).where(sessions.c.user_id == person.id)
+        db.execute(old.values(created_at=now() - age))
+
+
+def confirm(person: Person, device: Authenticator | None = None, then: str = "server") -> Any:
+    options = options_in(person.get(f"/confirm?then={then}"))
+    answer = (device or person.device).get(options)
+    return person.post(f"/confirm?then={then}", passkey=answer)
+
+
+def test_server_page_needs_a_recent_passkey(owner: Person, db: Connection) -> None:
+    later(db, owner, timedelta(minutes=9))
+    assert owner.get("/server").status_code == 200
+    later(db, owner)
+    assert owner.get("/server").headers["location"] == "/confirm?then=server"
+    response = owner.post("/server/invites")
+    assert response.headers["location"] == "/confirm?then=server"
+    assert count(db, invites.invites) == 0
+    # The rest still works, and it says where to go.
+    assert 'href="/server"' in owner.get("/settings").text
+
+    stolen = owner.browser.cookies[auth.SESSION_COOKIE]
+    response = confirm(owner)
+    assert (response.status_code, response.headers["location"]) == (303, "/server")
+    assert owner.get("/server").status_code == 200
+    # A copy of the old session gains nothing by it.
+    db.rollback()
+    with pytest.raises(TinkeeperError, match="Sign in"):
+        auth.find_session(db, stolen, "web")
+
+
+def test_confirming_as_someone_else(owner: Person, eve: Person, db: Connection) -> None:
+    later(db, owner)
+    options = options_in(owner.get("/confirm?then=server"))
+    assert len(options["allowCredentials"]) == 1
+    response = confirm(owner, eve.device)
+    assert response.status_code == 400 and "for someone else" in response.text
+    owner.device.verifies = False
+    assert confirm(owner).status_code == 400
+    assert owner.get("/server").headers["location"] == "/confirm?then=server"
+
+
+def test_confirming_leads_nowhere_else(ada: Person) -> None:
+    assert confirm(ada, then="https://evil.example").headers["location"] == "/"
+    assert "evil" not in ada.get("/confirm?then=https://evil.example").text
+
+
+def test_new_passkeys_need_a_recent_one(bob: Person, db: Connection) -> None:
+    """Or a stolen session could make itself a passkey, and be recent with it."""
+    later(db, bob)
+    page = bob.get("/account")
+    assert "data-options" not in page.text and 'href="/confirm?then=account"' in page.text
+    for path in ("/login", "/confirm"):
+        options = options_in(bob.get(path))
+        made_up = {"id": passkeys.base64url_to_bytes("eA").hex()}
+        options |= {
+            "rp": {"id": options["rpId"]},
+            "user": made_up,
+            "authenticatorSelection": {"userVerification": "required", "residentKey": "required"},
+        }
+        response = bob.post("/account/passkeys", passkey=Authenticator().create(options))
+        assert response.status_code == 400
+    assert confirm(bob, then="account").headers["location"] == "/account"
+    assert add_passkey(bob).headers["location"] == "/account?done=passkey-added"
+
+
+def test_others_cannot_become_the_administrator_of_the_server(
+    owner: Person, meet: Meet, db: Connection, settings: Settings
+) -> None:
+    """Neither one of the same household nor another one of the server."""
+    bob = meet("Bob")
+    bob.accept(link_in(owner.post("/settings/invites")))
+    owner.post(f"/settings/users/{bob.id}/role", is_admin="true")
+    page = bob.get("/settings").text
+    assert f"/settings/users/{owner.id}/role" in page
+    assert "Someone marked “Server”" in page
+    for path in ("recover", "remove"):
+        assert f"/settings/users/{owner.id}/{path}" not in page
+        response = bob.post(f"/settings/users/{owner.id}/{path}")
+        assert response.status_code == 422
+        assert "administrator of the server" in response.text
+    assert count(db, invites.invites) == 0
+
+    home = db.scalars(select(households.c.id)).one()
+    admin.set_server_admin(db, home, bob.id, True)
+    bob.sign_in()
+    path = f"/server/households/{home}"
+    assert "/recover" not in bob.get(path).text
+    assert bob.post(f"{path}/users/{owner.id}/recover").status_code == 422
+    # On the command line it works.
+    again = meet("x")
+    again.accept(invites.recover(db, settings, home, owner.id, None))
+    assert again.get("/server").status_code == 200
+
+
+def test_link_from_before_the_rights(ada: Person, bob: Person, meet: Meet, db: Connection) -> None:
+    """Ada could wait with it until Bob is an administrator of the server."""
+    link = link_in(ada.post(f"/settings/users/{bob.id}/recover"))
+    home = db.scalars(select(households.c.id)).one()
+    admin.set_server_admin(db, home, bob.id, True)
+    dead(open_link(meet("x").browser, link))
+    # And has to sign in again.
+    assert bob.get("/").headers["location"] == "/login"
+
+
+def test_the_app_has_no_rights_on_the_server(owner: Person, db: Connection) -> None:
+    token, _ = auth.create_session(db, owner.id, "app", timedelta(days=1))
+    session = auth.find_session(db, token, "app")
+    assert not session.is_server_admin and not session.is_recent
+    db.rollback()
 
 
 def test_server_page(owner: Person, eve: Person, meet: Meet) -> None:
@@ -606,11 +741,6 @@ def test_recovery_in_any_household(owner: Person, eve: Person, meet: Meet, db: C
     assert owner.get(f"/server/households/{uuid4()}").status_code == 404
 
 
-def test_app_sessions_never_have_the_rights(owner: Person, db: Connection) -> None:
-    with pytest.raises(Exception, match="server_admin"), transaction(db):
-        auth.create_session(db, owner.id, "app", timedelta(days=1), is_server_admin=True)
-
-
 # On the command line
 
 
@@ -619,26 +749,47 @@ def run(settings: Settings, *arguments: str) -> tuple[int, str, str]:
         "TINKEEPER_DATA_DIR": str(settings.data_dir),
         "TINKEEPER_PUBLIC_URL": settings.public_url,
     }
-    result = CliRunner().invoke(cli, ["invite", *arguments], env=env)
+    result = CliRunner().invoke(cli, list(arguments), env=env)
     return result.exit_code, result.stdout.strip(), result.stderr
 
 
-def test_command(settings: Settings, meet: Meet) -> None:
-    code, link, _ = run(settings)
+def test_invite_command(settings: Settings, meet: Meet) -> None:
+    code, link, _ = run(settings, "invite")
     assert code == 0
     ada = meet("Ada")
     ada.accept(link, "Home")
-    code, link, _ = run(settings, "--household", "home")
+    code, link, _ = run(settings, "invite", "--household", "home")
     assert code == 0 and "Join “Home”" in open_link(ada.browser, link).text
-    code, link, _ = run(settings, "--household", "Home", "--recover", "ada")
+    code, link, _ = run(settings, "invite", "--household", "Home", "--recover", "ada")
     assert code == 0 and "Welcome back, Ada" in open_link(ada.browser, link).text
-    assert run(settings, "--recover", "ada")[0] == 2
-    code, link, errors = run(settings, "--household", "Hme")
+    assert run(settings, "invite", "--recover", "ada")[0] == 2
+    code, link, errors = run(settings, "invite", "--household", "Hme")
     assert (code, link) == (1, "") and "Home" in errors
 
-    ada.accept(run(settings)[1], "Home")
-    code, link, errors = run(settings, "--household", "Home")
+    ada.accept(run(settings, "invite")[1], "Home")
+    code, link, errors = run(settings, "invite", "--household", "Home")
     assert (code, link) == (1, "") and "more than one" in errors
+
+
+def test_server_admin_commands(settings: Settings, meet: Meet) -> None:
+    olga = meet("Olga")
+    code, link, _ = run(settings, "setup")
+    assert code == 0
+    olga.accept(link, "Home")
+    code, link, errors = run(settings, "setup")
+    assert (code, link) == (1, "") and "tinkeeper server-admin" in errors
+    bob = meet("Bob")
+    bob.accept(link_in(olga.post("/settings/invites")))
+    code, output, _ = run(settings, "server-admin", "bob", "--household", "Home")
+    assert code == 0 and "Passkey, created" in output
+    bob.sign_in()
+    assert bob.get("/server").status_code == 200
+    unused = link_in(bob.post("/server/invites"))
+    assert run(settings, "server-admin", "bob", "--household", "Home", "--remove")[0] == 0
+    dead(open_link(bob.browser, unused))
+    bob.sign_in()
+    assert bob.get("/server").status_code == 403
+    assert run(settings, "server-admin", "Eve", "--household", "Home")[0] == 1
 
 
 # Settings
@@ -697,6 +848,23 @@ def test_links_made_during_development_end_with_it(tmp_path: Path) -> None:
         dead(browser.post("/invite", data={"token": token}))
 
 
+def test_rights_on_the_server_end_with_the_development_login(tmp_path: Path) -> None:
+    address = "http://localhost:8377"
+    settings = Settings(data_dir=tmp_path, dev_login=True, public_url=address)
+    app = create_app(settings)
+    with TestClient(app, base_url=address, headers=SAME_SITE) as browser:
+        data = {"name": "Ada", "household": "Home", "is_server_admin": "true"}
+        browser.post("/login", data=data)
+        assert browser.get("/server").status_code == 200
+    # It does not count as one who has set up the server.
+    assert run(settings, "setup")[0] == 0
+    code, _, errors = run(settings, "server-admin", "Ada", "--household", "Home")
+    assert code == 1 and "development login" in errors
+    public = create_app(Settings(data_dir=tmp_path, public_url=ORIGIN))
+    with public.state.engine.connect() as db:
+        assert db.scalars(select(users.c.is_server_admin)).all() == [False]
+
+
 def test_development_away_from_the_public_address(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path, dev_login=True, public_url="http://localhost:8377")
     app = create_app(settings)
@@ -709,7 +877,7 @@ def test_development_away_from_the_public_address(tmp_path: Path) -> None:
 def test_nothing_is_left_of_someone_removed(ada: Person, bob: Person, db: Connection) -> None:
     ada.post(f"/settings/users/{bob.id}/remove")
     db.rollback()
-    for table in (sessions, login_codes, identities, passkeys.passkeys):
+    for table in (sessions, login_codes, dev_users, passkeys.passkeys):
         assert not db.execute(select(table).where(table.c.user_id == bob.id)).first()
 
 

@@ -11,7 +11,7 @@ One Tinkeeper server on the public internet for a few households of people we kn
 Agreed with the owner:
 
 - People sign in with passkeys. Accounts are only created through invite links.
-- The owner can also sign in with Pocket ID, which gives server administrator rights. Pocket ID stays reachable on the tailnet only.
+- The owner is the server administrator and uses a passkey as well. The first plan was Pocket ID on the tailnet. It was built and removed again, because it made signing in depend on another machine.
 - A person belongs to one household, permanently. Accounts are not moved.
 - Only household administrators can invite people to their household.
 - An Android app follows soon.
@@ -30,9 +30,10 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 |---|---|---|
 | Member | Joined through an invite | Everything in the app, read-only web pages, own passkeys and sessions |
 | Household administrator | Stored with the user. The first person in a household is one | Also: locations, invites, members and their sessions, on the web |
-| Server administrator | A web session started with Pocket ID by a member of the configured group | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
+| Server administrator | Stored with the user. Whoever uses the setup link is the first one. Others only with a command on the server | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
 
-- Server administrator rights belong to the **session**, not the user. A passkey session never has them, so they can only be obtained on the tailnet. They end with the session, after 12 hours.
+- Server administrator rights only work on the web, for 10 minutes after using a passkey. Then the page asks for it again.
+- No other administrator can make a recovery link for a server administrator or remove them. That needs a command on the server.
 - App sessions have no administrator rights of either kind, as today.
 - "Server administrator" and not "app admin", because "app session" already means the phone app.
 - Server administrators have no page that shows another household's stock. Whoever runs the server can still read the database, and people should be told so.
@@ -51,7 +52,7 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 - Foreign keys between these tables include it, so the database refuses a link between two households.
 - Ids come from the phone. With the household in the key, an id used in another household neither clashes nor reveals that it exists.
 - `source_records` stays without a household. It belongs to barcodes and is shared.
-- `identities`, `sessions` and `login_codes` belong to a user, and through the user to a household. User ids stay unique on the whole server.
+- `passkeys`, `sessions` and `login_codes` belong to a user, and through the user to a household. User ids stay unique on the whole server.
 
 **Code**
 
@@ -73,7 +74,7 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 
 ## Step 2: passkeys, invites and roles
 
-**Setting:** `TINKEEPER_PUBLIC_URL`, required unless the development login is on. Passkeys, the OIDC callback, invite links and secure cookies use it instead of the request's headers.
+**Setting:** `TINKEEPER_PUBLIC_URL`, required unless the development login is on. Passkeys, invite links and secure cookies use it instead of the request's headers.
 
 **Passkeys**
 
@@ -85,13 +86,7 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 - The page needs a small script, served as a file, without a build. `script-src 'self'` is allowed only on the pages that use it.
 - The script fills in an ordinary form. The server answers with the same redirect as today, so the app's sign-in (`/login?client=app`, one-time code, PKCE) stays as it is for iPhone and Android.
 
-**Login page:** a passkey button, and a smaller link to Pocket ID if it is configured. It no longer sends the app straight to Pocket ID.
-
-**Pocket ID**
-
-- Only members of the administrator group can sign in. Everyone else is refused.
-- It never changes the name or household role of a user, and creates no account, with one exception: on a server without households, it creates the first one. Someone who joined with a passkey can connect it on the account page.
-- Sessions of the phone app started this way get no server administrator rights.
+**Login page:** a passkey button. It no longer sends the app to Pocket ID.
 
 **Links**
 
@@ -99,22 +94,23 @@ One table, `invites`, holds a hashed token, kind, household, user, who created i
 
 | Kind | Created by | Result |
 |---|---|---|
+| Setup | `tinkeeper setup`, while the server has no administrator | A household, and its first administrator, who is also the one of the server |
 | New household | Server administrator | A household and its first administrator, who gives it its name. Household administrators can rename it |
 | Join | Household administrator | A member of that household |
-| Recovery | Household administrator for their members, server administrator for anyone | One more passkey for an existing user |
+| Recovery | Household administrator for their members, server administrator for anyone, but neither for a server administrator | One more passkey for an existing user |
 
-- Links work once. Proposed lifetime: 7 days for invites, 24 hours for recovery.
+- Links work once. Proposed lifetime: 7 days for invites, 24 hours for setup and recovery.
 - The token is behind the `#`, so it is not in server logs or link previews. Opening the page does not use it up, only creating the passkey does.
 - The page asks for a name, creates the passkey, then shows how to get the app and a `tinkeeper://connect?server=…` link that fills in the address. The app only fills it in and never signs in by itself.
-- `tinkeeper invite` creates the same links on the command line. That makes OIDC optional for other self-hosters, and is the way back in if everything else fails.
+- `tinkeeper invite` creates the same links on the command line, which is the way back in if everything else fails.
 
 **Account page** for everyone: change the name, add and remove passkeys (not the last one), see and end own sessions.
 
 **Members page** for household administrators: invite, make or unmake administrators, end sessions, remove a member. The last administrator cannot be removed. A removed member loses all access, but their name stays in the history.
 
-**First use:** the owner signs in with Pocket ID on the empty server, which creates the first household, then adds a passkey on the account page. Everyone else joins through an invite.
+**First use:** the owner runs `tinkeeper setup`, opens the link, and adds a second passkey on the account page. Everyone else joins through an invite.
 
-**Tests:** expired, reused and revoked links, wrong origin, reused challenge, missing user verification, removed members, no server administrator rights through a passkey, all kinds of links across households.
+**Tests:** expired, reused and revoked links, wrong origin, reused challenge, missing user verification, removed members, no way for others to become server administrator, all kinds of links across households.
 
 ## Step 3: food data for several households
 
@@ -141,7 +137,7 @@ The local copy of Open Food Facts exists by now and is shared as it is, so the A
 - **Deleting a household** removes all its rows, users and sessions. Backups expire after a fixed time.
 - **Review** of steps 1 to 4 for security before the first invite.
 
-The server goes to `tundra` through the ansible repository, which needs the owner's approval at the laptop. The container must reach Pocket ID over the tailnet. If it cannot, passkeys still work.
+The server goes to `tundra` through the ansible repository, which needs the owner's approval at the laptop.
 
 **The domain has to be final before anyone is invited.** Passkeys are bound to it and do not survive a change. Passkeys made on the Tailscale address during development have to be made again.
 

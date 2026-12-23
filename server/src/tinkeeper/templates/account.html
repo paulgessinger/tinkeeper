@@ -50,22 +50,13 @@
     </div>
     <p class="secondary" id="passkey-hint">Add one for each kind of device: one from an iPhone does not reach an Android phone. The name is only for this list.</p>
   </form>
+  {% elif can_confirm %}
+  <p><a class="button soft" href="/confirm?then=account">Add a passkey</a></p>
+  <p class="secondary">You signed in a while ago, so you have to use a passkey again first.</p>
   {% else %}
   <p class="secondary">Passkeys can only be added at the public address of this server (TINKEEPER_PUBLIC_URL).</p>
   {% endif %}
 </section>
-
-{% if provider %}
-<section aria-labelledby="provider">
-  <h2 id="provider">{{ provider }}</h2>
-  {% if is_connected %}
-  <p>Connected. Sign in with it to manage this server.</p>
-  {% else %}
-  <p class="secondary">Only for the administrator of this server.</p>
-  <form method="post" action="/account/connect"><button class="soft">Connect {{ provider }}</button></form>
-  {% endif %}
-</section>
-{% endif %}
 
 <section aria-labelledby="sessions">
   <h2 id="sessions">Signed in</h2>
@@ -75,7 +66,6 @@
       <div class="text">
         <span class="name">{{ "In the app" if session.kind == "app" else "On the web" }}</span>
         {%- if session.id == this_session %} <span class="badge">Here</span>{% endif %}
-        {%- if session.is_server_admin %} <span class="badge">Server</span>{% endif %}
         <div class="secondary">Since {{ moment(session.created_at) }}, until {{ moment(session.expires_at) }}</div>
       </div>
       {% if session.id != this_session %}

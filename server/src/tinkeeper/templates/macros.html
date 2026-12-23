@@ -2,7 +2,7 @@
 
 {% macro member(access) %}
 <div class="text">
-  <span class="name">{{ access.user.name }}</span>{% if access.user.is_admin %} <span class="badge">Administrator</span>{% endif %}
+  <span class="name">{{ access.user.name }}</span>{% if access.user.is_admin %} <span class="badge">Administrator</span>{% endif %}{% if access.is_server_admin %} <span class="badge">Server</span>{% endif %}
   <div class="secondary">
     {%- if access.last_sign_in %}Last sign-in {{ moment(access.last_sign_in) }}{% else %}Last sign-in not known{% endif -%}
     . Signed in {% if access.app_sessions or access.web_sessions %}

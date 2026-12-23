@@ -12,9 +12,6 @@
 </form>
 <p class="secondary">New here? You need an invite link from someone who uses this server.</p>
 {% endif %}
-{% if provider %}
-<p class="secondary"><a href="/login/start{{ query }}">Sign in with {{ provider }}</a> to manage this server.</p>
-{% endif %}
 {% if households %}
 <section aria-labelledby="development">
   <h2 id="development">Development login</h2>
@@ -27,7 +24,7 @@
     <datalist id="households">{% for name in households %}<option>{{ name }}</option>{% endfor %}</datalist>
     <p class="secondary" id="household-hint">A new name makes a new household.</p>
     <label class="check"><input type="checkbox" name="is_admin" value="true"> Administrator</label>
-    <label class="check"><input type="checkbox" name="is_server_admin" value="true"> Administrator of the server, on the web</label>
+    <label class="check"><input type="checkbox" name="is_server_admin" value="true"> Administrator of the server</label>
     <button>Sign in</button>
   </form>
 </section>

@@ -34,8 +34,6 @@ LIMITED: list[tuple[str, str, Any]] = [
     ("POST", "/login/passkey", {}),
     ("POST", "/invite", {"token": "x"}),
     ("POST", "/invite/accept", {"token": "x"}),
-    ("GET", "/login/start", None),
-    ("GET", "/login/callback", None),
     ("POST", "/api/v1/session", {"code": "x", "code_verifier": "x" * 43}),
 ]
 
@@ -287,8 +285,8 @@ def test_backup_without_a_database(tmp_path: Path) -> None:
 @pytest.fixture
 def owner(app: FastAPI, db: Connection, settings: Settings) -> TestClient:
     """The administrator of the server, in another household than the demo one."""
-    user_id = auth.dev_user(db, "Olga", "Home", is_admin=True)
-    token = auth.start_web_session(db, user_id, settings.web_session_lifetime, is_server_admin=True)
+    user_id = auth.dev_user(db, "Olga", "Home", is_admin=True, is_server_admin=True)
+    token = auth.start_web_session(db, user_id, settings.web_session_lifetime)
     browser = TestClient(app, headers=SAME_SITE, follow_redirects=False)
     browser.cookies.set(auth.SESSION_COOKIE, token)
     return browser
@@ -356,6 +354,17 @@ def test_own_household_stays(owner: TestClient, db: Connection) -> None:
     response = owner.post(f"/server/households/{home}/delete", data={"name": "Home"})
     assert response.status_code == 422
     assert "your own household" in response.text
+
+
+def test_household_of_another_administrator_of_the_server(
+    owner: TestClient, db: Connection
+) -> None:
+    auth.dev_user(db, "Ada", "Demo", is_admin=False, is_server_admin=True)
+    before = rows(db)
+    response = owner.post(f"/server/households/{HOUSEHOLD_ID}/delete", data={"name": "Demo"})
+    assert response.status_code == 422
+    assert "An administrator of the server lives here" in response.text
+    assert rows(db) == before
 
 
 def test_deleting_needs_the_administrator_of_the_server(

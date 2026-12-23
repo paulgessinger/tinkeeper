@@ -16,7 +16,7 @@ from tinkeeper.auth import hash_secret
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
-from tinkeeper.schema import identities, login_codes, sessions, users
+from tinkeeper.schema import dev_users, login_codes, sessions, users
 
 VERIFIER = "correct-horse-battery-staple-0123456789-abcdef"
 CHALLENGE = urlsafe_b64encode(hashlib.sha256(VERIFIER.encode()).digest()).rstrip(b"=").decode()
@@ -136,9 +136,7 @@ def test_same_name_is_the_same_user(browser: TestClient, db: Connection) -> None
     second = exchange(browser, app_code(browser, " ZOË ")).json()["user"]
     assert second == {"id": first["id"], "name": "ZOË", "is_admin": False}
     db.rollback()
-    subjects = db.scalars(select(identities.c.subject).where(identities.c.issuer == "dev")).all()
-    assert {subject.split("/")[1] for subject in subjects} == {"demo", "zoë"}
-    assert len(subjects) == 2
+    assert sorted(db.scalars(select(dev_users.c.name_key))) == ["demo", "zoë"]
     assert db.scalar(select(func.count()).select_from(users)) == 2
 
 

@@ -103,18 +103,19 @@ def _account_page(
 ) -> Response:
     user = session.user
     options = None
-    if can_use_passkeys(request, settings):
+    here = can_use_passkeys(request, settings)
+    # A passkey for this user can only be made with these, so a stolen session does not
+    # become access for good.
+    if here and session.is_recent:
         existing = passkeys.credential_ids(db, user.id)
         options = passkeys.creation_options(settings, challenges, user.id, user.name, existing)
-    issuer = settings.oidc_issuer
     context: dict[str, object] = {
         "passkeys": passkeys.list_passkeys(db, user.id),
         "options": options,
+        "can_confirm": here,
         "device": device(request),
         "sessions": auth.list_sessions(db, user.id),
         "this_session": session.session_id,
-        "provider": settings.oidc_name if issuer else None,
-        "is_connected": bool(issuer) and auth.is_connected(db, user.id, issuer.rstrip("/")),
         "message": error.message if error else None,
         "done": done,
     }

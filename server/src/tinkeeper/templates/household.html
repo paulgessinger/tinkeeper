@@ -11,7 +11,7 @@
     {% for access in users %}
     <li>
       {{ member(access) }}
-      {% if can_invite %}
+      {% if can_invite and not access.is_server_admin %}
       <form method="post" action="/server/households/{{ household.id }}/users/{{ access.user.id }}/recover">
         <button class="soft">New passkey<span class="hidden"> for {{ access.user.name }}</span></button>
       </form>

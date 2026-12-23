@@ -8,6 +8,9 @@
 {% elif invite.kind == "join" %}
 <h1>Join “{{ invite.household }}”</h1>
 <p>Tinkeeper keeps track of the food in a household. You will see and change the same stock as everyone else in “{{ invite.household }}”.</p>
+{% elif invite.kind == "setup" %}
+<h1>Set up this server</h1>
+<p>You will be its administrator, and the first member of your own household. Your passkey then gives access to the whole server.</p>
 {% else %}
 <h1>Start a household</h1>
 <p>Tinkeeper keeps track of the food in a household. You will be the first member, and can invite the others afterwards.</p>
@@ -17,7 +20,7 @@
 <form class="stacked" method="post" action="/invite/accept" data-passkey="create" data-options="{{ options }}">
   <input type="hidden" name="token" value="{{ token }}">
   <input type="hidden" name="passkey">
-  {% if invite.kind == "household" %}
+  {% if invite.starts_household %}
   <label for="household">Name of the household</label>
   <input id="household" name="household" value="{{ typed_household }}" required maxlength="200" autocomplete="off">
   {% endif %}
@@ -28,7 +31,7 @@
   <button>Create a passkey</button>
 </form>
 <p class="secondary">A passkey replaces a password. Your phone or computer keeps it and asks for your face, fingerprint or code when you sign in.</p>
-{% if invite.kind != "recovery" %}
+{% if invite.kind in ("household", "join") %}
 <p class="secondary">Whoever runs this server can technically read what is stored on it. Other households cannot see anything of yours.</p>
 {% endif %}
 {% endblock %}

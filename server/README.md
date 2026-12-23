@@ -13,33 +13,30 @@ Settings are environment variables:
 | `TINKEEPER_IOS_APP_URL`, `_ANDROID_APP_URL` | Where to get the apps, shown to people who have just joined |
 | `TINKEEPER_OPENFOODFACTS_COPY` | `false` to only use the API of Open Food Facts. By default the server keeps a local copy in the data folder and updates it every day. The first import downloads 1.6 GB. The server page shows its state, and `tinkeeper update-openfoodfacts` updates it by hand |
 | `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach, and never with real data. It is refused together with a public HTTPS address, or if the server does not listen on this machine only. Its sessions end when the server starts without it |
-| `TINKEEPER_OIDC_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET` | Optional: Pocket ID, or another OpenID Connect provider, for administrators of the server. The client has to allow the address `<public address>/login/callback` |
-| `TINKEEPER_OIDC_NAME` | Its name on the login page, `Pocket ID` by default |
-| `TINKEEPER_OIDC_ADMIN_GROUPS` | Groups whose members are administrators of the server, as a JSON list such as `["admins"]`. Nobody else can sign in with it |
 | `TZ` | Time zone for dates on the web pages and for what expires soon |
 | `FORWARDED_ALLOW_IPS` | Read by uvicorn: address of the HTTPS proxy in front of the server, needed for secure cookies unless it is 127.0.0.1 |
 
 ## Households and people
 
-Everyone signs in with a passkey, and gets an account through a link that works once:
+Everyone signs in with a passkey, and gets an account through a link that works once. The first link is for the administrator of the server, who gets a household as well:
+
+    uv run tinkeeper setup
+
+It works for 24 hours, and only while the server has no administrator. Add a second passkey on another device afterwards, on the account page: whoever has a passkey of an administrator of the server controls the server.
 
     uv run tinkeeper invite                                     # to a new household
     uv run tinkeeper invite --household Home                    # to join one
     uv run tinkeeper invite --household Home --recover Ada      # a new passkey for someone
+    uv run tinkeeper server-admin Ada --household Home          # make someone administrator of the server
+    uv run tinkeeper server-admin Ada --household Home --remove
 
-Administrators of a household make the last two on its settings page, administrators of the server all of them on the server page. The first person in a household is its administrator.
+Administrators of a household make the links to it on its settings page, administrators of the server all links on the server page. The first person in a household is its administrator. The server page asks for a passkey again if the last time was more than 10 minutes ago.
 
-## Pocket ID
+Some things only work with these commands: making someone administrator of the server, and removing one or giving them a new passkey. An administrator who lost all passkeys gets back in with `--recover`.
 
-It is only for administrators of the server, so it can stay in a private network that the server reaches. On an empty server, the first one to sign in with it gets the first household. Someone who has joined with a passkey can connect it on their account page.
-
-Create a client in Pocket ID with the callback address above, not public, and limit it to the administrators. Put the settings into `server/.env`, which git ignores, and run `just serve-env`:
+The commands need the same settings as the server. To keep those in a file, put them into `server/.env`, which git ignores, use `just serve-env`, and run the commands with `uv run --env-file .env tinkeeper …`:
 
     TINKEEPER_PUBLIC_URL=https://tinkeeper.example.org
-    TINKEEPER_OIDC_ISSUER=https://id.example.org
-    TINKEEPER_OIDC_CLIENT_ID=…
-    TINKEEPER_OIDC_CLIENT_SECRET=…
-    TINKEEPER_OIDC_ADMIN_GROUPS=["admins"]
 
 ## Docker
 
@@ -75,7 +72,7 @@ There are no `ports` on purpose: the server must only be reachable through the p
 - has to replace `X-Forwarded-For` and `X-Forwarded-Proto` that come from outside, not add to them. Attempts to sign in are limited per address, and without this everyone shares one limit or can make up addresses. The server's log has to show the addresses of the visitors, not that of the proxy.
 - should limit the size of requests as well (32 kB is enough) and the time they may take.
 
-The commands run in the container, such as `docker compose exec tinkeeper tinkeeper invite`.
+The commands run in the container, such as `docker compose exec tinkeeper tinkeeper setup`.
 
 ## Backups
 

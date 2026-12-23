@@ -1,4 +1,4 @@
-"""Links that work once: to a new household, to join one, or to get back in.
+"""Links that work once: to set up the server, to a new household, to join one, or to get back in.
 
 The database only has a hash of what is in the link, so a link is shown once, when it is made.
 """
@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import Connection, delete, insert, select
 
-from tinkeeper import passkeys
+from tinkeeper import admin, passkeys
 from tinkeeper.auth import hash_secret
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
@@ -24,12 +24,15 @@ from tinkeeper.schema import ALL_HOUSEHOLDS, households, in_household, invites, 
 
 
 class InviteKind(StrEnum):
+    SETUP = "setup"
+    """A new household whose first person administers the server."""
     HOUSEHOLD = "household"
     JOIN = "join"
     RECOVERY = "recovery"
 
 
 LIFETIMES = {
+    InviteKind.SETUP: timedelta(hours=24),
     InviteKind.HOUSEHOLD: timedelta(days=7),
     InviteKind.JOIN: timedelta(days=7),
     InviteKind.RECOVERY: timedelta(hours=24),
@@ -47,6 +50,10 @@ class OpenedInvite:
     user: User | None
     """Who gets back in."""
     created_by: UUID | None
+
+    @property
+    def starts_household(self) -> bool:
+        return self.kind in (InviteKind.SETUP, InviteKind.HOUSEHOLD)
 
 
 @dataclass(frozen=True)
@@ -66,6 +73,11 @@ class Creator:
 
     user: User
     as_server_admin: bool = False
+
+
+def set_up(db: Connection, settings: Settings) -> str:
+    """For the first administrator of the server. Only on the command line."""
+    return _create(db, settings, InviteKind.SETUP, None)
 
 
 def invite_to_new_household(db: Connection, settings: Settings, creator: Creator | None) -> str:
@@ -102,10 +114,22 @@ def _create(
         _delete_expired(db)
         if creator is not None:
             _check_creator(db, creator, household_id)
-        if household_id is not None and user_id is not None:
+        if kind == InviteKind.SETUP:
+            if admin.has_server_admin(db):
+                message = "This server has an administrator already. See `tinkeeper server-admin`."
+                raise TinkeeperError(ErrorCode.INVALID_REQUEST, message)
+            # Only the latest one works.
+            earlier = delete(invites).where(invites.c.kind == InviteKind.SETUP)
+            db.execute(earlier.execution_options(**ALL_HOUSEHOLDS))
+        elif household_id is not None and user_id is not None:
             there = one(users, household_id, user_id) & users.c.removed_at.is_(None)
-            if db.execute(select(users.c.id).where(there)).first() is None:
+            user = db.execute(select(users).where(there).with_for_update()).first()
+            if user is None:
                 raise TinkeeperError(ErrorCode.NOT_FOUND, "This user does not exist")
+            if user.is_server_admin and creator is not None:
+                # Whoever makes this link could use it, and get all rights on the server.
+                message = "For an administrator of the server, this needs a command on the server."
+                raise TinkeeperError(ErrorCode.INVALID_REQUEST, message)
         elif household_id is not None:
             found = select(households.c.id).where(households.c.id == household_id)
             if db.execute(found).first() is None:
@@ -160,7 +184,7 @@ def open_household_invites(db: Connection) -> list[OpenInvite]:
     """To new households, for server administrators."""
     rows = db.execute(
         select(invites)
-        .where(invites.c.household_id.is_(None), invites.c.expires_at > now())
+        .where(invites.c.kind == InviteKind.HOUSEHOLD, invites.c.expires_at > now())
         .order_by(invites.c.expires_at, invites.c.id)
         .execution_options(**ALL_HOUSEHOLDS)
     )
@@ -240,7 +264,8 @@ def accept(
                     id=passkey.user_id,
                     household_id=household_id,
                     name=name,
-                    is_admin=invite.kind == InviteKind.HOUSEHOLD,
+                    is_admin=invite.starts_household,
+                    is_server_admin=invite.kind == InviteKind.SETUP,
                     created_at=now(),
                 )
             )

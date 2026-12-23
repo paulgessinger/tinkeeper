@@ -96,7 +96,12 @@ def delete_household(
         problem = "This is not the name of the household."
     if problem:
         return _household_page(request, db, can_invite, session, household_id, problem)
-    admin.delete_household(db, household_id)
+    try:
+        admin.delete_household(db, household_id)
+    except TinkeeperError as error:
+        if error.code != ErrorCode.INVALID_REQUEST:
+            raise
+        return _household_page(request, db, can_invite, session, household_id, error.message)
     return go("/server", "household-deleted")
 
 

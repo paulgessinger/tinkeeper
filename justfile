@@ -10,7 +10,7 @@ default:
 serve *args:
   TINKEEPER_DEV_LOGIN=true TINKEEPER_PUBLIC_URL="${TINKEEPER_PUBLIC_URL:-http://localhost:8377}" TINKEEPER_OPENFOODFACTS_COPY="${TINKEEPER_OPENFOODFACTS_COPY:-false}" uv run tinkeeper serve {{args}}
 
-# Run the server with the settings in server/.env, such as those for Pocket ID.
+# Run the server with the settings in server/.env, such as its public address.
 [working-directory: 'server']
 serve-env *args:
   uv run --env-file .env tinkeeper serve {{args}}

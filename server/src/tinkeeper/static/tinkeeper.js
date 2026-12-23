@@ -16,14 +16,13 @@ function toText(buffer) {
 async function usePasskey(form) {
   const options = JSON.parse(form.dataset.options);
   options.challenge = toBytes(options.challenge);
+  const withBytes = (known) => ({ ...known, id: toBytes(known.id) });
   if (form.dataset.passkey === "get") {
+    options.allowCredentials = (options.allowCredentials ?? []).map(withBytes);
     return navigator.credentials.get({ publicKey: options });
   }
   options.user.id = toBytes(options.user.id);
-  options.excludeCredentials = (options.excludeCredentials ?? []).map((known) => ({
-    ...known,
-    id: toBytes(known.id),
-  }));
+  options.excludeCredentials = (options.excludeCredentials ?? []).map(withBytes);
   const typed = form.querySelector("[data-user-name]");
   if (typed) {
     options.user.name = typed.value.trim();

@@ -105,18 +105,22 @@ def _refers_to(table: str, column: str, target: str = "id") -> ForeignKeyConstra
     )
 
 
-# User ids are unique on the whole server, because sessions, passkeys and identities refer
-# to them. Someone who was removed stays here for the history, but has none of those.
+# User ids are unique on the whole server, because sessions and passkeys refer to them.
+# Someone who was removed stays here for the history, but has none of those.
 users = Table(
     "users",
     metadata,
     Column("id", Uuid, primary_key=True),
     Column("household_id", Uuid, ForeignKey("households.id"), nullable=False),
     Column("name", String, nullable=False),
+    # Of the household
     Column("is_admin", Boolean, nullable=False),
+    # Only set by the setup link and on the command line, never by a request of someone else
+    Column("is_server_admin", Boolean, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
     Column("removed_at", UtcDateTime),
     UniqueConstraint("household_id", "id"),
+    CheckConstraint("removed_at IS NULL OR NOT is_server_admin", name="server_admin"),
 )
 
 passkeys = Table(
@@ -147,19 +151,22 @@ invites = Table(
     Column("expires_at", UtcDateTime, nullable=False),
     _refers_to("users", "user_id"),
     CheckConstraint(
-        "(kind = 'household' AND household_id IS NULL AND user_id IS NULL)"
+        "(kind IN ('setup', 'household') AND household_id IS NULL AND user_id IS NULL)"
         " OR (kind = 'join' AND household_id IS NOT NULL AND user_id IS NULL)"
         " OR (kind = 'recovery' AND household_id IS NOT NULL AND user_id IS NOT NULL)",
         name="kind",
     ),
 )
 
-identities = Table(
-    "identities",
+# Those made by the development login, which finds them by name.
+dev_users = Table(
+    "dev_users",
     metadata,
-    Column("issuer", String, primary_key=True),
-    Column("subject", String, primary_key=True),
-    Column("user_id", Uuid, ForeignKey("users.id"), nullable=False),
+    _household(),
+    Column("name_key", String, nullable=False),
+    Column("user_id", Uuid, nullable=False),
+    PrimaryKeyConstraint("household_id", "name_key"),
+    _refers_to("users", "user_id"),
 )
 
 sessions = Table(
@@ -170,11 +177,8 @@ sessions = Table(
     Column("id", Uuid, nullable=False, unique=True),
     Column("user_id", Uuid, ForeignKey("users.id"), nullable=False),
     Column("kind", String, CheckConstraint("kind IN ('web', 'app')", name="kind"), nullable=False),
-    # A right of the session and not of the user, so that it needs this kind of login
-    Column("is_server_admin", Boolean, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
     Column("expires_at", UtcDateTime, nullable=False),
-    CheckConstraint("kind = 'web' OR NOT is_server_admin", name="server_admin"),
 )
 
 login_codes = Table(

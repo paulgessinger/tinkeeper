@@ -60,7 +60,6 @@ def db(app: FastAPI) -> Generator[Connection]:
                 insert(sessions).values(
                     token_hash=auth.hash_secret(TOKEN),
                     id=uuid4(),
-                    is_server_admin=False,
                     user_id=demo.USER_ID,
                     kind="app",
                     created_at=now(),

@@ -1,15 +1,12 @@
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr, ValidationError
 from sqlalchemy import Connection, func, select, update
 
 from tinkeeper.barcodes import normalise
-from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.schema import barcodes, event_changes, lots
 
@@ -52,31 +49,6 @@ def test_invalid_requests_use_the_error_format(client: TestClient) -> None:
     response = client.post("/api/v1/events", json={"type": "set"})
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_request"
-
-
-@pytest.mark.parametrize(
-    "settings",
-    [
-        {"dev_login": True, "oidc_issuer": "https://id.example.org"},
-        {"dev_login": True, "oidc_issuer": "", "oidc_client_id": "x"},
-        {"oidc_issuer": "https://id.example.org", "oidc_client_id": "x"},
-        {"oidc_issuer": "", "oidc_client_id": "x", "oidc_client_secret": "y"},
-        {"oidc_issuer": "https://id.example.org", "oidc_client_id": "x", "oidc_client_secret": "y"},
-    ],
-)
-def test_refuses_an_unclear_login(settings: dict[str, Any]) -> None:
-    with pytest.raises(ValidationError):
-        Settings(**settings)
-
-
-def test_settings_hide_the_secret() -> None:
-    settings = Settings(
-        oidc_issuer="https://id.example.org",
-        oidc_client_id="x",
-        oidc_client_secret=SecretStr("hidden"),
-        public_url="https://tinkeeper.example.org",
-    )
-    assert "hidden" not in repr(settings)
 
 
 def test_more_requests_than_threads(client: TestClient) -> None:
