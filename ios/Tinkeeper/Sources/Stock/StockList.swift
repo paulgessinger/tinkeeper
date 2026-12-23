@@ -10,10 +10,10 @@ nonisolated enum StockList {
     enum Order: String, CaseIterable {
         case name, expiry
 
-        var title: String {
+        var title: LocalizedStringResource {
             switch self {
-            case .name: "Name"
-            case .expiry: "Expiry date"
+            case .name: .stockOrderName
+            case .expiry: .stockOrderExpiry
             }
         }
     }

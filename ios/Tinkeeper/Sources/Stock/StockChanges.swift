@@ -87,15 +87,15 @@ extension View {
     /// Reports what went wrong with changes made by ``StockChanges/perform(_:)``.
     func stockChangeProblem(_ changes: StockChanges) -> some View {
         alert(
-            changes.problem?.request == nil ? "Nothing was changed" : "Not saved yet",
+            changes.problem?.request == nil ? .changeNothing : .changeNotSaved,
             isPresented: Binding { changes.problem != nil } set: { if !$0 { changes.problem = nil } },
             presenting: changes.problem
         ) { problem in
             if let request = problem.request {
-                Button("Try again") { changes.perform(request) }
-                Button("Cancel", role: .cancel) { changes.giveUp() }
+                Button(.commonTryAgain) { changes.perform(request) }
+                Button(.commonCancel, role: .cancel) { changes.giveUp() }
             } else {
-                Button("OK", role: .cancel) {}
+                Button(.commonOk, role: .cancel) {}
             }
         } message: { problem in
             Text(problem.message)
@@ -117,7 +117,7 @@ struct ChangeConfirmation: View {
                         .font(.subheadline.weight(.medium))
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let eventId = confirmation.undoes {
-                        Button("Undo") { changes.undo(eventId) }
+                        Button(.commonUndo) { changes.undo(eventId) }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.tint)
                             .frame(minWidth: 44, minHeight: 44)

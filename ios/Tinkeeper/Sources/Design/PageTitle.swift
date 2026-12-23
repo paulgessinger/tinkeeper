@@ -5,7 +5,7 @@ import SwiftUI
 /// Not in the system's place for large titles: with a view there, the bar and its buttons jump while refreshing
 /// (iOS 27.2).
 struct PageTitle: ToolbarContent {
-    let text: String
+    let text: LocalizedStringResource
     var isHidden = false
 
     var body: some ToolbarContent {

@@ -7,8 +7,8 @@ nonisolated enum ServerAddress {
 
         var errorDescription: String? {
             switch self {
-            case .invalid: "This is not a server address. Enter something like tinkeeper.example.org."
-            case .insecure: "http is only possible for servers on your own network. Use https for this one."
+            case .invalid: String(localized: .signinAddressInvalid)
+            case .insecure: String(localized: .signinAddressInsecure)
             }
         }
     }

@@ -27,7 +27,7 @@ nonisolated struct MinimumDraft: Equatable {
 
     /// For a picker of ``unit``.
     @MainActor @ViewBuilder static var unitChoices: some View {
-        Text("Items").tag(SizeUnit?.none)
+        Text(.parentMinimumItems).tag(SizeUnit?.none)
         ForEach(SizeUnit.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
     }
 }

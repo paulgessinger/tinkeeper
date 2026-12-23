@@ -186,7 +186,8 @@ final class SortingModel {
 
     /// Something changed that the user should see before going on.
     private struct Stop: LocalizedError {
-        let errorDescription: String?
+        let reason: LocalizedStringResource?
+        var errorDescription: String? { reason.map { String(localized: $0) } }
     }
 
     /// Parent, product, stock, each skipped if an earlier attempt got that far. False if it stopped,
@@ -194,7 +195,7 @@ final class SortingModel {
     func save(_ entry: SortEntry) async -> Bool {
         guard !entry.isSaving, entry.state != .done, entry.state != .discarded else { return false }
         if let problem = entry.problem {
-            entry.message = problem
+            entry.message = String(localized: problem)
             return false
         }
         entry.isSaving = true
@@ -218,7 +219,7 @@ final class SortingModel {
     private func storeParent(of entry: SortEntry) async throws -> ParentSummary {
         if case let .existing(parent) = entry.parent { return parent }
         let form = entry.newParent
-        guard let location = form.defaultLocationId else { throw Stop(errorDescription: entry.problem) }
+        guard let location = form.defaultLocationId else { throw Stop(reason: entry.problem) }
         let request = entry.parentRequest ?? ParentCreate(
             id: UUID(), name: form.name.trimmed, defaultLocationId: location, minimum: form.minimum?.minimum,
             asksForExpiry: form.asksForExpiry)
@@ -236,7 +237,7 @@ final class SortingModel {
                 .first { $0.name.folding(options: .caseInsensitive, locale: nil) == key }
             guard let existing else { throw APIError.rejected(code: code, message: message) }
             await choose(existing, for: entry)
-            throw Stop(errorDescription: "“\(existing.name)” exists already and is now chosen. Add to it?")
+            throw Stop(reason: .sortNameExists(parent: existing.name))
         }
     }
 
@@ -266,7 +267,7 @@ final class SortingModel {
             let lookup = try await api.lookUp(barcode)
             guard let product = lookup.product else { throw APIError.rejected(code: code, message: message) }
             await use(product, itemsPerScan: lookup.itemsPerScan, for: entry)
-            throw Stop(errorDescription: "Somebody has sorted out this barcode already. Add these items to it?")
+            throw Stop(reason: .sortBarcodeExists)
         }
     }
 

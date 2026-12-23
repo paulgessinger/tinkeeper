@@ -157,7 +157,7 @@ import Testing
 
     @Test func otherErrorsAreForTheUser() {
         let model = AppModel(api: ExampleAPI())
-        #expect(model.report(APIError.rejected(code: "x", message: "Too bad")) == "Too bad")
+        #expect(model.report(APIError.rejected(code: "x", message: "Too bad")) == "The server refused this: Too bad")
         #expect(model.report(CancellationError()) == nil)
         #expect(model.api != nil)
     }

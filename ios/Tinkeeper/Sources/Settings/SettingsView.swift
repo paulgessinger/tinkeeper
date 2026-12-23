@@ -11,40 +11,39 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Account") {
-                    LabeledContent("Signed in as") {
+                Section(.settingsAccount) {
+                    LabeledContent(.settingsSignedInAs) {
                         if let user = user.value {
                             Text(user.name)
                         } else if user.problem != nil {
-                            Text("Unknown")
+                            Text(.settingsUnknown)
                         } else {
                             ProgressView()
                         }
                     }
-                    LabeledContent("Server", value: model.server.map(ServerAddress.display) ?? "Example data")
+                    LabeledContent(
+                        .settingsServer,
+                        value: model.server.map(ServerAddress.display) ?? String(localized: .settingsExampleData))
                 }
                 if let problem = user.problem {
                     Section {
                         Text(problem).foregroundStyle(Theme.attention)
-                        Button("Try again") { Task { await load() } }
+                        Button(.commonTryAgain) { Task { await load() } }
                     }
                 }
                 Section {
-                    Button("Sign out", role: .destructive, action: signOut).disabled(isSigningOut)
+                    Button(.settingsSignOut, role: .destructive, action: signOut).disabled(isSigningOut)
                 }
                 Section {
-                    Link("Open Food Facts", destination: URL(string: "https://world.openfoodfacts.org")!)
-                    Link("Licence of the data", destination: URL(string: "https://opendatacommons.org/licenses/odbl/1-0/")!)
+                    Link(destination: URL(string: "https://world.openfoodfacts.org")!) { Text(verbatim: "Open Food Facts") }
+                    Link(.settingsDataLicence, destination: URL(string: "https://opendatacommons.org/licenses/odbl/1-0/")!)
                 } header: {
-                    Text("Product data")
+                    Text(.settingsData)
                 } footer: {
-                    Text("""
-                        What Tinkeeper knows about products comes from Open Food Facts, under the Open Database \
-                        License. The pictures are under CC BY-SA.
-                        """)
+                    Text(.settingsDataHint)
                 }
                 Section {
-                    LabeledContent("Version", value: Self.version)
+                    LabeledContent(.settingsVersion, value: Self.version)
                 } footer: {
                     HStack {
                         Spacer()
@@ -56,20 +55,20 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color(uiColor: .systemGroupedBackground))
-            .navigationTitle("Settings")
+            .navigationTitle(.settingsTitle)
             .pageTitleStyle()
-            .toolbar { PageTitle(text: "Settings") }
+            .toolbar { PageTitle(text: .settingsTitle) }
             .task { await load() }
             .pullToRefresh { await load() }
             .alert(
-                "The server could not be told",
+                .settingsSignOutFailed,
                 isPresented: Binding { signOutProblem != nil } set: { if !$0 { signOutProblem = nil } },
                 presenting: signOutProblem
             ) { _ in
-                Button("Sign out here only", role: .destructive) { model.signedOut() }
-                Button("Cancel", role: .cancel) {}
+                Button(.settingsSignOutHere, role: .destructive) { model.signedOut() }
+                Button(.commonCancel, role: .cancel) {}
             } message: { problem in
-                Text("\(problem) You can sign out on this phone only.")
+                Text(.settingsSignOutFailedHint(reason: problem))
             }
         }
     }

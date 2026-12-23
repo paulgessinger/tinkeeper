@@ -62,7 +62,7 @@ struct StockView: View {
             .task(id: model.stockRevision) { await load() }
             .task(id: SearchKey(query: trimmedQuery, revision: model.stockRevision)) { await search() }
             .scrollDismissesKeyboard(.immediately)
-            .navigationTitle("At home")
+            .navigationTitle(.stockTitle)
             .pageTitleStyle()
             .toolbar { toolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
@@ -94,7 +94,7 @@ struct StockView: View {
         // Over the navigation bar, which stays there without its buttons: the list would jump without it.
         .overlay(alignment: .top) {
             if isSearching, isHome {
-                SearchBar(prompt: "Search all products", text: $query) {
+                SearchBar(prompt: .stockSearchPrompt, text: $query) {
                     withAnimation {
                         isSearching = false
                         query = ""
@@ -132,11 +132,11 @@ struct StockView: View {
     // MARK: Content
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        PageTitle(text: "At home", isHidden: isSearching)
+        PageTitle(text: .stockTitle, isHidden: isSearching)
         if !isSearching {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu("Sort", systemImage: "line.3.horizontal.decrease") {
-                    Picker("Sort by", selection: $order) {
+                Menu(.stockSort, systemImage: "line.3.horizontal.decrease") {
+                    Picker(.stockSortBy, selection: $order) {
                         ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
                     }
                 }
@@ -144,7 +144,7 @@ struct StockView: View {
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Search", systemImage: "magnifyingglass") { withAnimation { isSearching = true } }
+                Button(.stockSearch, systemImage: "magnifyingglass") { withAnimation { isSearching = true } }
                     .tint(Theme.ink)
             }
         }
@@ -194,7 +194,7 @@ struct StockView: View {
             .buttonStyle(.plain)
             .removalSwipes(isEnabled: parent.count > 0) { remove(parent, by: $0) }
             .swipeActions(edge: .leading) {
-                Button("Put in", systemImage: "plus") { putIn(parent) }.tint(Theme.brand)
+                Button(.stockPutIn, systemImage: "plus") { putIn(parent) }.tint(Theme.brand)
             }
         }
     }
@@ -209,7 +209,7 @@ struct StockView: View {
             } else if detail.products.contains(where: { !$0.lots.isEmpty }) {
                 question = .remove(detail, removal)
             } else {
-                changes.fail("There is none left.")
+                changes.fail(String(localized: .stockNoneLeft))
                 model.stockChanged()
             }
         }
@@ -218,7 +218,7 @@ struct StockView: View {
     private func putIn(_ parent: ParentSummary) {
         withDetail(of: parent) { detail in
             if detail.products.isEmpty {
-                changes.fail("“\(parent.name)” has no products yet. Scan one to add it.")
+                changes.fail(String(localized: .stockNoProducts(parent: parent.name)))
             } else {
                 question = .putIn(detail)
             }
@@ -242,9 +242,9 @@ struct StockView: View {
     private func filters(_ stock: Stock) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
-                chip("All", .all)
+                chip(String(localized: .stockFilterAll), .all)
                 let low = StockList.lowCount(in: stock)
-                if low > 0 { chip("Low \(low)", .low) }
+                if low > 0 { chip(String(localized: .stockFilterLow(count: low)), .low) }
                 ForEach(StockList.locations(in: stock)) { chip($0.name, .location($0.id)) }
             }
             .padding(.horizontal, 20)
@@ -274,7 +274,7 @@ struct StockView: View {
         Button(action: onOpenInbox) {
             HStack(spacing: 12) {
                 Image(systemName: "tray.full").foregroundStyle(Theme.tint).accessibilityHidden(true)
-                Text(count == 1 ? "1 scanned item waits to be sorted" : "\(count) scanned items wait to be sorted")
+                Text(.stockInbox(count: count))
                     .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
@@ -300,8 +300,8 @@ struct StockView: View {
                 if found.value != nil, results(in: stock).isEmpty { ContentUnavailableView.search(text: trimmedQuery) }
             } else if StockList.parents(in: stock, filter: .all, order: order).isEmpty, stock.useSoon.isEmpty {
                 ContentUnavailableView(
-                    "Nothing at home yet", systemImage: "square.stack.3d.up",
-                    description: Text("Scan something with the button below to put it on the shelf."))
+                    .stockEmpty, systemImage: "square.stack.3d.up",
+                    description: Text(.stockEmptyHint))
             }
         } else if let problem = stock.problem {
             LoadingFailed(message: problem) { await load() }
@@ -380,7 +380,7 @@ struct StockRow: View {
         let places = StockText.names(of: StockList.locations(of: parent), in: locations).joined(separator: ", ")
         let place = Text(places).foregroundStyle(Theme.secondary)
         guard parent.isLow, let minimum = parent.minimum else { return place }
-        let keep = Text("keep \(StockText.minimum(minimum))").foregroundStyle(Theme.attention).fontWeight(.semibold)
+        let keep = Text(.stockKeep(minimum: StockText.minimum(minimum))).foregroundStyle(Theme.attention).fontWeight(.semibold)
         return places.isEmpty ? keep : Text("\(place)\(Text(", ").foregroundStyle(Theme.secondary))\(keep)")
     }
 }
@@ -395,7 +395,7 @@ private struct UseSoonShelf: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Use soon")
+            Text(.stockUseSoon)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.secondary)
                 .padding(.horizontal, 20)
@@ -418,14 +418,14 @@ private struct UseSoonShelf: View {
     }
 
     @ViewBuilder private func actions(_ lot: ExpiringLot) -> some View {
-        Button("Take one out", systemImage: "minus") {
+        Button(.stockTakeOneOut, systemImage: "minus") {
             changes.perform(.use(id: UUID(), lotId: lot.id, count: 1))
         }
-        Button("Discard one", systemImage: "trash") {
+        Button(.stockDiscardOne, systemImage: "trash") {
             changes.perform(.discard(id: UUID(), lotId: lot.id, count: 1))
         }
         if lot.count > 1 {
-            Button("Discard all \(lot.count)", systemImage: "trash") {
+            Button(.stockDiscardAll(count: lot.count), systemImage: "trash") {
                 changes.perform(.discard(id: UUID(), lotId: lot.id, count: lot.count))
             }
         }
@@ -469,11 +469,11 @@ struct RefreshProblem: View {
             Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(Theme.attention)
                 .accessibilityHidden(true)
-            Text("This may be out of date. \(message)")
+            Text(.commonOutdated(reason: message))
                 .font(.footnote)
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Retry") { Task { await retry() } }
+            Button(.commonRetry) { Task { await retry() } }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.tint)
                 .frame(minWidth: 44, minHeight: 44)
@@ -494,11 +494,11 @@ struct LoadingFailed: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Could not load", systemImage: "wifi.exclamationmark")
+            Label(.commonLoadFailed, systemImage: "wifi.exclamationmark")
         } description: {
             Text(message)
         } actions: {
-            Button { Task { await retry() } } label: { Text("Try again").foregroundStyle(Theme.onTint) }
+            Button { Task { await retry() } } label: { Text(.commonTryAgain).foregroundStyle(Theme.onTint) }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
         }

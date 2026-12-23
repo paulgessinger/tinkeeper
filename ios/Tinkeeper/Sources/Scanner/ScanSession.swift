@@ -93,7 +93,7 @@ final class ScanSession {
         guard !hasPassed else {
             guard passedDate != date else { return }
             passedDate = date
-            announce("Expired \(ScanText.date(date)). Use this date?")
+            announce(.scanExpiredQuestion(date: ScanText.date(date)))
             return
         }
         datedNext = nil
@@ -103,7 +103,7 @@ final class ScanSession {
             row.readDate = date
         }
         let text = ScanText.date(date)
-        report(.counted, text, speech: "Expires \(text)")
+        report(.counted, text, speech: .expiresOn(date: text))
     }
 
     func useOfferedDate() {
@@ -183,7 +183,7 @@ final class ScanSession {
             change.row.leavesWhenEmpty = change.before.count == 0
             // Taking away its last item has removed it.
             if !rows.contains(where: { $0 === change.row }) { rows.insert(change.row, at: 0) }
-            announce("Undone, \(ScanText.title(of: change.row))")
+            announce(.scanAnnounceUndone(product: ScanText.title(of: change.row)))
             enqueue(change.row)
             return
         }
@@ -263,7 +263,7 @@ final class ScanSession {
             if locations.isEmpty { await loadLocations() }
             if row.lookup?.status == .shopInternal {
                 row.phase = .shopInternal
-                report(.problem, "Shop's own barcode", speech: "This barcode only works in the shop.")
+                report(.problem, String(localized: .scanShopOnlyShort), speech: .scanShopOnly)
                 return
             }
             switch row.direction {
@@ -273,7 +273,9 @@ final class ScanSession {
             }
         } catch {
             row.phase = .failed(error.localizedDescription)
-            report(.problem, "Not stored", speech: "Not stored. \(error.localizedDescription)")
+            report(
+                .problem, String(localized: .scanNotStored),
+                speech: .scanNotStoredReason(reason: error.localizedDescription))
         }
     }
 
@@ -286,7 +288,7 @@ final class ScanSession {
         } else {
             row.phase = .asking
         }
-        announce("\(ScanText.title(of: row)). Put in or take out?")
+        announce(.scanAnnounceAsk(product: ScanText.title(of: row)))
     }
 
     private func putIn(_ row: ScanRow) async throws {
@@ -321,7 +323,9 @@ final class ScanSession {
         let lots = row.product?.lots ?? []
         if lots.isEmpty {
             row.phase = .notInStock
-            report(.problem, "Not in stock", speech: "\(ScanText.title(of: row)) is not in stock. Nothing was changed.")
+            report(
+                .problem, String(localized: .scanNotInStock),
+                speech: .scanAnnounceNotInStock(product: ScanText.title(of: row)))
         } else if let product = row.product, let lot = LotChooser.onlyChoice(in: [product]) {
             let (counted, rest) = take(from: lot, for: row)
             await send(counted)
@@ -367,7 +371,7 @@ final class ScanSession {
                     if case .leaveInbox = step, code == "already_resolved", row.storedCount <= row.target.count {
                         // It was to get another date, but is in the stock by now. Do not add it twice.
                         row.target.count -= 1
-                        row.notice = "Somebody has sorted this out already."
+                        row.notice = String(localized: .scanAlreadySorted)
                     }
                     settle(step, for: row, lotId: nil)
                     row.pending = nil
@@ -449,13 +453,15 @@ final class ScanSession {
         }
         row.leavesWhenEmpty = false
         row.notice = message
-        report(.problem, "Not changed", speech: "Not changed. \(message)")
+        report(.problem, String(localized: .scanNotChanged), speech: .scanNotChangedReason(reason: message))
         return true
     }
 
     private func fail(_ row: ScanRow, _ message: String) {
         row.failure = message
-        report(.problem, "Not stored", speech: "\(ScanText.title(of: row)) is not stored. \(message)")
+        report(
+            .problem, String(localized: .scanNotStored),
+            speech: .scanAnnounceNotStored(product: ScanText.title(of: row), reason: message))
     }
 
     // MARK: Helpers
@@ -517,10 +523,12 @@ final class ScanSession {
         }
     }
 
-    private func report(_ kind: Feedback.Kind, _ text: String, speech: String? = nil) {
+    private func report(_ kind: Feedback.Kind, _ text: String, speech: LocalizedStringResource? = nil) {
         feedback = Feedback(id: (feedback?.id ?? 0) + 1, kind: kind, text: text)
-        if let speech { announce(speech) }
+        if let speech { announce(String(localized: speech)) }
     }
+
+    private func announce(_ text: LocalizedStringResource) { announce(String(localized: text)) }
 
     private func announce(_ text: String) {
         announcement = Feedback(id: (announcement?.id ?? 0) + 1, kind: .counted, text: text)

@@ -14,26 +14,26 @@ struct ProductEditor: View {
     }
 
     var body: some View {
-        FormSheet(title: "Edit product", saveTitle: "Save", canSave: draft.canSave, save: save) {
+        FormSheet(title: .productEdit, saveTitle: .commonSave, canSave: draft.canSave, save: save) {
             Section {
                 ProductFields(
                     details: $draft.details, productId: product.id, namePrompt: product.parent.name, locked: draft.resets)
             } footer: {
-                Text("Without a name it is shown as “\(product.parent.name)”.")
+                Text(.productNameHint(parent: product.parent.name))
             }
             if !draft.editedFields.isEmpty {
                 Section {
                     ForEach(ProductDraft.editableFields.filter(draft.editedFields.contains), id: \.self) { field in
-                        Toggle(field.rawValue.capitalized, isOn: Binding {
+                        Toggle(field.title, isOn: Binding {
                             draft.resets.contains(field)
                         } set: { _ in
                             draft.toggleReset(field)
                         })
                     }
                 } header: {
-                    Text("Go back to the product database")
+                    Text(.productReset)
                 } footer: {
-                    Text("These were changed by hand. What is switched on is replaced by what the database says, or left empty if it says nothing.")
+                    Text(.productResetHint)
                 }
             }
         }

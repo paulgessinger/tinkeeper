@@ -2,7 +2,7 @@ import SwiftUI
 
 /// One line of a form: what it is, then its value. Looks the same in a ``FormSheet`` and in a ``FieldList``.
 struct FieldRow<Content: View>: View {
-    let title: String
+    let title: LocalizedStringResource
     var isChanged = false
     @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -18,7 +18,7 @@ struct FieldRow<Content: View>: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.ink)
             if isChanged {
-                Text("Changed").font(.footnote).foregroundStyle(Theme.secondary).fixedSize()
+                Text(.fieldChanged).font(.footnote).foregroundStyle(Theme.secondary).fixedSize()
             }
         }
     }
@@ -42,39 +42,37 @@ struct FieldList<Content: View>: View {
 struct ProductFields: View {
     @Binding var details: ProductDetails
     let productId: UUID
-    var namePrompt = "Add name"
+    var namePrompt = String(localized: .fieldNameAdd)
     /// Marks what the user has changed.
     var original: ProductInfo?
     /// Fields that cannot be changed now.
     var locked: Set<ProductField> = []
 
     var body: some View {
-        row(.name, "Name") {
-            TextField("Name", text: $details.name, prompt: Text(namePrompt))
+        row(.name) {
+            TextField(.fieldName, text: $details.name, prompt: Text(namePrompt))
         }
-        row(.brand, "Brand") {
-            TextField("Brand", text: $details.brand, prompt: Text("Add brand"))
+        row(.brand) {
+            TextField(.fieldBrand, text: $details.brand, prompt: Text(.fieldBrandAdd))
         }
-        row(.size, "Size") {
-            TextField("Size", text: $details.size, prompt: Text("Add size"))
+        row(.size) {
+            TextField(.fieldSize, text: $details.size, prompt: Text(.fieldSizeAdd))
                 .keyboardType(.decimalPad)
                 .foregroundStyle(details.hasInvalidSize ? Theme.attention : Theme.ink)
-            Picker("Unit", selection: $details.unit) {
+            Picker(.fieldUnit, selection: $details.unit) {
                 ForEach(SizeUnit.allCases, id: \.self) { Text($0.rawValue) }
             }
             .labelsHidden()
             .tint(Theme.ink)
             .fixedSize()
         }
-        row(.shape, "Shape") {
+        row(.shape) {
             ShapeField(shape: $details.shape, productId: productId)
         }
     }
 
-    private func row(
-        _ field: ProductField, _ title: String, @ViewBuilder content: () -> some View
-    ) -> some View {
-        FieldRow(title: title, isChanged: original.map { !details.isSame(field, as: $0) } ?? false) {
+    private func row(_ field: ProductField, @ViewBuilder content: () -> some View) -> some View {
+        FieldRow(title: field.title, isChanged: original.map { !details.isSame(field, as: $0) } ?? false) {
             HStack(spacing: 8, content: content)
         }
         .disabled(locked.contains(field))
@@ -96,12 +94,12 @@ struct ParentFields: View {
     }
 
     var body: some View {
-        FieldRow(title: "Name") {
-            TextField("Name of the parent product", text: $draft.name, prompt: Text("Canned tomatoes"))
+        FieldRow(title: .fieldName) {
+            TextField(.parentName, text: $draft.name, prompt: Text(.parentNameExample))
         }
-        FieldRow(title: "Kept in") {
-            Picker("Usually kept in", selection: $locationId) {
-                if locationId == nil { Text("Choose").tag(UUID?.none) }
+        FieldRow(title: .parentKeptIn) {
+            Picker(.parentUsualLocation, selection: $locationId) {
+                if locationId == nil { Text(.fieldLocationChoose).tag(UUID?.none) }
                 ForEach(locations) { Text($0.name).tag(Optional($0.id)) }
             }
             .labelsHidden()
@@ -110,23 +108,23 @@ struct ParentFields: View {
             .padding(.leading, -12)
             Spacer(minLength: 0)
         }
-        Toggle("Keep a minimum", isOn: hasMinimum.animation()).tint(Theme.tint)
+        Toggle(.parentKeepMinimum, isOn: hasMinimum.animation()).tint(Theme.tint)
         if draft.minimum != nil {
-            FieldRow(title: "At least") {
+            FieldRow(title: .parentAtLeast) {
                 if minimum.wrappedValue.unit == nil {
-                    CountField(title: "Minimum", count: minimum.count, range: 1...10_000, showsTitle: false)
+                    CountField(title: .parentMinimum, count: minimum.count, range: 1...10_000, showsTitle: false)
                 } else {
-                    AmountField(title: "Minimum", amount: minimum.amount, prompt: "Add amount")
+                    AmountField(title: .parentMinimum, amount: minimum.amount, prompt: .parentMinimumAdd)
                         .multilineTextAlignment(.trailing)
                         .font(.wide(.title3))
                 }
-                Picker("Counted in", selection: minimum.unit) { MinimumDraft.unitChoices }
+                Picker(.parentCountedIn, selection: minimum.unit) { MinimumDraft.unitChoices }
                     .labelsHidden()
                     .tint(Theme.ink)
                     .fixedSize()
             }
         }
-        Toggle("Ask for expiry dates", isOn: $draft.asksForExpiry).tint(Theme.tint)
+        Toggle(.parentAskExpiry, isOn: $draft.asksForExpiry).tint(Theme.tint)
     }
 }
 
@@ -144,7 +142,7 @@ struct ShapeField: View {
         } label: {
             HStack(spacing: 10) {
                 ShapeDrawing(shape: shape, productId: productId, size: CGSize(width: 34, height: 34))
-                Text(ScanText.name(of: shape)).foregroundStyle(Theme.ink)
+                Text(PackageShape.name(of: shape)).foregroundStyle(Theme.ink)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
                     .accessibilityHidden(true)
@@ -154,8 +152,8 @@ struct ShapeField: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Shape")
-        .accessibilityValue(ScanText.name(of: shape))
+        .accessibilityLabel(.fieldShape)
+        .accessibilityValue(PackageShape.name(of: shape))
         .popover(isPresented: $isChoosing) {
             ShapeChooser(selection: shape, productId: productId) {
                 shape = $0
@@ -205,7 +203,7 @@ private struct ShapeChooser: View {
         return Button { onChoose(shape) } label: {
             VStack(spacing: 6) {
                 ShapeDrawing(shape: shape, productId: productId, size: CGSize(width: 50, height: 42))
-                Text(ScanText.name(of: shape))
+                Text(PackageShape.name(of: shape))
                     .font(.caption.weight(isOn ? .semibold : .regular))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)

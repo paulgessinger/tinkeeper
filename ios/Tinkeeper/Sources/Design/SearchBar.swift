@@ -5,7 +5,7 @@ import SwiftUI
 /// The system's search field cannot be closed while the keyboard is up if it sits at the top of a page in a tab view
 /// (iOS 27.2): its close button only takes the focus and gives it back, and never changes `isPresented`.
 struct SearchBar: View {
-    let prompt: String
+    let prompt: LocalizedStringResource
     @Binding var text: String
     let close: () -> Void
 
@@ -22,7 +22,7 @@ struct SearchBar: View {
                     .accessibilityAddTraits(.isSearchField)
                     .frame(maxHeight: .infinity)
                 if !text.isEmpty {
-                    Button("Clear", systemImage: "xmark.circle.fill") {
+                    Button(.stockSearchClear, systemImage: "xmark.circle.fill") {
                         text = ""
                         isFocused = true
                     }
@@ -51,7 +51,7 @@ struct SearchBar: View {
             }
             .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel("Close search")
+            .accessibilityLabel(.stockSearchClose)
         }
         .foregroundStyle(Theme.ink)
         .padding(.horizontal, 16)

@@ -7,6 +7,19 @@ nonisolated enum SizeUnit: String, CaseIterable {
     var base: Size.Unit { self == .gram || self == .kilogram ? .gram : .millilitre }
 }
 
+nonisolated extension ProductField {
+    var title: LocalizedStringResource {
+        switch self {
+        case .name: .fieldName
+        case .brand: .fieldBrand
+        case .size: .fieldSize
+        case .categories: .fieldCategories
+        case .shape: .fieldShape
+        case .picture: .fieldPicture
+        }
+    }
+}
+
 /// A product's own details as typed, whether it is new or being edited.
 nonisolated struct ProductDetails: Equatable {
     var name = ""

@@ -38,9 +38,9 @@ struct HistoryView: View {
             .contentMargins(.top, 0, for: .scrollContent)
             .pullToRefresh { await history.reload(model) }
             .task(id: model.stockRevision) { await history.reload(model) }
-            .navigationTitle("History")
+            .navigationTitle(.historyTitle)
             .pageTitleStyle()
-            .toolbar { PageTitle(text: "History") }
+            .toolbar { PageTitle(text: .historyTitle) }
             .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
         }
     }
@@ -61,7 +61,7 @@ struct HistoryView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if event.canBeUndone {
-                Menu("More", systemImage: "ellipsis") { undoButton(event) }
+                Menu(.commonMore, systemImage: "ellipsis") { undoButton(event) }
                     .labelStyle(.iconOnly)
                     .foregroundStyle(Theme.secondary)
                     .frame(width: 44, height: 44)
@@ -81,19 +81,19 @@ struct HistoryView: View {
     }
 
     private func undoButton(_ event: StockEvent) -> some View {
-        Button("Undo", systemImage: "arrow.uturn.backward") { changes.undo(event.id) }
+        Button(.commonUndo, systemImage: "arrow.uturn.backward") { changes.undo(event.id) }
             .disabled(changes.isSending)
     }
 
     private func detail(_ event: StockEvent) -> String {
         let time = event.createdAt.formatted(date: .omitted, time: .shortened)
-        return "\(event.userName), \(time)" + (event.isUndone ? ", undone" : "")
+        return "\(event.userName), \(time)" + (event.isUndone ? ", \(String(localized: .historyUndone))" : "")
     }
 
     private var more: some View {
         HStack {
             if history.moreProblem != nil {
-                Button("Older changes could not be loaded. Try again") { Task { await history.loadMore(model) } }
+                Button(.historyMoreFailed) { Task { await history.loadMore(model) } }
                     .font(.subheadline)
             } else {
                 ProgressView().task(id: history.next) { await history.loadMore(model) }
@@ -110,8 +110,8 @@ struct HistoryView: View {
                 LoadingFailed(message: problem) { await history.reload(model) }
             } else if history.isLoaded {
                 ContentUnavailableView(
-                    "No changes yet", systemImage: "clock",
-                    description: Text("Everything that is put in or taken out is listed here."))
+                    .historyEmpty, systemImage: "clock",
+                    description: Text(.historyEmptyHint))
             } else {
                 ProgressView().controlSize(.large)
             }
@@ -199,8 +199,8 @@ nonisolated struct HistoryDay: Identifiable, Equatable {
     }
 
     func title(now: Date = .now) -> String {
-        if day == LocalDate(now) { return "Today" }
-        if day == LocalDate(now.addingTimeInterval(-86_400)) { return "Yesterday" }
+        if day == LocalDate(now) { return String(localized: .historyToday) }
+        if day == LocalDate(now.addingTimeInterval(-86_400)) { return String(localized: .historyYesterday) }
         let format = Date.FormatStyle.dateTime.weekday().day().month()
         return day.date.formatted(day.year == LocalDate(now).year ? format : format.year())
     }

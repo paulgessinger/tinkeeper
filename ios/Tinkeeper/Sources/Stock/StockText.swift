@@ -35,25 +35,27 @@ nonisolated enum StockText {
 
     /// "Canned tomatoes, 7, Pantry and Cellar"
     static func label(for parent: ParentSummary, locations: [Location]) -> String {
-        var parts = [parent.name, parent.count == 0 ? "none" : "\(parent.count)"]
+        var parts = [parent.name, parent.count == 0 ? String(localized: .stockLabelNone) : "\(parent.count)"]
         let places = names(of: parent.locationIds, in: locations)
         if !places.isEmpty { parts.append(places.formatted(.list(type: .and))) }
-        if parent.isLow, let minimum = parent.minimum { parts.append("low, keep \(Self.minimum(minimum))") }
+        if parent.isLow, let minimum = parent.minimum {
+            parts.append(String(localized: .stockLabelLow(minimum: Self.minimum(minimum))))
+        }
         return parts.joined(separator: ", ")
     }
 
     static func label(for lot: ExpiringLot, today: LocalDate = LocalDate(.now)) -> String {
         let date = lot.expiresOn.date.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        let state = lot.expiresOn < today ? "expired on" : "use by"
-        return "\(lot.parent.name), \(lot.count), \(state) \(date)"
+        return String(localized: lot.expiresOn < today
+            ? .stockExpiredOn(parent: lot.parent.name, count: lot.count, date: date)
+            : .stockUseBy(parent: lot.parent.name, count: lot.count, date: date))
     }
 
     /// Why a minimum by weight or volume may look lower than it should.
     static func uncounted(in parent: ParentSummary) -> String? {
         guard let minimum = parent.minimum, parent.uncounted > 0 else { return nil }
-        let items = parent.uncounted == 1 ? "1 item does" : "\(parent.uncounted) items do"
-        let kind = minimum.unit == .gram ? "weight" : "volume"
-        return "\(items) not count towards the minimum, because the \(kind) is not known. Tap a product to add its size."
+        return String(localized: minimum.unit == .gram
+            ? .stockUncountedWeight(count: parent.uncounted) : .stockUncountedVolume(count: parent.uncounted))
     }
 
     /// Everything at home together, if the size of each item is known and they are of one kind.
@@ -66,28 +68,37 @@ nonisolated enum StockText {
     }
 
     /// "Used 1 Cirio Chopped tomatoes"
-    static func sentence(for event: StockEvent) -> String {
+    static func sentence(for event: StockEvent) -> String { String(localized: text(for: event)) }
+
+    static func text(for event: StockEvent) -> LocalizedStringResource {
         let count = abs(event.delta)
         let name = event.productName
         return switch event.type {
-        case .add: "Put in \(count) \(name)"
-        case .use: "Used \(count) \(name)"
-        case .discard: "Discarded \(count) \(name)"
-        case .move: event.moved.map { "Moved \($0.count) \(name) to \($0.location)" } ?? "Moved \(name)"
-        case .setExpiry: event.dated.map { sentence(for: $0, name: name) } ?? "Changed the date of \(name)"
-        case .correct: "Corrected \(name) by \(signed(event.delta))"
+        case .add: .eventAdded(count: count, product: name)
+        case .use: .eventUsed(count: count, product: name)
+        case .discard: .eventDiscarded(count: count, product: name)
+        case .move:
+            event.moved.map { .eventMoved(count: $0.count, product: name, location: $0.location) }
+                ?? .eventMovedUnknown(product: name)
+        case .setExpiry: event.dated.map { text(for: $0, name: name) } ?? .eventDatedUnknown(product: name)
+        case .correct: .eventCorrected(product: name, change: signed(event.delta))
         case .undo where event.delta == 0:
-            event.moved.map { "Moved \($0.count) \(name) back to \($0.location)" }
-                ?? event.dated.map { sentence(for: $0, name: name, isUndo: true) } ?? "Undid a change to \(name)"
-        case .undo: "Undid a change: \(signed(event.delta)) \(name)"
+            event.moved.map { .eventMovedBack(count: $0.count, product: name, location: $0.location) }
+                ?? event.dated.map { text(for: $0, name: name, isUndo: true) } ?? .eventUndoneUnknown(product: name)
+        case .undo: .eventUndone(change: signed(event.delta), product: name)
         }
     }
 
-    private static func sentence(for dated: StockEvent.Dated, name: String, isUndo: Bool = false) -> String {
-        guard let date = dated.expiresOn else {
-            return "Removed the date of \(dated.count) \(name)" + (isUndo ? " again" : "")
+    private static func text(
+        for dated: StockEvent.Dated, name: String, isUndo: Bool = false
+    ) -> LocalizedStringResource {
+        guard let date = dated.expiresOn.map(ScanText.date) else {
+            return isUndo
+                ? .eventUndatedAgain(count: dated.count, product: name) : .eventUndated(count: dated.count, product: name)
         }
-        return "Set the date of \(dated.count) \(name) \(isUndo ? "back to" : "to") \(ScanText.date(date))"
+        return isUndo
+            ? .eventDatedBack(count: dated.count, product: name, date: date)
+            : .eventDated(count: dated.count, product: name, date: date)
     }
 
     private static func signed(_ delta: Int) -> String {

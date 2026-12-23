@@ -34,7 +34,7 @@ protocol SecretStore {
 
 struct KeychainError: LocalizedError, Equatable {
     let status: OSStatus
-    var errorDescription: String? { "The session could not be kept in the Keychain (\(status))." }
+    var errorDescription: String? { String(localized: .errorKeychain(status: "\(status)")) }
 }
 
 /// Readable on this device only, after it was unlocked once. Never in backups or iCloud.

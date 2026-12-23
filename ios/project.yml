@@ -15,7 +15,10 @@ settings:
     SWIFT_APPROACHABLE_CONCURRENCY: YES
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+    # Texts are written into the catalogs by hand. A build only turns them into symbols and never changes them.
     STRING_CATALOG_GENERATE_SYMBOLS: YES
+    SWIFT_EMIT_LOC_STRINGS: NO
+    LOCALIZED_STRING_SWIFTUI_SUPPORT: NO
     TARGETED_DEVICE_FAMILY: "1"
 targets:
   Tinkeeper:
@@ -78,3 +81,6 @@ schemes:
         TinkeeperTests: [test]
     test:
       targets: [TinkeeperTests]
+      # The tests compare English sentences, whatever language the simulator has.
+      language: en
+      region: US

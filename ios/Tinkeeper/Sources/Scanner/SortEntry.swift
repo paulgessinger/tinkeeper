@@ -92,7 +92,7 @@ final class SortEntry: Identifiable {
     var itemCount: Int { scans * (code == nil ? 1 : itemsPerScan) }
     var title: String {
         if let product { return ScanText.title(product.info, fallback: product.displayName) }
-        return ScanText.title(info, fallback: code.map(ScanText.barcode) ?? "Without barcode")
+        return ScanText.title(info, fallback: code.map(ScanText.barcode) ?? String(localized: .sortNoBarcode))
     }
 
     // Parts of the form that can no longer be changed, because they are stored or may be.
@@ -124,17 +124,17 @@ final class SortEntry: Identifiable {
     }
 
     /// What is missing before it can be saved.
-    var problem: String? {
+    var problem: LocalizedStringResource? {
         switch parent {
-        case nil where product == nil: return "Choose a parent product."
+        case nil where product == nil: return .sortProblemParent
         case .new:
-            if newParent.name.trimmed.isEmpty { return "Give the parent product a name." }
-            if newParent.defaultLocationId == nil { return "Choose where it is usually kept." }
+            if newParent.name.trimmed.isEmpty { return .sortProblemName }
+            if newParent.defaultLocationId == nil { return .sortProblemUsualLocation }
         default: break
         }
-        if product == nil, attachTo == nil, details.hasInvalidSize { return "The size has to be a number." }
-        if parent == .new, let minimum = newParent.minimum, minimum.minimum == nil { return "The minimum has to be a number." }
-        return locationId == nil ? "Choose a location." : nil
+        if product == nil, attachTo == nil, details.hasInvalidSize { return .sortProblemSize }
+        if parent == .new, let minimum = newParent.minimum, minimum.minimum == nil { return .sortProblemMinimum }
+        return locationId == nil ? .sortProblemLocation : nil
     }
 
     /// Set if a new product would not count towards the minimum of its parent.

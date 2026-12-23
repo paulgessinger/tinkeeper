@@ -42,7 +42,7 @@ struct ScanList: View {
             header
             if session.rows.isEmpty {
                 ContentUnavailableView(
-                    "Nothing scanned yet", systemImage: "barcode.viewfinder", description: Text(session.mode.hint + "."))
+                    .scanEmpty, systemImage: "barcode.viewfinder", description: Text(session.mode.hint))
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -85,9 +85,9 @@ struct ScanList: View {
         row.phase == .counting && row.direction == .takeOut && row.target.count > 0
     }
 
-    private func discardTitle(_ row: ScanRow) -> String {
-        if putsBack(row) { return "Put back" }
-        return row.phase == .counting && row.target.count > 0 ? "Discard" : "Remove"
+    private func discardTitle(_ row: ScanRow) -> LocalizedStringResource {
+        if putsBack(row) { return .scanPutBack }
+        return row.phase == .counting && row.target.count > 0 ? .scanDiscard : .scanRemove
     }
 
     private func discardIcon(_ row: ScanRow) -> String { putsBack(row) ? "arrow.uturn.backward" : "trash" }
@@ -96,29 +96,40 @@ struct ScanList: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
-            Text(session.itemCount == 1 ? "1 item scanned" : "\(session.itemCount) items scanned")
+            Text(.scanItemsScanned(count: session.itemCount))
                 .font(.title3.bold())
                 .foregroundStyle(Theme.ink)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 8) {
-                Button("Undo", systemImage: "arrow.uturn.backward") { session.undoLast() }
-                    .buttonStyle(PillStyle())
-                    .disabled(!session.canUndo)
-                    .accessibilityHint("Takes back the last change")
-                Button(action: onDone) {
-                    Text("Done").opacity(isFinishing ? 0 : 1).overlay { if isFinishing { ProgressView().tint(Theme.onTint) } }
+            if typeSize.isAccessibilitySize {
+                // Undo is only its icon where both names do not fit.
+                ViewThatFits(in: .horizontal) {
+                    headerButtons
+                    headerButtons.labelStyle(.iconOnly)
                 }
-                .buttonStyle(PillStyle(kind: .tint))
-                .disabled(isFinishing)
+            } else {
+                headerButtons.fixedSize()
             }
-            .fixedSize()
         }
         .padding(.leading, 20)
         .padding(.trailing, 16)
         .padding(.top, 14)
         .padding(.bottom, 6)
+    }
+
+    private var headerButtons: some View {
+        HStack(spacing: 8) {
+            Button(.commonUndo, systemImage: "arrow.uturn.backward") { session.undoLast() }
+                .buttonStyle(PillStyle())
+                .disabled(!session.canUndo)
+                .accessibilityHint(.scanUndoHint)
+            Button(action: onDone) {
+                Text(.commonDone).opacity(isFinishing ? 0 : 1).overlay { if isFinishing { ProgressView().tint(Theme.onTint) } }
+            }
+            .buttonStyle(PillStyle(kind: .tint))
+            .disabled(isFinishing)
+        }
     }
 }
 
@@ -194,14 +205,14 @@ private struct ScanRowView: View {
         switch row.phase {
         case .counting:
             CountStepper(
-                count: row.target.count, label: "Count of \(ScanText.title(of: row))", canAdd: row.canAddMore,
+                count: row.target.count, label: .scanCountLabel(product: ScanText.title(of: row)), canAdd: row.canAddMore,
                 canTakeAway: row.canTakeAway, fill: isOpen ? Theme.background : Theme.fill,
                 lastIcon: row.direction == .takeOut ? "arrow.uturn.backward" : "trash"
             ) { session.changeCount(of: row, by: $0) }
         case .lookingUp, .choosingLot:
             EmptyView()
         case .failed, .asking, .notInStock, .shopInternal, .sorted:
-            Button("Remove from list", systemImage: "xmark") { session.remove(row) }
+            Button(.scanRemoveFromList, systemImage: "xmark") { session.remove(row) }
                 .labelStyle(.iconOnly)
                 .font(.footnote.weight(.bold))
                 .foregroundStyle(Theme.secondary)
@@ -212,7 +223,7 @@ private struct ScanRowView: View {
     }
 
     private var sortButton: some View {
-        Button("Choose parent", action: onSort)
+        Button(.scanChooseParent, action: onSort)
             .buttonStyle(PillStyle(kind: .attention))
             .fixedSize()
             .disabled(row.failure != nil)
@@ -220,27 +231,26 @@ private struct ScanRowView: View {
 
     private var subtitle: String {
         switch row.phase {
-        case .lookingUp: return "Looking it up"
-        case .failed: return "Not stored"
+        case .lookingUp: return String(localized: .scanLookingUp)
+        case .failed: return String(localized: .scanNotStored)
         case .asking:
-            var parts = [row.product?.parent.name ?? "New product"]
-            if row.scannedItems > 1 { parts.append("\(row.scannedItems) items") }
+            var parts = [row.product?.parent.name ?? String(localized: .scanNewProduct)]
+            if row.scannedItems > 1 { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
             if let date = row.readDate { parts.append(ScanText.date(date)) }
             return parts.joined(separator: ", ")
-        case .choosingLot: return "Which one?"
-        case .notInStock: return "Not in stock, nothing was changed"
+        case .choosingLot: return String(localized: .lotWhich)
+        case .notInStock: return String(localized: .scanNotInStockHint)
         case .shopInternal:
-            return ["This barcode only works in the shop", row.readDate.map(ScanText.date)].compactMap(\.self).joined(separator: ", ")
-        case let .sorted(parent): return parent.isEmpty ? "Removed" : "Added to \(parent)"
+            return [String(localized: .scanShopOnly), row.readDate.map(ScanText.date)].compactMap(\.self).joined(separator: ", ")
+        case let .sorted(parent): return String(localized: parent.isEmpty ? .scanRemoved : .scanAddedTo(parent: parent))
         case .counting: break
         }
         guard let product = row.product else {
-            if row.target.count == 0 { return "New, not waiting any more" }
-            return "New, no parent product yet"
+            return String(localized: row.target.count == 0 ? .scanNewGone : .scanNewWaiting)
         }
         var parts = [product.parent.name]
-        if row.direction == .takeOut { parts.append("taken out") }
-        if let total = row.expectedTotal { parts.append("now \(total)") }
+        if row.direction == .takeOut { parts.append(String(localized: .scanTakenOut)) }
+        if let total = row.expectedTotal { parts.append(String(localized: .scanNow(count: total))) }
         if !isOpen || row.direction == .takeOut {
             let place = row.target.place ?? row.lot.map { .init(locationId: $0.locationId, expiresOn: $0.expiresOn) }
             if let name = session.name(ofLocation: place?.locationId) { parts.append(name) }
@@ -269,15 +279,15 @@ private struct ScanRowView: View {
             let layout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
-                Button("Put in", systemImage: "plus") { session.choose(.putIn, for: row) }
+                Button(.stockPutIn, systemImage: "plus") { session.choose(.putIn, for: row) }
                     .buttonStyle(PillStyle(kind: .tint, height: 56, isWide: true))
-                Button("Take out", systemImage: "minus") { session.choose(.takeOut, for: row) }
+                Button(.stockTakeOut, systemImage: "minus") { session.choose(.takeOut, for: row) }
                     .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet, height: 56, isWide: true))
             }
         case .shopInternal where row.mode != .takeOut:
-            Button("Add by hand", systemImage: "square.and.pencil", action: onSort).buttonStyle(PillStyle(kind: .attention))
+            Button(.scanAddByHand, systemImage: "square.and.pencil", action: onSort).buttonStyle(PillStyle(kind: .attention))
         case .shopInternal:
-            Text("Take it out from the page of its parent product.").font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(.scanShopOnlyHint).font(.subheadline).foregroundStyle(Theme.secondary)
         default:
             EmptyView()
         }
@@ -291,27 +301,27 @@ private struct ScanRowView: View {
     private func failed(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label {
-                Text("\(failedHeadline) \(message)")
+                Text(failedText(message))
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
             }
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Theme.attention)
             HStack(spacing: 8) {
-                Button("Send again", systemImage: "arrow.clockwise") { session.sendAgain(row) }
+                Button(.scanSendAgain, systemImage: "arrow.clockwise") { session.sendAgain(row) }
                     .buttonStyle(PillStyle(kind: .attention))
                 if row.phase == .counting, row.canBeRemoved {
-                    Button("Give up") { session.remove(row) }.buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet))
+                    Button(.scanGiveUp) { session.remove(row) }.buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet))
                 }
             }
         }
     }
 
-    private var failedHeadline: String {
-        guard row.phase == .counting else { return "Not stored." }
-        if row.direction == .takeOut { return "Not taken out." }
-        if row.storedCount == 0 { return "Not stored." }
-        return "Only \(row.storedCount) of \(row.target.count) stored."
+    private func failedText(_ reason: String) -> LocalizedStringResource {
+        guard row.phase == .counting else { return .scanNotStoredReason(reason: reason) }
+        if row.direction == .takeOut { return .scanNotTakenOutReason(reason: reason) }
+        if row.storedCount == 0 { return .scanNotStoredReason(reason: reason) }
+        return .scanPartlyStoredReason(stored: row.storedCount, count: row.target.count, reason: reason)
     }
 
     /// Location and date, or what an unknown product needs.
@@ -331,18 +341,18 @@ private struct ScanRowView: View {
             layout {
                 if isOpen {
                     Menu {
-                        Picker("Location", selection: location(place)) {
+                        Picker(.fieldLocation, selection: location(place)) {
                             ForEach(session.locations) { Text($0.name).tag($0.id) }
                         }
                     } label: {
-                        chip(session.name(ofLocation: place.locationId) ?? "Location")
+                        chip(session.name(ofLocation: place.locationId) ?? String(localized: .fieldLocation))
                     }
-                    .accessibilityLabel("Location")
+                    .accessibilityLabel(.fieldLocation)
                     .accessibilityValue(session.name(ofLocation: place.locationId) ?? "")
                 }
                 expiryButton(place.expiresOn)
                 if row.wantsExpiry {
-                    Button { session.setExpiry(of: row, to: nil) } label: { chip("No date") }.buttonStyle(.plain)
+                    Button { session.setExpiry(of: row, to: nil) } label: { chip(String(localized: .lotNoDate)) }.buttonStyle(.plain)
                 }
             }
         }
@@ -350,11 +360,11 @@ private struct ScanRowView: View {
 
     private func expiryButton(_ date: LocalDate?) -> some View {
         Button(action: onExpiry) {
-            chip(date.map(ScanText.date) ?? "Add expiry date", isPrompt: row.wantsExpiry)
+            chip(date.map(ScanText.date) ?? String(localized: .scanAddDate), isPrompt: row.wantsExpiry)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Expiry date")
-        .accessibilityValue(date.map(ScanText.date) ?? "None")
+        .accessibilityLabel(.fieldExpiryDate)
+        .accessibilityValue(date.map(ScanText.date) ?? String(localized: .fieldExpiryDateNone))
     }
 
     private func location(_ place: ScanRow.Place) -> Binding<UUID> {

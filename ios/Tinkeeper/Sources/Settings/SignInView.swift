@@ -22,8 +22,8 @@ struct SignInView: View {
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         AppMark(size: 60).padding(.bottom, 4)
-                        Text("Tinkeeper").font(.wide(.largeTitle)).accessibilityAddTraits(.isHeader)
-                        Text("Know what food you have at home.").font(.title3)
+                        Text(verbatim: "Tinkeeper").font(.wide(.largeTitle)).accessibilityAddTraits(.isHeader)
+                        Text(.signinTagline).font(.title3)
                     }
                     .padding(.horizontal, 24)
                     .padding(.top, 28)
@@ -58,10 +58,10 @@ struct SignInView: View {
             }
             if asksForServer {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Address of your server").font(.subheadline.weight(.semibold))
+                    Text(.signinAddress).font(.subheadline.weight(.semibold))
                     TextField(
-                        "Address of your server", text: $address,
-                        prompt: Text("tinkeeper.example.org").foregroundStyle(Theme.secondary))
+                        .signinAddress, text: $address,
+                        prompt: Text(verbatim: "tinkeeper.example.org").foregroundStyle(Theme.secondary))
                         .textContentType(.URL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
@@ -77,7 +77,7 @@ struct SignInView: View {
                 }
             } else if let server {
                 VStack(spacing: 0) {
-                    Text("Opens the login page of").foregroundStyle(Color(hex: 0xDCEBE5))
+                    Text(.signinOpens).foregroundStyle(Color(hex: 0xDCEBE5))
                     Text(ServerAddress.display(server)).fontWeight(.semibold)
                 }
                 .font(.subheadline)
@@ -86,7 +86,7 @@ struct SignInView: View {
             }
             Button(action: signIn) {
                 ZStack {
-                    Text("Sign in").opacity(isSigningIn ? 0 : 1)
+                    Text(.signinButton).opacity(isSigningIn ? 0 : 1)
                     if isSigningIn { ProgressView().tint(Theme.brand) }
                 }
                 .font(.body.weight(.semibold))
@@ -97,7 +97,7 @@ struct SignInView: View {
             .buttonStyle(.plain)
             .disabled(!canSignIn)
             if server != nil {
-                Button(isEditing ? "Cancel" : "Use a different server") {
+                Button(isEditing ? .commonCancel : .signinOtherServer) {
                     isEditing.toggle()
                     isAddressFocused = isEditing
                     problem = nil
@@ -138,7 +138,7 @@ struct SignInView: View {
             } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
                 // The user closed the page.
             } catch {
-                problem = model.report(error) ?? "Signing in did not work. Please try again."
+                problem = model.report(error) ?? String(localized: .signinFailed)
             }
         }
     }

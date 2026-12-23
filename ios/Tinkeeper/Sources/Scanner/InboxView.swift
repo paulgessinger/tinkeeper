@@ -17,11 +17,11 @@ struct InboxView: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.background)
-                .navigationTitle("To sort out")
+                .navigationTitle(.sortTitle)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }
+                        Button(.commonClose, systemImage: "xmark") { dismiss() }
                     }
                 }
                 .navigationDestination(for: String.self) { id in
@@ -33,17 +33,17 @@ struct InboxView: View {
         .task { await model.load() }
         // There is no undo for the inbox.
         .confirmationDialog(
-            "Discard this product?", isPresented: Binding { discarded != nil } set: { if !$0 { discarded = nil } },
+            .sortDiscardQuestion, isPresented: Binding { discarded != nil } set: { if !$0 { discarded = nil } },
             titleVisibility: .visible, presenting: discarded
         ) { entry in
-            Button("Discard", role: .destructive) {
+            Button(.sortDiscard, role: .destructive) {
                 Task { if await !model.discard(entry) { problem = entry.message } }
             }
         } message: { entry in
-            Text("“\(entry.title)” is removed from the inbox and not added to the stock.")
+            Text(.sortDiscardHintNamed(product: entry.title))
         }
-        .alert("Not discarded", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {
-            Button("OK", role: .cancel) {}
+        .alert(.sortNotDiscarded, isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {
+            Button(.commonOk, role: .cancel) {}
         } message: {
             Text(problem ?? "")
         }
@@ -57,8 +57,8 @@ struct InboxView: View {
             LoadFailed(message: message) { await model.load() }
         case .ready where model.waiting.isEmpty:
             ContentUnavailableView(
-                "Nothing to sort out", systemImage: "checkmark.circle",
-                description: Text("Unknown products you scan wait here."))
+                .sortEmpty, systemImage: "checkmark.circle",
+                description: Text(.sortEmptyHint))
         case .ready:
             List(model.waiting) { entry in
                 NavigationLink(value: entry.id) {
@@ -73,7 +73,7 @@ struct InboxView: View {
                 }
                 .listRowBackground(Theme.background)
                 .swipeActions(edge: .trailing) {
-                    Button("Discard", systemImage: "trash") { discarded = entry }.tint(.red)
+                    Button(.sortDiscard, systemImage: "trash") { discarded = entry }.tint(.red)
                 }
             }
             .listStyle(.plain)
@@ -83,9 +83,12 @@ struct InboxView: View {
     }
 
     private func subtitle(_ entry: SortEntry) -> String {
-        let scans = entry.scans == 1 ? "Scanned once" : "Scanned \(entry.scans) times"
-        guard let item = entry.items.first else { return scans }
-        return "\(scans) by \(item.userName), \(item.createdAt.formatted(.dateTime.day().month(.abbreviated)))"
+        // Everything in this list comes from the inbox.
+        guard let item = entry.items.first else { return "" }
+        let date = item.createdAt.formatted(.dateTime.day().month(.abbreviated))
+        return String(localized: entry.scans == 1
+            ? .sortScannedOnce(user: item.userName, date: date)
+            : .sortScannedTimes(count: entry.scans, user: item.userName, date: date))
     }
 }
 
@@ -115,7 +118,7 @@ struct SortingFlow: View {
             .animation(.snappy, value: model.current?.id)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark", action: onClose)
+                    Button(.commonClose, systemImage: "xmark", action: onClose)
                 }
             }
         }
@@ -129,7 +132,7 @@ struct SortingFlow: View {
 
     private var position: String? {
         guard model.entries.count > 1, let index = model.entries.firstIndex(where: { $0 === model.current }) else { return nil }
-        return "\(index + 1) of \(model.entries.count)"
+        return String(localized: .sortPosition(number: index + 1, count: model.entries.count))
     }
 }
 
@@ -139,11 +142,11 @@ private struct LoadFailed: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Could not load", systemImage: "wifi.exclamationmark")
+            Label(.commonLoadFailed, systemImage: "wifi.exclamationmark")
         } description: {
             Text(message)
         } actions: {
-            Button("Try again") { Task { await load() } }.buttonStyle(PillStyle(kind: .tint, height: 44))
+            Button(.commonTryAgain) { Task { await load() } }.buttonStyle(PillStyle(kind: .tint, height: 44))
         }
     }
 }

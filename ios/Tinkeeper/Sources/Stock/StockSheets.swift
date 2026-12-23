@@ -39,9 +39,9 @@ struct AddStockSheet: View {
     }
 
     var body: some View {
-        ChangeSheet(title: "Put in", saveTitle: "Put in", request: request) {
+        ChangeSheet(title: .stockPutIn, saveTitle: .stockPutIn, request: request) {
             if detail.products.count > 1 {
-                Section("Product") {
+                Section(.product) {
                     ForEach(detail.products) { product in
                         Button { productId = product.id } label: { row(product) }
                             .buttonStyle(.plain)
@@ -52,24 +52,24 @@ struct AddStockSheet: View {
                 Section { row(product) }
             }
             Section {
-                CountField(title: "Count", count: $count, range: 1...10_000)
-                LocationPicker(title: "Location", locations: locations, selection: $locationId)
+                CountField(title: .fieldCount, count: $count, range: 1...10_000)
+                LocationPicker(title: .fieldLocation, locations: locations, selection: $locationId)
             } footer: {
                 if let product = detail.products.first(where: { $0.id == productId }), let minimum = detail.parent.minimum,
                    !minimum.counts(product.info.size) {
-                    Text("It will not count towards the minimum of \(StockText.minimum(minimum)), because its size is not known. Add the size to the product first or later.")
+                    Text(.addNotCounted(minimum: StockText.minimum(minimum)))
                 }
             }
             if detail.parent.asksForExpiry {
                 Section {
-                    Toggle("Expiry date", isOn: $hasDate.animation())
+                    Toggle(.fieldExpiryDate, isOn: $hasDate.animation())
                     if hasDate {
                         // DatePicker always has a day selected, which could be saved by mistake.
-                        MultiDatePicker("Expiry date", selection: days)
+                        MultiDatePicker(.fieldExpiryDate, selection: days)
                     }
                 } footer: {
                     if hasDate, date == nil {
-                        Text("Choose the date on the package, or switch this off if there is none.")
+                        Text(.addChooseDate)
                     }
                 }
             }
@@ -113,15 +113,15 @@ struct CorrectCountSheet: View {
 
     var body: some View {
         ChangeSheet(
-            title: "Correct count", saveTitle: "Save",
+            title: .correctTitle, saveTitle: .commonSave,
             request: count == lot.count ? nil : .correct(id: id, lotId: lot.id, delta: count - lot.count)
         ) {
             Section {
-                CountField(title: "There are", count: $count, range: 0...10_000)
+                CountField(title: .correctThereAre, count: $count, range: 0...10_000)
             } header: {
                 Text(name)
             } footer: {
-                Text("Tinkeeper has \(lot.count). Correct the count if that is wrong, not when you use something.")
+                Text(.correctHint(count: lot.count))
             }
         }
         .presentationDetents([.medium, .large])
@@ -148,12 +148,12 @@ struct MoveSheet: View {
 
     var body: some View {
         ChangeSheet(
-            title: "Move", saveTitle: "Move",
+            title: .moveTitle, saveTitle: .moveTitle,
             request: locationId.map { .move(id: id, lotId: lot.id, locationId: $0, count: count) }
         ) {
             if lot.count > 1 {
-                Section("\(name), \(lot.count) here") {
-                    CountField(title: "Count", count: $count, range: 1...lot.count)
+                Section(.moveCountHere(product: name, count: lot.count)) {
+                    CountField(title: .fieldCount, count: $count, range: 1...lot.count)
                 }
             }
             Section {
@@ -172,9 +172,9 @@ struct MoveSheet: View {
                     .accessibilityAddTraits(locationId == place.id ? .isSelected : [])
                 }
             } header: {
-                Text(lot.count > 1 ? "To" : "\(name) to")
+                Text(lot.count > 1 ? .moveTo : .moveProductTo(product: name))
             } footer: {
-                if places.isEmpty { Text("There is no other location yet.") }
+                if places.isEmpty { Text(.moveNoOther) }
             }
         }
         .presentationDetents([.medium, .large])
@@ -205,14 +205,14 @@ struct LotExpirySheet: View {
     }
 
     var body: some View {
-        ChangeSheet(title: "Expiry date", saveTitle: "Save", request: request) {
+        ChangeSheet(title: .fieldExpiryDate, saveTitle: .commonSave, request: request) {
             if lot.count > 1 {
-                Section("\(name), \(lot.count) here") {
-                    CountField(title: "Count", count: $count, range: 1...lot.count)
+                Section(.moveCountHere(product: name, count: lot.count)) {
+                    CountField(title: .fieldCount, count: $count, range: 1...lot.count)
                 }
             }
             Section {
-                if lot.expiresOn != nil { Toggle("Expiry date", isOn: $hasDate.animation()) }
+                if lot.expiresOn != nil { Toggle(.fieldExpiryDate, isOn: $hasDate.animation()) }
                 if hasDate { ExpiryEntry(date: $date).padding(.vertical, 4) }
             } header: {
                 if lot.count == 1 { Text(name) }
@@ -241,7 +241,7 @@ struct ParentEditor: View {
     private var canSave: Bool { !draft.name.trimmed.isEmpty && (draft.minimum == nil || draft.minimum?.minimum != nil) }
 
     var body: some View {
-        FormSheet(title: "Edit parent product", saveTitle: "Save", canSave: canSave, save: save) {
+        FormSheet(title: .parentEdit, saveTitle: .commonSave, canSave: canSave, save: save) {
             Section {
                 ParentFields(draft: $draft, locationId: $draft.defaultLocationId, locations: locations)
             } footer: {
@@ -251,9 +251,12 @@ struct ParentEditor: View {
     }
 
     private var footer: String {
-        let place = "Place and expiry dates apply to everything put in from now on. What is there already stays as it is."
-        guard let minimum = draft.minimum else { return place }
-        return "Home shows what is missing. \(minimum.unit == nil ? "" : "Only products with a known size count. ")\(place)"
+        var sentences: [LocalizedStringResource] = [.parentFooterPlace]
+        if let minimum = draft.minimum {
+            if minimum.unit != nil { sentences.insert(.parentFooterSize, at: 0) }
+            sentences.insert(.parentFooterMinimum, at: 0)
+        }
+        return sentences.map { String(localized: $0) }.joined(separator: " ")
     }
 
     private func save() async -> FormOutcome {

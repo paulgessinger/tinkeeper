@@ -7,8 +7,8 @@ enum FormOutcome {
 
 /// A form in a sheet that is sent to the server and stays open if that fails.
 struct FormSheet<Fields: View>: View {
-    let title: String
-    let saveTitle: String
+    let title: LocalizedStringResource
+    let saveTitle: LocalizedStringResource
     let canSave: Bool
     /// While it is unknown whether the first attempt arrived, only the same content may be sent.
     var isLocked = false
@@ -27,7 +27,7 @@ struct FormSheet<Fields: View>: View {
                     Section {
                         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
                     } footer: {
-                        if isLocked { Text("It may have been saved already. Trying again will not count it twice.") }
+                        if isLocked { Text(.changeMaybeSaved) }
                     }
                 }
                 fields.disabled(isSaving || isLocked)
@@ -37,7 +37,7 @@ struct FormSheet<Fields: View>: View {
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") {
+                    Button(.commonCancel, systemImage: "xmark") {
                         onCancel()
                         dismiss()
                     }
@@ -46,7 +46,7 @@ struct FormSheet<Fields: View>: View {
                 ToolbarItem(placement: .confirmationAction) {
                     let isEnabled = canSave && !isSaving
                     Button(action: submit) {
-                        Text(isLocked ? "Try again" : saveTitle)
+                        Text(isLocked ? .commonTryAgain : saveTitle)
                             .foregroundStyle(isEnabled ? Theme.onTint : Theme.secondary)
                     }
                     .buttonStyle(.glassProminent)
@@ -74,8 +74,8 @@ struct FormSheet<Fields: View>: View {
 
 /// A form for one stock change. It keeps the change, with its id, until it is known what became of it.
 struct ChangeSheet<Fields: View>: View {
-    let title: String
-    let saveTitle: String
+    let title: LocalizedStringResource
+    let saveTitle: LocalizedStringResource
     /// Nil while the form is incomplete.
     let request: EventRequest?
     @ViewBuilder let fields: Fields
@@ -108,7 +108,7 @@ struct ChangeSheet<Fields: View>: View {
 
 /// A number to type or to step.
 struct CountField: View {
-    let title: String
+    let title: LocalizedStringResource
     @Binding var count: Int
     let range: ClosedRange<Int>
     var showsTitle = true
@@ -138,9 +138,9 @@ struct CountField: View {
 
 /// A weight or volume to type, with a comma or a point.
 struct AmountField: View {
-    let title: String
+    let title: LocalizedStringResource
     @Binding var amount: Double?
-    var prompt: String?
+    var prompt: LocalizedStringResource?
 
     /// Kept as text, because a number format reads "2.5" as 2 where a comma is usual.
     @State private var text = ""
@@ -165,7 +165,7 @@ struct AmountField: View {
 }
 
 struct LocationPicker: View {
-    let title: String
+    let title: LocalizedStringResource
     let locations: [Location]
     @Binding var selection: UUID
 
