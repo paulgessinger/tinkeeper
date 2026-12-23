@@ -19,6 +19,7 @@ To change the contract: change the models, run `just openapi`, update the exampl
 - **New weights** (`set_weight`) work like new expiry dates. `weighed` says how many items have which weight now. Without `weight`, it is removed. The `weight` of an event is something else: what one of the items weighs that were added, taken out or corrected.
 - **`total`** of a parent is what all its items at home hold together. It is empty if there are none, if it is not known for every item, or if they are of different kinds. An item with a weight counts in grams, whatever the size of its product.
 - **New expiry dates** (`set_expiry`) work like moves, into the lot with the other date. `dated` says how many items have which date now. Without `expires_on`, the date is removed.
+- **Deleting** a product or parent product is refused with `still_in_stock` while something of it is at home. Sending it again succeeds. Afterwards it is "not found" everywhere, except that events keep its name; `parent_deleted` says that there is no page to open.
 - **Lots and events** follow the rules in `docs/design.md`, "Stock".
 - **Unknown barcodes**: the app puts them in the inbox while scanning. To sort one out, it creates the product with the barcode (`POST /products`) or adds the barcode to an existing one, then resolves the inbox item, which adds the stock.
 - **Taking out** starts with a lookup. The app picks a lot from `product.lots` and sends `use` with its id. An empty list means it is not in stock; nothing is sent.

@@ -123,6 +123,17 @@ What is weighed in the shop has another weight every time, so the weight belongs
 
 The large number always counts items, as the drawings do. If the parent product asks for weights, or the sizes are pieces, the line below the name also shows the total ("Fridge, 980 g", "Pantry, 18 pieces"), as long as it is known for all items.
 
+### List of all products, and deleting (decided)
+
+"Products" in the settings of the app lists all parent products with their products below them, also those that the home screen hides, with a search. The filter "Unused" shows parent products with nothing at home and no minimum. A row leads to the parent product's page.
+
+- A parent product or a single product can be deleted: by swiping in the list, from the menu on the parent product's page, and in the list also several at once, with "Select all". Everyone in the household can do it. Nothing is deleted automatically.
+- Only if nothing of it is at home. Otherwise the app says that the items have to be taken out first. A minimum is no obstacle.
+- Deleting a parent product also deletes its products. Their barcodes are free again, so scanning one starts over as with an unknown product. The name of a parent product can be used again too.
+- A parent product stays when its last product is deleted.
+- The history keeps the changes and the names, but they no longer lead to a page if the parent product is gone. Changes of deleted products cannot be undone.
+- The app asks first, as it cannot be undone.
+
 ### Merging parent products (proposed)
 
 "Merge into another…" on a parent's page moves all its products, with their stock and history, to another parent, and removes the first one. The other parent keeps its name, default location and expiry setting. It takes over the minimum only if it has none.
@@ -414,12 +425,12 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
+- **The list of all products, and deleting**, after that.
 - **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces are also only in the iPhone app so far. On hold by the owner.
 
 ### Requested
 
 - **Choosing the colour of a package**, such as yellow for a bunch of bananas. Today the product's id picks one of the shape's palettes, so it is chance. Proposed: the form for a product shows the drawing in each palette of the chosen shape, below the shapes, and "Automatic" as now. The name of the palette is stored as a local edit, and dropped when a shape is chosen that does not have it. For boxes it also settles whether the box is tall or flat, which the id decides too.
-- **A list of all products**, to manage them and delete the unused ones. Today parent products without stock and minimum only turn up in the search, and nothing can be deleted. Details are being decided.
 
 ### Put off
 
