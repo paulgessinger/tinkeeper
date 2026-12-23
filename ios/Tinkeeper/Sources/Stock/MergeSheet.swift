@@ -29,6 +29,7 @@ struct MergeSheet: View {
                         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
                         if results == nil { Button(.commonTryAgain) { attempt += 1 } }
                     }
+                    if results == nil, problem == nil { SkeletonRows() }
                     ForEach(results ?? []) { row($0) }
                 } header: {
                     Text(.mergeChoose(parent: parent.name))
@@ -36,7 +37,7 @@ struct MergeSheet: View {
             }
             .disabled(isMerging)
             .overlay {
-                if isMerging || (results == nil && problem == nil) {
+                if isMerging {
                     ProgressView()
                 } else if results?.isEmpty == true {
                     if query.isEmpty {
@@ -92,8 +93,10 @@ struct MergeSheet: View {
         do {
             let found = try await api.parents(matching: query.trimmed)
             guard !Task.isCancelled else { return }
-            results = found.filter { $0.id != parent.id }
-            problem = nil
+            withAnimation(results == nil ? Skeleton.fade : nil) {
+                results = found.filter { $0.id != parent.id }
+                problem = nil
+            }
         } catch {
             if !Task.isCancelled { problem = model.report(error) }
         }

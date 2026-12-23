@@ -135,10 +135,10 @@ struct ParentPicker: View {
                         Button(.commonTryAgain) { attempt += 1 }.buttonStyle(PillStyle())
                     }
                 }
+                if results == nil, failure == nil { SkeletonRows() }
                 ForEach(results ?? []) { row($0) }
             }
             .listStyle(.plain)
-            .overlay { if results == nil, failure == nil { ProgressView() } }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: .parentNameExample)
             .navigationTitle(.parentProduct)
             .navigationBarTitleDisplayMode(.inline)
@@ -151,7 +151,7 @@ struct ParentPicker: View {
                 if results != nil, (try? await Task.sleep(for: .milliseconds(200))) == nil { return }
                 do {
                     let found = try await search(query.trimmed)
-                    if !Task.isCancelled { (results, failure) = (found, nil) }
+                    if !Task.isCancelled { withAnimation(results == nil ? Skeleton.fade : nil) { (results, failure) = (found, nil) } }
                 } catch {
                     if !Task.isCancelled { failure = error.localizedDescription }
                 }

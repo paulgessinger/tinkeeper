@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -149,11 +148,6 @@ fun LoadingFailed(message: String, modifier: Modifier = Modifier, retry: suspend
     Placeholder(R.drawable.ic_cloud_off, "Could not load", message, modifier) {
         Button({ scope.launch { retry() } }) { Text("Try again") }
     }
-}
-
-@Composable
-fun Loading(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 @Composable

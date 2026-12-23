@@ -77,16 +77,19 @@ import com.paulgessinger.tinkeeper.app.AppModel
 import com.paulgessinger.tinkeeper.app.PageLoader
 import com.paulgessinger.tinkeeper.design.DateStyle
 import com.paulgessinger.tinkeeper.design.IconAction
-import com.paulgessinger.tinkeeper.design.Loading
 import com.paulgessinger.tinkeeper.design.LoadingFailed
 import com.paulgessinger.tinkeeper.design.NothingFound
 import com.paulgessinger.tinkeeper.design.PackageArt
 import com.paulgessinger.tinkeeper.design.PackageDrawing
+import com.paulgessinger.tinkeeper.design.PageState
 import com.paulgessinger.tinkeeper.design.PageTitle
 import com.paulgessinger.tinkeeper.design.Placeholder
 import com.paulgessinger.tinkeeper.design.RefreshProblem
 import com.paulgessinger.tinkeeper.design.Refreshable
 import com.paulgessinger.tinkeeper.design.ShelfBoard
+import com.paulgessinger.tinkeeper.design.Skeleton
+import com.paulgessinger.tinkeeper.design.SkeletonBlock
+import com.paulgessinger.tinkeeper.design.SkeletonFade
 import com.paulgessinger.tinkeeper.design.Theme
 import com.paulgessinger.tinkeeper.design.containsLoosely
 import com.paulgessinger.tinkeeper.design.plainTopBarColors
@@ -210,14 +213,18 @@ fun StockView(
             )
         }
         Refreshable(page::load, Modifier.weight(1f)) {
-            val stock = page.stock.value
-            val problem = page.stock.problem
-            if (stock != null) {
-                StockContent(stock, page, order, onOpen, ::putIn, ::takeOut)
-            } else if (problem != null) {
-                LoadingFailed(problem, retry = page::load)
-            } else {
-                Loading()
+            val state = when {
+                page.stock.value != null -> PageState.READY
+                page.stock.problem != null -> PageState.FAILED
+                else -> PageState.LOADING
+            }
+            SkeletonFade(state) { shown ->
+                when (shown) {
+                    PageState.LOADING -> Skeleton { StockShapes() }
+                    PageState.FAILED -> LoadingFailed(page.stock.problem.orEmpty(), retry = page::load)
+                    PageState.READY ->
+                        page.stock.value?.let { StockContent(it, page, order, onOpen, ::putIn, ::takeOut) }
+                }
             }
         }
     }
@@ -229,6 +236,37 @@ fun StockView(
             LotChooserSheet(current.detail.products, locations, { question = null }) { changes.use(it.id) }
         is Question.PutIn ->
             AddStockSheet(current.detail, locations, model, changes, { question = null })
+    }
+}
+
+/** Grey shapes in the places of the filters and the shelves. */
+@Composable
+private fun StockShapes() {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            for (width in listOf(44, 64, 72, 60)) SkeletonBlock(width, 32)
+        }
+        repeat(8) { index ->
+            Row(
+                Modifier.padding(start = 20.dp, end = 20.dp).height(63.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(
+                    Modifier.weight(1f).padding(bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SkeletonBlock(listOf(120, 90, 140, 100)[index % 4], 16)
+                    SkeletonBlock(60, 14)
+                }
+                repeat(listOf(3, 5, 2, 4)[index % 4]) { SkeletonBlock(15, 36) }
+                SkeletonBlock(24, 28, Modifier.padding(start = 10.dp, bottom = 4.dp))
+            }
+            ShelfBoard(Modifier.padding(start = 20.dp))
+        }
     }
 }
 

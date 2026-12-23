@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +41,8 @@ import com.paulgessinger.tinkeeper.app.PageLoader
 import com.paulgessinger.tinkeeper.design.PageTitle
 import com.paulgessinger.tinkeeper.design.ProblemLine
 import com.paulgessinger.tinkeeper.design.Refreshable
+import com.paulgessinger.tinkeeper.design.Skeleton
+import com.paulgessinger.tinkeeper.design.SkeletonBlock
 import com.paulgessinger.tinkeeper.design.Theme
 import com.paulgessinger.tinkeeper.design.plainTopBarColors
 import kotlinx.coroutines.launch
@@ -84,7 +85,7 @@ fun SettingsView(api: TinkeeperApi, model: AppModel, user: PageLoader<User>, mod
                         if (name != null || user.problem != null) {
                             Value(name ?: "Unknown")
                         } else {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Skeleton { SkeletonBlock(80, 16) }
                         }
                     }
                     Entry("Server") { Value(model.server?.let(ServerAddress::display) ?: "Example data") }

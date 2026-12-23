@@ -11,6 +11,8 @@ struct HistoryView: View {
     @State private var path: [ParentRoute] = []
     @State private var isLeavingPage = false
 
+    private var isLoading: Bool { history.events.isEmpty && !history.isLoaded && history.problem == nil }
+
     /// Also while going back to it.
     private var isHistory: Bool { path.isEmpty || isLeavingPage }
 
@@ -40,6 +42,15 @@ struct HistoryView: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .skeleton(isLoading: isLoading) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SkeletonLine(60, .subheadline).padding(.top, 8).padding(.bottom, 4)
+                    ForEach(0..<8, id: \.self) { EventSkeleton(index: $0) }
+                }
+                .padding(.leading, 20)
+                .skeletonPulse()
+            }
+            .scrollDisabled(isLoading)
             .background(Theme.background)
             .overlay { placeholder }
             .contentMargins(.top, 0, for: .scrollContent)
@@ -130,10 +141,17 @@ struct HistoryView: View {
                 Button(.historyMoreFailed) { Task { await history.loadMore(model) } }
                     .font(.subheadline)
             } else {
-                ProgressView().task(id: history.next) { await history.loadMore(model) }
+                VStack(spacing: 0) {
+                    ForEach(0..<2, id: \.self) { EventSkeleton(index: $0) }
+                }
+                .skeletonPulse(after: .zero)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(.commonLoading)
+                .task(id: history.next) { await history.loadMore(model) }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 44)
+        .listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 0))
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
     }
@@ -146,9 +164,28 @@ struct HistoryView: View {
                 ContentUnavailableView(
                     .historyEmpty, systemImage: "clock",
                     description: Text(.historyEmptyHint))
-            } else {
-                ProgressView().controlSize(.large)
             }
+        }
+    }
+}
+
+/// A change that has not loaded yet.
+private struct EventSkeleton: View {
+    let index: Int
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                Circle().fill(Theme.fill).frame(width: 18, height: 18).frame(width: 24).padding(.top, 3)
+                VStack(alignment: .leading, spacing: 2) {
+                    SkeletonLine([190, 220, 160, 205][index % 4], .body)
+                    SkeletonLine([110, 130, 100, 90][index % 4], .subheadline)
+                    SkeletonLine(80, .subheadline)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            Rectangle().fill(Theme.fill).frame(height: 1).padding(.leading, 36)
         }
     }
 }

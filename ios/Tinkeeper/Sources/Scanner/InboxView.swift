@@ -16,6 +16,7 @@ struct InboxView: View {
         NavigationStack(path: $path) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .skeleton(isLoading: model.phase == .loading) { InboxSkeleton() }
                 .background(Theme.background)
                 .navigationTitle(.sortTitle)
                 .navigationBarTitleDisplayMode(.inline)
@@ -52,7 +53,7 @@ struct InboxView: View {
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .loading:
-            ProgressView()
+            Color.clear
         case let .failed(message):
             LoadFailed(message: message) { await model.load() }
         case .ready where model.waiting.isEmpty:
@@ -92,6 +93,27 @@ struct InboxView: View {
     }
 }
 
+/// The products waiting before they have loaded.
+private struct InboxSkeleton: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(0..<6, id: \.self) { index in
+                HStack(spacing: 12) {
+                    SkeletonBlock(30, 44).frame(width: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        SkeletonLine([170, 130, 200][index % 3], .callout)
+                        SkeletonLine(150, .subheadline)
+                    }
+                }
+                .padding(.vertical, 11)
+                Rectangle().fill(Theme.fill).frame(height: 1).padding(.leading, 52)
+            }
+        }
+        .padding(.leading, 20)
+        .skeletonPulse()
+    }
+}
+
 /// Goes through the products one after the other, at the end of a scan session.
 struct SortingFlow: View {
     let model: SortingModel
@@ -103,7 +125,7 @@ struct SortingFlow: View {
         NavigationStack {
             Group {
                 switch model.phase {
-                case .loading: ProgressView()
+                case .loading: ScrollView { SortEntrySkeleton() }.scrollDisabled(true).background(Theme.background)
                 case let .failed(message): LoadFailed(message: message) { await model.load() }
                 case .ready:
                     if let entry = model.current {

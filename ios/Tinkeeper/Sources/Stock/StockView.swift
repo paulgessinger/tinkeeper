@@ -40,12 +40,16 @@ struct StockView: View {
     @State private var stock = PageLoader<Stock>()
     @State private var found = PageLoader<[ParentSummary]>()
     @State private var filter = StockList.Filter.all
+    /// Last time, so that the skeleton looks like what will come.
+    @AppStorage("hasUseSoon") private var hasUseSoon = false
     @AppStorage("stockOrder") private var order = StockList.Order.name
     @State private var query = ""
     @State private var isSearching = false
     @State private var width: CGFloat = 0
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var isLoading: Bool { stock.value == nil && stock.problem == nil }
 
     /// Also while going back to it.
     private var isHome: Bool { path.isEmpty || isLeavingPage }
@@ -57,9 +61,9 @@ struct StockView: View {
                     content(stock)
                 }
             }
+            .skeleton(isLoading: isLoading) { StockSkeleton(hasUseSoon: hasUseSoon) }
+            .scrollDisabled(isLoading)
             .swipeActionsContainer()
-            // An empty scroll view has no width of its own.
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay { placeholder }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             .background(Theme.background)
@@ -124,7 +128,10 @@ struct StockView: View {
 
     private func load() async {
         await stock.load(model) { try await api.stock() }
-        if let stock = stock.value { filter = StockList.valid(filter, in: stock) }
+        if let stock = stock.value {
+            filter = StockList.valid(filter, in: stock)
+            hasUseSoon = !stock.useSoon.isEmpty
+        }
     }
 
     private func search() async {
@@ -310,10 +317,70 @@ struct StockView: View {
             }
         } else if let problem = stock.problem {
             LoadingFailed(message: problem) { await load() }
-        } else {
-            ProgressView().controlSize(.large)
         }
     }
+}
+
+/// Home before its content has come.
+private struct StockSkeleton: View {
+    let hasUseSoon: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if hasUseSoon { useSoon }
+            HStack(spacing: 7) {
+                ForEach([42, 66, 72, 80], id: \.self) { width in
+                    Capsule().fill(Theme.fill).frame(width: width, height: 32).frame(height: 44)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            ForEach(Array([(120, 60, 3), (90, 110, 5), (150, 60, 2), (80, 60, 4), (110, 60, 1), (130, 90, 3), (90, 60, 2)].enumerated()), id: \.offset) {
+                row(name: $1.0, places: $1.1, packages: $1.2)
+            }
+        }
+        .skeletonPulse()
+    }
+
+    private var useSoon: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            SkeletonLine(70, .subheadline).padding(.horizontal, 20)
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(0..<3, id: \.self) { _ in
+                    VStack(alignment: .leading, spacing: 0) {
+                        SkeletonBlock(42, 40).frame(height: 48, alignment: .bottom)
+                        SkeletonBlock(74, 20).padding(.top, 6)
+                        SkeletonLine(84, .subheadline).padding(.top, 3)
+                    }
+                    .frame(width: 123, alignment: .leading)
+                }
+            }
+            .padding(.leading, 20)
+            .background(alignment: .top) { board.padding(.top, 48) }
+        }
+        .padding(.top, 4)
+    }
+
+    private func row(name: CGFloat, places: CGFloat, packages: Int) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .bottom, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
+                    SkeletonLine(name, .body)
+                    SkeletonLine(places, .subheadline)
+                }
+                .padding(.vertical, 9)
+                Spacer(minLength: 0)
+                ForEach(0..<packages, id: \.self) { _ in SkeletonBlock(18, 34) }
+                SkeletonLine(24, .title).padding(.leading, 21).padding(.bottom, 6)
+            }
+            .padding(.trailing, 20)
+            .frame(minHeight: 63, alignment: .bottom)
+            board
+        }
+        .padding(.leading, 20)
+    }
+
+    private var board: some View { Rectangle().fill(Theme.fill).frame(height: 3) }
 }
 
 /// One parent product on its own shelf.

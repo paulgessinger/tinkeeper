@@ -154,6 +154,24 @@
         }
       }
     },
+    "common_loading" : {
+      "comment" : "For VoiceOver, while a page or list loads.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird geladen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading"
+          }
+        }
+      }
+    },
     "common_more" : {
       "comment" : "Opens a menu.",
       "extractionState" : "manual",
@@ -2233,24 +2251,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Last change"
-          }
-        }
-      }
-    },
-    "parent_loading" : {
-      "comment" : "For VoiceOver, while the page of a parent product loads.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$(name)@ wird geladen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loading %1$(name)@"
           }
         }
       }
