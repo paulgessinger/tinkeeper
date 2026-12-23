@@ -1,3 +1,4 @@
+import Network
 import SwiftUI
 
 struct RootView: View {
@@ -21,6 +22,7 @@ private struct MainView: View {
     @State private var page = Page.stock
     @State private var isScanning = false
     @State private var isSorting = false
+    @Environment(\.scenePhase) private var scenePhase
 
     init(api: any TinkeeperAPI, model: AppModel) {
         self.api = api
@@ -31,7 +33,7 @@ private struct MainView: View {
     var body: some View {
         TabView(selection: $page) {
             Tab(.tabStock, systemImage: "square.stack.3d.up", value: .stock) {
-                StockView(api: api, onOpenInbox: { isSorting = true })
+                StockView(api: api, onOpenInbox: { isSorting = true }, onOpenScanner: { isScanning = true })
             }
             Tab(.historyTitle, systemImage: "clock", value: .history) {
                 HistoryView(api: api)
@@ -54,12 +56,18 @@ private struct MainView: View {
         .fullScreenCover(isPresented: $isScanning) {
             model.stockChanged()
         } content: {
-            ScannerView(api: api)
+            ScannerView(api: api, local: model.local)
         }
         .sheet(isPresented: $isSorting) {
             model.stockChanged()
         } content: {
             InboxView(api: api)
+        }
+        .task {
+            for await _ in NWPathMonitor().dropFirst() { model.connectionMayBeBack() }
+        }
+        .onChange(of: scenePhase) { _, new in
+            if new == .active { model.connectionMayBeBack() }
         }
         // Also for what is shown over the tabs.
         .environment(changes)

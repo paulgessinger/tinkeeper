@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @State private var user = PageLoader<User>()
     @State private var isSigningOut = false
+    @State private var asksToSignOut = false
     @State private var signOutProblem: String?
 
     var body: some View {
@@ -32,7 +33,16 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Button(.settingsSignOut, role: .destructive, action: signOut).disabled(isSigningOut)
+                    Button(.settingsSignOut, role: .destructive) {
+                        if model.unsentScans > 0 { asksToSignOut = true } else { signOut() }
+                    }
+                    .disabled(isSigningOut)
+                    .confirmationDialog(
+                        .settingsSignOutScans(count: model.unsentScans), isPresented: $asksToSignOut,
+                        titleVisibility: .visible
+                    ) {
+                        Button(.settingsSignOut, role: .destructive, action: signOut)
+                    }
                 }
                 Section {
                     Link(destination: URL(string: "https://world.openfoodfacts.org")!) { Text(verbatim: "Open Food Facts") }
@@ -74,7 +84,7 @@ struct SettingsView: View {
     }
 
     private func load() async {
-        await user.load(model) { try await api.me() }
+        await user.load(model, .user) { try await api.me() }
     }
 
     private func signOut() {

@@ -30,7 +30,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - When an item is taken out, the app asks which one.
 - Every product has exactly one parent product.
 - Expiring items are shown on the home screen only. No notifications.
-- The first version needs a connection to the server. Offline changes may come later.
+- Without a connection, the app shows the stock as last loaded, and scans are kept on the phone until they can be sent. Other changes need the server.
 - Each parent product has a default location, which can be changed per item.
 - No shopping list for now.
 - Terms follow Grocy: parent products and child products, not groups.
@@ -224,14 +224,21 @@ Decided: the order is barcode, date, next barcode, with no tap in between. The d
 
 ### Connection
 
-The app needs the server for every change. If sending fails, the item stays in the scan list and can be sent again.
+Decided: without a connection the app shows saved data, and scans are kept for later. The details are proposed, and only the iPhone app does this so far:
 
-Two things are included from the start, because they are cheap now and are what offline use would build on:
+- **Saved data**: the stock, the pages of all parent products and the newest page of the history. After the stock has loaded, the app loads the pages that have changed in the background, and all of them once a day. Saved data is shown when the server cannot be reached or takes longer than half a second, always with the time it is from.
+- **Scans** wait in the scan list, with their direction, number and expiry date, which can still be changed. Products of the household have their names; whether anything else is known only turns out later. Which item to take out is also asked later.
+- They are sent when the scanner is open and the connection is back, or the next time it is opened. The home screen says how many are waiting.
+- Unfinished scans are saved before anything is sent, with the ids of their requests, so that ending the app at any point neither loses them nor counts them twice. If an update of the app cannot read how far a scan got, it asks again what to do with it and says that it may have been sent. Questions not yet answered are lost if the scanner is closed, after a warning.
+- All of this belongs to one user of one server. Signing out deletes it, after asking if scans are waiting. If the session ends by itself it stays, until somebody else signs in.
+- **All other changes** need the server: using, moving and editing on the pages, and sorting out unknown products.
+
+Two things make this safe, and are what more offline changes would build on:
 
 - Each event has an id created on the phone, so sending it twice does not count it twice.
 - Events say "add 2" rather than "set to 5", so changes made by two people at once both count.
 
-Adding offline use later would mean keeping the stock and unsent events on the phone. The server and the API would not change.
+Making all changes offline would mean that the phone works out the stock itself, shows changes that are not sent, and handles those the server refuses later. The server records when a change arrives, not when it was made, so the history would need another field for that.
 
 ### API versions
 
@@ -378,6 +385,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 ### In progress
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
+- **Saved data without a connection in the Android app**, and keeping scans once it has a scanner. See "Connection".
 - **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
 
 ### Requested
@@ -401,5 +409,5 @@ Described above or worth doing, but not built:
 
 - The Android app and the web interface in German.
 - Offering to rename a parent when a second product joins it.
-- Offline use.
+- Making all changes without a connection, not only scans.
 - Trying the app with VoiceOver and with Reduce Motion.

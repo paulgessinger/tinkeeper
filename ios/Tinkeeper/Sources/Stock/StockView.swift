@@ -15,6 +15,7 @@ nonisolated extension ParentRoute {
 struct StockView: View {
     let api: any TinkeeperAPI
     var onOpenInbox: () -> Void = {}
+    var onOpenScanner: () -> Void = {}
 
     /// A swipe that needs an answer first.
     private enum Question: Identifiable {
@@ -123,7 +124,8 @@ struct StockView: View {
     }
 
     private func load() async {
-        await stock.load(model) { try await api.stock() }
+        await stock.load(model, .stock) { try await api.stock() }
+        if stock.notice == nil { model.refreshCopy() }
         if let stock = stock.value { filter = StockList.valid(filter, in: stock) }
     }
 
@@ -131,7 +133,7 @@ struct StockView: View {
         let query = trimmedQuery
         guard !query.isEmpty else { return found = PageLoader() }
         do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-        await found.load(model) { try await api.parents(matching: query) }
+        await found.load(model, .search(query)) { try await api.parents(matching: query) }
     }
 
     // MARK: Content
@@ -159,15 +161,20 @@ struct StockView: View {
         let isHomeList = trimmedQuery.isEmpty
         let parents = isHomeList ? StockList.parents(in: stock, filter: filter, order: order) : results(in: stock)
         LazyVStack(alignment: .leading, spacing: 0) {
-            if let problem = self.stock.problem {
-                RefreshProblem(message: problem) { await load() }
+            if let notice = self.stock.notice {
+                PageNoticeView(notice: notice) { await load() }
             }
             if isHomeList {
                 if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon) }
-                if stock.inboxCount > 0 { inbox(stock.inboxCount) }
+                if model.unsentScans > 0 {
+                    waiting(.stockScansUnsent(count: model.unsentScans), icon: "barcode.viewfinder", action: onOpenScanner)
+                }
+                if stock.inboxCount > 0 {
+                    waiting(.stockInbox(count: stock.inboxCount), icon: "tray.full", action: onOpenInbox)
+                }
                 if !parents.isEmpty || filter != .all { filters(stock) }
-            } else if let problem = found.problem {
-                RefreshProblem(message: problem) { await search() }
+            } else if self.stock.notice == nil, let notice = found.notice {
+                PageNoticeView(notice: notice) { await search() }
             }
             // One list for both, so that a row found by searching moves up instead of being replaced.
             rows(parents, in: stock)
@@ -275,11 +282,11 @@ struct StockView: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
-    private func inbox(_ count: Int) -> some View {
-        Button(action: onOpenInbox) {
+    private func waiting(_ text: LocalizedStringResource, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: "tray.full").foregroundStyle(Theme.tint).accessibilityHidden(true)
-                Text(.stockInbox(count: count))
+                Image(systemName: icon).foregroundStyle(Theme.tint).accessibilityHidden(true)
+                Text(text)
                     .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
@@ -466,16 +473,16 @@ private struct UseSoonShelf: View {
 }
 
 /// The page still shows what was loaded before.
-struct RefreshProblem: View {
-    let message: String
+struct PageNoticeView: View {
+    let notice: PageNotice
     let retry: () async -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(Theme.attention)
+            Image(systemName: isProblem ? "exclamationmark.triangle" : "wifi.slash")
+                .foregroundStyle(isProblem ? Theme.attention : Theme.secondary)
                 .accessibilityHidden(true)
-            Text(.commonOutdated(reason: message))
+            Text(text)
                 .font(.footnote)
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -491,6 +498,16 @@ struct RefreshProblem: View {
         .background(Theme.fill, in: .rect(cornerRadius: 16))
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
+    }
+
+    private var isProblem: Bool { if case .problem = notice { true } else { false } }
+
+    private var text: LocalizedStringResource {
+        switch notice {
+        case let .problem(reason): .commonOutdated(reason: reason)
+        case let .old(date, isOffline: true): .commonOfflineAsOf(date: StockText.moment(date))
+        case let .old(date, isOffline: false): .commonAsOf(date: StockText.moment(date))
+        }
     }
 }
 

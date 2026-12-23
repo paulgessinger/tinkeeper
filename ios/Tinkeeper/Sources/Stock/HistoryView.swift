@@ -22,8 +22,8 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if let problem = history.problem, !history.events.isEmpty {
-                    RefreshProblem(message: problem) { await history.reload(model) }
+                if let notice = history.notice {
+                    PageNoticeView(notice: notice) { await history.reload(model) }
                         .listRowInsets(.init())
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -66,6 +66,7 @@ struct HistoryView: View {
     }
 
     private func loadLocations() async {
+        if let stock = await model.local?.copy.stock?.value, locations.isEmpty { locations = stock.locations }
         if let stock = try? await api.stock() { locations = stock.locations }
     }
 
@@ -161,7 +162,21 @@ final class HistoryPages {
     private(set) var isLoaded = false
     private(set) var problem: String?
     private(set) var moreProblem: String?
+    /// When the newest events were loaded.
+    private var date: Date?
+    private var isOffline = false
+    private var isStandingIn = false
     var hasMore: Bool { next != nil }
+
+    /// As in ``PageLoader``.
+    var notice: PageNotice? {
+        guard !events.isEmpty else { return nil }
+        if let problem {
+            if isOffline, let date { return .old(date, isOffline: true) }
+            return .problem(problem)
+        }
+        return isStandingIn ? date.map { .old($0, isOffline: false) } : nil
+    }
 
     private let api: any TinkeeperAPI
     @ObservationIgnored private var latest = 0
@@ -175,25 +190,48 @@ final class HistoryPages {
         latest += 1
         let current = latest
         let count = events.count
+        let copy = model.local?.copy
         await Task {
+            let standIn = Task {
+                try await Task.sleep(for: .milliseconds(500))
+                await showSaved(from: copy, for: current)
+            }
+            defer { standIn.cancel() }
             do {
                 var page = try await api.history(before: nil)
+                let first = page
                 var loaded = page.events
                 while loaded.count < count, let before = page.nextBefore {
                     page = try await api.history(before: before)
                     loaded += page.events
                 }
+                model.reachedServer()
                 guard current == latest else { return }
                 events = loaded
+                date = .now
+                isStandingIn = false
                 next = page.nextBefore
                 isLoaded = true
                 problem = nil
                 moreProblem = nil
+                await copy?.save(first)
             } catch {
+                let message = model.report(error)
+                await showSaved(from: copy, for: current)
                 guard current == latest else { return }
-                problem = model.report(error)
+                problem = message
+                isOffline = (error as? APIError)?.isUnreachable == true
             }
         }.value
+    }
+
+    private func showSaved(from copy: OfflineCopy?, for load: Int) async {
+        guard events.isEmpty, let saved = await copy?.history else { return }
+        guard events.isEmpty, load == latest, !isLoaded else { return }
+        events = saved.value.events
+        next = saved.value.nextBefore
+        date = saved.date
+        isStandingIn = true
     }
 
     func loadMore(_ model: AppModel) async {

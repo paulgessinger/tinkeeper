@@ -176,7 +176,7 @@ nonisolated struct Stock: Codable, Hashable {
 }
 
 /// A change to send. Keep the same `id` when sending it again, so that it counts once.
-nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
+nonisolated enum EventRequest: Codable, Hashable, Identifiable {
     case add(id: UUID, productId: UUID, locationId: UUID, expiresOn: LocalDate?, count: Int)
     case use(id: UUID, lotId: UUID, count: Int)
     case discard(id: UUID, lotId: UUID, count: Int)
@@ -228,6 +228,27 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
         case let .undo(_, eventId):
             try container.encode("undo", forKey: .type)
             try container.encode(eventId, forKey: .eventId)
+        }
+    }
+
+    /// Only for requests saved on the phone. The server never sends them.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys) throws -> T { try container.decode(T.self, forKey: key) }
+        let id: UUID = try value(.id)
+        let expiresOn = try container.decodeIfPresent(LocalDate.self, forKey: .expiresOn)
+        self = switch try value(.type) as StockEvent.Kind {
+        case .add:
+            try .add(
+                id: id, productId: value(.productId), locationId: value(.locationId), expiresOn: expiresOn,
+                count: value(.count))
+        case .use: try .use(id: id, lotId: value(.lotId), count: value(.count))
+        case .discard: try .discard(id: id, lotId: value(.lotId), count: value(.count))
+        case .move:
+            try .move(id: id, lotId: value(.lotId), locationId: value(.locationId), count: value(.count))
+        case .setExpiry: try .setExpiry(id: id, lotId: value(.lotId), expiresOn: expiresOn, count: value(.count))
+        case .correct: try .correct(id: id, lotId: value(.lotId), delta: value(.delta))
+        case .undo: try .undo(id: id, eventId: value(.eventId))
         }
     }
 }

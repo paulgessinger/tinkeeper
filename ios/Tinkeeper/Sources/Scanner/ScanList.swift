@@ -41,6 +41,7 @@ struct ScanList: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if session.isOffline || session.hasWaitingRows { offline }
             if session.rows.isEmpty {
                 ContentUnavailableView(
                     .scanEmpty, systemImage: "barcode.viewfinder", description: Text(session.mode.hint))
@@ -92,6 +93,27 @@ struct ScanList: View {
     }
 
     private func discardIcon(_ row: ScanRow) -> String { putsBack(row) ? "arrow.uturn.backward" : "trash" }
+
+    private var offline: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "wifi.slash").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            Text(.scanOfflineHint)
+                .font(.footnote)
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(.scanSendNow) { session.sendAllAgain() }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.tint)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .disabled(!session.hasWaitingRows)
+        }
+        .padding(.horizontal, 16)
+        .background(Theme.fill, in: .rect(cornerRadius: 16))
+        .padding(.horizontal, 20)
+        .padding(.bottom, 6)
+    }
 
     private var header: some View {
         let layout = typeSize.isAccessibilitySize
@@ -156,7 +178,7 @@ private struct ScanRowView: View {
                 if let notice = row.notice {
                     Label(notice, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.attention)
                 }
-                if row.phase == .counting { details }
+                if row.phase == .counting || row.phase == .waiting { details }
             }
         }
         .padding(.leading, 20)
@@ -208,7 +230,7 @@ private struct ScanRowView: View {
             .background {
                 Button(action: onOpen) { Color.clear.contentShape(.rect) }
                     .buttonStyle(.plain)
-                    .allowsHitTesting(row.phase == .counting)
+                    .allowsHitTesting(row.phase == .counting || row.phase == .waiting)
                     .accessibilityLabel([ScanText.title(of: row), subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
             }
             .task(id: isBusy) {
@@ -232,6 +254,11 @@ private struct ScanRowView: View {
                 count: row.target.count, label: .scanCountLabel(product: ScanText.title(of: row)), canAdd: row.canAddMore,
                 canTakeAway: row.canTakeAway, fill: isOpen ? Theme.background : Theme.fill,
                 lastIcon: row.direction == .takeOut ? "arrow.uturn.backward" : "trash"
+            ) { session.changeCount(of: row, by: $0) }
+        case .waiting:
+            CountStepper(
+                count: row.waitingCount, label: .scanCountLabel(product: ScanText.title(of: row)),
+                fill: isOpen ? Theme.background : Theme.fill, lastIcon: "trash"
             ) { session.changeCount(of: row, by: $0) }
         case .lookingUp, .choosingLot:
             EmptyView()
@@ -258,8 +285,12 @@ private struct ScanRowView: View {
         switch row.phase {
         case .lookingUp: return String(localized: .scanLookingUp)
         case .failed: return String(localized: .scanNotStored)
+        case .waiting:
+            var parts = [String(localized: row.direction == .takeOut ? .scanWaitingTakeOut : .scanWaitingPutIn)]
+            if row.scannedItems != row.waitingCount { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
+            return parts.joined(separator: ", ")
         case .asking:
-            var parts = row.product == nil ? [String(localized: .scanNewProduct)] : []
+            var parts = row.isUnknown ? [String(localized: .scanNewProduct)] : []
             if row.scannedItems > 1 { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
             if let date = row.readDate { parts.append(ScanText.date(date)) }
             return parts.joined(separator: ", ")
@@ -355,7 +386,9 @@ private struct ScanRowView: View {
 
     /// Location and date, or what an unknown product needs.
     @ViewBuilder private var details: some View {
-        if row.isUnknown {
+        if row.phase == .waiting {
+            if row.direction == .putIn, isOpen || row.readDate != nil || row.wantsExpiry { expiryButton(row.readDate) }
+        } else if row.isUnknown {
             if row.target.count > 0 {
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))

@@ -2,6 +2,13 @@ import Foundation
 
 /// How stock is put into words, on screen and for VoiceOver.
 nonisolated enum StockText {
+    /// "14:30", with the day unless it is today.
+    static func moment(_ date: Date, calendar: Calendar = .current) -> String {
+        calendar.isDateInToday(date)
+            ? date.formatted(date: .omitted, time: .shortened)
+            : date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+    }
+
     static func size(_ size: Size) -> String {
         let isLarge = size.value >= 1000
         let unit = switch size.unit {
