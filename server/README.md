@@ -44,18 +44,21 @@ The commands need the same settings as the server. To keep those in a file, put 
 
 ### In a tailnet, for trying things out
 
-`compose.yaml` keeps a server running that only this machine and the tailnet reach. Tailscale provides HTTPS, which passkeys need:
+`compose.yaml` keeps a server running that only your tailnet reaches, at `https://tinkeeper.<tailnet>.ts.net`. A second container joins the tailnet under that name and provides HTTPS, which passkeys need. MagicDNS and HTTPS certificates have to be on in the [admin console](https://login.tailscale.com/admin/dns).
 
-    tailscale serve --bg --https=8444 http://127.0.0.1:8377
+Put the address into `server/.env`, let the server into the tailnet with the link that the first command prints, start it, and make the first administrator:
 
-Put the address into `server/.env`, start it, and make the first administrator:
+    TINKEEPER_PUBLIC_URL=https://tinkeeper.<tailnet>.ts.net
 
-    TINKEEPER_PUBLIC_URL=https://<machine>.<tailnet>.ts.net:8444
-
+    just join-tailnet
     just up
     cd server && docker compose exec tinkeeper tinkeeper setup
 
-It starts again by itself together with Docker. `just up` also updates it to the current code, and `docker compose down -v` deletes it with its data. Do not use `tailscale funnel` for it: that opens the whole port to the internet, and a container can reach the home network and the tailnet like its host.
+If the tailnet already has a `tinkeeper`, the new one is called `tinkeeper-1`, and the address has to say so. The admin console shows the name. Turn off key expiry for it there, or it has to join again after some months.
+
+The server starts again by itself together with Docker. `just up` also updates it to the current code. `docker compose down -v` deletes it with its data and its place in the tailnet.
+
+Do not open it with Tailscale Funnel: a container can reach the home network and the tailnet like its host.
 
 ### On the internet
 

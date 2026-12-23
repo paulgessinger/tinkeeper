@@ -12,7 +12,7 @@ The server can be put on the public internet, but has not been yet. `docs/plans/
 
     just serve          # server with the development login, http://localhost:8377
     just serve-env      # server with the settings in server/.env
-    just up             # the same in Docker, stays up; server/README.md has the setup
+    just up             # the same in Docker, stays up, in the tailnet; server/README.md has the setup
     just demo           # fill an empty database with the stock from the mockups
     just check-server   # format, lint, type-check, test
     just test-ios       # generate the project, build, test

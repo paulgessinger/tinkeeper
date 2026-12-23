@@ -20,6 +20,12 @@ serve-env *args:
 up:
   docker compose up -d --build
 
+# Print a link that lets the server into your tailnet, and wait until it was opened. Only needed once.
+[working-directory: 'server']
+join-tailnet:
+  docker compose stop tailscale
+  docker compose run --rm --no-deps tailscale sh -c 'tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale --socket=/tmp/tailscaled.sock 2>/dev/null & sleep 3; tailscale --socket=/tmp/tailscaled.sock up --hostname=tinkeeper'
+
 # Fill an empty database with the stock from the mockups.
 [working-directory: 'server']
 demo:
