@@ -83,6 +83,7 @@ def test_create_product(db: Connection) -> None:
     product = create_product(db, HOUSEHOLD_ID, request(uuid4(), code=f"0{CODE}"))
     assert product.info == ProductInfo(name="Mine", brand="Ferrero")
     assert product.edited_fields == ["name"]
+    assert product.looked_up == ProductInfo(name="Theirs", brand="Ferrero")
     assert product.barcodes == [Barcode(code=CODE, items_per_scan=6)]
     assert (product.parent.id, product.count) == (EGGS, 0)
 
@@ -90,6 +91,7 @@ def test_create_product(db: Connection) -> None:
 def test_name_falls_back_to_parent(db: Connection) -> None:
     product = create_product(db, HOUSEHOLD_ID, request(uuid4(), code=None, name=None))
     assert (product.info.name, product.display_name) == (None, "Eggs")
+    assert product.looked_up is None
 
 
 def test_create_product_again(db: Connection) -> None:

@@ -3,7 +3,6 @@ import SwiftUI
 /// One line of a form: what it is, then its value. Looks the same in a ``FormSheet`` and in a ``FieldList``.
 struct FieldRow<Content: View>: View {
     let title: String
-    var isChanged = false
     @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -17,9 +16,6 @@ struct FieldRow<Content: View>: View {
             content
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.ink)
-            if isChanged {
-                Text("Changed").font(.footnote).foregroundStyle(Theme.secondary).fixedSize()
-            }
         }
     }
 }
@@ -43,10 +39,9 @@ struct ProductFields: View {
     @Binding var details: ProductDetails
     let productId: UUID
     var namePrompt = "Add name"
-    /// Marks what the user has changed.
-    var original: ProductInfo?
-    /// Fields that cannot be changed now.
-    var locked: Set<ProductField> = []
+    /// Offered where the user has something else.
+    var lookedUp: ProductInfo?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         row(.name, "Name") {
@@ -74,10 +69,36 @@ struct ProductFields: View {
     private func row(
         _ field: ProductField, _ title: String, @ViewBuilder content: () -> some View
     ) -> some View {
-        FieldRow(title: title, isChanged: original.map { !details.isSame(field, as: $0) } ?? false) {
-            HStack(spacing: 8, content: content)
+        VStack(alignment: .leading, spacing: 0) {
+            FieldRow(title: title) { HStack(spacing: 8, content: content) }
+            if let lookedUp, let text = text(field, of: lookedUp), !details.isSame(field, as: lookedUp) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Open Food Facts: \(text)")
+                        .foregroundStyle(Theme.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Use") { details.use(field, from: lookedUp) }
+                        .buttonStyle(.borderless)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Theme.tint)
+                        .frame(minWidth: 44, minHeight: 36, alignment: .trailing)
+                        .contentShape(.rect)
+                        .accessibilityLabel("Use “\(text)” from Open Food Facts")
+                }
+                .font(.footnote)
+                // Below the value
+                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 82)
+            }
         }
-        .disabled(locked.contains(field))
+    }
+
+    private func text(_ field: ProductField, of info: ProductInfo) -> String? {
+        switch field {
+        case .name: info.name
+        case .brand: info.brand
+        case .size: info.size.map(StockText.size)
+        case .shape: info.shape.map { ScanText.name(of: $0) }
+        case .categories, .picture: nil
+        }
     }
 }
 
@@ -228,6 +249,6 @@ private struct ShapeChooser: View {
 #Preview {
     @Previewable @State var details = ProductDetails(ProductInfo(name: "Peeled tomatoes", shape: .tin))
     let id = UUID()
-    Form { ProductFields(details: $details, productId: id, original: ProductInfo(name: "Tomatoes")) }
+    Form { ProductFields(details: $details, productId: id, lookedUp: ProductInfo(name: "Tomatoes")) }
 }
 #endif

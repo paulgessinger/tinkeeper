@@ -21,7 +21,7 @@ struct ProductEditor: View {
         FormSheet(title: "Edit product", saveTitle: "Save", canSave: draft.canSave, save: save) {
             Section {
                 ProductFields(
-                    details: $draft.details, productId: product.id, namePrompt: draft.parent.name, locked: draft.resets)
+                    details: $draft.details, productId: product.id, namePrompt: draft.parent.name, lookedUp: draft.lookedUp)
             } footer: {
                 Text("Without a name it is shown as “\(draft.parent.name)”.")
             }
@@ -43,21 +43,6 @@ struct ProductEditor: View {
             } footer: {
                 if draft.movesToAnotherParent {
                     Text("The product moves there from “\(product.parent.name)”, with its stock and history.")
-                }
-            }
-            if !draft.editedFields.isEmpty {
-                Section {
-                    ForEach(ProductDraft.editableFields.filter(draft.editedFields.contains), id: \.self) { field in
-                        Toggle(field.rawValue.capitalized, isOn: Binding {
-                            draft.resets.contains(field)
-                        } set: { _ in
-                            draft.toggleReset(field)
-                        })
-                    }
-                } header: {
-                    Text("Go back to the product database")
-                } footer: {
-                    Text("These were changed by hand. What is switched on is replaced by what the database says, or left empty if it says nothing.")
                 }
             }
         }

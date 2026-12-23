@@ -342,13 +342,23 @@ private func event(
         #expect(!draft.isChanged)
     }
 
-    @Test func resetWinsOverEdit() throws {
-        var draft = try ProductDraft(product())
+    @Test func backToTheDatabase() throws {
+        let product = try product()
+        let lookedUp = try #require(product.lookedUp)
+        var draft = ProductDraft(product)
         draft.details.name = "Something else"
-        draft.toggleReset(.name)
+        #expect(draft.update == ProductUpdate(edits: ProductInfo(name: "Something else")))
+        draft.details.use(.name, from: lookedUp)
+        #expect(draft.details.name == "Pelati interi")
         #expect(draft.update == ProductUpdate(reset: [.name]))
-        draft.toggleReset(.name)
-        #expect(draft.update.edits.name == "Something else")
+    }
+
+    @Test func emptyWithoutADatabaseEntry() throws {
+        var product = try product()
+        product.lookedUp = nil
+        var draft = ProductDraft(product)
+        draft.details.brand = " "
+        #expect(draft.update == ProductUpdate(reset: [.brand]), "May still be filled in by the database later")
     }
 
     @Test func untouchedSizeKeepsItsPrecision() throws {
