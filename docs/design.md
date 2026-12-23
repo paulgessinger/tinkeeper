@@ -139,7 +139,7 @@ Every source delivers the same normalised record, `ProductInfo`, in which every 
 - **Lookups with the API** are limited to 15 a minute for the whole server, and one household gets at most 10 of them.
 - **Open Food Facts is credited**, with its licence, at the bottom of the web pages and in the settings of the apps.
 - **Open Food Facts records** are stored with their original values and never edited, so they can be converted again if `ProductInfo` changes.
-- **Local edits** therefore survive every refresh, and any field can be reset. A product missing upstream simply has a local record only. They belong to one household, and are never sent to Open Food Facts.
+- **Local edits** therefore survive every refresh, and any field can be reset. In the forms, a field that differs from Open Food Facts shows its value below, with a button to use it. A product missing upstream simply has a local record only. They belong to one household, and are never sent to Open Food Facts.
 
 `ProductInfo` is our own structure, not a copy of the Open Food Facts one, which has many overlapping, language-specific and free-text fields.
 
@@ -313,7 +313,7 @@ Still proposed: rules that have to give the same result everywhere (picking a dr
 ### In progress
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
 
 ### Requested
 

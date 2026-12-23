@@ -131,7 +131,7 @@ struct SortEntryView: View {
     @ViewBuilder private var details: some View {
         if showsFields {
             FieldList {
-                ProductFields(details: $entry.details, productId: entry.newProductId, original: entry.info)
+                ProductFields(details: $entry.details, productId: entry.newProductId, lookedUp: entry.info)
             }
         } else if !entry.isProductFixed, entry.attachTo == nil {
             Button(.sortDetails) { editsDetails = true }

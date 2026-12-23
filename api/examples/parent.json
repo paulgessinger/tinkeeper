@@ -56,6 +56,17 @@
         "size",
         "shape"
       ],
+      "looked_up": {
+        "name": "Pelati interi",
+        "brand": "Mutti",
+        "size": {
+          "value": 400.0,
+          "unit": "g"
+        },
+        "categories": null,
+        "shape": "tin",
+        "picture": null
+      },
       "barcodes": [
         {
           "code": "4000000000044",
@@ -104,6 +115,7 @@
         "size",
         "shape"
       ],
+      "looked_up": null,
       "barcodes": [
         {
           "code": "4000000000051",

@@ -125,6 +125,7 @@ def get_products(
                 info=info,
                 display_name=info.name or parent.name,
                 edited_fields=[field for field in ProductField if field in edits],
+                looked_up=source,
                 barcodes=codes,
                 count=sum(lot.count for lot in lots_of[product_id]),
                 lots=lots_of[product_id],

@@ -125,6 +125,8 @@ nonisolated struct Product: Codable, Hashable, Identifiable {
     var info: ProductInfo
     var displayName: String
     var editedFields: [ProductField]
+    /// What the product database says, without local edits.
+    var lookedUp: ProductInfo?
     var barcodes: [Barcode]
     var count: Int
     var lots: [Lot]

@@ -24,26 +24,19 @@ nonisolated struct ProductDraft: Equatable {
 
     var details: ProductDetails
     var parent: Parent
-    /// Fields to go back to what was looked up. Later changes to them do not count.
-    private(set) var resets: Set<ProductField> = []
-
     private let original: ProductInfo
     private let originalParentId: UUID
-    /// The user's own values, which can be reset.
-    let editedFields: Set<ProductField>
-
-    static let editableFields: [ProductField] = [.name, .brand, .size, .shape]
+    /// Those with the user's own values.
+    private let editedFields: Set<ProductField>
+    let lookedUp: ProductInfo?
 
     init(_ product: Product) {
         original = product.info
-        editedFields = Set(product.editedFields).intersection(Self.editableFields)
+        editedFields = Set(product.editedFields)
+        lookedUp = product.lookedUp
         details = ProductDetails(product.info)
         parent = .existing(product.parent)
         originalParentId = product.parent.id
-    }
-
-    mutating func toggleReset(_ field: ProductField) {
-        if resets.remove(field) == nil { resets.insert(field) }
     }
 
     /// Only what was changed, so that everything else keeps following its source.
@@ -52,24 +45,26 @@ nonisolated struct ProductDraft: Equatable {
         func change<T: Equatable>(
             _ field: ProductField, _ path: WritableKeyPath<ProductInfo, T?>, to value: T?
         ) {
-            if resets.contains(field) {
+            guard !details.isSame(field, as: original) else { return }
+            if editedFields.contains(field), details.isSame(field, as: lookedUp ?? ProductInfo()) {
+                // Follows the database again, also when that changes.
                 update.reset.append(field)
             } else if let value {
-                if value != original[keyPath: path] { update.edits[keyPath: path] = value }
-            } else if original[keyPath: path] != nil {
+                update.edits[keyPath: path] = value
+            } else {
                 update.clear.append(field)
             }
         }
         change(.name, \.name, to: Self.text(details.name))
         change(.brand, \.brand, to: Self.text(details.brand))
-        change(.size, \.size, to: details.hasSameSize(as: original) ? original.size : details.parsedSize)
+        change(.size, \.size, to: details.parsedSize)
         change(.shape, \.shape, to: details.shape)
         return update
     }
 
     var movesToAnotherParent: Bool { parent.id != originalParentId }
     var isChanged: Bool { update != ProductUpdate() }
-    var canSave: Bool { isChanged && (resets.contains(.size) || !details.hasInvalidSize) }
+    var canSave: Bool { isChanged && !details.hasInvalidSize }
 
     private static func text(_ text: String) -> String? {
         text.trimmed.isEmpty ? nil : text.trimmed

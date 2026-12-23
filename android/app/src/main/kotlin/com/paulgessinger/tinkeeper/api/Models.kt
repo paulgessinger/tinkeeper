@@ -142,6 +142,8 @@ data class Product(
     val info: ProductInfo,
     val displayName: String,
     val editedFields: List<ProductField>,
+    /** What the product database says, without local edits. */
+    val lookedUp: ProductInfo? = null,
     val barcodes: List<Barcode>,
     val count: Int,
     val lots: List<Lot>,

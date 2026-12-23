@@ -256,6 +256,7 @@ class Product(Response):
     info: ProductInfo = Field(description="Merged from all sources")
     display_name: str = Field(description="Falls back to the name of the parent product")
     edited_fields: list[ProductField] = Field(description="Fields with a local edit")
+    looked_up: ProductInfo | None = Field(description="What the sources say, without local edits")
     barcodes: list[Barcode]
     count: int
     lots: list[Lot] = Field(description="Not empty lots, earliest expiry date first, none last")

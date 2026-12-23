@@ -2142,6 +2142,17 @@
             "title": "Edited Fields",
             "description": "Fields with a local edit"
           },
+          "looked_up": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the sources say, without local edits"
+          },
           "barcodes": {
             "items": {
               "$ref": "#/components/schemas/Barcode"
@@ -2169,6 +2180,7 @@
           "info",
           "display_name",
           "edited_fields",
+          "looked_up",
           "barcodes",
           "count",
           "lots"

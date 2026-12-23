@@ -21,7 +21,7 @@ struct ProductEditor: View {
         FormSheet(title: .productEdit, saveTitle: .commonSave, canSave: draft.canSave, save: save) {
             Section {
                 ProductFields(
-                    details: $draft.details, productId: product.id, namePrompt: draft.parent.name, locked: draft.resets)
+                    details: $draft.details, productId: product.id, namePrompt: draft.parent.name, lookedUp: draft.lookedUp)
             } footer: {
                 Text(.productNameHint(parent: draft.parent.name))
             }
@@ -43,21 +43,6 @@ struct ProductEditor: View {
             } footer: {
                 if draft.movesToAnotherParent {
                     Text(.productParentMoves(parent: product.parent.name))
-                }
-            }
-            if !draft.editedFields.isEmpty {
-                Section {
-                    ForEach(ProductDraft.editableFields.filter(draft.editedFields.contains), id: \.self) { field in
-                        Toggle(field.title, isOn: Binding {
-                            draft.resets.contains(field)
-                        } set: { _ in
-                            draft.toggleReset(field)
-                        })
-                    }
-                } header: {
-                    Text(.productReset)
-                } footer: {
-                    Text(.productResetHint)
                 }
             }
         }

@@ -51,6 +51,18 @@ nonisolated struct ProductDetails: Equatable {
         return size.trimmed == shown.size && (unit == shown.unit || size.trimmed.isEmpty)
     }
 
+    /// Takes over what the product database says.
+    mutating func use(_ field: ProductField, from info: ProductInfo) {
+        let shown = Self(info)
+        switch field {
+        case .name: name = shown.name
+        case .brand: brand = shown.brand
+        case .size: (size, unit) = (shown.size, shown.unit)
+        case .shape: shape = shown.shape
+        case .categories, .picture: break
+        }
+    }
+
     /// Whether a field still says what it said before.
     func isSame(_ field: ProductField, as info: ProductInfo) -> Bool {
         switch field {

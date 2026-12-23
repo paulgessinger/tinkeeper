@@ -994,24 +994,6 @@
         }
       }
     },
-    "field_changed" : {
-      "comment" : "Marks a field that the user has changed.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geändert"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Changed"
-          }
-        }
-      }
-    },
     "field_count" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1131,6 +1113,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "None"
+          }
+        }
+      }
+    },
+    "field_looked_up" : {
+      "comment" : "Below a field in which the user has something else.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Food Facts: %1$(value)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Food Facts: %1$(value)@"
+          }
+        }
+      }
+    },
+    "field_looked_up_use" : {
+      "comment" : "Takes over the value of Open Food Facts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übernehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use"
+          }
+        }
+      }
+    },
+    "field_looked_up_use_label" : {
+      "comment" : "VoiceOver",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$(value)@“ von Open Food Facts übernehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “%1$(value)@” from Open Food Facts"
           }
         }
       }
@@ -2605,41 +2641,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "New"
-          }
-        }
-      }
-    },
-    "product_reset" : {
-      "comment" : "Above switches for single fields.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zurück zur Produktdatenbank"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Go back to the product database"
-          }
-        }
-      }
-    },
-    "product_reset_hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das wurde von Hand geändert. Was eingeschaltet ist, wird durch die Angabe aus der Datenbank ersetzt, oder bleibt leer, wenn dort nichts steht."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "These were changed by hand. What is switched on is replaced by what the database says, or left empty if it says nothing."
           }
         }
       }
