@@ -96,6 +96,15 @@ def test_use_soon(client: TestClient, db: Connection, days: int, shown: bool) ->
     assert (str(lot_id) in [lot["lot_id"] for lot in use_soon]) is shown
 
 
+def test_use_soon_has_the_weight(client: TestClient, db: Connection) -> None:
+    lot_id = demo_id("lot 6 0")
+    with transaction(db):
+        db.execute(update(lots).where(lots.c.id == lot_id).values(expires_on=TODAY, weight=480))
+    use_soon = client.get("/api/v1/stock").json()["use_soon"]
+    assert [lot["weight"] for lot in use_soon if lot["lot_id"] == str(lot_id)] == [480]
+    assert {lot["weight"] for lot in use_soon if lot["lot_id"] != str(lot_id)} == {None}
+
+
 def test_empty_parents(client: TestClient, db: Connection) -> None:
     with transaction(db):
         db.execute(update(lots).values(count=0))

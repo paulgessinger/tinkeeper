@@ -550,6 +550,12 @@ private struct UseSoonShelf: View {
                 .multilineTextAlignment(.leading)
                 .padding(.top, 4)
                 .padding(.trailing, 10)
+            if let weight = lot.weight {
+                Text(verbatim: StockText.weight(weight, count: lot.count))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
+                    .padding(.trailing, 10)
+            }
         }
         .frame(width: itemWidth, alignment: .leading)
         .contentShape(.rect)

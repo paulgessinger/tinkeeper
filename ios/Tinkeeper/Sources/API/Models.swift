@@ -177,6 +177,8 @@ nonisolated struct ExpiringLot: Codable, Hashable, Identifiable {
     var parent: ParentRef
     var shape: PackageShape
     var expiresOn: LocalDate
+    /// Of one item, in grams.
+    var weight: Int?
     var count: Int
 
     var id: UUID { lotId }
@@ -283,6 +285,8 @@ nonisolated struct StockEvent: Codable, Hashable, Identifiable {
     let productId: UUID
     let productName: String
     let parent: ParentRef
+    /// Then there is no page to open.
+    var parentDeleted = false
     let delta: Int
     /// Only for a move and for undoing one.
     var moved: Moved?

@@ -122,6 +122,7 @@ def get_stock(db: Connection, household_id: UUID) -> Stock:
             parent=product.parent,
             shape=_shape(product),
             expires_on=lot.expires_on,
+            weight=lot.weight,
             count=lot.count,
         )
         for _, children in shelves

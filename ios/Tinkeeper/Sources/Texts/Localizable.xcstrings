@@ -562,13 +562,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Davon ist schon etwas weg, deshalb lässt sich das nicht rückgängig machen."
+            "value" : "Das lässt sich nicht mehr rückgängig machen, weil etwas davon schon weg ist."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some of these items are gone already, so this cannot be undone."
+            "value" : "This cannot be undone any more, because some of it is gone already."
           }
         }
       }
@@ -707,6 +707,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You are signed out."
+          }
+        }
+      }
+    },
+    "error_still_in_stock" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Davon ist noch etwas zu Hause. Entnimm es zuerst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some of it is still at home. Take it out first."
           }
         }
       }

@@ -24,7 +24,7 @@
     <li><a href="/parents/{{ lot.parent.id }}">
       <span class="stand">{{ package(drawing, 1.4) }}</span>
       <span class="under"><time class="tag" datetime="{{ lot.expires_on }}">{% if lot.expires_on < today %}Expired {{ lot.expires_on.day }} {{ lot.expires_on.strftime("%b") }}{% else %}{{ lot.expires_on|day }}{% endif %}</time>
-      <span class="name">{{ lot.parent.name }}{% if lot.count > 1 %} <span class="secondary">({{ lot.count }})</span>{% endif %}</span></span>
+      <span class="name">{{ lot.parent.name }}{% if lot.count > 1 %} <span class="secondary">({{ lot.count }})</span>{% endif %}{% if lot.weight %} <span class="secondary">{{ lot.weight|weight }}{% if lot.count > 1 %} each{% endif %}</span>{% endif %}</span></span>
     </a></li>
     {% endfor %}
   </ul>

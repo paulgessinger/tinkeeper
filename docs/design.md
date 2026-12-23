@@ -400,7 +400,8 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 | Parent product | Produkttyp | "Neuer Produkttyp". Decided |
 | (Child) product | Produkt | |
 | Part of … | Gehört zu … | |
-| Item | Artikel | "Stück" as the unit of a minimum |
+| Item | Artikel | |
+| Piece (in a package) | Stück | Also as the unit of a minimum |
 | Stock | Vorrat | Not "Bestand", which sounds like a warehouse. Decided |
 | At home | Zu Hause | |
 | Put in | Einräumen | |

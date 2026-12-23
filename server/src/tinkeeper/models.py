@@ -338,6 +338,7 @@ class ExpiringLot(Response):
     parent: ParentRef
     shape: PackageShape
     expires_on: date
+    weight: int | None = Field(description="Of one item, in grams. None if it was not weighed")
     count: int
 
 

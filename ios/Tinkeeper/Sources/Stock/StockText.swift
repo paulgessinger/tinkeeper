@@ -68,9 +68,10 @@ nonisolated enum StockText {
 
     static func label(for lot: ExpiringLot, today: LocalDate = LocalDate(.now)) -> String {
         let date = lot.expiresOn.date.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        return String(localized: lot.expiresOn < today
+        let text = String(localized: lot.expiresOn < today
             ? .stockExpiredOn(parent: lot.parent.name, count: lot.count, date: date)
             : .stockUseBy(parent: lot.parent.name, count: lot.count, date: date))
+        return [text, lot.weight.map { weight($0, count: lot.count) }].compactMap(\.self).joined(separator: ", ")
     }
 
     /// Why a minimum that is an amount may look lower than it should.

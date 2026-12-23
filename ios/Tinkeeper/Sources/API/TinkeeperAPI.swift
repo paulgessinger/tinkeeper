@@ -59,6 +59,7 @@ nonisolated enum APIError: LocalizedError, Equatable {
         case "not_admin": .errorNotAdmin
         case "not_found": .errorNotFound
         case "not_enough_stock": .errorNotEnoughStock
+        case "still_in_stock": .errorStillInStock
         case "already_undone": .errorAlreadyUndone
         case "cannot_undo": .errorCannotUndo
         case "name_taken": .errorNameTaken

@@ -1526,6 +1526,18 @@
             "format": "date",
             "title": "Expires On"
           },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight",
+            "description": "Of one item, in grams. None if it was not weighed"
+          },
           "count": {
             "type": "integer",
             "title": "Count"
@@ -1538,6 +1550,7 @@
           "parent",
           "shape",
           "expires_on",
+          "weight",
           "count"
         ],
         "title": "ExpiringLot"
