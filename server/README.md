@@ -40,9 +40,26 @@ The commands need the same settings as the server. To keep those in a file, put 
 
 ## Docker
 
-`deploy/tailscale` has a complete setup with its own node in a tailnet, which can also be opened to the internet. For another HTTPS proxy, see below.
+`docker build -t tinkeeper server` makes the image. It runs as a normal user (uid 10001) and keeps everything in `/data`.
 
-`docker build -t tinkeeper server` makes the image. It runs as a normal user (uid 10001) and keeps everything in `/data`. An example for Docker Compose, with an HTTPS proxy in another container:
+### In a tailnet, for trying things out
+
+`compose.yaml` keeps a server running that only this machine and the tailnet reach. Tailscale provides HTTPS, which passkeys need:
+
+    tailscale serve --bg --https=8444 http://127.0.0.1:8377
+
+Put the address into `server/.env`, start it, and make the first administrator:
+
+    TINKEEPER_PUBLIC_URL=https://<machine>.<tailnet>.ts.net:8444
+
+    just up
+    cd server && docker compose exec tinkeeper tinkeeper setup
+
+It starts again by itself together with Docker. `just up` also updates it to the current code, and `docker compose down -v` deletes it with its data. Do not use `tailscale funnel` for it: that opens the whole port to the internet, and a container can reach the home network and the tailnet like its host.
+
+### On the internet
+
+An example for Docker Compose, with an HTTPS proxy in another container:
 
     services:
       tinkeeper:

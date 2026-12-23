@@ -118,7 +118,6 @@ A product without a name of its own is shown with its parent's name. Such a prod
     android/  Kotlin app with Jetpack Compose
     api/      API description generated from the server, and example responses
     brand/    icon, web icons and package drawings
-    deploy/   ways to run the server
     docs/     design notes, plans and mockups
 
 FastAPI with Pydantic, and SQLite through SQLAlchemy Core, without its ORM. Alembic handles changes to the database layout: they are applied when the server starts, after a backup, and a server refuses a database made by a newer version. PostgreSQL is not supported, but may be later, so nothing should depend on SQLite where it can be avoided. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import runs as a separate process that ends when it is done.
@@ -275,8 +274,7 @@ Plain HTML from the server, no JavaScript build. Only the pages that use passkey
 - Signing in, invites and the code exchange are limited to 30 attempts a minute for one address.
 - Requests are limited to 32 kB, 15 seconds, and 100 at the same time, because the memory is limited. One customer can have 10 unfinished ones.
 - Requests for other host names are refused, and the server does not describe its API.
-- The server cannot reach the home network or the tailnet, so that a break-in does not spread. A proxy lets it reach Open Food Facts, which includes a region of Amazon S3, so this does not keep data in.
-- `deploy/tailscale` runs it with its own Tailscale node, at first only for the tailnet. It can be opened with Tailscale Funnel. That is for trying it out: passkeys are bound to that address and do not move to a domain of its own.
+- The server should not be able to reach the home network or the tailnet, so that a break-in does not spread.
 - The database is backed up every night to another machine. Restoring is tried before anyone is invited.
 - Deleting a household removes all its data. Backups expire after 14 days.
 - The Docker image runs as a normal user, with a read-only file system and one volume.

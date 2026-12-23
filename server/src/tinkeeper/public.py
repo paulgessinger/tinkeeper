@@ -26,6 +26,8 @@ class PublicAddress:
         address = urlsplit(settings.public_url or "")
         self._host = address.netloc if address.netloc and not settings.dev_login else None
         self._is_https = address.scheme == "https"
+        # Browsers apply it to all ports of a host, so not if there may be other servers.
+        self._only_https = self._is_https and address.port is None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -38,7 +40,7 @@ class PublicAddress:
                 headers["X-Content-Type-Options"] = "nosniff"
                 # Not no-referrer: browsers would then send "Origin: null" with forms.
                 headers["Referrer-Policy"] = "same-origin"
-                if self._is_https:
+                if self._only_https:
                     headers["Strict-Transport-Security"] = "max-age=31536000"
             await send(message)
 

@@ -77,6 +77,15 @@ def test_headers(public: FastAPI, client: TestClient) -> None:
     assert "strict-transport-security" not in client.get("/login").headers
 
 
+def test_other_servers_of_the_host_may_use_http(tmp_path: Path) -> None:
+    address = f"{ORIGIN}:8444"
+    app = create_app(Settings(data_dir=tmp_path, public_url=address))
+    with TestClient(app, base_url=address) as browser:
+        response = browser.get("/login")
+        assert response.status_code == 200
+        assert "strict-transport-security" not in response.headers
+
+
 def test_no_description_of_the_api(client: TestClient) -> None:
     for path in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(path).status_code == 404

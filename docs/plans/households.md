@@ -137,7 +137,7 @@ The local copy of Open Food Facts exists by now and is shared as it is, so the A
 - **Deleting a household** removes all its rows, users and sessions. Backups expire after a fixed time.
 - **Review** of steps 1 to 4 for security before the first invite.
 
-The server goes to `tundra` through the ansible repository, which needs the owner's approval at the laptop.
+Where it runs is open: on `tundra` at home, through the ansible repository, or on the rented server `harbinger` with Dokku, like Parton. Until then it runs on the Mac for the tailnet only, see `server/README.md`.
 
 **The domain has to be final before anyone is invited.** Passkeys are bound to it and do not survive a change. Passkeys made on the Tailscale address during development have to be made again.
 

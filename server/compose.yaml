@@ -1,0 +1,27 @@
+# The server for trying things out: on this machine and, through `tailscale serve`, in the
+# tailnet. Not for the internet. README.md explains how to use it.
+name: tinkeeper
+
+services:
+  tinkeeper:
+    image: tinkeeper
+    build: .
+    restart: unless-stopped
+    environment:
+      TINKEEPER_PUBLIC_URL: ${TINKEEPER_PUBLIC_URL:?set it in server/.env, see README.md}
+      TZ: ${TZ:-Europe/Zurich}
+      # Only this machine reaches the port below, so whatever it says about visitors is right.
+      FORWARDED_ALLOW_IPS: "*"
+    ports: ["127.0.0.1:8377:8377"]
+    volumes: [data:/data]
+    mem_limit: 512m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+
+volumes:
+  data:

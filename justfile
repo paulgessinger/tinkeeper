@@ -15,6 +15,11 @@ serve *args:
 serve-env *args:
   uv run --env-file .env tinkeeper serve {{args}}
 
+# Build and start the server in Docker with the settings in server/.env. It stays up until `docker compose down`.
+[working-directory: 'server']
+up:
+  docker compose up -d --build
+
 # Fill an empty database with the stock from the mockups.
 [working-directory: 'server']
 demo:
