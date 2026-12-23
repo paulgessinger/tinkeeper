@@ -51,8 +51,8 @@ Know what food is at home. Track individual items, and total them by what they a
 - **Household**: the people who share one stock, and everything that belongs to it.
 - **Parent product**: what something is, such as "Canned tomatoes". It holds the minimum count, the default location and whether to ask for an expiry date. It never has a barcode or stock of its own; its total is the sum of its child products.
 - **Child product**: one specific thing you can buy, such as "Mutti Peeled tomatoes 400 g". It has a brand, name, size, photo and one or more barcodes. "Product" on its own means a child product.
-- **Lot**: a number of identical items. Product, count, location, optional expiry date.
-- **Event**: a change to stock (add, use, discard, move, new expiry date, correct), with who and when.
+- **Lot**: a number of identical items. Product, count, location, optional expiry date, optional weight of one item.
+- **Event**: a change to stock (add, use, discard, move, new expiry date, new weight, correct), with who and when.
 
 Parent and child products are separate tables, unlike in Grocy, where both are rows in one table and a parent can also hold stock itself.
 
@@ -74,7 +74,7 @@ For a one-off product, the parent starts as a copy: the app creates one with the
 | The copied name is too specific once a second brand arrives ("Nutella") | When a second product joins, the app offers to rename the parent ("Hazelnut spread") |
 | The same parent exists twice under different names | Parents can be merged, see below. Parent names are unique within a household, ignoring case, so an exact repeat leads to the existing one |
 | Unknown products are scanned but not sorted out yet | They wait in an inbox on the server, with count, location and date, and are not part of the stock. Home shows how many are waiting |
-| Food without a barcode or brand (homemade jam, bread) | A product may have no brand and no barcode. It is shown with its parent's name |
+| Food without a barcode or brand (homemade jam, bread, loose apples) | A product may have no brand and no barcode. It is shown with its parent's name. See "Adding without a barcode" |
 | A multipack has its own barcode (6 x 1 l milk) | Each barcode stores how many items one scan stands for, normally 1 |
 | Different sizes under one parent (400 g and 800 g tins) | The total counts items. Where all sizes are known, the parent also shows the total amount ("7, 3.6 kg"). The minimum can be set either way, see below |
 | One-off parents pile up after the item is used | Parents with no stock and no minimum are hidden on Home but still found by search |
@@ -87,6 +87,41 @@ Each parent product has at most one minimum, either as a number of items ("4 ite
 With an amount, only products with a known size of the same kind (weight or volume) can be counted. When one is added without a size, the app asks for it. Items that cannot be counted are left out of the comparison, and the parent's page says so.
 
 Missing items are drawn as outlines. For an amount, that is as many of the last product as it takes to reach the minimum.
+
+A minimum can also be a number of pieces ("12 pieces"), see below.
+
+### Adding without a barcode (decided)
+
+For loose food, and for what carries a shop's own barcode. It searches before it creates anything, so it also works for buying the same again:
+
+- A field for the name lists the parent products that match. Choosing one opens the form for putting it in, with its products.
+- "New product: Cherries" below them opens the form for a new product without a barcode, with that name for its parent product. It is always offered, unless a parent product has exactly this name.
+- It opens from a button in the scanner, from "Add by hand" after scanning a shop's own barcode, and from the search on the home screen, which offers the new product when it finds nothing with exactly this name.
+- On a parent product's page, the + also offers "New product…": by scanning it, or without a barcode, with the parent product already chosen. That is also what the + does while there is no product yet.
+
+### Weight of single items (decided)
+
+What is weighed in the shop has another weight every time, so the weight belongs to the item and not to the product: bags of cherries with 500 g and 480 g are two lots of one product.
+
+- A setting of the parent product, "Ask for weight", next to the one for expiry dates, shows a field for the weight when something is put in. It is not shown for products that have a size, whose items are all the same.
+- The weight can always be left empty. The item then counts as an item, but not towards a minimum in grams, and the page says so like for products without a size.
+- Weights are whole grams. Volumes are not measured this way.
+- The weight is shown wherever the item is: on the parent's page, in the list for choosing which one to take, and in the history. Items are taken out whole.
+- "Change weight…" in the menu next to an item corrects it, also when part of it is gone. It works like a new expiry date and can be undone. A weight can also be added or removed.
+- If the parent product asks for weights, the scanner puts things in without one, like without a date, and offers to add it in the line of the scan.
+
+### Pieces in a package (decided)
+
+"Always 12 eggs", whether that is one box of 12 or two of 6. Pieces are a third kind of size, next to weight and volume: a box of eggs holds "6 pieces".
+
+- They follow the rules for amounts, also in the minimum. Products without a known number are left out, and the page says so.
+- Boxes are put in and taken out whole. A box with one egg left still counts as 6.
+- The unit has no name of its own, it is always "pieces" ("Stück").
+- Open Food Facts rarely has the number. It is used if the quantity says it clearly ("10 Stück", "6 eggs") and there is no weight or volume.
+
+### Amounts on the home screen (decided)
+
+The large number always counts items, as the drawings do. If the parent product asks for weights, or the sizes are pieces, the line below the name also shows the total ("Fridge, 980 g", "Pantry, 18 pieces"), as long as it is known for all items.
 
 ### Merging parent products (proposed)
 
@@ -178,7 +213,7 @@ The user takes a photo. The phone suggests the brand, name and parent product. S
 
 ### Special barcodes
 
-Shop-internal barcodes (such as weighed produce) are not globally unique and can contain a price or weight. The app says so and offers to add the item by hand. They are never looked up or remembered.
+Shop-internal barcodes (such as weighed produce) are not globally unique and can contain a price or weight. The app says so and offers to add the item by hand, see "Adding without a barcode". They are never looked up or remembered.
 
 Barcodes of eight digits starting with 2 are treated like all others, although they are meant for use within one shop: Lidl, Aldi, Penny and other chains print them on their own brands, and Open Food Facts knows about 70,000 of them. Two chains can use the same one for different products.
 
@@ -190,7 +225,7 @@ Barcodes of eight digits starting with 2 are treated like all others, although t
   - **Take out**: for cooking. Every scan is taken out without asking for the direction.
 - The mode stays until it is changed or the scanner is closed. It then goes back to Ask, so that a forgotten mode does not cause wrong entries later.
 - Taking out asks which item it is, in every mode, with a list by expiry date and location and the earliest date at the top. If there is only one, or all are identical, there is nothing to choose.
-- Items are moved to another location, or get another expiry date, from the menu next to them on the parent product's page.
+- Items are moved to another location, or get another expiry date or weight, from the menu next to them on the parent product's page.
 - Items can also be taken out without scanning, from the parent product's page. It asks which one in the same way, across all its products.
 - Swiping a row to the left offers Take out and Discard, on the home screen and for each lot on the parent product's page. Both are for one item, and ask which one if there is a choice. Swiping far takes it out. On the home screen, swiping to the right opens the form for putting one in.
 - Items under "Use soon" stand side by side, so holding one opens a menu with the same choices.
@@ -201,12 +236,12 @@ Barcodes of eight digits starting with 2 are treated like all others, although t
 
 Rules for lots and events:
 
-- A lot is unique by product, location and expiry date. Adding more of the same increases its count. An empty lot is kept, so that history and undo can refer to it, but it is not shown.
+- A lot is unique by product, location, expiry date and weight. Adding more of the same increases its count. An empty lot is kept, so that history and undo can refer to it, but it is not shown.
 - An event that would take more than the lot holds is rejected as a whole.
 - Sending an event again returns the event first stored, with the current counts. The same id with different content is an error.
 - An event can be undone once. An undo cannot itself be undone. Undoing the "add" of an item sorted out from the inbox puts it back there. Undoing an "add" is refused if some of those items are already gone.
 - A move is one event that takes items from one lot and puts them into the lot of the same product and date at the other location. It can be some or all of them, and does not change any total. Undoing it is refused if some of the moved items are already gone.
-- Changing the expiry date works like a move, into the lot with the other date at the same location. A date can also be added or removed.
+- Changing the expiry date works like a move, into the lot with the other date at the same location. A date can also be added or removed. The same goes for the weight.
 - Changing the location or date of an item just scanned is an undo followed by a new "add".
 
 ### Expiry dates while scanning
@@ -378,14 +413,8 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 ### In progress
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
-
-### Requested
-
-On hold until there is a proof of concept of the Android app:
-
-- **Adding a new product from its parent's page.** The + there only offers known products. Proposed: a "New product…" row that either opens the scanner or the form without a barcode, with the parent already chosen. The form is also missing for food without any barcode; it only opens after a shop's own barcode was scanned.
-- **Counting what is in a package, such as eggs.** Wanted: "always 12 eggs", whether that is one box of 12 or two of 6. Today a box counts as one item, so a minimum can only be a number of boxes. Proposed: pieces as a third kind of size, next to weight and volume. A product then holds "6 pieces", the parent shows "2 at home, 18 pieces", and a minimum can be "12 pieces". It follows the rules for amounts: products without a known number are left out, and the page says so. Decided: boxes are put in and taken out whole, as partly used items are not tracked. A box with one egg left still counts as 6. Open: whether the unit can have a name ("eggs").
+- **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces are also only in the iPhone app so far. On hold by the owner.
 
 ### Put off
 
