@@ -60,6 +60,10 @@ Parent and child products are separate tables, unlike in Grocy, where both are r
 
 **Rule for choosing a parent:** put two products under the same parent only if you would accept one in place of the other. Lactose-free milk is its own parent if ordinary milk is no substitute, because otherwise ordinary milk would hide that it has run out.
 
+**Shown as such:** nobody knows the term beforehand. Pages say whose parent product something is ("Parent product of 2 products", "Part of Olive oil"), and a button next to it explains the term with an example.
+
+A product can be moved to another parent product, or to a new one, in the form for editing it. Its stock and history move with it. A new one takes over the usual place and the expiry setting, but not the minimum.
+
 For a one-off product, the parent starts as a copy: the app creates one with the product's name. These cases need more than a copy:
 
 | Case | Handling |
@@ -309,7 +313,7 @@ Still proposed: rules that have to give the same result everywhere (picking a dr
 ### In progress
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
 
 ### Requested
 

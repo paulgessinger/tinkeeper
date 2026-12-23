@@ -234,7 +234,7 @@ private struct ScanRowView: View {
         case .lookingUp: return String(localized: .scanLookingUp)
         case .failed: return String(localized: .scanNotStored)
         case .asking:
-            var parts = [row.product?.parent.name ?? String(localized: .scanNewProduct)]
+            var parts = [String(localized: row.product.map { .parentPartOf(parent: $0.parent.name) } ?? .scanNewProduct)]
             if row.scannedItems > 1 { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
             if let date = row.readDate { parts.append(ScanText.date(date)) }
             return parts.joined(separator: ", ")
@@ -248,7 +248,7 @@ private struct ScanRowView: View {
         guard let product = row.product else {
             return String(localized: row.target.count == 0 ? .scanNewGone : .scanNewWaiting)
         }
-        var parts = [product.parent.name]
+        var parts = [String(localized: .parentPartOf(parent: product.parent.name))]
         if row.direction == .takeOut { parts.append(String(localized: .scanTakenOut)) }
         if let total = row.expectedTotal { parts.append(String(localized: .scanNow(count: total))) }
         if !isOpen || row.direction == .takeOut {

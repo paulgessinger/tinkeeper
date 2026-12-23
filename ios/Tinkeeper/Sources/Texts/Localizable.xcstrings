@@ -1900,6 +1900,7 @@
       }
     },
     "parent_edit" : {
+      "comment" : "Title of a form, with little room.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
@@ -1916,19 +1917,125 @@
         }
       }
     },
-    "parent_edit_named" : {
+    "parent_edit_action" : {
+      "comment" : "In a menu.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$(parent)@ bearbeiten"
+            "value" : "Oberprodukt bearbeiten"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Edit %1$(parent)@"
+            "value" : "Edit parent product"
+          }
+        }
+      }
+    },
+    "parent_explain_hint" : {
+      "comment" : "VoiceOver",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erklärt, was ein Oberprodukt ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Explains what a parent product is"
+          }
+        }
+      }
+    },
+    "parent_explain_product" : {
+      "comment" : "Example of a product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mutti Schältomaten, 400 g"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mutti Peeled tomatoes, 400 g"
+          }
+        }
+      }
+    },
+    "parent_explain_product_other" : {
+      "comment" : "Example of a product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cirio Gehackte Tomaten, 400 g"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cirio Chopped tomatoes, 400 g"
+          }
+        }
+      }
+    },
+    "parent_explain_settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mindestmenge, üblicher Ort und ob nach dem Ablaufdatum gefragt wird, stellst du beim Oberprodukt ein. Barcodes gehören zu seinen Produkten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The minimum, the usual place and whether to ask for expiry dates are set for the parent product. Barcodes belong to its products."
+          }
+        }
+      }
+    },
+    "parent_explain_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was ist ein Oberprodukt?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is a parent product?"
+          }
+        }
+      }
+    },
+    "parent_explanation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was es ist, egal von welcher Marke, etwa „Dosentomaten“. Seine Produkte können einander ersetzen und werden zusammen gezählt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What it is, regardless of the brand, such as “Canned tomatoes”. Its products can stand in for each other and are counted together."
           }
         }
       }
@@ -2216,6 +2323,82 @@
         }
       }
     },
+    "parent_of_product" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oberprodukt von „%1$(product)@“"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parent product of “%1$(product)@”"
+          }
+        }
+      }
+    },
+    "parent_of_products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Oberprodukt von %1$(count)lld Produkt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Oberprodukt von %1$(count)lld Produkten"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Parent product of %1$(count)lld product"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Parent product of %1$(count)lld products"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "parent_part_of" : {
+      "comment" : "In a row of facts about a product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehört zu %1$(parent)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of %1$(parent)@"
+          }
+        }
+      }
+    },
     "parent_product" : {
       "comment" : "What something is, such as “Canned tomatoes”. See “Terms” in docs/design.md.",
       "extractionState" : "manual",
@@ -2230,6 +2413,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parent product"
+          }
+        }
+      }
+    },
+    "parent_products_of" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Produkte von „%1$(parent)@“"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Products of “%1$(parent)@”"
           }
         }
       }
@@ -2352,6 +2552,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Without a name it is shown as “%1$(parent)@”."
+          }
+        }
+      }
+    },
+    "product_parent_hint" : {
+      "comment" : "VoiceOver",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wählt ein anderes Oberprodukt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chooses another parent product"
+          }
+        }
+      }
+    },
+    "product_parent_moves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Produkt zieht von „%1$(parent)@“ dorthin um, mit Vorrat und Verlauf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The product moves there from “%1$(parent)@”, with its stock and history."
+          }
+        }
+      }
+    },
+    "product_parent_new" : {
+      "comment" : "After the name of a parent product that is not there yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New"
           }
         }
       }
@@ -5260,23 +5513,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "sort_parent_hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Was es ist, egal von welcher Marke. Seine Produkte können einander ersetzen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What it is, regardless of the brand. Its products can stand in for each other."
           }
         }
       }

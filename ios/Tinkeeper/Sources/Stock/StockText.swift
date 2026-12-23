@@ -101,6 +101,15 @@ nonisolated enum StockText {
             : .eventDated(count: dated.count, product: name, date: date)
     }
 
+    /// "Parent product of 2 products"
+    static func parentLabel(of products: [Product]) -> LocalizedStringResource {
+        switch products.count {
+        case 0: .parentProduct
+        case 1: .parentOfProduct(product: name(of: products[0]))
+        default: .parentOfProducts(count: products.count)
+        }
+    }
+
     private static func signed(_ delta: Int) -> String {
         delta < 0 ? "−\(-delta)" : "+\(delta)"
     }

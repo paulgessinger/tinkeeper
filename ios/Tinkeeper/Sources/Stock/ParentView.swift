@@ -94,7 +94,7 @@ struct ParentView: View {
         } content: { editor in
             switch editor {
             case let .parent(parent): ParentEditor(api: api, parent: parent, locations: locations)
-            case let .product(product): ProductEditor(api: api, product: product)
+            case let .product(product): ProductEditor(api: api, product: product, parent: page.value?.parent)
             case let .add(detail, product): AddStockSheet(detail: detail, locations: locations, product: product)
             case let .correct(lot, name): CorrectCountSheet(lot: lot, name: name)
             case let .move(lot, name): MoveSheet(lot: lot, name: name, locations: locations)
@@ -128,7 +128,7 @@ struct ParentView: View {
         if let detail = page.value {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu(.commonMore, systemImage: "ellipsis") {
-                    Button(.parentEditNamed(parent: detail.parent.name), systemImage: "pencil") { editor = .parent(detail.parent) }
+                    Button(.parentEditAction, systemImage: "pencil") { editor = .parent(detail.parent) }
                     Button(.parentMerge, systemImage: "arrow.triangle.merge") { editor = .merge(detail.parent) }
                     if !detail.products.isEmpty {
                         Section(.productEdit) {
@@ -151,8 +151,10 @@ struct ParentView: View {
             } label: {
                 VStack(spacing: 0) {
                     Text(.stockTakeOut).font(.body.weight(.semibold))
-                    Text(takeOutHint(lots)).font(.footnote.weight(.medium)).lineLimit(1)
+                    Text(takeOutHint(lots)).font(.footnote.weight(.medium))
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(lots.isEmpty ? Theme.secondary : Theme.onTint)
                 .frame(maxWidth: .infinity, minHeight: 46)
             }
@@ -201,6 +203,7 @@ struct ParentView: View {
                     .font(.wide(.largeTitle))
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
+                ParentProductLabel(title: StockText.parentLabel(of: detail.products))
                 if let total = StockText.totalSize(of: detail.products), detail.parent.count > 1 {
                     Text(.parentTotalSize(size: StockText.size(total))).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
@@ -211,8 +214,14 @@ struct ParentView: View {
                 Text(hint).font(.subheadline).foregroundStyle(Theme.attention).padding(.horizontal, 20).padding(.top, 12)
             }
 
+            if !detail.products.isEmpty {
+                Text(.parentProductsOf(parent: detail.parent.name)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 26)
+            }
             ForEach(products(of: detail)) { product in
-                section(product).padding(.top, 20)
+                section(product).padding(.top, product.id == products(of: detail).first?.id ? 10 : 20)
             }
             if detail.products.isEmpty {
                 Text(.parentNoProducts)
@@ -416,6 +425,8 @@ private struct LotRow: View {
                 Button(action: onUse) {
                     Text(.lotUse)
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .foregroundStyle(Theme.tint)
                         .padding(.horizontal, 15)
                         .padding(.vertical, 7)
