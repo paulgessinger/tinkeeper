@@ -39,6 +39,7 @@ Monorepo:
 - `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone sees stock there read-only; only administrators of the household can change anything, on the settings page.
 - `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later.
 - `android/`: native Kotlin app with Jetpack Compose, Android 12 or later. The scanner is still missing. Both apps are the main interface and have the same features.
+- `deploy/tailscale/`: Docker Compose setup with its own Tailscale node. The server can only reach Open Food Facts there, through `proxy/`: a new address that it fetches from has to be added to `proxy/allowed`.
 - `api/`: the contract between the server and the apps. **Read `api/README.md` before touching any side of it.**
 
 Ideas that shape the code in several places:

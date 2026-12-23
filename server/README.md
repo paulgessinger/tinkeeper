@@ -40,6 +40,8 @@ The commands need the same settings as the server. To keep those in a file, put 
 
 ## Docker
 
+`deploy/tailscale` has a complete setup with its own node in a tailnet, which can also be opened to the internet. For another HTTPS proxy, see below.
+
 `docker build -t tinkeeper server` makes the image. It runs as a normal user (uid 10001) and keeps everything in `/data`. An example for Docker Compose, with an HTTPS proxy in another container:
 
     services:

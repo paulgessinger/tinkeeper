@@ -1,0 +1,2 @@
+^(world|static|images)\.openfoodfacts\.org$
+^openfoodfacts-ds\.s3\.eu-west-3\.amazonaws\.com$
