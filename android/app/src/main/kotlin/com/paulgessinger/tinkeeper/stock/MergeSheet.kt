@@ -71,7 +71,7 @@ fun MergeSheet(
         }
     }
 
-    Sheet("Merge", onClose, canCancel = !isMerging) {
+    Sheet("Merge parent product", onClose, canCancel = !isMerging) {
         Column(
             Modifier.fillMaxHeight().padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -141,7 +141,7 @@ private fun TargetRow(target: ParentSummary, onChoose: () -> Unit) {
     ) {
         Text(target.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
         Text(
-            "${target.count} at home",
+            StockText.atHome(target),
             Modifier.padding(bottom = 6.dp),
             color = Theme.colors.secondary,
             style = MaterialTheme.typography.bodyMedium,

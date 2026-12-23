@@ -8,7 +8,7 @@
   <h2 id="day-{{ loop.index }}"><time datetime="{{ day }}">{{ day|past_day }}</time></h2>
   <ul class="changes">
     {% for event in events %}
-    <li><span>{{ change(event) }}</span> <span class="secondary">{{ event.user_name }}, <time datetime="{{ event.created_at.isoformat() }}">{{ (event.created_at|local).strftime("%H:%M") }}</time></span></li>
+    <li><div>{{ change(event) }} <div class="secondary">Part of <a href="/parents/{{ event.parent.id }}">{{ event.parent.name }}</a></div></div> <span class="secondary">{{ event.user_name }}, <time datetime="{{ event.created_at.isoformat() }}">{{ (event.created_at|local).strftime("%H:%M") }}</time></span></li>
     {% endfor %}
   </ul>
 </section>

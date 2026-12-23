@@ -66,6 +66,21 @@ struct ParentProductLabel: View {
     }
 }
 
+/// "Part of Olive oil ›", which leads to the page of the parent product.
+struct PartOfLabel: View {
+    let parent: String
+
+    var body: some View {
+        let name = Text(parent).fontWeight(.semibold).foregroundStyle(Theme.tint)
+        let arrow = Text(Image(systemName: "chevron.right")).font(.caption2.weight(.bold)).foregroundStyle(Theme.tint)
+        Text("Part of \(name) \(arrow)")
+            .font(.subheadline)
+            .foregroundStyle(Theme.secondary)
+            .multilineTextAlignment(.leading)
+            .accessibilityLabel("Part of \(parent)")
+    }
+}
+
 /// Finds a parent product, or starts a new one.
 struct ParentPicker: View {
     let chosenId: UUID?
@@ -141,7 +156,7 @@ struct ParentPicker: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(parent.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text("\(parent.count) at home").font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(StockText.atHome(parent)).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Spacer()
                 if parent.id == chosenId { Image(systemName: "checkmark").foregroundStyle(Theme.tint) }

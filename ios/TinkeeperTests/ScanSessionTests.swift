@@ -591,6 +591,35 @@ import Testing
         #expect(session.itemCount == 2)
     }
 
+    // MARK: After the page of a parent product was open
+
+    @Test func refreshingBringsRowsUpToDate() async throws {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 5)])
+        api.addProduct("Jar", code: "2", parent: "Jars")
+        await scan("1", mode: .takeOut)
+        let row = try #require(session.rows.first)
+        #expect(row.parent?.name == "Parent")
+        #expect(row.total == 4)
+        api.removeAll(of: tin)
+        api.move(tin, to: api.addParent("Tins"))
+        await session.refresh(tin.parent.id)
+        #expect(row.parent?.name == "Tins")
+        #expect(row.total == 0)
+        #expect(!row.canAddMore)
+        await scan("2", mode: .putIn)
+        let calls = api.log.count
+        await session.refresh(tin.parent.id)
+        #expect(api.log.count == calls)
+    }
+
+    @Test func sortedRowsKnowTheirParent() async {
+        await scan("9", mode: .putIn)
+        #expect(session.rows[0].parent == nil)
+        let parent = ParentRef(id: UUID(), name: "Oat drink")
+        session.markSorted(session.rows[0], as: "Oat drink", count: 1, productId: UUID(), parent: parent)
+        #expect(session.rows[0].parent == parent)
+    }
+
     // MARK: Discarding a row
 
     @Test func discardingTakesEverythingBack() async throws {

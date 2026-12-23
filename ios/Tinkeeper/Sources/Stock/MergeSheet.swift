@@ -47,7 +47,7 @@ struct MergeSheet: View {
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Parent product")
-            .navigationTitle("Merge")
+            .navigationTitle("Merge parent product")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -72,7 +72,7 @@ struct MergeSheet: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(target.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text("\(target.count) at home").font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(StockText.atHome(target)).font(.subheadline).foregroundStyle(Theme.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)

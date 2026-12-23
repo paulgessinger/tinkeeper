@@ -62,6 +62,9 @@ Parent and child products are separate tables, unlike in Grocy, where both are r
 
 **Shown as such:** nobody knows the term beforehand. Pages say whose parent product something is ("Parent product of 2 products", "Part of Olive oil"), and a button next to it explains the term with an example.
 
+- "Part of Olive oil" leads to the parent's page, in the scan list and in the history. From the scanner it opens over the camera, and the list is up to date again when it closes.
+- Rows on the home screen stand for parent products. With more than one product they say so ("Pantry, 2 products"), also counting those that are not at home now.
+
 A product can be moved to another parent product, or to a new one, in the form for editing it. Its stock and history move with it. A new one takes over the usual place and the expiry setting, but not the minimum.
 
 For a one-off product, the parent starts as a copy: the app creates one with the product's name. These cases need more than a copy:
@@ -75,7 +78,7 @@ For a one-off product, the parent starts as a copy: the app creates one with the
 | A multipack has its own barcode (6 x 1 l milk) | Each barcode stores how many items one scan stands for, normally 1 |
 | Different sizes under one parent (400 g and 800 g tins) | The total counts items. Where all sizes are known, the parent also shows the total amount ("7, 3.6 kg"). The minimum can be set either way, see below |
 | One-off parents pile up after the item is used | Parents with no stock and no minimum are hidden on Home but still found by search |
-| A question wider than one parent ("how much pasta?") | Not supported. There are only two levels. Tags could be added later |
+| A question wider than one parent ("how much pasta?") | Not supported. There are only two levels (decided). Tags are put off |
 
 ### Minimum stock (proposed)
 

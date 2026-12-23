@@ -185,6 +185,8 @@ button.quiet { padding: 0; background: none; color: var(--tint); font-size: 0.93
 
 /* Parent product */
 
+.products { margin: 2rem 0 -1rem; }
+.kind { margin: -0.75rem 0 1rem; font-weight: 600; }
 .total { display: grid; grid-template-columns: auto 1fr; column-gap: 1.5rem; }
 .total p { margin: 0; }
 .total > p:first-child { display: contents; }
@@ -196,7 +198,7 @@ button.quiet { padding: 0; background: none; color: var(--tint); font-size: 0.93
 .product-heading { display: flex; align-items: flex-end; gap: 0.75rem; padding-bottom: 0.5rem; }
 .product-heading .stand { flex: none; width: 4.25rem; justify-content: center; }
 .product-heading .text { flex: 1; min-width: 0; }
-.product-heading h2 { margin: 0; color: var(--ink); font-size: 1.0625rem; }
+.product-heading h3 { margin: 0; color: var(--ink); font-size: 1.0625rem; }
 
 table { width: 100%; border-collapse: collapse; }
 th { padding: 0; }

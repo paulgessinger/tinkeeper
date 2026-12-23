@@ -50,8 +50,7 @@ private struct MainView: View {
             isScanning = true
             page = old
         }
-        .environment(changes)
-        .stockChangeProblem(changes)
+        .stockChangeProblem(changes, isEnabled: !isScanning)
         .fullScreenCover(isPresented: $isScanning) {
             model.stockChanged()
         } content: {
@@ -62,5 +61,7 @@ private struct MainView: View {
         } content: {
             InboxView(api: api)
         }
+        // Also for what is shown over the tabs.
+        .environment(changes)
     }
 }

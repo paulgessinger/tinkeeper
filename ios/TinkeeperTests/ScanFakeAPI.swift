@@ -75,6 +75,11 @@ final class FakeAPI: nonisolated TinkeeperAPI {
             suggestedParent: suggested.map { ParentRef(id: $0.id, name: $0.name) })
     }
 
+    /// To another parent product, as from its page.
+    func move(_ product: Product, to parent: ParentSummary) {
+        productsById[product.id]?.parent = ParentRef(id: parent.id, name: parent.name)
+    }
+
     func count(of product: Product) -> Int { stockLots(of: product).reduce(0) { $0 + $1.count } }
     func stockLots(of product: Product) -> [Lot] { lots.filter { $0.productId == product.id && $0.count > 0 } }
     func removeAll(of product: Product) { lots.indices.forEach { if lots[$0].productId == product.id { lots[$0].count = 0 } } }

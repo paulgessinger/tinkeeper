@@ -4,6 +4,7 @@
       "id": "7a7eee0b-e718-56eb-8df2-a5d37c24c278",
       "name": "Apple juice",
       "count": 6,
+      "product_count": 1,
       "minimum": null,
       "held": null,
       "uncounted": 0,
@@ -27,6 +28,7 @@
       "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
       "name": "Canned tomatoes",
       "count": 7,
+      "product_count": 2,
       "minimum": {
         "value": 4.0,
         "unit": "items"
@@ -59,6 +61,7 @@
       "id": "aa7a354c-5c1e-5b34-b56a-6fbf8b27dab5",
       "name": "Chickpeas",
       "count": 5,
+      "product_count": 1,
       "minimum": null,
       "held": null,
       "uncounted": 0,
@@ -82,6 +85,7 @@
       "id": "d66b700e-f502-58ed-9c69-4928f3acf3af",
       "name": "Coconut milk",
       "count": 2,
+      "product_count": 1,
       "minimum": null,
       "held": null,
       "uncounted": 0,
@@ -105,6 +109,7 @@
       "id": "71b8c328-fa76-5e64-8fab-fd4d93441abc",
       "name": "Eggs",
       "count": 1,
+      "product_count": 1,
       "minimum": null,
       "held": null,
       "uncounted": 0,
@@ -128,6 +133,7 @@
       "id": "976aeba4-0b66-5590-b6c2-4c1d27e8d683",
       "name": "Fish fingers",
       "count": 2,
+      "product_count": 1,
       "minimum": null,
       "held": null,
       "uncounted": 0,
@@ -151,6 +157,7 @@
       "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
       "name": "Olive oil",
       "count": 1,
+      "product_count": 1,
       "minimum": {
         "value": 2.0,
         "unit": "items"
@@ -181,6 +188,7 @@
       "id": "08fae452-a164-5294-b115-53b67330f783",
       "name": "Spaghetti",
       "count": 2,
+      "product_count": 1,
       "minimum": {
         "value": 4.0,
         "unit": "items"
@@ -211,6 +219,7 @@
       "id": "fbba1207-ef43-53e4-895a-b52e7dfd1db0",
       "name": "Tortilla wraps",
       "count": 1,
+      "product_count": 1,
       "minimum": null,
       "held": null,
       "uncounted": 0,

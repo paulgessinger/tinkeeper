@@ -81,6 +81,7 @@ final class ScanRow: Identifiable {
     var inboxItems: [InboxItem] = []
     /// Where it went once it was sorted out.
     var sortedProductId: UUID?
+    var sortedParent: ParentRef?
     /// Being sent, or failed. Sent again unchanged, because it may have arrived.
     var pending: Step?
     /// The server refused `pending`, so it certainly has no effect.
@@ -98,6 +99,15 @@ final class ScanRow: Identifiable {
         case .ask: nil
         case .putIn: .putIn
         case .takeOut: .takeOut
+        }
+    }
+
+    /// What it is part of, once that is known.
+    var parent: ParentRef? {
+        switch phase {
+        case .lookingUp, .failed, .shopInternal: nil
+        case .sorted: sortedParent
+        case .asking, .choosingLot, .counting, .notInStock: product?.parent
         }
     }
 

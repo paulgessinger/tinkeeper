@@ -149,14 +149,15 @@ private fun RowContent(parent: ParentSummary, locations: List<Location>, width: 
 
 @Composable
 private fun Subtitle(parent: ParentSummary, locations: List<Location>, maxLines: Int) {
-    val places = StockText.names(StockList.locationIds(parent), locations).joinToString()
+    val places = StockText.names(StockList.locationIds(parent), locations)
+    val known = (places + listOfNotNull(StockText.productCount(parent))).joinToString()
     val keep = parent.minimum?.takeIf { parent.isLow }?.let { "keep ${StockText.minimum(it)}" }
     val attention = SpanStyle(color = Theme.colors.attention, fontWeight = FontWeight.SemiBold)
     Text(
         buildAnnotatedString {
-            append(places)
+            append(known)
             if (keep != null) {
-                if (places.isNotEmpty()) append(", ")
+                if (known.isNotEmpty()) append(", ")
                 withStyle(attention) { append(keep) }
             }
         },

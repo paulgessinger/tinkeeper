@@ -41,7 +41,22 @@ object StockText {
     fun names(ids: List<UUID>, locations: List<Location>): List<String> =
         ids.mapNotNull { id -> locations.find { it.id == id }?.name }
 
-    /** "Canned tomatoes, 7, Pantry and Cellar" */
+    /** "2 products". Null for one, which is the usual case and looks like the parent product itself. */
+    fun productCount(parent: ParentSummary): String? =
+        if (parent.productCount > 1) "${parent.productCount} products" else null
+
+    /** "7 at home, 2 products" */
+    fun atHome(parent: ParentSummary): String =
+        listOfNotNull("${parent.count} at home", productCount(parent)).joinToString()
+
+    /** "Parent product of 2 products" */
+    fun parentLabel(products: List<Product>): String = when (products.size) {
+        0 -> "Parent product"
+        1 -> "Parent product of “${name(products[0])}”"
+        else -> "Parent product of ${products.size} products"
+    }
+
+    /** "Canned tomatoes, 7, Pantry and Cellar, 2 products" */
     fun label(parent: ParentSummary, locations: List<Location>): String = buildList {
         add(parent.name)
         add(if (parent.count == 0) "none" else "${parent.count}")
@@ -51,6 +66,7 @@ object StockText {
         } else {
             addAll(places)
         }
+        productCount(parent)?.let { add(it) }
         if (parent.isLow && parent.minimum != null) add("low, keep ${minimum(parent.minimum)}")
     }.joinToString()
 

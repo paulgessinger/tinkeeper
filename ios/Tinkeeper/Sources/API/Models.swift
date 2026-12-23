@@ -63,6 +63,8 @@ nonisolated struct ParentSummary: Codable, Hashable, Identifiable {
     let id: UUID
     var name: String
     var count: Int
+    /// All its products, also those that are not at home now.
+    var productCount = 0
     var minimum: Minimum?
     /// What counts towards the minimum, in its unit.
     var held: Double?

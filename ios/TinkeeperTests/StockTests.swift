@@ -211,8 +211,10 @@ private func event(
     @Test func rowLabel() throws {
         let stock: Stock = try ExampleAPI.load("stock")
         let labels = stock.parents.map { StockText.label(for: $0, locations: stock.locations) }
-        #expect(labels.contains("Canned tomatoes, 7, Pantry and Cellar"))
+        #expect(labels.contains("Canned tomatoes, 7, Pantry and Cellar, 2 products"))
         #expect(labels.contains("Olive oil, 1, Pantry, low, keep 2"))
+        #expect(stock.parents.first { $0.name == "Canned tomatoes" }.map(StockText.atHome) == "7 at home, 2 products")
+        #expect(stock.parents.first { $0.name == "Olive oil" }.map(StockText.atHome) == "1 at home")
     }
 
     @Test func minimums() {

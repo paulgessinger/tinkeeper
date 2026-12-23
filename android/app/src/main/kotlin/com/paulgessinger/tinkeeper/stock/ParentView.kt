@@ -271,6 +271,12 @@ private fun Content(
 ) {
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(detail.parent.name, Modifier.semantics { heading() }, style = Theme.wide(32.sp))
+        Text(
+            StockText.parentLabel(detail.products),
+            color = Theme.colors.secondary,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
         val total = StockText.totalSize(detail.products)
         if (total != null && detail.parent.count > 1) {
             Text(

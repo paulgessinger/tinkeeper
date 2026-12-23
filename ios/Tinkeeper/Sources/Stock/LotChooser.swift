@@ -104,10 +104,13 @@ struct LotChooserSheet: View {
     let onChoose: (Lot) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private var parentName: String? { products.first?.parent.name }
+
     var body: some View {
         NavigationStack {
             LotChooser(products: products, locations: locations, onChoose: onChoose)
                 .navigationTitle(removal == .discard ? "Discard which one?" : "Which one?")
+                .navigationSubtitle(parentName.map { "Products of “\($0)”" } ?? "")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

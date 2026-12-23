@@ -88,6 +88,8 @@ data class ParentSummary(
     val id: Id,
     val name: String,
     val count: Int,
+    /** All its products, also those that are not at home now. */
+    val productCount: Int = 0,
     val minimum: Minimum? = null,
     /** What counts towards the minimum, in its unit. */
     val held: Double? = null,

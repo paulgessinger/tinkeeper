@@ -207,23 +207,51 @@ final class ScanSession {
     /// An unknown product has been sorted out, or a shop's own barcode has been added by hand.
     /// `count` is what went into the stock, and `productId` the product it went to. Rows with the same
     /// barcode, which have other dates, were sorted out together with it.
-    func markSorted(_ row: ScanRow, as text: String, count: Int = 0, productId: UUID? = nil) {
+    func markSorted(_ row: ScanRow, as text: String, count: Int = 0, productId: UUID? = nil, parent: ParentRef? = nil) {
         for other in rows where other !== row && !row.inboxItems.isEmpty && isWaiting(other, code: row.code) {
-            finish(other, as: text, count: 0, productId: productId)
+            finish(other, as: text, count: 0, productId: productId, parent: parent)
         }
-        finish(row, as: text, count: count, productId: productId)
+        finish(row, as: text, count: count, productId: productId, parent: parent)
     }
 
     private func isWaiting(_ row: ScanRow, code: String) -> Bool {
         row.phase == .counting && row.isUnknown && row.code == code
     }
 
-    private func finish(_ row: ScanRow, as text: String, count: Int, productId: UUID?) {
+    private func finish(_ row: ScanRow, as text: String, count: Int, productId: UUID?, parent: ParentRef?) {
         changes.removeAll { $0.row === row }
         row.inboxItems = []
         row.target.count = count
         row.sortedProductId = productId
+        row.sortedParent = parent
         row.phase = .sorted(text)
+    }
+
+    /// The page of a parent product was open, where anything about it may have changed, also what is part of it.
+    func refresh(_ parentId: UUID) async {
+        var products: [String: Product] = [:]
+        parents = [:]
+        // Again if something was sent meanwhile, as the answers may be older than that.
+        repeat {
+            await idle()
+            for code in Set(rows.filter { $0.parent?.id == parentId }.map(\.code)) {
+                products[code] = try? await api.lookUp(code).product
+            }
+            for id in Set(products.values.map(\.parent.id)) { _ = try? await parent(id) }
+        } while worker != nil
+        for row in rows where row.parent?.id == parentId {
+            guard let product = products[row.code] else { continue }
+            if row.product != nil { row.product = product }
+            if row.sortedParent != nil { row.sortedParent = product.parent }
+            if let lot = row.lot {
+                row.lot = product.lots.first { $0.id == lot.id } ?? row.lot
+                if !product.lots.contains(where: { $0.id == lot.id }) { row.lot?.count = 0 }
+            }
+        }
+        // Also of those its products went to.
+        for row in rows where row.total != nil {
+            if let parent = row.product.flatMap({ parents[$0.parent.id] }) { row.total = parent.count }
+        }
     }
 
     /// Waits until everything sent has been answered.
