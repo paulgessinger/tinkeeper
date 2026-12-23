@@ -4801,6 +4801,40 @@
         }
       }
     },
+    "shape_soda" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limo"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Soda"
+          }
+        }
+      }
+    },
+    "shape_sodaglass" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glaslimo"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glass soda"
+          }
+        }
+      }
+    },
     "shape_squeeze" : {
       "extractionState" : "manual",
       "localizations" : {

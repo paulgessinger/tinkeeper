@@ -28,8 +28,8 @@ data class Size(val value: Double, val unit: Unit) {
 @Serializable(PackageShapeSerializer::class)
 enum class PackageShape {
     TIN, CAN, JAR, BOTTLE, CARTON, BOX, BAG, POUCH, TUB, TUBE, SHAKER, TRAY, PUNNET, BAR, LOAF, WEDGE, NET, BLOCK,
-    PACK, CONE, JUG, BUNCH, FRUIT, HEAD, CLAMSHELL, SAUSAGE, WINE, BEER, CRATE, MULTIPACK, PORTION, FOIL, BABYJAR,
-    BUCKET, SACK, CUP, CANISTER, SQUEEZE, OILTIN, JUICEBOX, JERRYCAN, OTHER;
+    PACK, CONE, JUG, BUNCH, FRUIT, HEAD, CLAMSHELL, SAUSAGE, WINE, BEER, SODA, SODAGLASS, CRATE, MULTIPACK, PORTION,
+    FOIL, BABYJAR, BUCKET, SACK, CUP, CANISTER, SQUEEZE, OILTIN, JUICEBOX, JERRYCAN, OTHER;
 
     /** As in the contract and in `packages.json`. */
     val key = name.lowercase()

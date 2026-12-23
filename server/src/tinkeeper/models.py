@@ -104,6 +104,8 @@ class PackageShape(StrEnum):
     SAUSAGE = "sausage"
     WINE = "wine"
     BEER = "beer"
+    SODA = "soda"
+    SODA_GLASS = "sodaglass"
     CRATE = "crate"
     MULTIPACK = "multipack"
     PORTION = "portion"

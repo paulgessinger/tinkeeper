@@ -117,6 +117,14 @@
 .package.pilsner { --body: #47743f; --label: #f6f3e4; --detail: #b5382c; }
 .package.ale { --body: #6e371b; --label: #e5b04a; --detail: #2f5d4a; }
 .package.stout { --body: #4a352b; --label: #eadcc0; --detail: #a3813f; }
+.package.soda-cola { --body: #4a2a1e; --label: #f6ede2; --detail: #c4322b; }
+.package.soda-orange { --body: #e8892b; --label: #fff3dc; --detail: #2f6fa3; }
+.package.soda-lime { --body: #7db562; --label: #f4f8e4; --detail: #2f7a3e; }
+.package.soda-raspberry { --body: #c8455f; --label: #fbe6e4; --detail: #7a2238; }
+.package.glass-cola { --body: #5a3222; --label: #f6ede2; --detail: #c4322b; }
+.package.glass-orange { --body: #e07f2e; --label: #fff2dc; --detail: #2e5d86; }
+.package.glass-lemonade { --body: #e3c95a; --label: #fff9e0; --detail: #5e7f2e; }
+.package.glass-cherry { --body: #a5303f; --label: #fae6dc; --detail: #d9a441; }
 .package.ale-crate { --body: #b93a2c; --label: #f8e8cc; --detail: #7a4519; }
 .package.lager-crate { --body: #d9a233; --label: #fff5da; --detail: #6b3f1c; }
 .package.pils-crate { --body: #2f6b4c; --label: #f1f0da; --detail: #7d9a45; }
