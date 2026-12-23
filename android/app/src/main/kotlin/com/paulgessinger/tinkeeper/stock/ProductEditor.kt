@@ -155,13 +155,18 @@ private fun ShapeChoice(
             PackageDrawing(art, scale = art.scale(width = 50f, height = 42f, limit = 1.3f))
         }
         Text(
-            title(shape.name),
+            title(shape),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (isOn) FontWeight.SemiBold else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+private fun title(shape: PackageShape): String = when (shape) {
+    PackageShape.SODAGLASS -> "Glass soda"
+    else -> title(shape.name)
 }
 
 /** "TIN" becomes "Tin". */

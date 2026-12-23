@@ -33,6 +33,8 @@ nonisolated extension PackageShape {
         case .sausage: .shapeSausage
         case .wine: .shapeWine
         case .beer: .shapeBeer
+        case .soda: .shapeSoda
+        case .sodaglass: .shapeSodaglass
         case .crate: .shapeCrate
         case .multipack: .shapeMultipack
         case .portion: .shapePortion

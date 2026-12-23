@@ -303,15 +303,38 @@ def _shape(payload: dict[str, Any]) -> PackageShape | None:
     # The packaging only says that it is a bottle, the category which kind.
     if shape == PackageShape.BOTTLE and usual in (PackageShape.WINE, PackageShape.BEER):
         return usual
+    if shape == PackageShape.BOTTLE and "sodas" in categories:
+        return PackageShape.SODA_GLASS if _is_glass(payload) else PackageShape.SODA
     return shape or usual
 
 
+def _is_glass(payload: dict[str, Any]) -> bool:
+    return any(
+        words & (_GLASS | {"glasflasche"}) for words in _tag_words(payload) + _part_words(payload)
+    )
+
+
 def _packaging_shape(payload: dict[str, Any]) -> PackageShape | None:
-    tags = [_words(tag) for tag in _strings(payload.get("packaging_tags"))]
-    tags = [words for words in tags if not words & _PARTS]
+    tags = _tag_words(payload)
     # The tags describe one package together, each of the packagings stands for itself.
     if shape := _shape_from_words([frozenset[str]().union(*tags)]):
         return shape
+    if shape := _shape_from_words(_part_words(payload)):
+        return shape
+
+    if any(words & _CONSERVED for words in tags) or any(
+        category.startswith("canned-") for category in _english_categories(payload)
+    ):
+        return PackageShape.TIN
+    return None
+
+
+def _tag_words(payload: dict[str, Any]) -> list[frozenset[str]]:
+    tags = [_words(tag) for tag in _strings(payload.get("packaging_tags"))]
+    return [words for words in tags if not words & _PARTS]
+
+
+def _part_words(payload: dict[str, Any]) -> list[frozenset[str]]:
     packagings = payload.get("packagings")
     parts: list[frozenset[str]] = []
     for part in cast(list[object], packagings) if isinstance(packagings, list) else []:
@@ -321,14 +344,7 @@ def _packaging_shape(payload: dict[str, Any]) -> PackageShape | None:
             words = frozenset[str]().union(*map(_words, texts))
             if not words & _PARTS:
                 parts.append(words)
-    if shape := _shape_from_words(parts):
-        return shape
-
-    if any(words & _CONSERVED for words in tags) or any(
-        category.startswith("canned-") for category in _english_categories(payload)
-    ):
-        return PackageShape.TIN
-    return None
+    return parts
 
 
 def _words(tag: str) -> frozenset[str]:

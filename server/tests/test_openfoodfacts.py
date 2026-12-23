@@ -196,6 +196,18 @@ def test_categories() -> None:
         ({"packaging_tags": ["en:glass-bottle"], "categories_tags": ["en:wines"]}, "wine"),
         ({"packaging_tags": ["en:bottle"], "categories_tags": ["en:beers", "en:lagers"]}, "beer"),
         ({"packaging_tags": ["en:drink-can"], "categories_tags": ["en:beers"]}, "can"),
+        ({"packaging_tags": ["en:plastic-bottle"], "categories_tags": ["en:sodas"]}, "soda"),
+        ({"packaging_tags": ["en:bottle"], "categories_tags": ["en:sodas", "en:colas"]}, "soda"),
+        ({"packaging_tags": ["de:Glasflasche"], "categories_tags": ["en:sodas"]}, "sodaglass"),
+        (
+            {
+                "packagings": [{"shape": "en:bottle", "material": "en:clear-glass"}],
+                "categories_tags": ["en:sodas"],
+            },
+            "sodaglass",
+        ),
+        ({"packaging_tags": ["en:drink-can"], "categories_tags": ["en:sodas"]}, "can"),
+        ({"categories_tags": ["en:sodas"]}, None),
         ({"packaging_tags": ["de:Bierkasten"], "categories_tags": ["en:beers"]}, "crate"),
         ({"packaging_tags": ["en:jar"], "categories_tags": ["en:canned-foods"]}, "jar"),
         ({"categories_tags": ["en:snacks"]}, None),
