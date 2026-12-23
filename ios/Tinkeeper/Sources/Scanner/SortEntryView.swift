@@ -60,7 +60,13 @@ struct SortEntryView: View {
         } message: {
             Text("It is removed from the inbox and not added to the stock.")
         }
-        .sheet(isPresented: $choosesParent) { ParentPicker(entry: entry, model: model) }
+        .sheet(isPresented: $choosesParent) {
+            ParentPicker(chosenId: chosenParentId, search: model.parents(matching:), newName: { $0 }) { parent in
+                Task { await model.choose(parent, for: entry) }
+            } create: {
+                model.chooseNewParent(for: entry, named: $0)
+            }
+        }
         .sheet(isPresented: $choosesDate) {
             ExpirySheet(title: entry.title, date: entry.expiresOn) { entry.chooseExpiry($0) }
         }
@@ -134,14 +140,12 @@ struct SortEntryView: View {
 
     @ViewBuilder private var parentSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(entry.isSuggestion ? "Suggested parent product" : "Parent product")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
-                .accessibilityAddTraits(.isHeader)
+            ParentProductLabel(title: entry.isSuggestion ? "Suggested parent product" : "Parent product")
                 .padding(.horizontal, inset)
             switch entry.parent {
             case nil:
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("What it is, regardless of the brand. Its products can stand in for each other.")
+                    Text(ParentProductLabel.explanation)
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                     Button("Choose parent product", systemImage: "magnifyingglass") { choosesParent = true }
                         .buttonStyle(PillStyle(kind: .attention, height: 44))
@@ -171,6 +175,10 @@ struct SortEntryView: View {
             }
         }
         .padding(.top, 6)
+    }
+
+    private var chosenParentId: UUID? {
+        if case let .existing(parent) = entry.parent { parent.id } else { nil }
     }
 
     private var changeParent: some View {
@@ -378,74 +386,5 @@ struct SortEntryView: View {
         if entry.hasStarted, entry.message != nil { return "Try again" }
         guard let name = entry.parentName, !name.isEmpty else { return "Add" }
         return "Add to \(name)"
-    }
-}
-
-/// Finds a parent product, or starts a new one.
-private struct ParentPicker: View {
-    let entry: SortEntry
-    let model: SortingModel
-    @State private var query = ""
-    @State private var results: [ParentSummary]?
-    @State private var failure: String?
-    @State private var attempt = 0
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Button {
-                    model.chooseNewParent(for: entry, named: query)
-                    dismiss()
-                } label: {
-                    Label(query.trimmed.isEmpty ? "New parent product" : "New: “\(query.trimmed)”", systemImage: "plus")
-                        .font(.body.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 32)
-                }
-                if let failure {
-                    VStack(alignment: .leading) {
-                        Text(failure).foregroundStyle(Theme.attention)
-                        Button("Try again") { attempt += 1 }.buttonStyle(PillStyle())
-                    }
-                }
-                ForEach(results ?? []) { parent in
-                    Button {
-                        Task { await model.choose(parent, for: entry) }
-                        dismiss()
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(parent.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                                Text("\(parent.count) at home").font(.subheadline).foregroundStyle(Theme.secondary)
-                            }
-                            Spacer()
-                            if case let .existing(chosen) = entry.parent, chosen.id == parent.id {
-                                Image(systemName: "checkmark").foregroundStyle(Theme.tint)
-                            }
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .listStyle(.plain)
-            .overlay { if results == nil, failure == nil { ProgressView() } }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Canned tomatoes")
-            .navigationTitle("Parent product")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
-                }
-            }
-            .task(id: "\(attempt) \(query)") {
-                if results != nil, (try? await Task.sleep(for: .milliseconds(200))) == nil { return }
-                do {
-                    let found = try await model.parents(matching: query.trimmed)
-                    if !Task.isCancelled { (results, failure) = (found, nil) }
-                } catch {
-                    if !Task.isCancelled { failure = error.localizedDescription }
-                }
-            }
-        }
     }
 }

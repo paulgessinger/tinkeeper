@@ -94,7 +94,7 @@ struct ParentView: View {
         } content: { editor in
             switch editor {
             case let .parent(parent): ParentEditor(api: api, parent: parent, locations: locations)
-            case let .product(product): ProductEditor(api: api, product: product)
+            case let .product(product): ProductEditor(api: api, product: product, parent: page.value?.parent)
             case let .add(detail, product): AddStockSheet(detail: detail, locations: locations, product: product)
             case let .correct(lot, name): CorrectCountSheet(lot: lot, name: name)
             case let .move(lot, name): MoveSheet(lot: lot, name: name, locations: locations)
@@ -128,7 +128,7 @@ struct ParentView: View {
         if let detail = page.value {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis") {
-                    Button("Edit \(detail.parent.name)", systemImage: "pencil") { editor = .parent(detail.parent) }
+                    Button("Edit parent product", systemImage: "pencil") { editor = .parent(detail.parent) }
                     Button("Merge into another…", systemImage: "arrow.triangle.merge") { editor = .merge(detail.parent) }
                     if !detail.products.isEmpty {
                         Section("Edit product") {
@@ -201,6 +201,7 @@ struct ParentView: View {
                     .font(.wide(.largeTitle))
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
+                ParentProductLabel(title: StockText.parentLabel(of: detail.products))
                 if let total = StockText.totalSize(of: detail.products), detail.parent.count > 1 {
                     Text("\(StockText.size(total)) in total").font(.subheadline).foregroundStyle(Theme.secondary)
                 }
@@ -211,8 +212,14 @@ struct ParentView: View {
                 Text(hint).font(.subheadline).foregroundStyle(Theme.attention).padding(.horizontal, 20).padding(.top, 12)
             }
 
+            if !detail.products.isEmpty {
+                Text("Products of “\(detail.parent.name)”").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 26)
+            }
             ForEach(products(of: detail)) { product in
-                section(product).padding(.top, 20)
+                section(product).padding(.top, product.id == products(of: detail).first?.id ? 10 : 20)
             }
             if detail.products.isEmpty {
                 Text("There are no products yet. Scan one to add it here.")

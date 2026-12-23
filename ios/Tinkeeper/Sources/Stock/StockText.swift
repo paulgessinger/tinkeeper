@@ -90,6 +90,15 @@ nonisolated enum StockText {
         return "Set the date of \(dated.count) \(name) \(isUndo ? "back to" : "to") \(ScanText.date(date))"
     }
 
+    /// "Parent product of 2 products"
+    static func parentLabel(of products: [Product]) -> String {
+        switch products.count {
+        case 0: "Parent product"
+        case 1: "Parent product of “\(name(of: products[0]))”"
+        default: "Parent product of \(products.count) products"
+        }
+    }
+
     private static func signed(_ delta: Int) -> String {
         delta < 0 ? "−\(-delta)" : "+\(delta)"
     }

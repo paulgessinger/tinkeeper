@@ -244,6 +244,13 @@ private func event(
         #expect(dated(.undo, nil) == "Removed the date of 2 Jam again")
     }
 
+    @Test func parentLabels() throws {
+        let products = try ExampleAPI.load("parent", as: ParentDetail.self).products
+        #expect(StockText.parentLabel(of: products) == "Parent product of 2 products")
+        #expect(StockText.parentLabel(of: [products[0]]) == "Parent product of “\(StockText.name(of: products[0]))”")
+        #expect(StockText.parentLabel(of: []) == "Parent product")
+    }
+
     @Test func sentences() {
         #expect(StockText.sentence(for: event(.use, delta: -1)) == "Used 1 Jam")
         #expect(StockText.sentence(for: event(.add, delta: 3)) == "Put in 3 Jam")
@@ -321,6 +328,18 @@ private func event(
         #expect(draft.update.edits == ProductInfo(name: "Whole tomatoes", size: Size(value: 800, unit: .gram)))
         #expect(draft.update.clear == [.brand])
         #expect(draft.update.reset == [])
+    }
+
+    @Test func anotherParent() throws {
+        let product = try product()
+        var draft = ProductDraft(product)
+        let request = ParentCreate(id: UUID(), name: "Peeled tomatoes", defaultLocationId: UUID())
+        draft.parent = .new(request)
+        #expect(draft.canSave)
+        #expect(draft.parent.name == "Peeled tomatoes")
+        #expect(draft.update == ProductUpdate(parentId: request.id))
+        draft.parent = .existing(product.parent)
+        #expect(!draft.isChanged)
     }
 
     @Test func resetWinsOverEdit() throws {

@@ -2,11 +2,33 @@ import Foundation
 
 /// A product being edited, and what has to be sent for it.
 nonisolated struct ProductDraft: Equatable {
+    enum Parent: Equatable {
+        case existing(ParentRef)
+        /// Created when saving, with the same id each time.
+        case new(ParentCreate)
+
+        var id: UUID {
+            switch self {
+            case let .existing(parent): parent.id
+            case let .new(request): request.id
+            }
+        }
+
+        var name: String {
+            switch self {
+            case let .existing(parent): parent.name
+            case let .new(request): request.name
+            }
+        }
+    }
+
     var details: ProductDetails
+    var parent: Parent
     /// Fields to go back to what was looked up. Later changes to them do not count.
     private(set) var resets: Set<ProductField> = []
 
     private let original: ProductInfo
+    private let originalParentId: UUID
     /// The user's own values, which can be reset.
     let editedFields: Set<ProductField>
 
@@ -16,6 +38,8 @@ nonisolated struct ProductDraft: Equatable {
         original = product.info
         editedFields = Set(product.editedFields).intersection(Self.editableFields)
         details = ProductDetails(product.info)
+        parent = .existing(product.parent)
+        originalParentId = product.parent.id
     }
 
     mutating func toggleReset(_ field: ProductField) {
@@ -24,7 +48,7 @@ nonisolated struct ProductDraft: Equatable {
 
     /// Only what was changed, so that everything else keeps following its source.
     var update: ProductUpdate {
-        var update = ProductUpdate()
+        var update = ProductUpdate(parentId: movesToAnotherParent ? parent.id : nil)
         func change<T: Equatable>(
             _ field: ProductField, _ path: WritableKeyPath<ProductInfo, T?>, to value: T?
         ) {
@@ -43,6 +67,7 @@ nonisolated struct ProductDraft: Equatable {
         return update
     }
 
+    var movesToAnotherParent: Bool { parent.id != originalParentId }
     var isChanged: Bool { update != ProductUpdate() }
     var canSave: Bool { isChanged && (resets.contains(.size) || !details.hasInvalidSize) }
 

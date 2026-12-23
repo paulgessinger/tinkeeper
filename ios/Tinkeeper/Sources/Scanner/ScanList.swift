@@ -223,7 +223,7 @@ private struct ScanRowView: View {
         case .lookingUp: return "Looking it up"
         case .failed: return "Not stored"
         case .asking:
-            var parts = [row.product?.parent.name ?? "New product"]
+            var parts = [row.product.map { "Part of \($0.parent.name)" } ?? "New product"]
             if row.scannedItems > 1 { parts.append("\(row.scannedItems) items") }
             if let date = row.readDate { parts.append(ScanText.date(date)) }
             return parts.joined(separator: ", ")
@@ -238,7 +238,7 @@ private struct ScanRowView: View {
             if row.target.count == 0 { return "New, not waiting any more" }
             return "New, no parent product yet"
         }
-        var parts = [product.parent.name]
+        var parts = ["Part of \(product.parent.name)"]
         if row.direction == .takeOut { parts.append("taken out") }
         if let total = row.expectedTotal { parts.append("now \(total)") }
         if !isOpen || row.direction == .takeOut {

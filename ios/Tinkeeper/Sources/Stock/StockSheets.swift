@@ -244,6 +244,8 @@ struct ParentEditor: View {
         FormSheet(title: "Edit parent product", saveTitle: "Save", canSave: canSave, save: save) {
             Section {
                 ParentFields(draft: $draft, locationId: $draft.defaultLocationId, locations: locations)
+            } header: {
+                ParentProductLabel().textCase(nil)
             } footer: {
                 Text(footer)
             }
