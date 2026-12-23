@@ -139,6 +139,10 @@ def literals(code: str) -> list[Literal]:
         while not code.startswith(quote, at):
             if code.startswith("\\(", at):
                 at = skip(at + 2)
+            elif code.startswith("\\u{", at):
+                character = code[at + 3 : code.index("}", at)]
+                value += chr(int(character, 16))
+                at += len(character) + 4
             elif code[at] == "\\":
                 at += 2
             else:

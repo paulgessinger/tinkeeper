@@ -1981,6 +1981,11 @@
             "type": "integer",
             "title": "Count"
           },
+          "product_count": {
+            "type": "integer",
+            "title": "Product Count",
+            "description": "All its products, also those that are not at home now"
+          },
           "minimum": {
             "anyOf": [
               {
@@ -2066,6 +2071,7 @@
           "id",
           "name",
           "count",
+          "product_count",
           "minimum",
           "held",
           "uncounted",

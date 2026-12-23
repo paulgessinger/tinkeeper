@@ -5,6 +5,8 @@
 {% block content %}
 {{ symbols(parent|shelf + products|map(attribute="drawing")|list) }}
 <h1>{{ parent.name }}</h1>
+<p class="kind secondary">Parent product
+  {%- if products|length == 1 %} of “{{ products[0].name }}”{% elif products %} of {{ products|length }} products{% endif %}</p>
 <div class="total">
   <p><span class="count">{{ parent.count }}</span> <span class="secondary">at home{% if total_size %}, {{ total_size|size }}{% endif %}</span></p>
   <div class="packages">{% for drawing in parent|shelf %}{{ package(drawing, 1.5) }}{% endfor %}</div>
@@ -13,12 +15,13 @@
 </div>
 <p class="secondary">New items go to {{ names[parent.default_location_id] }}.</p>
 
+{% if products %}<h2 class="products">Products of “{{ parent.name }}”</h2>{% endif %}
 {% for product in products %}
 <section class="product" aria-labelledby="product-{{ loop.index }}">
   <div class="product-heading">
     <span class="stand">{{ package(product.drawing, 1.5) }}</span>
     <div class="text">
-      <h2 id="product-{{ loop.index }}">{{ product.name }}</h2>
+      <h3 id="product-{{ loop.index }}">{{ product.name }}</h3>
       {% if product.size %}<span class="secondary">{{ product.size|size }}</span>{% endif %}
     </div>
     <span class="count">{{ product.count }}<span class="hidden"> at home</span></span>
@@ -47,7 +50,7 @@
   <h2 id="changes">Latest changes</h2>
   <ul class="changes">
     {% for event in changes %}
-    <li><span>{{ change(event, link=false) }}</span> <span class="secondary">{{ event.user_name }}, <time datetime="{{ event.created_at.isoformat() }}">{{ (event.created_at|local)|past_day }}</time></span></li>
+    <li><span>{{ change(event) }}</span> <span class="secondary">{{ event.user_name }}, <time datetime="{{ event.created_at.isoformat() }}">{{ (event.created_at|local)|past_day }}</time></span></li>
     {% endfor %}
   </ul>
 </section>

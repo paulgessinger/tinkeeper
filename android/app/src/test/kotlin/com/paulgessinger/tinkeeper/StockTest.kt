@@ -86,7 +86,7 @@ class StockTextTest {
     fun rowLabel() {
         val stock = Examples.load<Stock>("stock")
         val labels = stock.parents.map { StockText.label(it, stock.locations) }
-        assertTrue("$labels", "Canned tomatoes, 7, Pantry and Cellar" in labels)
+        assertTrue("$labels", "Canned tomatoes, 7, Pantry and Cellar, 2 products" in labels)
         assertTrue("$labels", "Olive oil, 1, Pantry, low, keep 2" in labels)
     }
 

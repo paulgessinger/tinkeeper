@@ -6,6 +6,13 @@ struct HistoryView: View {
     @Environment(AppModel.self) private var model
     @Environment(StockChanges.self) private var changes
     @State private var history: HistoryPages
+    /// For the pages of parent products.
+    @State private var locations: [Location] = []
+    @State private var path: [ParentRoute] = []
+    @State private var isLeavingPage = false
+
+    /// Also while going back to it.
+    private var isHistory: Bool { path.isEmpty || isLeavingPage }
 
     init(api: any TinkeeperAPI) {
         self.api = api
@@ -13,7 +20,7 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if let problem = history.problem, !history.events.isEmpty {
                     RefreshProblem(message: problem) { await history.reload(model) }
@@ -42,24 +49,30 @@ struct HistoryView: View {
             .pageTitleStyle()
             .toolbar { PageTitle(text: .historyTitle) }
             .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
+            .navigationDestination(for: ParentRoute.self) { route in
+                ParentView(
+                    api: api, route: route, locations: locations,
+                    onLeaving: { isLeavingPage = $0 && path.last == route },
+                    onMerged: { path = [ParentRoute($0)] })
+                    .id(route)
+                    .task { await loadLocations() }
+            }
         }
+        // Not hidden by the page itself, for the same reason as in ``StockView``.
+        .toolbarVisibility(isHistory ? .visible : .hidden, for: .tabBar)
+        .animation(.default, value: isHistory)
+        .onChange(of: path) { isLeavingPage = false }
+        .task { await loadLocations() }
+    }
+
+    private func loadLocations() async {
+        if let stock = try? await api.stock() { locations = stock.locations }
     }
 
     private func row(_ event: StockEvent) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: event.type.symbol)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(event.isUndone || event.type == .undo ? Theme.secondary : Theme.tint)
-                .frame(width: 24)
-                .padding(.top, 2)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(StockText.sentence(for: event))
-                    .strikethrough(event.isUndone)
-                    .foregroundStyle(event.isUndone || event.type == .undo ? Theme.secondary : Theme.ink)
-                Text(detail(event)).font(.subheadline).foregroundStyle(Theme.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Button { path.append(ParentRoute(event.parent)) } label: { summary(event) }
+                .buttonStyle(.plain)
             if event.canBeUndone {
                 Menu(.commonMore, systemImage: "ellipsis") { undoButton(event) }
                     .labelStyle(.iconOnly)
@@ -78,6 +91,27 @@ struct HistoryView: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if event.canBeUndone { undoButton(event).tint(Theme.brand) }
         }
+    }
+
+    private func summary(_ event: StockEvent) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: event.type.symbol)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(event.isUndone || event.type == .undo ? Theme.secondary : Theme.tint)
+                .frame(width: 24)
+                .padding(.top, 2)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(StockText.sentence(for: event))
+                    .strikethrough(event.isUndone)
+                    .foregroundStyle(event.isUndone || event.type == .undo ? Theme.secondary : Theme.ink)
+                PartOfLabel(parent: event.parent.name)
+                Text(detail(event)).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .contentShape(.rect)
     }
 
     private func undoButton(_ event: StockEvent) -> some View {

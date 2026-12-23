@@ -6,6 +6,7 @@ struct ScanList: View {
     let isFinishing: Bool
     let onExpiry: (ScanRow) -> Void
     let onSort: (ScanRow) -> Void
+    let onParent: (ParentRef) -> Void
     let onDone: () -> Void
     /// Shows its location and date for changing. The newest one unless another was tapped.
     @State private var opened: UUID?
@@ -49,7 +50,7 @@ struct ScanList: View {
                         ForEach(session.rows) { row in
                             ScanRowView(
                                 row: row, session: session, isOpen: row.id == openRow,
-                                onExpiry: { onExpiry(row) }, onSort: { onSort(row) },
+                                onExpiry: { onExpiry(row) }, onSort: { onSort(row) }, onParent: onParent,
                                 onOpen: { opened = openRow == row.id ? nil : row.id })
                                 .background(Theme.background)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -139,6 +140,7 @@ private struct ScanRowView: View {
     let isOpen: Bool
     let onExpiry: () -> Void
     let onSort: () -> Void
+    let onParent: (ParentRef) -> Void
     let onOpen: () -> Void
     @State private var showsBusy = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -173,25 +175,42 @@ private struct ScanRowView: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout {
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ScanText.title(of: row))
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(ScanText.title(of: row))
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                if let parent = row.parent {
                     HStack(spacing: 5) {
-                        Text(subtitle).font(.subheadline).foregroundStyle(Theme.secondary)
-                        // After the text, which would jump otherwise, and not for the usual short moment.
-                        if showsBusy { ProgressView().controlSize(.mini) }
+                        Button { onParent(parent) } label: {
+                            PartOfLabel(parent: parent.name).padding(.vertical, 12).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.vertical, -12)
+                        .accessibilityHint(.parentOpenHint)
+                        busy
                     }
                 }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
+                if !subtitle.isEmpty {
+                    HStack(spacing: 5) {
+                        Text(subtitle).font(.subheadline).foregroundStyle(Theme.secondary)
+                        if row.parent == nil { busy }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
             }
-            .buttonStyle(.plain)
-            .allowsHitTesting(row.phase == .counting)
-            .accessibilityElement(children: .combine)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            // Behind the texts, as the one in the middle is a button of its own.
+            .background {
+                Button(action: onOpen) { Color.clear.contentShape(.rect) }
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(row.phase == .counting)
+                    .accessibilityLabel([ScanText.title(of: row), subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
+            }
             .task(id: isBusy) {
                 showsBusy = false
                 guard isBusy, (try? await Task.sleep(for: .milliseconds(600))) != nil else { return }
@@ -199,6 +218,11 @@ private struct ScanRowView: View {
             }
             trailing
         }
+    }
+
+    /// After the text, which would jump otherwise, and not for the usual short moment.
+    @ViewBuilder private var busy: some View {
+        if showsBusy { ProgressView().controlSize(.mini) }
     }
 
     @ViewBuilder private var trailing: some View {
@@ -229,12 +253,13 @@ private struct ScanRowView: View {
             .disabled(row.failure != nil)
     }
 
+    /// Below what it is part of, which ``PartOfLabel`` says.
     private var subtitle: String {
         switch row.phase {
         case .lookingUp: return String(localized: .scanLookingUp)
         case .failed: return String(localized: .scanNotStored)
         case .asking:
-            var parts = [String(localized: row.product.map { .parentPartOf(parent: $0.parent.name) } ?? .scanNewProduct)]
+            var parts = row.product == nil ? [String(localized: .scanNewProduct)] : []
             if row.scannedItems > 1 { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
             if let date = row.readDate { parts.append(ScanText.date(date)) }
             return parts.joined(separator: ", ")
@@ -242,15 +267,19 @@ private struct ScanRowView: View {
         case .notInStock: return String(localized: .scanNotInStockHint)
         case .shopInternal:
             return [String(localized: .scanShopOnly), row.readDate.map(ScanText.date)].compactMap(\.self).joined(separator: ", ")
-        case let .sorted(parent): return String(localized: parent.isEmpty ? .scanRemoved : .scanAddedTo(parent: parent))
+        case let .sorted(parent):
+            if parent.isEmpty { return String(localized: .scanRemoved) }
+            return String(localized: row.parent == nil ? .scanAddedTo(parent: parent) : .scanAdded)
         case .counting: break
         }
-        guard let product = row.product else {
+        guard row.product != nil else {
             return String(localized: row.target.count == 0 ? .scanNewGone : .scanNewWaiting)
         }
-        var parts = [String(localized: .parentPartOf(parent: product.parent.name))]
+        var parts: [String] = []
         if row.direction == .takeOut { parts.append(String(localized: .scanTakenOut)) }
-        if let total = row.expectedTotal { parts.append(String(localized: .scanNow(count: total))) }
+        if let total = row.expectedTotal {
+            parts.append(String(localized: parts.isEmpty ? .scanNowFirst(count: total) : .scanNow(count: total)))
+        }
         if !isOpen || row.direction == .takeOut {
             let place = row.target.place ?? row.lot.map { .init(locationId: $0.locationId, expiresOn: $0.expiresOn) }
             if let name = session.name(ofLocation: place?.locationId) { parts.append(name) }

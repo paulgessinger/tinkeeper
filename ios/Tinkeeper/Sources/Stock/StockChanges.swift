@@ -84,11 +84,12 @@ final class StockChanges {
 }
 
 extension View {
-    /// Reports what went wrong with changes made by ``StockChanges/perform(_:)``.
-    func stockChangeProblem(_ changes: StockChanges) -> some View {
+    /// Reports what went wrong with changes made by ``StockChanges/perform(_:)``. Not enabled while something
+    /// covers this view, as only what is on top can show it.
+    func stockChangeProblem(_ changes: StockChanges, isEnabled: Bool = true) -> some View {
         alert(
             changes.problem?.request == nil ? .changeNothing : .changeNotSaved,
-            isPresented: Binding { changes.problem != nil } set: { if !$0 { changes.problem = nil } },
+            isPresented: Binding { isEnabled && changes.problem != nil } set: { if !$0 { changes.problem = nil } },
             presenting: changes.problem
         ) { problem in
             if let request = problem.request {

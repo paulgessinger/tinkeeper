@@ -95,7 +95,7 @@ def test_home(browser: TestClient) -> None:
     found = rows(page.text)
     assert list(found)[:3] == ["Apple juice", "Canned tomatoes", "Chickpeas"]
     assert len(found) == 9
-    assert text(found["Canned tomatoes"]) == "Canned tomatoes Cellar, Pantry 7 at home"
+    assert text(found["Canned tomatoes"]) == "Canned tomatoes Cellar, Pantry, 2 products 7 at home"
     assert text(found["Spaghetti"]) == "Spaghetti Pantry, keep 4 2 at home"
     assert found["Spaghetti"].count('href="#tall-box"') == 2
     assert found["Spaghetti"].count('href="#tall-box-missing"') == 2
@@ -203,6 +203,7 @@ def summary(count: int, missing: int, shape: PackageShape) -> ParentSummary:
         id=uuid4(),
         name="Test",
         count=count,
+        product_count=1,
         minimum=None,
         held=None,
         uncounted=0,
@@ -248,7 +249,8 @@ def test_parent(browser: TestClient, db: Connection, monkeypatch: pytest.MonkeyP
     page = browser.get(f"/parents/{TOMATOES}")
     assert page.status_code == 200
     shown = text(page.text)
-    assert "Canned tomatoes 6 at home, 2.4 kg Keep at least 4" in shown
+    assert "Canned tomatoes Parent product of 2 products 6 at home, 2.4 kg Keep at least 4" in shown
+    assert "Products of “Canned tomatoes”" in shown
     assert "New items go to Pantry" in shown
     assert "Mutti Peeled tomatoes 400 g 4 at home" in shown
     assert "1 Pantry by 14 Mar 2027 3 Cellar by 29 Aug 2028" in shown
@@ -291,7 +293,7 @@ def test_parent_without_products(browser: TestClient, db: Connection) -> None:
     parent = ParentCreate(id=uuid4(), name="Rice", default_location_id=PANTRY, minimum=THREE)
     create_parent(db, HOUSEHOLD_ID, parent)
     page = browser.get(f"/parents/{parent.id}").text
-    assert "Rice 0 at home Keep at least 3" in text(page)
+    assert "Rice Parent product 0 at home Keep at least 3" in text(page)
     assert "no products of this kind" in page
     assert page.count('href="#other-missing"') == 3
 
@@ -333,10 +335,11 @@ def test_history(browser: TestClient, db: Connection) -> None:
     change(db, TakeRequest(type="discard", id=uuid4(), lot_id=used.lot_id, count=3))
     page = browser.get("/history")
     lines = [
-        text(line).split(" Demo,")[0]
+        text(line).split(" Part of Canned tomatoes Demo,")[0]
         for line in re.findall(r"<li>(.*?)</li>", page.text, re.DOTALL)
         if "Demo" in line
     ]
+    assert f'Part of <a href="/parents/{TOMATOES}">Canned tomatoes</a>' in page.text
     assert lines[:4] == [
         "Threw away 3 Cirio Chopped tomatoes",
         "Corrected Cirio Chopped tomatoes by +2",

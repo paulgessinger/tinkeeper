@@ -160,6 +160,7 @@ def test_create_parent(client: TestClient) -> None:
     created = client.post("/api/v1/parents", json=request).json()
     assert created == request | {
         "count": 0,
+        "product_count": 0,
         "held": 0,
         "uncounted": 0,
         "is_low": True,

@@ -63,6 +63,35 @@ struct ParentProductLabel: View {
     }
 }
 
+/// "Part of Olive oil ›", which leads to the page of the parent product.
+struct PartOfLabel: View {
+    let parent: String
+
+    var body: some View {
+        let arrow = Text(Image(systemName: "chevron.right")).font(.caption2.weight(.bold)).foregroundStyle(Theme.tint)
+        // A space that does not break, so that the arrow is never alone on a line.
+        Text("\(Text(Self.sentence(parent: parent)))\u{2060}\u{00A0}\u{2060}\(arrow)")
+            .font(.subheadline)
+            .foregroundStyle(Theme.secondary)
+            .multilineTextAlignment(.leading)
+            .accessibilityLabel(.parentPartOf(parent: parent))
+    }
+
+    static let gap = "\u{FFFC}"
+
+    /// The name stands out, wherever the language puts it. It goes into the gap of the finished sentence, as
+    /// `AttributedString(localized:)` would read Markdown in it.
+    static func sentence(
+        parent: String, in text: LocalizedStringResource = .parentPartOf(parent: gap)
+    ) -> AttributedString {
+        let parts = String(localized: text).components(separatedBy: gap)
+        var name = AttributedString(parent)
+        name.font = Font.subheadline.weight(.semibold)
+        name.foregroundColor = Theme.tint
+        return AttributedString(parts[0]) + name + AttributedString(parts.dropFirst().joined())
+    }
+}
+
 /// Finds a parent product, or starts a new one.
 struct ParentPicker: View {
     let chosenId: UUID?
@@ -138,7 +167,7 @@ struct ParentPicker: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(parent.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text(.countAtHome(count: parent.count)).font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(StockText.atHome(parent)).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Spacer()
                 if parent.id == chosenId { Image(systemName: "checkmark").foregroundStyle(Theme.tint) }

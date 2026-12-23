@@ -28,6 +28,16 @@ import Testing
         #expect(german(.eventCorrected(product: "Jam", change: "−2")) == "Jam um −2 korrigiert")
     }
 
+    /// Names are never read as Markdown.
+    @Test(arguments: ["en", "de"]) @MainActor func nameStandsOut(language: String) throws {
+        var text = LocalizedStringResource.parentPartOf(parent: PartOfLabel.gap)
+        text.locale = Locale(identifier: language)
+        let sentence = PartOfLabel.sentence(parent: "Part *of* it", in: text)
+        let run = try #require(sentence.runs.first { $0.swiftUI.foregroundColor == Theme.tint })
+        #expect(String(sentence[run.range].characters) == "Part *of* it")
+        #expect(String(sentence.characters) == (language == "en" ? "Part of Part *of* it" : "Gehört zu Part *of* it"))
+    }
+
     @Test func errorsAreTranslatedByTheirCode() {
         let error = APIError.rejected(code: "not_enough_stock", message: "From the server")
         #expect(error.localizedDescription == "There are not that many left.")

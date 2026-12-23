@@ -33,11 +33,22 @@ nonisolated enum StockText {
         ids.compactMap { id in locations.first { $0.id == id }?.name }
     }
 
-    /// "Canned tomatoes, 7, Pantry and Cellar"
+    /// "2 products". Nil for one, which is the usual case and looks like the parent product itself.
+    static func productCount(of parent: ParentSummary) -> String? {
+        parent.productCount > 1 ? String(localized: .parentProductCount(count: parent.productCount)) : nil
+    }
+
+    /// "7 at home, 2 products"
+    static func atHome(_ parent: ParentSummary) -> String {
+        [String(localized: .countAtHome(count: parent.count)), productCount(of: parent)].compactMap(\.self).joined(separator: ", ")
+    }
+
+    /// "Canned tomatoes, 7, Pantry and Cellar, 2 products"
     static func label(for parent: ParentSummary, locations: [Location]) -> String {
         var parts = [parent.name, parent.count == 0 ? String(localized: .stockLabelNone) : "\(parent.count)"]
         let places = names(of: parent.locationIds, in: locations)
         if !places.isEmpty { parts.append(places.formatted(.list(type: .and))) }
+        if let products = productCount(of: parent) { parts.append(products) }
         if parent.isLow, let minimum = parent.minimum {
             parts.append(String(localized: .stockLabelLow(minimum: Self.minimum(minimum))))
         }

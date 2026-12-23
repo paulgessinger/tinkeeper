@@ -1,9 +1,14 @@
 import SwiftUI
 
 /// A parent product's page. The name is shown until the page has loaded.
-nonisolated struct ParentRoute: Hashable {
+nonisolated struct ParentRoute: Hashable, Identifiable {
     let id: UUID
     let name: String
+}
+
+nonisolated extension ParentRoute {
+    init(_ parent: ParentRef) { self.init(id: parent.id, name: parent.name) }
+    init(_ parent: ParentSummary) { self.init(id: parent.id, name: parent.name) }
 }
 
 /// Home: everything there is, standing on shelves.
@@ -87,7 +92,7 @@ struct StockView: View {
                     api: api, route: route, locations: stock.value?.locations ?? [],
                     // After a merge another page has taken the place of the one that leaves.
                     onLeaving: { isLeavingPage = $0 && path.last == route },
-                    onMerged: { path = [ParentRoute(id: $0.id, name: $0.name)] })
+                    onMerged: { path = [ParentRoute($0)] })
                     .id(route)
             }
         }
@@ -188,7 +193,7 @@ struct StockView: View {
 
     private func rows(_ parents: [ParentSummary], in stock: Stock) -> some View {
         ForEach(parents) { parent in
-            NavigationLink(value: ParentRoute(id: parent.id, name: parent.name)) {
+            NavigationLink(value: ParentRoute(parent)) {
                 StockRow(parent: parent, locations: stock.locations, width: width)
             }
             .buttonStyle(.plain)
@@ -377,11 +382,12 @@ struct StockRow: View {
     }
 
     private var subtitle: Text {
-        let places = StockText.names(of: StockList.locations(of: parent), in: locations).joined(separator: ", ")
-        let place = Text(places).foregroundStyle(Theme.secondary)
-        guard parent.isLow, let minimum = parent.minimum else { return place }
+        let known = (StockText.names(of: StockList.locations(of: parent), in: locations)
+            + [StockText.productCount(of: parent)].compactMap(\.self)).joined(separator: ", ")
+        let start = Text(known).foregroundStyle(Theme.secondary)
+        guard parent.isLow, let minimum = parent.minimum else { return start }
         let keep = Text(.stockKeep(minimum: StockText.minimum(minimum))).foregroundStyle(Theme.attention).fontWeight(.semibold)
-        return places.isEmpty ? keep : Text("\(place)\(Text(", ").foregroundStyle(Theme.secondary))\(keep)")
+        return known.isEmpty ? keep : Text("\(start)\(Text(", ").foregroundStyle(Theme.secondary))\(keep)")
     }
 }
 
@@ -403,7 +409,7 @@ private struct UseSoonShelf: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(lots) { lot in
-                        NavigationLink(value: ParentRoute(id: lot.parent.id, name: lot.parent.name)) { item(lot) }
+                        NavigationLink(value: ParentRoute(lot.parent)) { item(lot) }
                             .buttonStyle(.plain)
                             // They stand side by side, so there is no swipe.
                             .contextMenu { actions(lot) }

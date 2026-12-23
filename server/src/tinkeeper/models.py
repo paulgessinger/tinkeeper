@@ -191,6 +191,7 @@ class ParentSummary(Response):
     id: UUID
     name: str
     count: int
+    product_count: int = Field(description="All its products, also those that are not at home now")
     minimum: Minimum | None
     held: float | None = Field(
         description="What counts towards the minimum, in its unit. None without a minimum"

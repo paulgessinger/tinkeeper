@@ -3,6 +3,7 @@ package com.paulgessinger.tinkeeper.stock
 import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,8 +39,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.paulgessinger.tinkeeper.R
 import com.paulgessinger.tinkeeper.api.StockEvent
@@ -53,18 +57,25 @@ import com.paulgessinger.tinkeeper.design.Refreshable
 import com.paulgessinger.tinkeeper.design.Theme
 import com.paulgessinger.tinkeeper.design.plainTopBarColors
 import com.paulgessinger.tinkeeper.design.time
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HistoryView(history: HistoryPages, changes: StockChanges, stockRevision: Int, modifier: Modifier = Modifier) {
+fun HistoryView(
+    history: HistoryPages,
+    changes: StockChanges,
+    stockRevision: Int,
+    onOpen: (UUID, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     LaunchedEffect(stockRevision) { history.reload() }
     Column(modifier.fillMaxSize().background(Theme.colors.background)) {
         TopAppBar({ PageTitle("History") }, colors = plainTopBarColors())
         Refreshable(history::reload, Modifier.weight(1f)) {
             val problem = history.problem
             when {
-                history.events.isNotEmpty() -> Events(history, changes)
+                history.events.isNotEmpty() -> Events(history, changes, onOpen)
                 problem != null -> LoadingFailed(problem, retry = history::reload)
                 history.isLoaded -> Placeholder(
                     R.drawable.ic_history,
@@ -78,7 +89,7 @@ fun HistoryView(history: HistoryPages, changes: StockChanges, stockRevision: Int
 }
 
 @Composable
-private fun Events(history: HistoryPages, changes: StockChanges) {
+private fun Events(history: HistoryPages, changes: StockChanges, onOpen: (UUID, String) -> Unit) {
     val days = remember(history.events) { HistoryDay.of(history.events) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         history.problem?.let { problem ->
@@ -99,7 +110,7 @@ private fun Events(history: HistoryPages, changes: StockChanges) {
                 )
             }
             items(day.events, key = { "${it.id}" }) { event ->
-                EventRow(event, changes, Modifier.animateItem())
+                EventRow(event, changes, { onOpen(event.parent.id, event.parent.name) }, Modifier.animateItem())
             }
         }
         if (history.next != null) item("more") { More(history) }
@@ -107,10 +118,10 @@ private fun Events(history: HistoryPages, changes: StockChanges) {
 }
 
 @Composable
-private fun EventRow(event: StockEvent, changes: StockChanges, modifier: Modifier = Modifier) {
+private fun EventRow(event: StockEvent, changes: StockChanges, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val isFaded = event.isUndone || event.type == StockEvent.Type.UNDO
     val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
-    Column(modifier.padding(start = 20.dp, end = 8.dp)) {
+    Column(modifier.clickable(onClick = onOpen).padding(start = 20.dp, end = 8.dp)) {
         Row(
             Modifier.heightIn(min = 56.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -131,6 +142,16 @@ private fun EventRow(event: StockEvent, changes: StockChanges, modifier: Modifie
                     color = if (isFaded) Theme.colors.secondary else Theme.colors.ink,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (event.isUndone) TextDecoration.LineThrough else null,
+                )
+                Text(
+                    buildAnnotatedString {
+                        append("Part of ")
+                        withStyle(SpanStyle(color = Theme.colors.tint, fontWeight = FontWeight.SemiBold)) {
+                            append(event.parent.name)
+                        }
+                    },
+                    color = Theme.colors.secondary,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
                     "${event.userName}, ${event.createdAt.time(is24Hour)}" + if (event.isUndone) ", undone" else "",

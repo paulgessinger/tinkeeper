@@ -81,6 +81,7 @@ class CodeTests(unittest.TestCase):
             'Button(.commonSave, systemImage: "checkmark")',
             'Text(verbatim: "Tinkeeper")',
             'Text("\\(count)")',
+            'Text("\\(name)\\u{00A0}\\(arrow)")',
             'let place = /"Two words"/',
             '#if DEBUG\nText("Save")\n#endif',
             '#Preview {\n    Text("Save")\n}',

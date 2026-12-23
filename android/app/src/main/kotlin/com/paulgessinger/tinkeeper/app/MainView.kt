@@ -103,6 +103,11 @@ private fun MainView(api: TinkeeperApi, model: AppModel) {
     val user = remember { PageLoader<User>(model) }
     val routes = remember { mutableStateListOf<Route>(Route.Tabs) }
 
+    fun openParent(id: UUID, name: String) {
+        // A second tap can come while the page is still sliding in.
+        if (routes.last() == Route.Tabs) routes += Route.Parent(id, name)
+    }
+
     AskForLocalNetwork(model)
     NavDisplay(
         routes,
@@ -124,13 +129,10 @@ private fun MainView(api: TinkeeperApi, model: AppModel) {
                             model,
                             changes,
                             stock,
-                            onOpen = { id, name ->
-                                // A second tap can come while the page is still sliding in.
-                                if (routes.last() == Route.Tabs) routes += Route.Parent(id, name)
-                            },
+                            ::openParent,
                             modifier,
                         )
-                        Tab.HISTORY -> HistoryView(history, changes, model.stockRevision, modifier)
+                        Tab.HISTORY -> HistoryView(history, changes, model.stockRevision, ::openParent, modifier)
                         Tab.SETTINGS -> SettingsView(api, model, user, modifier)
                     }
                 }

@@ -497,6 +497,29 @@ private struct LotRow: View {
     }
 }
 
+/// The same page over another one, such as the scanner.
+struct ParentSheet: View {
+    let api: any TinkeeperAPI
+    @State var route: ParentRoute
+    let locations: [Location]
+
+    @Environment(StockChanges.self) private var changes
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ParentView(api: api, route: route, locations: locations, onMerged: { route = ParentRoute($0) })
+                .id(route)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(.commonClose, systemImage: "xmark") { dismiss() }.tint(Theme.ink)
+                    }
+                }
+        }
+        .stockChangeProblem(changes)
+    }
+}
+
 #if DEBUG
 #Preview {
     let model = AppModel(api: ExampleAPI())

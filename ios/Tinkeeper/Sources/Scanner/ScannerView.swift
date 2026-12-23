@@ -7,6 +7,7 @@ struct ScannerView: View {
     @State private var isTyping = false
     @State private var editsExpiryOf: ScanRow?
     @State private var sorting: Sorting?
+    @State private var openedParent: ParentRoute?
     @State private var isFinishing = false
     @State private var asksToLeave = false
     @State private var sortsBeforeLeaving = false
@@ -29,7 +30,7 @@ struct ScannerView: View {
     }
 
     private var isCovered: Bool {
-        session.rowChoosingLot != nil || editsExpiryOf != nil || sorting != nil || asksToLeave
+        session.rowChoosingLot != nil || editsExpiryOf != nil || sorting != nil || openedParent != nil || asksToLeave
     }
 
     private var runsCamera: Bool { scenePhase == .active && !isCovered }
@@ -44,7 +45,7 @@ struct ScannerView: View {
                     .clipped()
                 ScanList(
                     session: session, isFinishing: isFinishing,
-                    onExpiry: { editsExpiryOf = $0 }, onSort: sort, onDone: done)
+                    onExpiry: { editsExpiryOf = $0 }, onSort: sort, onParent: { openedParent = ParentRoute($0) }, onDone: done)
             }
             .ignoresSafeArea(edges: .top)
         }
@@ -69,6 +70,10 @@ struct ScannerView: View {
         }
         .sheet(item: $sorting) { sorting in
             SortingFlow(model: sorting.model) { closed(sorting) }
+        }
+        .sheet(item: $openedParent) { route in
+            ParentSheet(api: api, route: route, locations: session.locations)
+                .onDisappear { Task { await session.refresh(route.id) } }
         }
         .alert(.scanLeaveTitle(count: session.unsentRows.count), isPresented: $asksToLeave) {
             if session.rows.contains(where: \.hasFailed) {
@@ -206,7 +211,7 @@ struct ScannerView: View {
     // MARK: Which item
 
     private var choosing: Binding<ScanRow?> {
-        Binding { sorting == nil && editsExpiryOf == nil ? session.rowChoosingLot : nil } set: { new in
+        Binding { sorting == nil && editsExpiryOf == nil && openedParent == nil ? session.rowChoosingLot : nil } set: { new in
             // Closed without an answer. After an answer the row is no longer choosing.
             if new == nil, let row = session.rowChoosingLot { session.cancelLotChoice(for: row) }
         }
@@ -284,7 +289,8 @@ struct ScannerView: View {
         switch entry.state {
         case .done:
             session.markSorted(
-                row, as: entry.parentName ?? "", count: entry.itemCount, productId: entry.finalProductId)
+                row, as: entry.parentName ?? "", count: entry.itemCount, productId: entry.finalProductId,
+                parent: entry.product?.parent)
         case .discarded: session.markSorted(row, as: "")
         case .waiting, .skipped: break
         }
@@ -490,5 +496,10 @@ private struct BarcodeField: View {
 }
 
 #if DEBUG
-#Preview { ScannerView(api: ExampleAPI()) }
+#Preview {
+    let model = AppModel(api: ExampleAPI())
+    ScannerView(api: ExampleAPI())
+        .environment(model)
+        .environment(StockChanges(api: ExampleAPI(), model: model))
+}
 #endif

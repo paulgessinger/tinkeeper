@@ -30,6 +30,7 @@
     "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
     "name": "Olive oil",
     "count": 2,
+    "product_count": 1,
     "minimum": {
       "value": 2.0,
       "unit": "items"

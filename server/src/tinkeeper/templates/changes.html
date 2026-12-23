@@ -1,7 +1,7 @@
 {# One line of the history. Undone changes stay, struck through and marked in words. #}
-{% macro change(event, link=true) -%}
+{% macro change(event) -%}
 {% set before, after = event|describe %}
 {% if event.undone_by %}<s>{% endif %}
-{{- before }} {% if link %}<a href="/parents/{{ event.parent.id }}">{{ event.product_name }}</a>{% else %}{{ event.product_name }}{% endif %}{% if after %} {{ after }}{% endif %}
+{{- before }} {{ event.product_name }}{% if after %} {{ after }}{% endif %}
 {%- if event.undone_by %}</s> <span class="secondary">(undone)</span>{% endif %}
 {%- endmacro %}

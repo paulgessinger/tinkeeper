@@ -296,6 +296,7 @@ def _shelves(
             id=row.id,
             name=row.name,
             count=count,
+            product_count=len(products_of[row.id]),
             minimum=minimum,
             held=held_amount,
             uncounted=uncounted,

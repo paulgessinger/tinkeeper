@@ -1725,6 +1725,24 @@
         }
       }
     },
+    "merge_parent" : {
+      "comment" : "Title of a page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Produkttyp zusammenführen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge parent product"
+          }
+        }
+      }
+    },
     "merge_question" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2417,8 +2435,26 @@
         }
       }
     },
+    "parent_open_hint" : {
+      "comment" : "VoiceOver",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet den Produkttyp"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the parent product"
+          }
+        }
+      }
+    },
     "parent_part_of" : {
-      "comment" : "In a row of facts about a product.",
+      "comment" : "About a product or a change. The name stands out and leads to the parent product.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
@@ -2449,6 +2485,48 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parent product"
+          }
+        }
+      }
+    },
+    "parent_product_count" : {
+      "comment" : "In a row of facts about a parent product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Produkt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Produkte"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld product"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld products"
+                }
+              }
+            }
           }
         }
       }
@@ -2676,6 +2754,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add expiry date"
+          }
+        }
+      }
+    },
+    "scan_added" : {
+      "comment" : "Below the parent product it was added to.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzugefügt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added"
           }
         }
       }
@@ -3577,13 +3673,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "jetzt %1$(count)lld"
+            "value" : "jetzt insgesamt %1$(count)lld"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "now %1$(count)lld"
+            "value" : "now %1$(count)lld in total"
+          }
+        }
+      }
+    },
+    "scan_now_first" : {
+      "comment" : "The same as scan_now, at the start.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt insgesamt %1$(count)lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now %1$(count)lld in total"
           }
         }
       }
@@ -3763,19 +3877,19 @@
       }
     },
     "scan_taken_out" : {
-      "comment" : "In a row of facts.",
+      "comment" : "At the start of a row of facts.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "entnommen"
+            "value" : "Entnommen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "taken out"
+            "value" : "Taken out"
           }
         }
       }

@@ -3,6 +3,7 @@
     "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
     "name": "Canned tomatoes",
     "count": 7,
+    "product_count": 2,
     "minimum": {
       "value": 4.0,
       "unit": "items"
