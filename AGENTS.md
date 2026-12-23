@@ -57,7 +57,7 @@ Ideas that shape the code in several places:
 
 Server:
 
-- SQLAlchemy Core, no ORM. Tables are in `schema.py`. Only SQLite is used and tested, but PostgreSQL may come later: avoid SQLite-only SQL.
+- SQLAlchemy Core, no ORM. The only exception is the copy of Open Food Facts, which is read and filled with plain `sqlite3` to save memory. Tables are in `schema.py`. Only SQLite is used and tested, but PostgreSQL may come later: avoid SQLite-only SQL.
 - A route that works without a session needs `LIMITED` from `public.py`, and every web form `FROM_THIS_SITE` from `routes/pages.py`. Tests check the first.
 - Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one.
 - Do not rely on SQLite's single writer. Put the condition in the statement (`UPDATE lots SET count = count - 2 WHERE id = ? AND count >= 2`, then check the row count), and let unique constraints detect repeated ids.

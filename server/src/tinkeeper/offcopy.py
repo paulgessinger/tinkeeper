@@ -4,23 +4,22 @@ Filling it is a process of its own (``offimport.py``), so that its memory is giv
 end. The server only reads the file, and starts that process when an update is due.
 """
 
+import json
 import logging
+import sqlite3
 import subprocess
 import sys
 from collections.abc import Callable, Generator, Iterable
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import batched
 from threading import Event, Lock, Thread
 from typing import Any
 
-from sqlalchemy import Connection, func, select
-
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
-from tinkeeper.db import open_database
-from tinkeeper.offimport import UNREADABLE, is_running, products, state
+from tinkeeper.offimport import is_running, open_copy
 
 log = logging.getLogger("uvicorn.error")
 
@@ -46,20 +45,21 @@ class Status:
 def read_status(settings: Settings) -> Status:
     running = is_running(settings.openfoodfacts_path)
     with _reading(settings) as db:
-        row = db.execute(select(state)).one_or_none() if db else None
-        if db is None or row is None:
+        statement = "SELECT *, (SELECT max(id) FROM products) AS count FROM state"
+        row = db.execute(statement).fetchone() if db else None
+        if row is None:
             return Status(running)
         return Status(
             is_running=running,
-            count=db.scalar(select(func.max(products.c.id))) or 0,
-            covered_until=_time(row.covered_until),
-            started_at=_time(row.started_at),
-            updated_at=_time(row.updated_at),
-            failures=row.failures,
-            error=row.error,
-            is_full=bool(row.is_full),
-            done=row.done,
-            total=row.total,
+            count=row["count"] or 0,
+            covered_until=_time(row["covered_until"]),
+            started_at=_time(row["started_at"]),
+            updated_at=_time(row["updated_at"]),
+            failures=row["failures"],
+            error=row["error"],
+            is_full=bool(row["is_full"]),
+            done=row["done"],
+            total=row["total"],
         )
     return Status(running)
 
@@ -74,49 +74,42 @@ def find(settings: Settings, codes: Iterable[str]) -> dict[str, dict[str, Any]]:
     with _reading(settings) as db:
         if db is not None:
             for some in batched(codes, 500, strict=False):
-                for row in db.execute(select(products).where(products.c.code.in_(some))):
-                    found[row.code] = _payload(row)
+                marks = ", ".join("?" * len(some))
+                for row in db.execute(f"SELECT * FROM products WHERE code IN ({marks})", some):
+                    found[row["code"]] = _payload(row)
     return found
 
 
-def _payload(row: Any) -> dict[str, Any]:
+def _payload(row: sqlite3.Row) -> dict[str, Any]:
     values = {
-        "product_name": row.name,
+        "product_name": row["name"],
         # Comes last when converting, so it does not hide a name that the API gave.
-        "product_name_en": row.name_en,
-        "brands": row.brands,
-        "quantity": row.quantity,
-        "product_quantity": row.amount,
-        "product_quantity_unit": row.unit,
-        "categories_tags": row.categories.split(",") if row.categories else None,
-        "packaging_tags": row.packaging.split(",") if row.packaging else None,
-        "packagings": row.packagings,
-        "image_front_small_url": row.picture,
+        "product_name_en": row["name_en"],
+        "brands": row["brands"],
+        "quantity": row["quantity"],
+        "product_quantity": row["amount"],
+        "product_quantity_unit": row["unit"],
+        "categories_tags": row["categories"].split(",") if row["categories"] else None,
+        "packaging_tags": row["packaging"].split(",") if row["packaging"] else None,
+        "packagings": json.loads(row["packagings"]) if row["packagings"] else None,
+        "image_front_small_url": row["picture"],
     }
     return {key: value for key, value in values.items() if value is not None}
 
 
 @contextmanager
-def _reading(settings: Settings) -> Generator[Connection | None]:
+def _reading(settings: Settings) -> Generator[sqlite3.Connection | None]:
     """``None`` if there is no copy. If it cannot be read, the block just ends early:
     everything has to work without a copy."""
     path = settings.openfoodfacts_path
     if not settings.openfoodfacts_copy or not path.exists():
         yield None
         return
-    engine = open_database(path)
     try:
-        try:
-            db = engine.connect()
-        except UNREADABLE:
-            yield None
-            return
-        with db:
+        with closing(open_copy(path)) as db:
             yield db
-    except UNREADABLE as error:
+    except sqlite3.DatabaseError as error:
         log.warning("The copy of Open Food Facts cannot be read: %s", error)
-    finally:
-        engine.dispose()
 
 
 # Keeping the copy up to date, in the server.

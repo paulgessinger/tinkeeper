@@ -5,13 +5,12 @@ from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING
 
+from alembic import command
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, create_engine, event
-
-# Alembic is imported where it is used: the import of Open Food Facts gets along without it.
-if TYPE_CHECKING:
-    from alembic.config import Config
 
 _WRITING = "tinkeeper_writing"
 
@@ -61,8 +60,6 @@ def transaction(db: Connection) -> Generator[None]:
 
 
 def _alembic_config() -> Config:
-    from alembic.config import Config
-
     config = Config()
     config.set_main_option("script_location", "tinkeeper:migrations")
     config.set_main_option("path_separator", "os")
@@ -71,10 +68,6 @@ def _alembic_config() -> Config:
 
 def migrate(path: Path) -> None:
     """Bring the database up to date, or create it. An existing one is backed up first."""
-    from alembic import command
-    from alembic.migration import MigrationContext
-    from alembic.script import ScriptDirectory
-
     config = _alembic_config()
     script = ScriptDirectory.from_config(config)
     # Changing a table can mean replacing it, which foreign keys would prevent.
@@ -144,9 +137,6 @@ def copy_database(path: Path, target: Path) -> None:
 
 def draft_migration(message: str) -> None:
     """Compare the schema with the existing migrations and write the difference."""
-    from alembic import command
-    from alembic.script import ScriptDirectory
-
     config = _alembic_config()
     number = len(list(ScriptDirectory.from_config(config).walk_revisions())) + 1
     with TemporaryDirectory() as folder:

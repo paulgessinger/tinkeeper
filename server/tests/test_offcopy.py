@@ -414,7 +414,7 @@ def test_the_import_loads_little() -> None:
     code = "import sys, tinkeeper.offimport; print(*sys.modules)"
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True)
     loaded = {name.partition(".")[0] for name in result.stdout.decode().split()}
-    assert not loaded & {"alembic", "fastapi", "pydantic", "typer"}
+    assert not loaded & {"fastapi", "pydantic", "sqlalchemy", "typer"}
 
 
 def test_command_line(

@@ -19,7 +19,7 @@ import sys
 import time
 import zlib
 from collections.abc import Generator, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -28,28 +28,10 @@ from pathlib import Path
 from typing import IO, Any, cast
 
 import httpx2
-from sqlalchemy import (
-    JSON,
-    Column,
-    Connection,
-    Engine,
-    Float,
-    Integer,
-    MetaData,
-    String,
-    Table,
-    func,
-    insert,
-    select,
-    update,
-)
-from sqlalchemy.dialects.sqlite import insert as upsert
-from sqlalchemy.exc import DatabaseError
 
 from tinkeeper import USER_AGENT
 from tinkeeper.barcodes import normalise
 from tinkeeper.clock import now
-from tinkeeper.db import open_database, transaction
 from tinkeeper.errors import TinkeeperError
 
 if sys.platform == "win32":
@@ -80,61 +62,55 @@ NUTRITION = {
 }
 """Columns, and what Open Food Facts calls them. All per 100 g or 100 ml."""
 
-metadata = MetaData()
+# Plain sqlite3 instead of SQLAlchemy, only for this file: with SQLAlchemy, this process needs
+# 63 MB instead of 44. The server reads the file in the same way, so that the layout is only
+# defined here.
 
-# Nothing is ever deleted, so the highest id is the number of products.
-products = Table(
-    "products",
-    metadata,
-    Column("id", Integer, primary_key=True),
-    Column("code", String, nullable=False, unique=True),
-    Column("modified", Integer, nullable=False),
+PRODUCTS = {
+    "code": "VARCHAR NOT NULL UNIQUE",
+    "modified": "INTEGER NOT NULL",
     # In the main language of the package. The export does not have it: its names are
     # English where there is an English one.
-    Column("name", String),
-    Column("name_en", String),
-    Column("brands", String),
-    Column("quantity", String),
-    Column("amount", Float),
-    Column("unit", String),
+    "name": "VARCHAR",
+    "name_en": "VARCHAR",
+    "brands": "VARCHAR",
+    "quantity": "VARCHAR",
+    "amount": "FLOAT",
+    "unit": "VARCHAR",
     # Tags are joined with commas, which they cannot contain.
-    Column("categories", String),
-    Column("packaging", String),
+    "categories": "VARCHAR",
+    "packaging": "VARCHAR",
     # Only the daily changes have these.
-    Column("packagings", JSON(none_as_null=True)),
-    Column("picture", String),
+    "packagings": "JSON",
+    "picture": "VARCHAR",
     # Not used yet.
-    Column("ingredients", String),
-    Column("allergens", String),
-    Column("traces", String),
-    Column("additives", String),
-    Column("labels", String),
-    Column("serving_size", String),
-    Column("nutriscore", String),
-    Column("nova", Integer),
-    *(Column(name, Float) for name in NUTRITION),
-)
+    "ingredients": "VARCHAR",
+    "allergens": "VARCHAR",
+    "traces": "VARCHAR",
+    "additives": "VARCHAR",
+    "labels": "VARCHAR",
+    "serving_size": "VARCHAR",
+    "nutriscore": "VARCHAR",
+    "nova": "INTEGER",
+    **dict.fromkeys(NUTRITION, "FLOAT"),
+}
+"""The columns, besides the id. Nothing is ever deleted, so the highest id is the number of
+products."""
 
 # One row. Times are seconds since 1970, as in the exports.
-state = Table(
-    "state",
-    metadata,
-    Column("id", Integer, primary_key=True),
+STATE = {
     # Every change up to here is in the copy. Empty until the first import is complete.
-    Column("covered_until", Integer),
-    Column("started_at", Integer),
-    Column("updated_at", Integer),
+    "covered_until": "INTEGER",
+    "started_at": "INTEGER",
+    "updated_at": "INTEGER",
     # Unsuccessful attempts since the last successful one, and why the last one failed.
-    Column("failures", Integer, nullable=False),
-    Column("error", String),
+    "failures": "INTEGER NOT NULL",
+    "error": "VARCHAR",
     # Of the current run: bytes of the export, or files with changes.
-    Column("is_full", Integer, nullable=False),
-    Column("done", Integer, nullable=False),
-    Column("total", Integer),
-)
-
-
-UNREADABLE = (DatabaseError, sqlite3.DatabaseError)
+    "is_full": "INTEGER NOT NULL",
+    "done": "INTEGER NOT NULL",
+    "total": "INTEGER",
+}
 
 
 class UpdateFailed(Exception):
@@ -168,30 +144,25 @@ def run_update(path: Path, http: httpx2.Client | None = None) -> int:
 
     Return the number of products."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _locked(path):
-        engine = _open_for_writing(path)
-        try:
-            with engine.connect() as db:
-                _run(db, path, http or _http_client())
-                return db.scalar(select(func.max(products.c.id))) or 0
-        finally:
-            engine.dispose()
+    with _locked(path), closing(_open_for_writing(path)) as db:
+        _run(db, path, http or _http_client())
+        return db.execute("SELECT max(id) FROM products").fetchone()[0] or 0
 
 
-def _run(db: Connection, path: Path, http: httpx2.Client) -> None:
-    before = db.execute(select(state)).one()
+def _run(db: sqlite3.Connection, path: Path, http: httpx2.Client) -> None:
+    before = db.execute("SELECT * FROM state").fetchone()
     # Counted as a failure until it has worked, in case the process is killed.
     _set_state(
         db,
         started_at=_seconds(now()),
-        failures=before.failures + 1,
+        failures=before["failures"] + 1,
         error="The last update was interrupted.",
         done=0,
         total=None,
     )
     try:
         changes = _list_changes(http)
-        covered = before.covered_until
+        covered = before["covered_until"]
         needed = _changes_since(covered, changes)
         _set_state(db, is_full=needed is None)
         if needed is None:
@@ -215,7 +186,9 @@ def _run(db: Connection, path: Path, http: httpx2.Client) -> None:
     except KeyboardInterrupt:
         # Stopped on purpose, so it can start again at once.
         db.rollback()
-        _set_state(db, failures=before.failures, error=before.error, started_at=before.started_at)
+        _set_state(
+            db, failures=before["failures"], error=before["error"], started_at=before["started_at"]
+        )
         raise
     _set_state(db, failures=0, error=None, updated_at=_seconds(now()))
 
@@ -224,35 +197,64 @@ def _seconds(time: datetime) -> int:
     return int(time.timestamp())
 
 
-def _set_state(db: Connection, **values: object) -> None:
-    with transaction(db):
-        db.execute(update(state).values(values))
+def _set_state(db: sqlite3.Connection, **values: object) -> None:
+    with _transaction(db):
+        _write_state(db, **values)
 
 
-def _open_for_writing(path: Path) -> Engine:
-    engine = open_database(path)
+def _write_state(db: sqlite3.Connection, **values: object) -> None:
+    db.execute(f"UPDATE state SET {', '.join(f'{name} = :{name}' for name in values)}", values)
+
+
+def open_copy(path: Path) -> sqlite3.Connection:
+    # Python must not start transactions by itself.
+    db = sqlite3.connect(path, timeout=10, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    return db
+
+
+@contextmanager
+def _transaction(db: sqlite3.Connection) -> Generator[None]:
+    db.execute("BEGIN IMMEDIATE")
     try:
-        if _is_usable(engine):
-            return engine
-    except UNREADABLE:
+        yield
+        db.execute("COMMIT")
+    except BaseException:
+        db.rollback()
+        raise
+
+
+def _open_for_writing(path: Path) -> sqlite3.Connection:
+    db = open_copy(path)
+    try:
+        if _is_usable(db):
+            return db
+    except sqlite3.DatabaseError:
         pass
-    engine.dispose()
+    db.close()
     for suffix in ("", "-wal", "-shm"):
         path.with_name(path.name + suffix).unlink(missing_ok=True)
-    engine = open_database(path)
-    with engine.connect() as db, transaction(db):
-        metadata.create_all(db)
-        db.execute(insert(state).values(id=1, failures=0, is_full=1, done=0))
-        db.exec_driver_sql(f"PRAGMA user_version = {VERSION}")
-    return engine
+    db = open_copy(path)
+    _prepare(db)
+    with _transaction(db):
+        for table, columns in (("products", PRODUCTS), ("state", STATE)):
+            described = ", ".join(f"{name} {kind}" for name, kind in columns.items())
+            db.execute(f"CREATE TABLE {table} (id INTEGER NOT NULL PRIMARY KEY, {described})")
+        db.execute("INSERT INTO state (id, failures, is_full, done) VALUES (1, 0, 1, 0)")
+        db.execute(f"PRAGMA user_version = {VERSION}")
+    return db
 
 
-def _is_usable(engine: Engine) -> bool:
-    with engine.connect() as db:
-        return (
-            db.exec_driver_sql("PRAGMA user_version").scalar() == VERSION
-            and db.execute(select(state)).first() is not None
-        )
+def _is_usable(db: sqlite3.Connection) -> bool:
+    _prepare(db)
+    (version,) = db.execute("PRAGMA user_version").fetchone()
+    return version == VERSION and db.execute("SELECT * FROM state").fetchone() is not None
+
+
+def _prepare(db: sqlite3.Connection) -> None:
+    db.execute("PRAGMA journal_mode = WAL")
+    db.execute("PRAGMA synchronous = FULL")
+    db.execute("PRAGMA secure_delete = ON")
 
 
 # One process at a time.
@@ -342,15 +344,15 @@ def _changes_since(covered: int | None, changes: list[Changes]) -> list[Changes]
     return needed
 
 
-def _import_changes(db: Connection, http: httpx2.Client, file: Changes) -> None:
+def _import_changes(db: sqlite3.Connection, http: httpx2.Client, file: Changes) -> None:
     lines = _lines(_Download(http, f"{CHANGES}/{file.name}"))
     rows = (row for line in lines if (row := _from_json(line)))
     for some in batched(rows, BATCH, strict=False):
-        with transaction(db):
+        with _transaction(db):
             _store(db, some)
 
 
-def _import_export(db: Connection, http: httpx2.Client) -> int:
+def _import_export(db: sqlite3.Connection, http: httpx2.Client) -> int:
     """Return up to when it surely has all changes."""
     download = _Download(http, EXPORT)
     lines = _lines(download)
@@ -359,30 +361,35 @@ def _import_export(db: Connection, http: httpx2.Client) -> int:
         raise UpdateFailed(f"The export has no column {min(missing)}.")
     rows = (row for line in lines if (row := _from_csv(header, line)))
     for some in batched(rows, BATCH, strict=False):
-        with transaction(db):
+        with _transaction(db):
             _store(db, some)
-            db.execute(update(state).values(done=download.position, total=download.total))
+            _write_state(db, done=download.position, total=download.total)
     if download.changed_at is None:
         raise UpdateFailed("The export does not say how old it is.")
     # That is when it was finished. Writing it takes hours, so go back a day.
     return _seconds(download.changed_at - timedelta(days=1))
 
 
-def _store(db: Connection, rows: Iterable[dict[str, Any]]) -> None:
-    statement = upsert(products)
-    new = statement.excluded
-    changed = {c.name: new[c.name] for c in products.c if c.name not in ("id", "code")}
-    db.execute(
-        statement.on_conflict_do_update(
-            index_elements=[products.c.code],
-            # What the export does not have stays as the changes said.
-            set_=changed
-            | {name: func.coalesce(new[name], products.c[name]) for name in ("name", "packagings")},
-            # The export can be older than the changes that are already here.
-            where=new.modified >= products.c.modified,
-        ),
-        list(rows),
+def _upsert() -> str:
+    changes = {name: f"excluded.{name}" for name in PRODUCTS if name != "code"}
+    # What the export does not have stays as the changes said.
+    for name in ("name", "packagings"):
+        changes[name] = f"coalesce(excluded.{name}, products.{name})"
+    return (
+        f"INSERT INTO products ({', '.join(PRODUCTS)}) "
+        f"VALUES ({', '.join(f':{name}' for name in PRODUCTS)}) "
+        f"ON CONFLICT (code) DO UPDATE "
+        f"SET {', '.join(f'{name} = {value}' for name, value in changes.items())} "
+        # The export can be older than the changes that are already here.
+        "WHERE excluded.modified >= products.modified"
     )
+
+
+UPSERT = _upsert()
+
+
+def _store(db: sqlite3.Connection, rows: Iterable[dict[str, Any]]) -> None:
+    db.executemany(UPSERT, rows)
 
 
 # Converting records. As in openfoodfacts.py, any field can hold anything.
@@ -522,8 +529,8 @@ def _unit(quantity: str | None) -> str | None:
     return "g" if is_weight else "ml"
 
 
-def _packagings(value: object) -> list[dict[str, str]] | None:
-    """Only what the shape is guessed from."""
+def _packagings(value: object) -> str | None:
+    """Only what the shape is guessed from, as JSON."""
     result: list[dict[str, str]] = []
     for part in cast(list[object], value) if isinstance(value, list) else []:
         if isinstance(part, dict):
@@ -531,7 +538,7 @@ def _packagings(value: object) -> list[dict[str, str]] | None:
             texts = {key: _text(values.get(key)) for key in ("shape", "material")}
             if texts["shape"]:
                 result.append({key: text for key, text in texts.items() if text})
-    return result or None
+    return json.dumps(result) if result else None
 
 
 def _picture(code: object, images: object, lang: object) -> str | None:
