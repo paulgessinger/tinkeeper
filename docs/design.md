@@ -244,6 +244,71 @@ Making all changes offline would mean that the phone works out the stock itself,
 
 There will be two apps, and people do not update at the same time. Changes within `/api/v1` therefore have to work with apps that are already installed: new fields are optional, and nothing is removed or renamed.
 
+## Receipts (proposed)
+
+A photo of a receipt becomes a list of what was bought, to go through one line at a time. It is for putting away shopping without scanning every item, and for checking that nothing was forgotten.
+
+Decided by the owner on 23 December 2026:
+
+- No outside service. The text is recognized on the phone; matching is done by the server, without any model.
+- The server keeps what was read from a receipt, not the picture, so that someone else in the household can finish it.
+- Prices are kept.
+- The iPhone app comes first.
+
+### Reading
+
+- The phone recognizes the text with `RecognizeDocumentsRequest`, which keeps rows and columns, so the price column can be told apart from the names.
+- A parser per chain (REWE, Lidl, Aldi, Edeka, Migros, Coop, Carrefour…) and a general fallback turn it into the shop, date and time, the receipt number, the lines and the total. A line is an item when it ends in a price and a tax letter (`6,39 A`). Lines for deposit, bags, discounts and payment are left out; a discount is taken off the line above it.
+- Counts come from lines such as `2 Stk x 1,29`. A deposit line is a hint as well: `PFAND 0,48` after a drink is most likely six bottles at 0,08.
+- If the lines do not add up to the total, the list says so, as a line was probably missed.
+- The same receipt again (same shop, date, time and receipt number) opens the one already read.
+
+### Matching
+
+Each line is matched in this order, and the first that finds something wins:
+
+1. **Remembered links**: chain and line text, after folding, lead to a child product. They belong to the household and are made whenever a line is confirmed or corrected. After a few receipts most lines should be found here.
+2. **The household's own products**, by brand and name. There are only a few hundred, so this is done in Python, like `search_parents`, and needs no SQL of SQLite's own.
+3. **Open Food Facts**, with a full-text index (FTS5) in the copy's own file, built during the daily import. SQLite's own SQL is acceptable there, as the copy can be rebuilt at any time. Choosing a suggestion brings its barcode, picture and size, as if it had been scanned.
+
+Receipts shorten words anywhere and write umlauts out, so both the line and the names are folded the same way (ö → oe, ä → ae, ü → ue, ß → ss, case) and every word of the line is matched as the start of a word. A test on the copy's German barcodes found "REWE Bio passierte Tomaten" from `REWE BIO TOM.PASS.`, but not Barilla's spaghetti, whose barcodes are Italian: filtering the copy by barcode country is wrong. It would need the countries where a product is sold, which the copy does not keep yet.
+
+A receipt rarely says which size or variety it was, so Open Food Facts gives a short list to choose from, not an answer.
+
+### Confidence
+
+Each line shows one of four levels, not a percentage, as the scores of a full-text search are not probabilities:
+
+| Level | When | Default |
+|---|---|---|
+| Sure | A remembered link | Ticked |
+| Likely | Exactly one strong match among the household's products | Ticked, marked |
+| Guess | Several candidates, or only Open Food Facts | Not ticked |
+| Unknown | Nothing found | Not ticked |
+
+### The list
+
+Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), also as `mockups/7-receipt.png` and `mockups/8-receipt-line.png`.
+
+- The top shows the shop, place, date and time, and whether the lines add up to the total.
+- The list has two parts: "To look at" (Guess and Unknown, not ticked, each with a Look button) and "Ready to put in" (Sure and Likely, ticked, each with the count to change).
+- Each row shows the receipt text, small and in a fixed-width font, with the level next to it, above the product with its drawing, name and size. Under the name are the parent product, the location and the price. Counting down to 0 or swiping removes a line, as in the scan list.
+- One button puts in everything ticked at once, "Put in 7 lines", and then opens the rest.
+- The rest are shown one at a time (screen 8):
+  - At the top, the line as it was printed, with the deposit line under it if there is one, so that the count can be checked.
+  - The best three candidates, each saying where it comes from: "Yours" with its parent product and stock, or "Open Food Facts, new for you". One is chosen with a tap.
+  - A search field, already filled in with the line.
+  - The count, with where it came from ("6 bottles, from the deposit of 0,48 €") and the price per item; the location, from the parent product's default.
+  - **Scan the package**, "Not food" and "Later". Scanning settles the line for certain and brings the barcode. "Later" moves the line to the inbox, as text without a barcode.
+- The choice is remembered for this chain, so that the line is Sure next time.
+- Scanning normally while a receipt is open ticks off the line it belongs to and remembers the link. For a large shop this is probably the fastest way: the receipt then mostly makes sure nothing is missing.
+- Each line put in is one "add" event, with an id from the phone, at the parent's default location, and can be undone. Receipts have no expiry dates; they can be added in the list afterwards, by typing or with the camera.
+- An unfinished receipt stays open on the server until every line is done.
+
+### Prices
+
+A price belongs to the "add" event, not to the lot: a lot is unique by product, location and date, so two purchases at different prices often end up in the same lot. The event stores the price per item (the line's amount divided by its count) and the currency, and refers to the receipt line it came from. A lot's price, where one is wanted, is worked out from its "add" events. Items put in by scanning have no price. What prices are shown, and where, is still open.
+
 ## Login (proposed)
 
 The app opens the server's login page in the system browser and receives a one-time code that it exchanges for a Tinkeeper session. The exchange is bound to the app instance that started it (PKCE). The apps only ever see Tinkeeper sessions, so they do not depend on how somebody signs in.
@@ -389,6 +454,8 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
 
 ### Requested
+
+- **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
 
 On hold until there is a proof of concept of the Android app:
 

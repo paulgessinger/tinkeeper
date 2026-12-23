@@ -1,11 +1,6 @@
 package com.paulgessinger.tinkeeper.stock
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -27,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -50,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -81,14 +74,19 @@ import com.paulgessinger.tinkeeper.design.IconAction
 import com.paulgessinger.tinkeeper.design.LoadingFailed
 import com.paulgessinger.tinkeeper.design.PackageArt
 import com.paulgessinger.tinkeeper.design.PackageDrawing
+import com.paulgessinger.tinkeeper.design.PageState
 import com.paulgessinger.tinkeeper.design.RefreshProblem
 import com.paulgessinger.tinkeeper.design.Refreshable
 import com.paulgessinger.tinkeeper.design.RollingCount
 import com.paulgessinger.tinkeeper.design.ShelfBoard
 import com.paulgessinger.tinkeeper.design.ShelfLine
 import com.paulgessinger.tinkeeper.design.ShelfLineView
+import com.paulgessinger.tinkeeper.design.Skeleton
+import com.paulgessinger.tinkeeper.design.SkeletonBlock
+import com.paulgessinger.tinkeeper.design.SkeletonFade
 import com.paulgessinger.tinkeeper.design.Theme
 import com.paulgessinger.tinkeeper.design.day
+import com.paulgessinger.tinkeeper.design.isSkeletonDue
 import com.paulgessinger.tinkeeper.design.isTextLarge
 import com.paulgessinger.tinkeeper.design.plainTopBarColors
 import com.paulgessinger.tinkeeper.design.text
@@ -97,7 +95,6 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.coroutines.delay
 
 private sealed interface Editor {
     data class Parent(val parent: ParentSummary) : Editor
@@ -133,35 +130,36 @@ fun ParentView(
 
     val detail = page.value
     val isLoading = detail == null && page.problem == null
-    var showsSkeleton by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        // Most answers come before that, and nothing should flash.
-        delay(200)
-        showsSkeleton = true
-    }
+    val isSlow = isSkeletonDue()
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(Theme.colors.background)) {
         val isScrolled by remember { derivedStateOf { scroll.value > 120 } }
         val isTitleShown = isScrolled || (detail == null && !isLoading)
         Bar(detail, detail?.parent?.name ?: title, isTitleShown, onBack) { editor = it }
         Refreshable(load, Modifier.weight(1f)) {
-            val problem = page.problem
-            if (detail != null) {
-                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 24.dp)) {
-                    if (problem != null) RefreshProblem(problem, retry = load)
-                    Content(detail, locations, changes) { editor = it }
+            val state = when {
+                detail != null -> PageState.READY
+                page.problem != null -> PageState.FAILED
+                else -> PageState.LOADING
+            }
+            SkeletonFade(state) { shown ->
+                when (shown) {
+                    PageState.LOADING -> ParentSkeleton(title)
+                    PageState.FAILED -> LoadingFailed(page.problem.orEmpty(), retry = load)
+                    PageState.READY -> if (detail != null) {
+                        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 24.dp)) {
+                            page.problem?.let { RefreshProblem(it, retry = load) }
+                            Content(detail, locations, changes) { editor = it }
+                        }
+                    }
                 }
-            } else if (problem != null) {
-                LoadingFailed(problem, retry = load)
-            } else {
-                ParentSkeleton(title, showsSkeleton)
             }
         }
         ChangeConfirmation(changes)
         if (detail != null || isLoading) {
             Actions(
                 detail,
-                Modifier.navigationBarsPadding().alpha(if (isLoading && showsSkeleton) 0.5f else 1f),
+                Modifier.navigationBarsPadding().alpha(if (isLoading && isSlow) 0.5f else 1f),
                 onTakeOut = {
                     if (detail != null) {
                         val only = LotChoice.only(detail.products)
@@ -275,14 +273,7 @@ private fun Actions(detail: ParentDetail?, modifier: Modifier, onTakeOut: () -> 
 
 /** The page before its content has come: the name, and grey shapes where the rest will be. */
 @Composable
-private fun ParentSkeleton(name: String, isShown: Boolean) {
-    val pulse = rememberInfiniteTransition(label = "skeleton")
-    val strength by pulse.animateFloat(
-        1f,
-        0.55f,
-        infiniteRepeatable(tween(800), RepeatMode.Reverse),
-        label = "strength",
-    )
+private fun ParentSkeleton(name: String) {
     Column(
         Modifier
             .fillMaxSize()
@@ -290,17 +281,17 @@ private fun ParentSkeleton(name: String, isShown: Boolean) {
             .clearAndSetSemantics { contentDescription = "Loading $name" },
     ) {
         Text(name, style = Theme.wide(32.sp))
-        if (isShown) {
-            Column(Modifier.graphicsLayer { alpha = strength }) {
-                Block(210, 14, Modifier.padding(top = 8.dp))
-                Block(90, 14, Modifier.padding(top = 8.dp))
+        Skeleton {
+            Column {
+                SkeletonBlock(210, 14, Modifier.padding(top = 8.dp))
+                SkeletonBlock(90, 14, Modifier.padding(top = 8.dp))
                 Row(
                     Modifier.padding(top = 24.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Block(52, 46, Modifier.padding(end = 16.dp))
-                    repeat(3) { Block(34, 52) }
+                    SkeletonBlock(52, 46, Modifier.padding(end = 16.dp))
+                    repeat(3) { SkeletonBlock(34, 52) }
                 }
                 Box(Modifier.fillMaxWidth().height(3.dp).background(Theme.colors.fill))
                 repeat(2) {
@@ -309,22 +300,17 @@ private fun ParentSkeleton(name: String, isShown: Boolean) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.Bottom,
                     ) {
-                        Block(30, 44)
+                        SkeletonBlock(30, 44)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Block(180, 16)
-                            Block(50, 14)
+                            SkeletonBlock(180, 16)
+                            SkeletonBlock(50, 14)
                         }
                     }
-                    Block(150, 14, Modifier.padding(start = 42.dp, top = 24.dp))
+                    SkeletonBlock(150, 14, Modifier.padding(start = 42.dp, top = 24.dp))
                 }
             }
         }
     }
-}
-
-@Composable
-private fun Block(width: Int, height: Int, modifier: Modifier = Modifier) {
-    Box(modifier.size(width.dp, height.dp).background(Theme.colors.fill, RoundedCornerShape(5.dp)))
 }
 
 private fun takeOutHint(lots: List<LotChoice>): String {

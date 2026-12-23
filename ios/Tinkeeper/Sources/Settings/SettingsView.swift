@@ -19,7 +19,7 @@ struct SettingsView: View {
                         } else if user.problem != nil {
                             Text(.settingsUnknown)
                         } else {
-                            ProgressView()
+                            SkeletonLine(80, .body).skeletonPulse().accessibilityLabel(.commonLoading)
                         }
                     }
                     LabeledContent(

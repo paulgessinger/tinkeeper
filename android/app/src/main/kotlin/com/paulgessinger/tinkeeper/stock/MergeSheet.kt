@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -35,11 +37,11 @@ import com.paulgessinger.tinkeeper.api.ParentMerge
 import com.paulgessinger.tinkeeper.api.ParentSummary
 import com.paulgessinger.tinkeeper.api.TinkeeperApi
 import com.paulgessinger.tinkeeper.app.AppModel
-import com.paulgessinger.tinkeeper.design.Loading
 import com.paulgessinger.tinkeeper.design.NothingFound
 import com.paulgessinger.tinkeeper.design.Placeholder
 import com.paulgessinger.tinkeeper.design.ProblemLine
 import com.paulgessinger.tinkeeper.design.Sheet
+import com.paulgessinger.tinkeeper.design.SkeletonRows
 import com.paulgessinger.tinkeeper.design.Theme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -92,8 +94,10 @@ fun MergeSheet(
             }
             val found = results
             Box(Modifier.weight(1f)) {
-                if (isMerging || found == null && problem == null) {
-                    Loading()
+                if (isMerging) {
+                    CircularProgressIndicator(Modifier.align(Alignment.Center))
+                } else if (found == null && problem == null) {
+                    SkeletonRows()
                 } else if (found != null && found.isEmpty()) {
                     if (query.isBlank()) {
                         Placeholder(R.drawable.ic_shelves, "There is no other parent product", message = null)

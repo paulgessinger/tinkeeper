@@ -75,6 +75,7 @@ iOS:
 - What is kept on the phone is in `Sources/Local`: `OfflineCopy` is only a copy and can be lost, `ScanStore` holds scans the server does not have. A page loads with `PageLoader` and a `SavedPage`, which fall back to the copy.
 - Colours and the wide font come from `Design/Theme.swift`.
 - **Texts are never written in the code.** Add an entry to `Sources/Texts/Localizable.xcstrings`, in English and German, with a key such as `stock_put_in`, and use the symbol Xcode generates for it: `Text(.stockPutIn)`, or `String(localized: .eventAdded(count: 2, product: name))`. Placeholders are numbered and named, `%1$(count)lld` or `%2$(product)@`. Set `extractionState` to `manual`, or there is no symbol. Write whole sentences, use the German terms in `docs/design.md`, "Texts and languages", and run `just check-texts`.
+- A page that loads shows grey shapes in the places of its content, not a spinner: `skeleton(isLoading:)` in `Design/Skeleton.swift`, on Android `design/Skeleton.kt`. Spinners are for something being sent.
 - A new `ErrorCode` of the server needs a text in `APIError.text(for:message:)`.
 - Where the design leaves something open, follow the owner's other apps: `~/dev/parton` (networking, keychain, project setup) and `~/dev/obelisk` (iOS 27 look, tabs, small helpers).
 

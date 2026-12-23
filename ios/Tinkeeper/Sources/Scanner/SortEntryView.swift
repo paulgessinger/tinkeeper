@@ -1,5 +1,53 @@
 import SwiftUI
 
+/// The form before it is known what the product is.
+struct SortEntrySkeleton: View {
+    var delay = Skeleton.delay
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .bottom, spacing: 22) {
+                    SkeletonBlock(72, 116)
+                    VStack(alignment: .leading, spacing: 4) {
+                        SkeletonLine(190, .title2)
+                        SkeletonLine(120, .body)
+                        SkeletonLine(130, .subheadline)
+                        // Asking Open Food Facts can take a few seconds.
+                        Text(.scanLookingUp).font(.subheadline.weight(.medium)).foregroundStyle(Theme.secondary)
+                            .padding(.top, 6)
+                    }
+                    .padding(.bottom, 16)
+                }
+                .padding(.horizontal, 20)
+                Rectangle().fill(Theme.fill).frame(height: 3)
+                SkeletonLine(110, .callout).frame(minHeight: 44).padding(.horizontal, 20)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                SkeletonLine(120, .subheadline)
+                SkeletonLine(180, .title2)
+                SkeletonLine(140, .subheadline)
+                Rectangle().fill(Theme.fill).frame(height: 3)
+            }
+            .padding(.leading, 20)
+            HStack(alignment: .top, spacing: 24) {
+                ForEach([96, 80, 90], id: \.self) { width in
+                    VStack(alignment: .leading, spacing: 6) {
+                        SkeletonLine(56, .subheadline)
+                        SkeletonBlock(width, 36)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .skeletonPulse(after: delay)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(.scanLookingUp)
+    }
+}
+
 /// The form for one unknown product.
 struct SortEntryView: View {
     @Bindable var entry: SortEntry
@@ -29,10 +77,10 @@ struct SortEntryView: View {
                     stockSection.padding(.horizontal, inset).disabled(entry.isStockFixed)
                 }
                 .padding(.vertical, 16)
-            } else {
-                ProgressView(.scanLookingUp).frame(maxWidth: .infinity).padding(.top, 80)
             }
         }
+        .skeleton(isLoading: !entry.isPrepared) { SortEntrySkeleton(delay: .zero) }
+        .scrollDisabled(!entry.isPrepared)
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
         .safeAreaInset(edge: .bottom) { footer }

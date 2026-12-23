@@ -43,10 +43,7 @@ struct ParentView: View {
     @State private var isScrolled = false
     @State private var isLeaving = false
     @State private var merged: ParentSummary?
-    @State private var hasSkeleton = true
-    @State private var showsSkeleton = false
-    /// The content has taken the place of the skeleton.
-    @State private var isRevealed = false
+    @State private var isSlow = false
 
     private var name: String { page.value?.parent.name ?? route.name }
 
@@ -54,32 +51,19 @@ struct ParentView: View {
 
     var body: some View {
         ScrollView {
-            ZStack(alignment: .topLeading) {
-                if let detail = page.value {
-                    // Not a transition, which would make the menus appear with an animation of their own.
-                    content(detail).opacity(isRevealed ? 1 : 0)
-                }
-                // Its name stays until the one below it is there, only the rest fades.
-                if hasSkeleton {
-                    ParentSkeleton(name: name, isShown: showsSkeleton && !isRevealed)
-                        .opacity(page.value == nil && !isLoading ? 0 : 1)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(!isLoading)
-                }
+            if let detail = page.value {
+                content(detail)
             }
         }
-        .onChange(of: page.value != nil) {
-            withAnimation(.easeInOut(duration: 0.35)) { isRevealed = true } completion: { hasSkeleton = false }
+        .skeleton(isLoading: isLoading) {
+            ParentSkeleton(name: name).opacity(page.value == nil && !isLoading ? 0 : 1)
         }
         .scrollDisabled(isLoading)
         .task {
-            // Most answers come before that, and nothing should flash.
-            guard (try? await Task.sleep(for: .milliseconds(200))) != nil, isLoading else { return }
-            withAnimation(.easeOut(duration: 0.2)) { showsSkeleton = true }
+            guard (try? await Task.sleep(for: Skeleton.delay)) != nil, isLoading else { return }
+            withAnimation(.easeOut(duration: 0.2)) { isSlow = true }
         }
         .swipeActionsContainer()
-        // An empty scroll view has no width of its own.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if page.value == nil, let problem = page.problem {
                 LoadingFailed(message: problem) { await load() }
@@ -103,7 +87,7 @@ struct ParentView: View {
             VStack(spacing: 0) {
                 ChangeConfirmation()
                 if page.value != nil || isLoading {
-                    actions(page.value).animation(.easeInOut(duration: 0.35), value: isLoading)
+                    actions(page.value).animation(Skeleton.fade, value: isLoading)
                 }
             }
             // The tab bar appears in the same place.
@@ -207,7 +191,7 @@ struct ParentView: View {
         }
         .allowsHitTesting(!isWaiting)
         .accessibilityHidden(isWaiting)
-        .opacity(isWaiting && showsSkeleton ? 0.5 : 1)
+        .opacity(isWaiting && isSlow ? 0.5 : 1)
         .padding(.horizontal, 20)
         .padding(.top, 8)
     }
@@ -382,7 +366,6 @@ struct ParentView: View {
 /// The page before its content has come: the name, and grey shapes where the rest will be.
 private struct ParentSkeleton: View {
     let name: String
-    let isShown: Bool
 
     @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 64
 
@@ -395,52 +378,50 @@ private struct ParentSkeleton: View {
                 .padding(.horizontal, 20)
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    line(210, .subheadline)
-                    line(90, .subheadline)
+                    SkeletonLine(210, .subheadline)
+                    SkeletonLine(90, .subheadline)
                 }
                 .padding(.top, 4)
                 shelf.padding(.top, 18)
-                line(150, .subheadline).padding(.top, 26)
+                SkeletonLine(150, .subheadline).padding(.top, 26)
                 product.padding(.top, 10)
                 product.padding(.top, 20)
             }
             .padding(.leading, 20)
-            .modifier(Pulse(isShown: isShown))
+            .skeletonPulse()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(.parentLoading(name: name))
     }
 
     private var shelf: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .bottom, spacing: 6) {
-                block.frame(width: 52, height: countSize * 0.7).padding(.trailing, 16)
-                ForEach(0..<3, id: \.self) { _ in block.frame(width: 34, height: 52) }
+                SkeletonBlock(52, countSize * 0.7).padding(.trailing, 16)
+                ForEach(0..<3, id: \.self) { _ in SkeletonBlock(34, 52) }
             }
             .padding(.bottom, 4)
             .frame(minHeight: 60, alignment: .bottom)
             Rectangle().fill(Theme.fill).frame(height: 3)
-            line(60, .subheadline).padding(.top, 7)
+            SkeletonLine(60, .subheadline).padding(.top, 7)
         }
     }
 
     private var product: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .bottom, spacing: 12) {
-                block.frame(width: 30, height: 44)
+                SkeletonBlock(30, 44)
                 VStack(alignment: .leading, spacing: 0) {
-                    line(180, .body)
-                    line(50, .subheadline)
+                    SkeletonLine(180, .body)
+                    SkeletonLine(50, .subheadline)
                 }
                 Spacer(minLength: 0)
-                line(20, .title2)
+                SkeletonLine(20, .title2)
             }
             .padding(.bottom, 8)
             VStack(alignment: .leading, spacing: 0) {
                 Rectangle().fill(Theme.fill).frame(height: 1)
                 HStack {
-                    line(150, .callout)
+                    SkeletonLine(150, .callout)
                     Spacer(minLength: 0)
                     Capsule().fill(Theme.fill).frame(width: 58, height: 32)
                 }
@@ -449,28 +430,6 @@ private struct ParentSkeleton: View {
             .padding(.leading, 42)
         }
         .padding(.trailing, 20)
-    }
-
-    private var block: some View { RoundedRectangle(cornerRadius: 6).fill(Theme.fill) }
-
-    /// As high as a line of text, whatever the text size.
-    private func line(_ width: CGFloat, _ font: Font) -> some View {
-        Text(verbatim: " ").font(font).frame(width: width).overlay {
-            RoundedRectangle(cornerRadius: 5).fill(Theme.fill).padding(.vertical, 3)
-        }
-    }
-
-    private struct Pulse: ViewModifier {
-        let isShown: Bool
-        @Environment(\.accessibilityReduceMotion) private var reducesMotion
-
-        func body(content: Content) -> some View {
-            content
-                .phaseAnimator(reducesMotion ? [1] : [1, 0.55]) { view, opacity in
-                    view.opacity(opacity)
-                } animation: { _ in .easeInOut(duration: 0.8) }
-                .opacity(isShown ? 1 : 0)
-        }
     }
 }
 
@@ -651,7 +610,7 @@ struct ParentSheet: View {
 }
 
 #if DEBUG
-#Preview("Loading") { ParentSkeleton(name: "Canned tomatoes", isShown: true) }
+#Preview("Loading") { ParentSkeleton(name: "Canned tomatoes") }
 
 #Preview {
     let model = AppModel(api: ExampleAPI())

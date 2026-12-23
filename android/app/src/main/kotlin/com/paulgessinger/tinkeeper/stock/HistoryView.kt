@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,12 +47,15 @@ import androidx.compose.ui.unit.dp
 import com.paulgessinger.tinkeeper.R
 import com.paulgessinger.tinkeeper.api.StockEvent
 import com.paulgessinger.tinkeeper.design.IconAction
-import com.paulgessinger.tinkeeper.design.Loading
 import com.paulgessinger.tinkeeper.design.LoadingFailed
+import com.paulgessinger.tinkeeper.design.PageState
 import com.paulgessinger.tinkeeper.design.PageTitle
 import com.paulgessinger.tinkeeper.design.Placeholder
 import com.paulgessinger.tinkeeper.design.RefreshProblem
 import com.paulgessinger.tinkeeper.design.Refreshable
+import com.paulgessinger.tinkeeper.design.Skeleton
+import com.paulgessinger.tinkeeper.design.SkeletonBlock
+import com.paulgessinger.tinkeeper.design.SkeletonFade
 import com.paulgessinger.tinkeeper.design.Theme
 import com.paulgessinger.tinkeeper.design.plainTopBarColors
 import com.paulgessinger.tinkeeper.design.time
@@ -73,16 +75,26 @@ fun HistoryView(
     Column(modifier.fillMaxSize().background(Theme.colors.background)) {
         TopAppBar({ PageTitle("History") }, colors = plainTopBarColors())
         Refreshable(history::reload, Modifier.weight(1f)) {
-            val problem = history.problem
-            when {
-                history.events.isNotEmpty() -> Events(history, changes, onOpen)
-                problem != null -> LoadingFailed(problem, retry = history::reload)
-                history.isLoaded -> Placeholder(
-                    R.drawable.ic_history,
-                    "No changes yet",
-                    "Everything that is put in or taken out is listed here.",
-                )
-                else -> Loading()
+            val state = when {
+                history.events.isNotEmpty() -> PageState.READY
+                history.problem != null -> PageState.FAILED
+                history.isLoaded -> PageState.READY
+                else -> PageState.LOADING
+            }
+            SkeletonFade(state) { shown ->
+                when (shown) {
+                    PageState.LOADING -> Skeleton { EventShapes(count = 8, hasDay = true) }
+                    PageState.FAILED -> LoadingFailed(history.problem.orEmpty(), retry = history::reload)
+                    PageState.READY -> if (history.events.isNotEmpty()) {
+                        Events(history, changes, onOpen)
+                    } else {
+                        Placeholder(
+                            R.drawable.ic_history,
+                            "No changes yet",
+                            "Everything that is put in or taken out is listed here.",
+                        )
+                    }
+                }
             }
         }
     }
@@ -188,14 +200,37 @@ private fun UndoMenu(event: StockEvent, changes: StockChanges) {
 @Composable
 private fun More(history: HistoryPages) {
     val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
-        if (history.moreProblem != null) {
+    if (history.moreProblem != null) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 56.dp), contentAlignment = Alignment.Center) {
             TextButton({ scope.launch { history.loadMore() } }) {
                 Text("Older changes could not be loaded. Try again")
             }
-        } else {
-            CircularProgressIndicator(Modifier.size(28.dp))
-            LaunchedEffect(history.next) { history.loadMore() }
+        }
+    } else {
+        Skeleton { EventShapes(count = 2, hasDay = false) }
+        LaunchedEffect(history.next) { history.loadMore() }
+    }
+}
+
+/** Grey shapes in the places of the changes. */
+@Composable
+private fun EventShapes(count: Int, hasDay: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp)) {
+        if (hasDay) SkeletonBlock(70, 14, Modifier.padding(top = 15.dp, bottom = 7.dp))
+        repeat(count) { index ->
+            Row(
+                Modifier.heightIn(min = 56.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkeletonBlock(22, 22)
+                Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SkeletonBlock(listOf(210, 160, 240, 180)[index % 4], 16)
+                    SkeletonBlock(120, 14)
+                    SkeletonBlock(90, 14)
+                }
+            }
+            HorizontalDivider(Modifier.padding(end = 20.dp))
         }
     }
 }
