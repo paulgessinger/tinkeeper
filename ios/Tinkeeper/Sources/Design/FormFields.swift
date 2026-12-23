@@ -70,7 +70,10 @@ struct ProductFields: View {
         VStack(alignment: .leading, spacing: 0) {
             FieldRow(title: field.title) { HStack(spacing: 8, content: content) }
             if let lookedUp, let text = text(field, of: lookedUp), !details.isSame(field, as: lookedUp) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                layout {
                     Text(.fieldLookedUp(value: text))
                         .foregroundStyle(Theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

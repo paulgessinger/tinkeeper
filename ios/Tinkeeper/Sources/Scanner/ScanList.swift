@@ -336,25 +336,39 @@ private struct ScanRowView: View {
                 }
             }
         } else if let place = row.target.place, row.target.count > 0, isOpen || row.wantsExpiry {
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                if isOpen {
-                    Menu {
-                        Picker(.fieldLocation, selection: location(place)) {
-                            ForEach(session.locations) { Text($0.name).tag($0.id) }
-                        }
-                    } label: {
-                        chip(session.name(ofLocation: place.locationId) ?? String(localized: .fieldLocation))
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 0) { locationMenu(place); expiryChoices(place) }
+            } else {
+                // The date goes below the location where both do not fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { locationMenu(place); expiryChoices(place) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        locationMenu(place)
+                        HStack(spacing: 8) { expiryChoices(place) }
                     }
-                    .accessibilityLabel(.fieldLocation)
-                    .accessibilityValue(session.name(ofLocation: place.locationId) ?? "")
-                }
-                expiryButton(place.expiresOn)
-                if row.wantsExpiry {
-                    Button { session.setExpiry(of: row, to: nil) } label: { chip(String(localized: .lotNoDate)) }.buttonStyle(.plain)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func locationMenu(_ place: ScanRow.Place) -> some View {
+        if isOpen {
+            Menu {
+                Picker(.fieldLocation, selection: location(place)) {
+                    ForEach(session.locations) { Text($0.name).tag($0.id) }
+                }
+            } label: {
+                chip(session.name(ofLocation: place.locationId) ?? String(localized: .fieldLocation))
+            }
+            .accessibilityLabel(.fieldLocation)
+            .accessibilityValue(session.name(ofLocation: place.locationId) ?? "")
+        }
+    }
+
+    @ViewBuilder private func expiryChoices(_ place: ScanRow.Place) -> some View {
+        expiryButton(place.expiresOn)
+        if row.wantsExpiry {
+            Button { session.setExpiry(of: row, to: nil) } label: { chip(String(localized: .lotNoDate)) }.buttonStyle(.plain)
         }
     }
 
