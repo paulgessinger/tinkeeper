@@ -30,35 +30,35 @@ struct SortEntryView: View {
                 }
                 .padding(.vertical, 16)
             } else {
-                ProgressView("Looking it up").frame(maxWidth: .infinity).padding(.top, 80)
+                ProgressView(.scanLookingUp).frame(maxWidth: .infinity).padding(.top, 80)
             }
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
         .safeAreaInset(edge: .bottom) { footer }
-        .navigationTitle(entry.code == nil ? "Add by hand" : "New product")
+        .navigationTitle(entry.code == nil ? .scanAddByHand : .scanNewProduct)
         .navigationSubtitle(position ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if entry.code != nil {
                 ToolbarItem(placement: .primaryAction) {
-                    Menu("More", systemImage: "ellipsis") {
-                        Button("Not now", systemImage: "clock") {
+                    Menu(.commonMore, systemImage: "ellipsis") {
+                        Button(.sortNotNow, systemImage: "clock") {
                             model.skip(entry)
                             onFinished()
                         }
-                        Button("Discard", systemImage: "trash", role: .destructive) { asksToDiscard = true }
+                        Button(.sortDiscard, systemImage: "trash", role: .destructive) { asksToDiscard = true }
                     }
                     .disabled(entry.isSaving)
                 }
             }
         }
-        .confirmationDialog("Discard this product?", isPresented: $asksToDiscard, titleVisibility: .visible) {
-            Button("Discard", role: .destructive) {
+        .confirmationDialog(.sortDiscardQuestion, isPresented: $asksToDiscard, titleVisibility: .visible) {
+            Button(.sortDiscard, role: .destructive) {
                 Task { if await model.discard(entry) { onFinished() } }
             }
         } message: {
-            Text("It is removed from the inbox and not added to the stock.")
+            Text(.sortDiscardHint)
         }
         .sheet(isPresented: $choosesParent) {
             ParentPicker(chosenId: chosenParentId, search: model.parents(matching:), newName: { $0 }) { parent in
@@ -90,7 +90,7 @@ struct SortEntryView: View {
             PackageView(shape: entry.details.shape ?? .other, productId: entry.product?.id ?? entry.newProductId, scale: 3.4)
                 .frame(minWidth: 72)
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.details.name.trimmed.isEmpty ? (isFound ? "No name" : "New product") : entry.details.name)
+                name
                     .font(.wide(.title2))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
@@ -107,6 +107,11 @@ struct SortEntryView: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var name: Text {
+        if !entry.details.name.trimmed.isEmpty { return Text(entry.details.name) }
+        return Text(isFound ? .sortNoName : .scanNewProduct)
+    }
+
     private var brandAndSize: String {
         [entry.details.brand.trimmed, entry.details.parsedSize.map(ScanText.size) ?? ""]
             .filter { !$0.isEmpty }.joined(separator: ", ")
@@ -114,12 +119,12 @@ struct SortEntryView: View {
 
     @ViewBuilder private var source: some View {
         if entry.product != nil {
-            Label("Saved", systemImage: "checkmark").font(.subheadline.weight(.medium)).foregroundStyle(Theme.tint)
+            Label(.sortSaved, systemImage: "checkmark").font(.subheadline.weight(.medium)).foregroundStyle(Theme.tint)
         } else if isFound {
-            Label("Found in Open Food Facts", systemImage: "checkmark")
+            Label(.sortFound, systemImage: "checkmark")
                 .font(.subheadline.weight(.medium)).foregroundStyle(Theme.tint)
         } else if entry.code != nil {
-            Text("Not found, fill in what you know").font(.subheadline.weight(.medium)).foregroundStyle(Theme.attention)
+            Text(.sortNotFound).font(.subheadline.weight(.medium)).foregroundStyle(Theme.attention)
         }
     }
 
@@ -129,7 +134,7 @@ struct SortEntryView: View {
                 ProductFields(details: $entry.details, productId: entry.newProductId, lookedUp: entry.info)
             }
         } else if !entry.isProductFixed, entry.attachTo == nil {
-            Button("Edit details") { editsDetails = true }
+            Button(.sortDetails) { editsDetails = true }
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Theme.tint)
                 .frame(minHeight: 44)
@@ -140,16 +145,16 @@ struct SortEntryView: View {
 
     @ViewBuilder private var parentSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ParentProductLabel(title: entry.isSuggestion ? "Suggested parent product" : "Parent product")
+            ParentProductLabel(title: entry.isSuggestion ? .sortSuggestedParent : .parentProduct)
                 .padding(.horizontal, inset)
             switch entry.parent {
             case nil:
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(ParentProductLabel.explanation)
+                    Text(.parentExplanation)
                         .font(.subheadline).foregroundStyle(Theme.secondary)
-                    Button("Choose parent product", systemImage: "magnifyingglass") { choosesParent = true }
+                    Button(.sortChooseParent, systemImage: "magnifyingglass") { choosesParent = true }
                         .buttonStyle(PillStyle(kind: .attention, height: 44))
-                    Button("New parent product", systemImage: "plus") { model.chooseNewParent(for: entry) }
+                    Button(.sortNewParent, systemImage: "plus") { model.chooseNewParent(for: entry) }
                         .buttonStyle(PillStyle(height: 44))
                 }
                 .padding(.horizontal, inset).padding(.top, 6)
@@ -167,10 +172,12 @@ struct SortEntryView: View {
 
     private func sizeIsWanted(_ minimum: Minimum) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("The minimum is \(StockText.minimum(minimum)). This product only counts towards it with a size in \(minimum.unit == .gram ? "g or kg" : "ml or l").")
+            Text(minimum.unit == .gram
+                ? .sortSizeWantedWeight(minimum: StockText.minimum(minimum))
+                : .sortSizeWantedVolume(minimum: StockText.minimum(minimum)))
                 .font(.subheadline).foregroundStyle(Theme.attention)
             if !showsFields {
-                Button("Add size") { editsDetails = true }
+                Button(.fieldSizeAdd) { editsDetails = true }
                     .font(.callout.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 44)
             }
         }
@@ -182,7 +189,7 @@ struct SortEntryView: View {
     }
 
     private var changeParent: some View {
-        Button("Choose another parent product") { choosesParent = true }
+        Button(.sortChooseOther) { choosesParent = true }
             .font(.callout.weight(.semibold)).foregroundStyle(entry.isParentFixed ? Theme.secondary : Theme.tint)
             .frame(minHeight: 44)
             .padding(.horizontal, inset)
@@ -193,7 +200,7 @@ struct SortEntryView: View {
             HStack(alignment: .bottom, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(parent.name).font(.title2.bold()).foregroundStyle(Theme.ink)
-                    Text("\(parent.count) at home, will be \(parent.count + entry.itemCount)")
+                    Text(.sortWillBe(count: parent.count, total: parent.count + entry.itemCount))
                         .font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 .padding(.bottom, 14)
@@ -224,16 +231,17 @@ struct SortEntryView: View {
 
     private var attachMenu: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Is it one you know already?").font(.subheadline).foregroundStyle(Theme.secondary)
+            Text(.sortKnownQuestion).font(.subheadline).foregroundStyle(Theme.secondary)
             Menu {
-                Picker("Product", selection: $entry.attachTo) {
-                    Text("No, a new product").tag(Product?.none)
+                Picker(.product, selection: $entry.attachTo) {
+                    Text(.sortKnownNo).tag(Product?.none)
                     ForEach(entry.siblings) {
                         Text(ScanText.title($0.info, fallback: $0.displayName)).tag(Optional($0))
                     }
                 }
             } label: {
-                dropDown(entry.attachTo.map { ScanText.title($0.info, fallback: $0.displayName) } ?? "No, a new product")
+                dropDown(
+                    entry.attachTo.map { ScanText.title($0.info, fallback: $0.displayName) } ?? String(localized: .sortKnownNo))
             }
         }
         .padding(.top, 4)
@@ -264,7 +272,7 @@ struct SortEntryView: View {
     private var canDiscard: Bool { entry.code != nil && entry.minimumScans == 1 }
 
     private var expiryText: String? {
-        entry.hasSeveralDates ? "As scanned" : entry.expiresOn.map(ScanText.date)
+        entry.hasSeveralDates ? String(localized: .sortAsScanned) : entry.expiresOn.map(ScanText.date)
     }
 
     private var stockSection: some View {
@@ -272,7 +280,7 @@ struct SortEntryView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         return VStack(alignment: .leading, spacing: 18) {
             layout {
-                column("Count") {
+                column(.fieldCount) {
                     CountStepper(
                         count: entry.scans, minimum: canDiscard ? 0 : entry.minimumScans, lastIcon: canDiscard ? "trash" : nil
                     ) {
@@ -280,38 +288,38 @@ struct SortEntryView: View {
                     }
                         .padding(.vertical, 3)
                 }
-                column("Location", hasLine: true) {
+                column(.fieldLocation, hasLine: true) {
                     locationMenu(entry.locationId) { model.setLocation($0, for: entry) }
                 }
-                column("Expiry", hasLine: true) {
+                column(.fieldExpiry, hasLine: true) {
                     Button { choosesDate = true } label: {
-                        Text(expiryText ?? "Add date")
+                        Text(expiryText ?? String(localized: .sortAddDate))
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(
                                 expiryText != nil ? Theme.ink : asksForExpiry ? Theme.attention : Theme.tint)
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Expiry date")
-                    .accessibilityValue(expiryText ?? "None")
+                    .accessibilityLabel(.fieldExpiryDate)
+                    .accessibilityValue(expiryText ?? String(localized: .fieldExpiryDateNone))
                 }
             }
             if entry.olderScans > 0 {
-                Text("\(entry.olderScans) of them waited since an earlier session.")
+                Text(.sortOlderScans(count: entry.olderScans))
                     .font(.subheadline).foregroundStyle(Theme.secondary)
             }
             if entry.code != nil {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.itemsPerScan == 1 ? "This barcode is one item" : "This barcode is a pack of \(entry.itemsPerScan)")
+                        Text(entry.itemsPerScan == 1 ? .sortBarcodeOne : .sortBarcodePack(count: entry.itemsPerScan))
                             .font(.callout.weight(.medium)).foregroundStyle(Theme.ink)
                         if entry.itemsPerScan > 1 {
-                            Text("\(entry.scans) × \(entry.itemsPerScan) = \(entry.itemCount) items")
+                            Text(.sortItemsTotal(scans: entry.scans, pack: entry.itemsPerScan, count: entry.itemCount))
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
                     }
                     Spacer()
-                    CountStepper(count: entry.itemsPerScan, label: "Items per barcode", minimum: 1) {
+                    CountStepper(count: entry.itemsPerScan, label: .sortItemsPerBarcode, minimum: 1) {
                         entry.itemsPerScan = max(1, entry.itemsPerScan + $0)
                     }
                 }
@@ -319,7 +327,7 @@ struct SortEntryView: View {
         }
     }
 
-    private func column(_ title: String, hasLine: Bool = false, @ViewBuilder content: () -> some View) -> some View {
+    private func column(_ title: LocalizedStringResource, hasLine: Bool = false, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline).foregroundStyle(Theme.secondary).accessibilityHidden(true)
             content()
@@ -338,10 +346,10 @@ struct SortEntryView: View {
                 Toggle(location.name, isOn: Binding { location.id == selection } set: { _ in choose(location.id) })
             }
         } label: {
-            dropDown(name ?? "Choose")
+            dropDown(name ?? String(localized: .fieldLocationChoose))
         }
-        .accessibilityLabel("Location")
-        .accessibilityValue(name ?? "None")
+        .accessibilityLabel(.fieldLocation)
+        .accessibilityValue(name ?? String(localized: .fieldLocationNone))
     }
 
     private func dropDown(_ text: String) -> some View {
@@ -361,7 +369,7 @@ struct SortEntryView: View {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.medium)).foregroundStyle(Theme.attention)
             } else if entry.code != nil, entry.parent != nil, !typeSize.isAccessibilitySize {
-                Text("Next time, this barcode is added without asking.")
+                Text(.sortNextTime)
                     .font(.subheadline).foregroundStyle(Theme.secondary)
             }
             Button {
@@ -382,9 +390,9 @@ struct SortEntryView: View {
         .background(Theme.background)
     }
 
-    private var saveTitle: String {
-        if entry.hasStarted, entry.message != nil { return "Try again" }
-        guard let name = entry.parentName, !name.isEmpty else { return "Add" }
-        return "Add to \(name)"
+    private var saveTitle: LocalizedStringResource {
+        if entry.hasStarted, entry.message != nil { return .commonTryAgain }
+        guard let name = entry.parentName, !name.isEmpty else { return .sortAdd }
+        return .sortAddTo(parent: name)
     }
 }

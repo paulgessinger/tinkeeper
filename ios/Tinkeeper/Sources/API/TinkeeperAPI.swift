@@ -44,10 +44,31 @@ nonisolated enum APIError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case let .rejected(_, message): message
-        case .signedOut: "You are signed out."
-        case let .unreachable(reason): "The server cannot be reached. \(reason)"
-        case let .unexpectedResponse(status): "The server gave an unexpected answer (\(status))."
+        case let .rejected(code, message): String(localized: Self.text(for: code, message: message))
+        case .signedOut: String(localized: .errorSignedOut)
+        case let .unreachable(reason): String(localized: .errorUnreachable(reason: reason))
+        case let .unexpectedResponse(status): String(localized: .errorUnexpected(status: "\(status)"))
+        }
+    }
+
+    /// The server only knows English, so its message is a last resort. A script checks that every code is here.
+    private static func text(for code: String, message: String) -> LocalizedStringResource {
+        switch code {
+        case "invalid_barcode": .errorBarcodeInvalid
+        case "not_signed_in": .errorSignedOut
+        case "not_admin": .errorNotAdmin
+        case "not_found": .errorNotFound
+        case "not_enough_stock": .errorNotEnoughStock
+        case "already_undone": .errorAlreadyUndone
+        case "cannot_undo": .errorCannotUndo
+        case "name_taken": .errorNameTaken
+        case "barcode_taken": .errorBarcodeTaken
+        case "already_resolved": .scanAlreadySorted
+        case "login_failed": .signinFailed
+        case "internal": .errorInternal
+        // These should not happen, so what the server says is of use to whoever looks for the reason.
+        case "invalid_request", "id_reused": .errorRefused(reason: message)
+        default: .errorRefused(reason: message)
         }
     }
 }

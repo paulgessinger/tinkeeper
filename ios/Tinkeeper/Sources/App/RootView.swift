@@ -30,16 +30,16 @@ private struct MainView: View {
 
     var body: some View {
         TabView(selection: $page) {
-            Tab("Stock", systemImage: "square.stack.3d.up", value: .stock) {
+            Tab(.tabStock, systemImage: "square.stack.3d.up", value: .stock) {
                 StockView(api: api, onOpenInbox: { isSorting = true })
             }
-            Tab("History", systemImage: "clock", value: .history) {
+            Tab(.historyTitle, systemImage: "clock", value: .history) {
                 HistoryView(api: api)
             }
-            Tab("Settings", systemImage: "slider.horizontal.3", value: .settings) {
+            Tab(.settingsTitle, systemImage: "slider.horizontal.3", value: .settings) {
                 SettingsView(api: api)
             }
-            Tab("Scan", systemImage: "barcode.viewfinder", value: .scan, role: .prominent) {
+            Tab(.tabScan, systemImage: "barcode.viewfinder", value: .scan, role: .prominent) {
                 Color.clear
             }
         }

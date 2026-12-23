@@ -60,7 +60,7 @@ final class AppModel {
         if error as? APIError == .signedOut {
             if api != nil {
                 signedOut()
-                signInNotice = "Your session has ended. Please sign in again."
+                signInNotice = String(localized: .signinEnded)
             }
             return nil
         }

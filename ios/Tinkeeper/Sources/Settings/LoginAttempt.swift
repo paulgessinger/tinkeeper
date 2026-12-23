@@ -25,7 +25,7 @@ nonisolated struct LoginAttempt {
     enum Problem: LocalizedError, Equatable {
         case wrongAnswer
 
-        var errorDescription: String? { "The server's answer does not belong to this sign-in. Please try again." }
+        var errorDescription: String? { String(localized: .signinWrongAnswer) }
     }
 
     static let callbackScheme = "tinkeeper"

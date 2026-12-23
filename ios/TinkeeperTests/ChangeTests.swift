@@ -63,7 +63,7 @@ private actor FakeServer: HTTPTransport {
 
     @Test func notEnoughStockLoadsAgain() async {
         let (model, changes) = setUp(FakeServer(.rejected("not_enough_stock")))
-        #expect(await changes.send(use) == .refused("No"))
+        #expect(await changes.send(use) == .refused("There are not that many left."))
         #expect(changes.confirmation == nil)
         #expect(model.stockRevision == 1)
     }

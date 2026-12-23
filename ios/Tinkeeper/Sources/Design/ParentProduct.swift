@@ -3,10 +3,7 @@ import SwiftUI
 /// "Parent product" with a button that explains it. Nobody knows the term before, so every page that uses it says
 /// what it means.
 struct ParentProductLabel: View {
-    static let explanation =
-        "What it is, regardless of the brand, such as “Canned tomatoes”. Its products can stand in for each other and are counted together."
-
-    var title = "Parent product"
+    var title = LocalizedStringResource.parentProduct
     @State private var isExplaining = false
 
     var body: some View {
@@ -23,25 +20,25 @@ struct ParentProductLabel: View {
         .buttonStyle(.plain)
         .padding(.vertical, -10)
         .accessibilityLabel(title)
-        .accessibilityHint("Explains what a parent product is")
+        .accessibilityHint(.parentExplainHint)
         .popover(isPresented: $isExplaining) {
             Explanation().presentationCompactAdaptation(.popover)
         }
     }
 
     private struct Explanation: View {
-        private static let products: [(name: String, shape: PackageShape, id: UUID)] = [
-            ("Mutti Peeled tomatoes, 400 g", .tin, UUID(uuidString: "00000000-0000-0000-0000-000000000001")!),
-            ("Cirio Chopped tomatoes, 400 g", .tin, UUID(uuidString: "00000000-0000-0000-0000-000000000003")!),
+        private static let products: [(name: LocalizedStringResource, shape: PackageShape, id: UUID)] = [
+            (.parentExplainProduct, .tin, UUID(uuidString: "00000000-0000-0000-0000-000000000001")!),
+            (.parentExplainProductOther, .tin, UUID(uuidString: "00000000-0000-0000-0000-000000000003")!),
         ]
 
         var body: some View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("What is a parent product?").font(.headline).accessibilityAddTraits(.isHeader)
-                    Text(ParentProductLabel.explanation)
+                    Text(.parentExplainTitle).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text(.parentExplanation)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Canned tomatoes").font(.wide(.headline))
+                        Text(.parentNameExample).font(.wide(.headline))
                         ForEach(Self.products, id: \.id) { product in
                             HStack(spacing: 10) {
                                 PackageView(shape: product.shape, productId: product.id)
@@ -53,7 +50,7 @@ struct ParentProductLabel: View {
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.fill, in: .rect(cornerRadius: 14))
-                    Text("The minimum, the usual place and whether to ask for expiry dates are set for the parent product. Barcodes belong to its products.")
+                    Text(.parentExplainSettings)
                 }
                 .font(.callout)
                 .foregroundStyle(Theme.ink)
@@ -71,13 +68,27 @@ struct PartOfLabel: View {
     let parent: String
 
     var body: some View {
-        let name = Text(parent).fontWeight(.semibold).foregroundStyle(Theme.tint)
         let arrow = Text(Image(systemName: "chevron.right")).font(.caption2.weight(.bold)).foregroundStyle(Theme.tint)
-        Text("Part of \(name) \(arrow)")
+        // A space that does not break, so that the arrow is never alone on a line.
+        Text("\(Text(Self.sentence(parent: parent)))\u{2060}\u{00A0}\u{2060}\(arrow)")
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
             .multilineTextAlignment(.leading)
-            .accessibilityLabel("Part of \(parent)")
+            .accessibilityLabel(.parentPartOf(parent: parent))
+    }
+
+    static let gap = "\u{FFFC}"
+
+    /// The name stands out, wherever the language puts it. It goes into the gap of the finished sentence, as
+    /// `AttributedString(localized:)` would read Markdown in it.
+    static func sentence(
+        parent: String, in text: LocalizedStringResource = .parentPartOf(parent: gap)
+    ) -> AttributedString {
+        let parts = String(localized: text).components(separatedBy: gap)
+        var name = AttributedString(parent)
+        name.font = Font.subheadline.weight(.semibold)
+        name.foregroundColor = Theme.tint
+        return AttributedString(parts[0]) + name + AttributedString(parts.dropFirst().joined())
     }
 }
 
@@ -107,33 +118,33 @@ struct ParentPicker: View {
         NavigationStack {
             List {
                 if query.trimmed.isEmpty {
-                    Text(ParentProductLabel.explanation).font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(.parentExplanation).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 if let offeredName {
                     Button {
                         create(offeredName)
                         dismiss()
                     } label: {
-                        Label(offeredName.isEmpty ? "New parent product" : "New: “\(offeredName)”", systemImage: "plus")
+                        Label(offeredName.isEmpty ? .sortNewParent : .sortNameNew(name: offeredName), systemImage: "plus")
                             .font(.body.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 32)
                     }
                 }
                 if let failure {
                     VStack(alignment: .leading) {
                         Text(failure).foregroundStyle(Theme.attention)
-                        Button("Try again") { attempt += 1 }.buttonStyle(PillStyle())
+                        Button(.commonTryAgain) { attempt += 1 }.buttonStyle(PillStyle())
                     }
                 }
                 ForEach(results ?? []) { row($0) }
             }
             .listStyle(.plain)
             .overlay { if results == nil, failure == nil { ProgressView() } }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Canned tomatoes")
-            .navigationTitle("Parent product")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: .parentNameExample)
+            .navigationTitle(.parentProduct)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button(.commonCancel, systemImage: "xmark") { dismiss() }
                 }
             }
             .task(id: "\(attempt) \(query)") {

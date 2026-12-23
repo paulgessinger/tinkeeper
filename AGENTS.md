@@ -15,7 +15,8 @@ The server can be put on the public internet, but has not been yet. `docs/plans/
     just up             # the same in Docker, stays up, in the tailnet; server/README.md has the setup
     just demo           # fill an empty database with the stock from the mockups
     just check-server   # format, lint, type-check, test
-    just test-ios       # generate the project, build, test
+    just test-ios       # check the texts, generate the project, build, test
+    just check-texts    # only the texts of the iPhone app
     just test-android   # unit tests and lint; android/README.md has the setup
     just migration "…"  # draft a migration after changing schema.py
     just openapi        # after changing the API models or routes
@@ -72,6 +73,8 @@ iOS:
 - Strict concurrency with `MainActor` as the default. Models and services are marked `nonisolated`.
 - Views get the `TinkeeperAPI` protocol, never a concrete client. Tests use Swift Testing.
 - Colours and the wide font come from `Design/Theme.swift`.
+- **Texts are never written in the code.** Add an entry to `Sources/Texts/Localizable.xcstrings`, in English and German, with a key such as `stock_put_in`, and use the symbol Xcode generates for it: `Text(.stockPutIn)`, or `String(localized: .eventAdded(count: 2, product: name))`. Placeholders are numbered and named, `%1$(count)lld` or `%2$(product)@`. Set `extractionState` to `manual`, or there is no symbol. Write whole sentences, use the German terms in `docs/design.md`, "Texts and languages", and run `just check-texts`.
+- A new `ErrorCode` of the server needs a text in `APIError.text(for:message:)`.
 - Where the design leaves something open, follow the owner's other apps: `~/dev/parton` (networking, keychain, project setup) and `~/dev/obelisk` (iOS 27 look, tabs, small helpers).
 
 Android:

@@ -23,20 +23,20 @@ struct ExpiryEntry: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            TextField("Type it, such as 120327 or 0327", text: $text)
+            TextField(.expiryType, text: $text)
                 .keyboardType(.numberPad)
                 .font(.title3.weight(.semibold).monospacedDigit())
                 .multilineTextAlignment(.center)
                 .focused($isTyping)
                 .frame(minHeight: 48)
                 .background(Theme.fill, in: .capsule)
-                .accessibilityLabel("Expiry date as digits")
+                .accessibilityLabel(.expiryDigits)
             if !text.isEmpty {
-                Text(typed.map(ScanText.date) ?? "Day, month and year, or month and year")
+                Text(typed.map(ScanText.date) ?? String(localized: .expiryFormatHint))
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(typed == nil ? Theme.secondary : Theme.ink)
             }
-            DatePicker("Expiry date", selection: day, displayedComponents: .date)
+            DatePicker(.fieldExpiryDate, selection: day, displayedComponents: .date)
                 .datePickerStyle(.graphical)
         }
         .onChange(of: text) {

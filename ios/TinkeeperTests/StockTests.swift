@@ -248,9 +248,9 @@ private func event(
 
     @Test func parentLabels() throws {
         let products = try ExampleAPI.load("parent", as: ParentDetail.self).products
-        #expect(StockText.parentLabel(of: products) == "Parent product of 2 products")
-        #expect(StockText.parentLabel(of: [products[0]]) == "Parent product of “\(StockText.name(of: products[0]))”")
-        #expect(StockText.parentLabel(of: []) == "Parent product")
+        #expect(String(localized: StockText.parentLabel(of: products)) == "Parent product of 2 products")
+        #expect(String(localized: StockText.parentLabel(of: [products[0]])) == "Parent product of “\(StockText.name(of: products[0]))”")
+        #expect(String(localized: StockText.parentLabel(of: [])) == "Parent product")
     }
 
     @Test func sentences() {

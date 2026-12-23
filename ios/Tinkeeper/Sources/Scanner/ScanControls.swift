@@ -3,7 +3,7 @@ import SwiftUI
 /// Minus, count and plus in a capsule.
 struct CountStepper: View {
     let count: Int
-    var label = "Count"
+    var label = LocalizedStringResource.fieldCount
     var minimum = 0
     var canAdd = true
     var canTakeAway = true
@@ -120,7 +120,7 @@ struct ExpirySheet: View {
                 VStack(spacing: 12) {
                     Text(title).font(.headline).multilineTextAlignment(.center)
                     ExpiryEntry(date: $date, startsTyping: true)
-                    Button(hadDate ? "Remove date" : "No date") {
+                    Button(hadDate ? .expiryRemove : .lotNoDate) {
                         choose(nil)
                         dismiss()
                     }
@@ -128,14 +128,14 @@ struct ExpirySheet: View {
                 }
                 .padding(.horizontal, 20)
             }
-            .navigationTitle("Expiry date")
+            .navigationTitle(.fieldExpiryDate)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                    Button(.commonCancel, systemImage: "xmark") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Set date", systemImage: "checkmark") {
+                    Button(.expirySet, systemImage: "checkmark") {
                         choose(date)
                         dismiss()
                     }

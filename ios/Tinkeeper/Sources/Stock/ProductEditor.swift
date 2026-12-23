@@ -18,31 +18,31 @@ struct ProductEditor: View {
     }
 
     var body: some View {
-        FormSheet(title: "Edit product", saveTitle: "Save", canSave: draft.canSave, save: save) {
+        FormSheet(title: .productEdit, saveTitle: .commonSave, canSave: draft.canSave, save: save) {
             Section {
                 ProductFields(
                     details: $draft.details, productId: product.id, namePrompt: draft.parent.name, lookedUp: draft.lookedUp)
             } footer: {
-                Text("Without a name it is shown as “\(draft.parent.name)”.")
+                Text(.productNameHint(parent: draft.parent.name))
             }
             Section {
                 Button { choosesParent = true } label: {
                     HStack(spacing: 8) {
                         Text(draft.parent.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        if case .new = draft.parent { Text("New").foregroundStyle(Theme.secondary) }
+                        if case .new = draft.parent { Text(.productParentNew).foregroundStyle(Theme.secondary) }
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
                             .accessibilityHidden(true)
                     }
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityHint("Chooses another parent product")
+                .accessibilityHint(.productParentHint)
             } header: {
                 ParentProductLabel(title: StockText.parentLabel(of: [product])).textCase(nil)
             } footer: {
                 if draft.movesToAnotherParent {
-                    Text("The product moves there from “\(product.parent.name)”, with its stock and history.")
+                    Text(.productParentMoves(parent: product.parent.name))
                 }
             }
         }

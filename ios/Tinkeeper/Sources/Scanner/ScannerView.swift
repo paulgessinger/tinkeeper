@@ -75,20 +75,15 @@ struct ScannerView: View {
             ParentSheet(api: api, route: route, locations: session.locations)
                 .onDisappear { Task { await session.refresh(route.id) } }
         }
-        .alert(leaveTitle, isPresented: $asksToLeave) {
+        .alert(.scanLeaveTitle(count: session.unsentRows.count), isPresented: $asksToLeave) {
             if session.rows.contains(where: \.hasFailed) {
-                Button("Send again") { session.sendAllAgain() }
+                Button(.scanSendAgain) { session.sendAllAgain() }
             }
-            Button("Leave anyway", role: .destructive, action: leave)
-            Button("Keep scanning", role: .cancel) {}
+            Button(.scanLeave, role: .destructive, action: leave)
+            Button(.scanKeepScanning, role: .cancel) {}
         } message: {
-            Text(session.unsentRows.count == 1 ? "If you leave now, it is lost." : "If you leave now, they are lost.")
+            Text(.scanLeaveHint)
         }
-    }
-
-    private var leaveTitle: String {
-        let count = session.unsentRows.count
-        return count == 1 ? "1 entry is not stored" : "\(count) entries are not stored"
     }
 
     // MARK: Camera
@@ -122,7 +117,7 @@ struct ScannerView: View {
                 }
                 if camera.state == .running {
                     // Goes back in the place where it was opened.
-                    roundButton(isTyping ? "Use the camera" : "Type a barcode", icon: isTyping ? "camera.fill" : "keyboard") {
+                    roundButton(isTyping ? .scanUseCamera : .scanBarcodeField, icon: isTyping ? "camera.fill" : "keyboard") {
                         isTyping.toggle()
                     }
                 }
@@ -146,9 +141,9 @@ struct ScannerView: View {
         switch camera.state {
         case .denied:
             VStack(spacing: 10) {
-                Text("Tinkeeper may not use the camera").font(.headline)
+                Text(.scanNoCamera).font(.headline)
                 if let settings = URL(string: UIApplication.openSettingsURLString) {
-                    Link("Open Settings", destination: settings)
+                    Link(.scanOpenSettings, destination: settings)
                         .font(.headline).frame(minHeight: 44)
                 }
             }
@@ -162,10 +157,10 @@ struct ScannerView: View {
                 .overlay(alignment: .top) {
                     Group {
                         if let date = session.offeredDate {
-                            Button("Expired \(ScanText.date(date)). Use this date") { session.useOfferedDate() }
+                            Button(.scanExpiredUse(date: ScanText.date(date))) { session.useOfferedDate() }
                                 .buttonStyle(PillStyle(kind: .attention, height: 44))
                         } else {
-                            Text(session.rows.isEmpty ? "The barcode, then the expiry date" : "Now the expiry date, or the next barcode")
+                            Text(session.rows.isEmpty ? .scanNextFirst : .scanNextThen)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 14)
@@ -186,9 +181,9 @@ struct ScannerView: View {
     }
 
     @ViewBuilder private var topBar: some View {
-        let close = roundButton("Close", icon: "xmark", action: close)
+        let close = roundButton(.commonClose, icon: "xmark", action: close)
         let torch = roundButton(
-            camera.isTorchOn ? "Turn light off" : "Turn light on",
+            camera.isTorchOn ? .scanLightOff : .scanLightOn,
             icon: camera.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill"
         ) { Task { await camera.toggleTorch() } }
             .opacity(camera.hasTorch && camera.state == .running ? 1 : 0)
@@ -202,7 +197,7 @@ struct ScannerView: View {
         }
     }
 
-    private func roundButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func roundButton(_ title: LocalizedStringResource, icon: String, action: @escaping () -> Void) -> some View {
         Button(title, systemImage: icon, action: action)
             .labelStyle(.iconOnly)
             .font(.system(size: 18, weight: .semibold))
@@ -227,11 +222,11 @@ struct ScannerView: View {
             LotChooser(products: row.product.map { [$0] } ?? [], locations: session.locations) { lot in
                 session.choose(lot, for: row)
             }
-            .navigationTitle("Take out which one?")
+            .navigationTitle(.lotTakeOutWhich)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { session.cancelLotChoice(for: row) }
+                    Button(.commonCancel, systemImage: "xmark") { session.cancelLotChoice(for: row) }
                 }
             }
         }
@@ -309,13 +304,27 @@ private struct ModePicker: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 0) {
+        // One size for all three, however long their names are in this language.
+        ViewThatFits(in: .horizontal) {
+            choices(.callout)
+            choices(.subheadline)
+            choices(.footnote)
+        }
+        .padding(.horizontal, 3)
+        .glassEffect(.regular.tint(Color(hex: 0x1E2421).opacity(0.6)), in: .capsule)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: mode)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(.scanMode)
+    }
+
+    private func choices(_ font: Font) -> some View {
+        SegmentLayout {
             ForEach(ScanSession.Mode.allCases, id: \.self) { choice in
                 Button { mode = choice } label: {
                     Text(choice.title)
-                        .font(.callout.weight(.semibold))
+                        .font(font.weight(.semibold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.4)
                         .foregroundStyle(mode == choice ? Color(hex: 0x0F5B46) : .white)
                         .padding(.horizontal, 6)
                         .frame(maxWidth: .infinity, minHeight: 38)
@@ -330,28 +339,54 @@ private struct ModePicker: View {
                 .accessibilityHint(choice.hint)
             }
         }
-        .padding(.horizontal, 3)
-        .glassEffect(.regular.tint(Color(hex: 0x1E2421).opacity(0.6)), in: .capsule)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: mode)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Mode")
+    }
+}
+
+/// Equal widths if every name fits into its share, and otherwise more for the longer names.
+private struct SegmentLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let sum = ideal.reduce(0, +)
+        let width = proposal.width.flatMap { $0 > 0 && $0.isFinite ? $0 : nil } ?? sum
+        // Names that have to shrink are also less high.
+        let heights = zip(subviews, Self.widths(ideal, in: width)).map {
+            $0.sizeThatFits(.init(width: $1, height: nil)).height
+        }
+        return CGSize(width: width, height: heights.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = Self.widths(subviews.map { $0.sizeThatFits(.unspecified).width }, in: bounds.width)
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths) {
+            subview.place(
+                at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: .init(width: width, height: bounds.height))
+            x += width
+        }
+    }
+
+    private static func widths(_ ideal: [CGFloat], in total: CGFloat) -> [CGFloat] {
+        let share = total / CGFloat(max(ideal.count, 1)), sum = ideal.reduce(0, +)
+        if ideal.allSatisfy({ $0 <= share }) { return ideal.map { _ in share } }
+        if sum <= total { return ideal.map { $0 + (total - sum) / CGFloat(ideal.count) } }
+        return ideal.map { $0 * total / sum }
     }
 }
 
 extension ScanSession.Mode {
-    var title: String {
+    var title: LocalizedStringResource {
         switch self {
-        case .ask: "Ask"
-        case .putIn: "Put in"
-        case .takeOut: "Take out"
+        case .ask: .scanModeAsk
+        case .putIn: .stockPutIn
+        case .takeOut: .stockTakeOut
         }
     }
 
-    var hint: String {
+    var hint: LocalizedStringResource {
         switch self {
-        case .ask: "Asks what to do with each scan"
-        case .putIn: "Every scan is put into the stock"
-        case .takeOut: "Every scan is taken out of the stock"
+        case .ask: .scanHintAsk
+        case .putIn: .scanHintPutIn
+        case .takeOut: .scanHintTakeOut
         }
     }
 }
@@ -415,7 +450,7 @@ private struct BarcodeField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if isWrong {
-                Text("This is not a complete barcode. Check the digits.")
+                Text(.scanBarcodeWrong)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
@@ -423,7 +458,7 @@ private struct BarcodeField: View {
                     .background(Color(hex: 0x1E2421).opacity(0.6), in: .capsule)
             }
             HStack(spacing: 8) {
-                TextField("Type a barcode", text: $text)
+                TextField(.scanBarcodeField, text: $text)
                     .keyboardType(.numberPad)
                     .font(.title3.weight(.semibold).monospacedDigit())
                     .focused($isFocused)
@@ -433,8 +468,10 @@ private struct BarcodeField: View {
                     .background(Theme.background, in: .capsule)
                     .foregroundStyle(Theme.ink)
                     .accessibilityIdentifier("barcode-field")
-                Button("Look up", action: send)
+                Button(.scanBarcodeSend, action: send)
                     .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
                     .foregroundStyle(Theme.onTint)
@@ -449,7 +486,7 @@ private struct BarcodeField: View {
     private func send() {
         guard let code = ScannedCode.typed(text) else {
             isWrong = true
-            AccessibilityNotification.Announcement("This is not a complete barcode").post()
+            AccessibilityNotification.Announcement(String(localized: .scanBarcodeWrong)).post()
             return
         }
         text = ""

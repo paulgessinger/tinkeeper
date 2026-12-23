@@ -67,8 +67,14 @@ generate:
 build-ios: generate
   xcodebuild -project Tinkeeper.xcodeproj -scheme Tinkeeper -destination 'platform=iOS Simulator,name={{simulator}}' -derivedDataPath DerivedData build | xcbeautify --quiet
 
+# Find texts of the iPhone app that are unfinished, not used, or not in the catalog.
 [working-directory: 'ios']
-test-ios: generate
+check-texts:
+  uv run --no-project --python 3.14 python -m unittest -q test_texts
+  uv run --no-project --python 3.14 python texts.py check
+
+[working-directory: 'ios']
+test-ios: check-texts generate
   xcodebuild -project Tinkeeper.xcodeproj -scheme Tinkeeper -destination 'platform=iOS Simulator,name={{simulator}}' -derivedDataPath DerivedData test | xcbeautify --quiet
 
 [working-directory: 'android']

@@ -17,9 +17,9 @@ extension View {
     @ViewBuilder func removalSwipes(isEnabled: Bool = true, remove: @escaping (Removal) -> Void) -> some View {
         swipeActions(edge: .trailing) {
             if isEnabled {
-                Button("Take out", systemImage: "minus") { remove(.takeOut) }.tint(Theme.brand)
+                Button(.stockTakeOut, systemImage: "minus") { remove(.takeOut) }.tint(Theme.brand)
                 // Without the role, which would take the row away before the server has answered.
-                Button("Discard", systemImage: "trash") { remove(.discard) }.tint(.red)
+                Button(.stockDiscard, systemImage: "trash") { remove(.discard) }.tint(.red)
             }
         }
     }
@@ -81,7 +81,7 @@ struct LotChooser: View {
                     label.foregroundStyle(Theme.ink)
                 }
             } else {
-                Text("No date").font(.subheadline).foregroundStyle(Theme.secondary)
+                Text(.lotNoDate).font(.subheadline).foregroundStyle(Theme.secondary)
             }
         }
         .frame(minHeight: 48)
@@ -92,7 +92,7 @@ struct LotChooser: View {
 
     private func place(of lot: Lot) -> String {
         let name = StockText.names(of: [lot.locationId], in: locations).first
-        return [name, "\(lot.count) there"].compactMap(\.self).joined(separator: ", ")
+        return [name, String(localized: .lotCountThere(count: lot.count))].compactMap(\.self).joined(separator: ", ")
     }
 }
 
@@ -109,12 +109,12 @@ struct LotChooserSheet: View {
     var body: some View {
         NavigationStack {
             LotChooser(products: products, locations: locations, onChoose: onChoose)
-                .navigationTitle(removal == .discard ? "Discard which one?" : "Which one?")
-                .navigationSubtitle(parentName.map { "Products of “\($0)”" } ?? "")
+                .navigationTitle(removal == .discard ? .lotDiscardWhich : .lotWhich)
+                .navigationSubtitle(parentName.map { Text(.parentProductsOf(parent: $0)) } ?? Text(verbatim: ""))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel", systemImage: "xmark") { dismiss() }
+                        Button(.commonCancel, systemImage: "xmark") { dismiss() }
                     }
                 }
         }

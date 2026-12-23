@@ -149,12 +149,12 @@ struct ParentView: View {
             Text(name).font(.headline).lineLimit(1).opacity(isScrolled ? 1 : 0).accessibilityHidden(!isScrolled)
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Menu("More", systemImage: "ellipsis") {
+            Menu(.commonMore, systemImage: "ellipsis") {
                 if let detail = page.value {
-                    Button("Edit parent product", systemImage: "pencil") { editor = .parent(detail.parent) }
-                    Button("Merge into another…", systemImage: "arrow.triangle.merge") { editor = .merge(detail.parent) }
+                    Button(.parentEditAction, systemImage: "pencil") { editor = .parent(detail.parent) }
+                    Button(.parentMerge, systemImage: "arrow.triangle.merge") { editor = .merge(detail.parent) }
                     if !detail.products.isEmpty {
-                        Section("Edit product") {
+                        Section(.productEdit) {
                             ForEach(detail.products) { product in
                                 Button(StockText.name(of: product)) { editor = .product(product) }
                             }
@@ -179,10 +179,12 @@ struct ParentView: View {
                 if let lot = LotChooser.onlyChoice(in: detail.products) { use(lot) } else { isChoosing = true }
             } label: {
                 VStack(spacing: 0) {
-                    Text("Take out").font(.body.weight(.semibold))
-                    Text(isWaiting ? " " : takeOutHint(lots)).font(.footnote.weight(.medium)).lineLimit(1)
+                    Text(.stockTakeOut).font(.body.weight(.semibold))
+                    Text(verbatim: isWaiting ? " " : takeOutHint(lots)).font(.footnote.weight(.medium))
                         .contentTransition(.opacity)
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(hasNone ? Theme.secondary : Theme.onTint)
                 .frame(maxWidth: .infinity, minHeight: 46)
             }
@@ -191,7 +193,7 @@ struct ParentView: View {
             .disabled(hasNone)
             // Not disabled while sending, as it would flash.
             .allowsHitTesting(!changes.isSending)
-            Button("Put one more in", systemImage: "plus") {
+            Button(.parentPutOneIn, systemImage: "plus") {
                 if let detail { editor = .add(detail, nil) }
             }
             .labelStyle(.iconOnly)
@@ -211,10 +213,10 @@ struct ParentView: View {
     }
 
     private func takeOutHint(_ lots: [LotChoice]) -> String {
-        guard let first = lots.first else { return "None at home" }
-        if lots.count > 1 { return "Choose which one" }
+        guard let first = lots.first else { return String(localized: .parentNoneAtHome) }
+        if lots.count > 1 { return String(localized: .parentChooseWhich) }
         guard let date = first.lot.expiresOn else { return StockText.name(of: first.product) }
-        return "Expires \(date.date.formatted(.dateTime.day().month().year()))"
+        return String(localized: .expiresOn(date: date.date.formatted(.dateTime.day().month().year())))
     }
 
     private var chooser: some View {
@@ -238,7 +240,7 @@ struct ParentView: View {
                     .accessibilityAddTraits(.isHeader)
                 ParentProductLabel(title: StockText.parentLabel(of: detail.products))
                 if let total = StockText.totalSize(of: detail.products), detail.parent.count > 1 {
-                    Text("\(StockText.size(total)) in total").font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(.parentTotalSize(size: StockText.size(total))).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
             }
             .padding(.horizontal, 20)
@@ -248,7 +250,7 @@ struct ParentView: View {
             }
 
             if !detail.products.isEmpty {
-                Text("Products of “\(detail.parent.name)”").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                Text(.parentProductsOf(parent: detail.parent.name)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.horizontal, 20)
                     .padding(.top, 26)
@@ -257,7 +259,7 @@ struct ParentView: View {
                 section(product).padding(.top, product.id == products(of: detail).first?.id ? 10 : 20)
             }
             if detail.products.isEmpty {
-                Text("There are no products yet. Scan one to add it here.")
+                Text(.parentNoProducts)
                     .foregroundStyle(Theme.secondary)
                     .padding(20)
             }
@@ -304,7 +306,7 @@ struct ParentView: View {
         .padding(.leading, 20)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(parent.count) at home" + (minimum.map { ", keep at least \($0)" } ?? ""))
+            minimum.map { .parentLabel(count: parent.count, minimum: $0) } ?? .countAtHome(count: parent.count))
     }
 
     private func section(_ product: Product) -> some View {
@@ -334,7 +336,7 @@ struct ParentView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
-            .accessibilityHint("Edits the product")
+            .accessibilityHint(.productEditHint)
             ForEach(LotChoice.all(in: [product])) { choice in
                 LotRow(
                     lot: choice.lot, place: StockText.names(of: [choice.lot.locationId], in: locations).first ?? "",
@@ -353,7 +355,7 @@ struct ParentView: View {
 
     private func lastChange(_ event: StockEvent) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("Last change").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+            Text(.parentLastChange).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(StockText.sentence(for: event)).lineLimit(1)
@@ -407,7 +409,7 @@ private struct ParentSkeleton: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading \(name)")
+        .accessibilityLabel(.parentLoading(name: name))
     }
 
     private var shelf: some View {
@@ -482,9 +484,9 @@ private struct MinimumMark: View {
     var body: some View {
         let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(MarkLayout(mark: mark))
         layout {
-            Text("at home").foregroundStyle(Theme.secondary)
+            Text(.parentAtHome).foregroundStyle(Theme.secondary)
             if let minimum {
-                Text("Keep at least \(minimum)").fontWeight(.semibold).foregroundStyle(Theme.ink)
+                Text(.parentKeepAtLeast(minimum: minimum)).fontWeight(.semibold).foregroundStyle(Theme.ink)
                 if mark != nil, !isStacked { Rectangle().fill(Theme.ink).frame(width: 2, height: 12) }
             }
         }
@@ -536,23 +538,25 @@ private struct LotRow: View {
             Rectangle().fill(Theme.hairline).frame(height: 1)
             HStack(spacing: 8) {
                 Menu {
-                    Button("Move…", systemImage: "arrow.right", action: onMove)
-                    Button(lot.expiresOn == nil ? "Add expiry date…" : "Change expiry date…", systemImage: "calendar", action: onExpiry)
-                    Button("Discard one", systemImage: "trash") { onDiscard(1) }
+                    Button(.lotMove, systemImage: "arrow.right", action: onMove)
+                    Button(lot.expiresOn == nil ? .lotAddDate : .lotChangeDate, systemImage: "calendar", action: onExpiry)
+                    Button(.stockDiscardOne, systemImage: "trash") { onDiscard(1) }
                     if lot.count > 1 {
-                        Button("Discard all \(lot.count)", systemImage: "trash") { onDiscard(lot.count) }
+                        Button(.stockDiscardAll(count: lot.count), systemImage: "trash") { onDiscard(lot.count) }
                     }
-                    Button("Correct count…", systemImage: "number", action: onCorrect)
+                    Button(.lotCorrect, systemImage: "number", action: onCorrect)
                 } label: {
                     details
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!changes.isSending)
                 .accessibilityLabel(label)
-                .accessibilityHint("Moves, discards, or corrects the date or the count")
+                .accessibilityHint(.lotHint)
                 Button(action: onUse) {
-                    Text("Use")
+                    Text(.lotUse)
                         .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                         .foregroundStyle(Theme.tint)
                         .padding(.horizontal, 15)
                         .padding(.vertical, 7)
@@ -562,26 +566,23 @@ private struct LotRow: View {
                 }
                 .buttonStyle(.plain)
                 .allowsHitTesting(!changes.isSending)
-                .accessibilityLabel("Use one, \(label)")
+                .accessibilityLabel(.lotUseOne(lot: label))
             }
         }
     }
 
     private var details: some View {
-        let layout = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(spacing: 8))
-        return HStack(spacing: 8) {
-            layout {
-                Text("\(lot.count)")
-                    .contentTransition(.numericText(value: Double(lot.count)))
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
-                    .frame(minWidth: 18, alignment: .leading)
-                Text(place).foregroundStyle(Theme.secondary).frame(minWidth: 66, alignment: .leading)
-                if let date = lot.expiresOn {
-                    Text("by \(date.date.formatted(.dateTime.day().month().year()))")
-                        .foregroundStyle(date < LocalDate(.now) ? Theme.attention : Theme.ink)
+        HStack(spacing: 8) {
+            if textSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) { facts }
+            } else {
+                // The date goes below the location where both do not fit, as with longer words or names.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { facts }.lineLimit(1)
+                    HStack(spacing: 8) {
+                        count
+                        VStack(alignment: .leading, spacing: 0) { location; expiry }
+                    }
                 }
             }
             Spacer(minLength: 0)
@@ -595,8 +596,33 @@ private struct LotRow: View {
         .contentShape(.rect)
     }
 
+    @ViewBuilder private var facts: some View {
+        count
+        location.frame(minWidth: 66, alignment: .leading)
+        expiry
+    }
+
+    private var count: some View {
+        Text("\(lot.count)")
+            .contentTransition(.numericText(value: Double(lot.count)))
+            .fontWeight(.semibold)
+            .monospacedDigit()
+            .frame(minWidth: 18, alignment: .leading)
+    }
+
+    private var location: some View { Text(place).foregroundStyle(Theme.secondary) }
+
+    @ViewBuilder private var expiry: some View {
+        if let date = lot.expiresOn {
+            Text(.lotBy(date: date.date.formatted(.dateTime.day().month().year())))
+                .foregroundStyle(date < LocalDate(.now) ? Theme.attention : Theme.ink)
+        }
+    }
+
     private var label: String {
-        let date = lot.expiresOn.map { "use by \($0.date.formatted(.dateTime.day().month(.wide).year()))" }
+        let date = lot.expiresOn.map {
+            String(localized: .lotUseBy(date: $0.date.formatted(.dateTime.day().month(.wide).year())))
+        }
         return ["\(lot.count)", place, date].compactMap(\.self).joined(separator: ", ")
     }
 }
@@ -616,7 +642,7 @@ struct ParentSheet: View {
                 .id(route)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", systemImage: "xmark") { dismiss() }.tint(Theme.ink)
+                        Button(.commonClose, systemImage: "xmark") { dismiss() }.tint(Theme.ink)
                     }
                 }
         }

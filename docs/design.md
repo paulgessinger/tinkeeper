@@ -311,6 +311,68 @@ No SVG library, and no code shared between the apps. Picking the shape and colou
 
 Still proposed: rules that have to give the same result everywhere (picking a drawing, expiry dates, barcodes, server addresses, sizes, wording of changes) get shared test cases as JSON in `api/`, which the tests of each platform run.
 
+## Texts and languages (proposed)
+
+The iPhone app is in English and German. English is the language of development and is shown for every other language. The app follows the language of the phone, which can also be set for this app alone in the system settings.
+
+### One catalog
+
+Decided by the owner: Xcode string catalogs, typed access from generated code, no string extraction, and a way to share the texts with Android later.
+
+- **`ios/Tinkeeper/Sources/Texts/Localizable.xcstrings`** has all texts, `InfoPlist.xcstrings` the two permission texts.
+- **Xcode's own symbols** are used, not xcstrings-tool. The key `stock_put_in` becomes `.stockPutIn`, and a text with placeholders becomes a function with named, typed arguments. This needs no dependency, and the symbols also work outside the main actor. xcstrings-tool would do the same with a build plugin, which would have to keep up with each Xcode version.
+- **Whole sentences**, with placeholders and plurals. Facts may be listed with commas ("Pantry, keep 2") and whole sentences may follow each other, but no sentence is put together from pieces.
+- **`just check-texts`** finds texts in the code that are not in the catalog, keys that nothing uses, missing translations and anything that Android could not have as well. `just test-ios` runs it first. It does not notice a single lower-case word outside of a view.
+- **Tests** run in English, whatever the language of the simulator.
+
+### Sharing with Android
+
+The catalog stays the source. `python3 ios/texts.py android <res>` writes `values/texts.xml` and `values-de/texts.xml` from it. This is a proof that it works; the Android app does not use it yet. When it does, the files are generated and committed like the package drawings, and texts that only Android has stay in its own `strings.xml`.
+
+For this to work, the catalog only uses what both have. The check makes sure of it:
+
+| In the catalog | On Android |
+|---|---|
+| Key `event_added`: lower case with underscores, starting with the area of the app | `R.string.event_added` |
+| `%1$(count)lld`, `%2$(product)@`: always numbered and named, only whole numbers and text. Dates, sizes and other numbers are formatted before | `%1$d`, `%2$s` |
+| Plurals with `one` and `other`, for one number in a text, which comes first | `<plurals>` |
+
+Not used: a text for zero, texts by device, several plurals in one text.
+
+### Messages of the server
+
+The server only knows English. Its refusals have a code (`ErrorCode`), and the app has its own text for each. The check finds codes without one. The few that say nothing useful without the details of the server, such as `invalid_request`, are shown as "The server refused this: …" with its English message.
+
+The web interface, including the page for signing in, stays English. A translation would need the texts of its templates in a catalog for Python, the language from the `Accept-Language` header, and texts by code for its errors. The names of the first locations (Pantry, Cellar, …) belong to the household and can be changed on the settings page.
+
+### German terms
+
+Short and plain like the English texts, and "du". ß is used, as in Germany. Terms marked as decided were chosen by the owner, as were the names of the package shapes.
+
+| English | German | Note |
+|---|---|---|
+| Parent product | Produkttyp | "Neuer Produkttyp". Decided |
+| (Child) product | Produkt | |
+| Part of … | Gehört zu … | |
+| Item | Artikel | "Stück" as the unit of a minimum |
+| Stock | Vorrat | Not "Bestand", which sounds like a warehouse. Decided |
+| At home | Zu Hause | |
+| Put in | Einräumen | |
+| Take out, use | Entnehmen | One word for both. Decided |
+| Discard (stock) | Wegwerfen | Decided |
+| Discard (a scan) | Verwerfen | Nothing is thrown away here. Decided |
+| Move | Verschieben | |
+| Correct | Korrigieren | |
+| Location | Ort | |
+| Expiry date | Ablaufdatum | In sentences "haltbar bis" |
+| Minimum, keep 4 | Mindestmenge, mindestens 4 | |
+| Low | Knapp | |
+| Inbox, sort out | Eingang, zuordnen | |
+| Merge | Zusammenführen | |
+| Undo | Rückgängig | |
+| History | Verlauf | |
+| Shape | Form | |
+
 ## Next steps
 
 ### In progress
@@ -337,6 +399,7 @@ By the owner on 22 December 2026, in no particular order:
 
 Described above or worth doing, but not built:
 
+- The Android app and the web interface in German.
 - Offering to rename a parent when a second product joins it.
 - Offline use.
 - Trying the app with VoiceOver and with Reduce Motion.

@@ -31,25 +31,17 @@ enum ScanText {
     }
 
     static func outcome(of row: ScanRow) -> String {
-        if row.isUnknown {
-            return "\(title(of: row)) is new, \(row.target.count) waiting to be sorted out"
+        let count = row.target.count
+        if row.isUnknown { return String(localized: .scanAnnounceNew(product: title(of: row), count: count)) }
+        let done = row.direction == .putIn
+            ? LocalizedStringResource.scanAnnouncePutIn(count: count) : .scanAnnounceTakenOut(count: count)
+        let total = row.total.map {
+            LocalizedStringResource.scanAnnounceTotal(count: $0, parent: row.product?.parent.name ?? "")
         }
-        let done = row.direction == .putIn ? "put in" : "taken out"
-        let total = row.total.map { ", now \($0) \(row.product?.parent.name ?? "")" } ?? ""
-        return "\(title(of: row)), \(row.target.count) \(done)\(total)"
+        return ([title(of: row)] + [done, total].compactMap(\.self).map { String(localized: $0) }).joined(separator: ", ")
     }
 
     nonisolated static func date(_ date: LocalDate) -> String {
         date.date.formatted(.dateTime.day().month(.abbreviated).year())
-    }
-
-    static func name(of shape: PackageShape?) -> String {
-        switch shape {
-        case nil: "Not set"
-        case .babyjar: "Baby jar"
-        case .oiltin: "Oil tin"
-        case .juicebox: "Juice box"
-        case let shape?: shape.rawValue.capitalized
-        }
     }
 }

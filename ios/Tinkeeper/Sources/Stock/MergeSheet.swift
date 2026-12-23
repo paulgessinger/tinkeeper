@@ -27,11 +27,11 @@ struct MergeSheet: View {
                 Section {
                     if let problem {
                         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
-                        if results == nil { Button("Try again") { attempt += 1 } }
+                        if results == nil { Button(.commonTryAgain) { attempt += 1 } }
                     }
                     ForEach(results ?? []) { row($0) }
                 } header: {
-                    Text("Choose what “\(parent.name)” becomes part of")
+                    Text(.mergeChoose(parent: parent.name))
                 }
             }
             .disabled(isMerging)
@@ -40,24 +40,24 @@ struct MergeSheet: View {
                     ProgressView()
                 } else if results?.isEmpty == true {
                     if query.isEmpty {
-                        ContentUnavailableView("There is no other parent product", systemImage: "square.stack.3d.up")
+                        ContentUnavailableView(.mergeNoOther, systemImage: "square.stack.3d.up")
                     } else {
                         ContentUnavailableView.search(text: query)
                     }
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Parent product")
-            .navigationTitle("Merge parent product")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: .parentProduct)
+            .navigationTitle(.mergeParent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", systemImage: "xmark") { dismiss() }.disabled(isMerging)
+                    Button(.commonCancel, systemImage: "xmark") { dismiss() }.disabled(isMerging)
                 }
             }
             .task(id: Search(query: query, attempt: attempt)) { await search() }
-            .alert("Merge into “\(chosen?.name ?? "")”?", isPresented: $isAsking, presenting: chosen) { target in
-                Button("Merge", role: .destructive) { merge(into: target) }
-                Button("Cancel", role: .cancel) {}
+            .alert(.mergeQuestion(target: chosen?.name ?? ""), isPresented: $isAsking, presenting: chosen) { target in
+                Button(.mergeTitle, role: .destructive) { merge(into: target) }
+                Button(.commonCancel, role: .cancel) {}
             } message: { target in
                 Text(explanation(target))
             }
@@ -80,13 +80,11 @@ struct MergeSheet: View {
         .buttonStyle(.plain)
     }
 
-    private func explanation(_ target: ParentSummary) -> String {
-        var text = "All products of “\(parent.name)” move to “\(target.name)”, with their stock and history. "
-        text += "“\(target.name)” keeps its settings"
-        if target.minimum == nil, let minimum = parent.minimum {
-            text += " and takes over the minimum of \(StockText.minimum(minimum))"
+    private func explanation(_ target: ParentSummary) -> LocalizedStringResource {
+        guard target.minimum == nil, let minimum = parent.minimum else {
+            return .mergeHint(parent: parent.name, target: target.name)
         }
-        return text + ". This cannot be undone."
+        return .mergeHintMinimum(parent: parent.name, target: target.name, minimum: StockText.minimum(minimum))
     }
 
     private func search() async {
