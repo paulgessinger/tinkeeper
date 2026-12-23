@@ -1,6 +1,11 @@
 package com.paulgessinger.tinkeeper.stock
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -15,12 +20,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -42,6 +49,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -69,7 +78,6 @@ import com.paulgessinger.tinkeeper.app.AppModel
 import com.paulgessinger.tinkeeper.app.PageLoader
 import com.paulgessinger.tinkeeper.design.DateStyle
 import com.paulgessinger.tinkeeper.design.IconAction
-import com.paulgessinger.tinkeeper.design.Loading
 import com.paulgessinger.tinkeeper.design.LoadingFailed
 import com.paulgessinger.tinkeeper.design.PackageArt
 import com.paulgessinger.tinkeeper.design.PackageDrawing
@@ -89,6 +97,7 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private sealed interface Editor {
     data class Parent(val parent: ParentSummary) : Editor
@@ -123,10 +132,18 @@ fun ParentView(
     LaunchedEffect(model.stockRevision) { load() }
 
     val detail = page.value
+    val isLoading = detail == null && page.problem == null
+    var showsSkeleton by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        // Most answers come before that, and nothing should flash.
+        delay(200)
+        showsSkeleton = true
+    }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(Theme.colors.background)) {
         val isScrolled by remember { derivedStateOf { scroll.value > 120 } }
-        Bar(detail, detail?.parent?.name ?: title, isTitleShown = isScrolled || detail == null, onBack) { editor = it }
+        val isTitleShown = isScrolled || (detail == null && !isLoading)
+        Bar(detail, detail?.parent?.name ?: title, isTitleShown, onBack) { editor = it }
         Refreshable(load, Modifier.weight(1f)) {
             val problem = page.problem
             if (detail != null) {
@@ -137,19 +154,21 @@ fun ParentView(
             } else if (problem != null) {
                 LoadingFailed(problem, retry = load)
             } else {
-                Loading()
+                ParentSkeleton(title, showsSkeleton)
             }
         }
         ChangeConfirmation(changes)
-        if (detail != null) {
+        if (detail != null || isLoading) {
             Actions(
                 detail,
-                Modifier.navigationBarsPadding(),
+                Modifier.navigationBarsPadding().alpha(if (isLoading && showsSkeleton) 0.5f else 1f),
                 onTakeOut = {
-                    val only = LotChoice.only(detail.products)
-                    if (only != null) changes.use(only.id) else editor = Editor.Choose(detail.products)
+                    if (detail != null) {
+                        val only = LotChoice.only(detail.products)
+                        if (only != null) changes.use(only.id) else editor = Editor.Choose(detail.products)
+                    }
                 },
-                onPutIn = { editor = Editor.Add(detail) },
+                onPutIn = { if (detail != null) editor = Editor.Add(detail) },
             )
         }
     }
@@ -228,29 +247,84 @@ private fun Bar(
     )
 }
 
+/** There from the start, as they would pop in otherwise. Until the content has come they do nothing. */
 @Composable
-private fun Actions(detail: ParentDetail, modifier: Modifier, onTakeOut: () -> Unit, onPutIn: () -> Unit) {
-    val lots = LotChoice.all(detail.products)
+private fun Actions(detail: ParentDetail?, modifier: Modifier, onTakeOut: () -> Unit, onPutIn: () -> Unit) {
+    val lots = LotChoice.all(detail?.products.orEmpty())
     Row(
         modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Button(onTakeOut, Modifier.weight(1f).heightIn(min = 60.dp), enabled = lots.isNotEmpty()) {
+        Button(onTakeOut, Modifier.weight(1f).heightIn(min = 60.dp), enabled = detail == null || lots.isNotEmpty()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Take out", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    takeOutHint(lots),
+                    if (detail == null) " " else takeOutHint(lots),
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        FilledTonalIconButton(onPutIn, Modifier.size(60.dp), enabled = detail.products.isNotEmpty()) {
+        FilledTonalIconButton(onPutIn, Modifier.size(60.dp), enabled = detail?.products?.isEmpty() != true) {
             Icon(painterResource(R.drawable.ic_add), "Put one more in")
         }
     }
+}
+
+/** The page before its content has come: the name, and grey shapes where the rest will be. */
+@Composable
+private fun ParentSkeleton(name: String, isShown: Boolean) {
+    val pulse = rememberInfiniteTransition(label = "skeleton")
+    val strength by pulse.animateFloat(
+        1f,
+        0.55f,
+        infiniteRepeatable(tween(800), RepeatMode.Reverse),
+        label = "strength",
+    )
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp)
+            .clearAndSetSemantics { contentDescription = "Loading $name" },
+    ) {
+        Text(name, style = Theme.wide(32.sp))
+        if (isShown) {
+            Column(Modifier.graphicsLayer { alpha = strength }) {
+                Block(210, 14, Modifier.padding(top = 8.dp))
+                Block(90, 14, Modifier.padding(top = 8.dp))
+                Row(
+                    Modifier.padding(top = 24.dp, bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Block(52, 46, Modifier.padding(end = 16.dp))
+                    repeat(3) { Block(34, 52) }
+                }
+                Box(Modifier.fillMaxWidth().height(3.dp).background(Theme.colors.fill))
+                repeat(2) {
+                    Row(
+                        Modifier.padding(top = 32.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Block(30, 44)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Block(180, 16)
+                            Block(50, 14)
+                        }
+                    }
+                    Block(150, 14, Modifier.padding(start = 42.dp, top = 24.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Block(width: Int, height: Int, modifier: Modifier = Modifier) {
+    Box(modifier.size(width.dp, height.dp).background(Theme.colors.fill, RoundedCornerShape(5.dp)))
 }
 
 private fun takeOutHint(lots: List<LotChoice>): String {
