@@ -70,7 +70,7 @@ struct HistoryView: View {
             }
         }
         // Not hidden by the page itself, for the same reason as in ``StockView``.
-        .toolbarVisibility(isHistory ? .visible : .hidden, for: .tabBar)
+        .showsTabBar(isHistory)
         .animation(.default, value: isHistory)
         .onChange(of: path) { isLeavingPage = false }
         .task { await loadLocations() }

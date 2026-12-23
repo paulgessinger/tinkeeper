@@ -114,7 +114,7 @@ struct StockView: View {
         }
         // Hidden from here and not by the page itself: then the bar would only come back, without an animation,
         // once the page has gone.
-        .toolbarVisibility(isHome ? .visible : .hidden, for: .tabBar)
+        .showsTabBar(isHome)
         .animation(.default, value: isHome)
         .onChange(of: path) { isLeavingPage = false }
     }
