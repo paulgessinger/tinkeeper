@@ -7,7 +7,19 @@ from math import ceil, isfinite
 from typing import Any, NoReturn
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, Connection, Table, delete, func, insert, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Connection,
+    Row,
+    Table,
+    delete,
+    func,
+    insert,
+    or_,
+    select,
+    true,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 
 from tinkeeper import barcodes as barcode_rules
@@ -39,9 +51,12 @@ from tinkeeper.models import (
     ParentCreate,
     ParentDetail,
     ParentMerge,
+    ParentProducts,
+    ParentRef,
     ParentSummary,
     ParentUpdate,
     Product,
+    ProductList,
     SetExpiryRequest,
     SetWeightRequest,
     Size,
@@ -53,11 +68,24 @@ from tinkeeper.models import (
     Weighed,
 )
 from tinkeeper.names import fold
-from tinkeeper.products import all_product_ids, get_products, rename_product, stored_info, to_lot
+from tinkeeper.products import (
+    all_product_ids,
+    get_products,
+    hold,
+    mark_deleted,
+    rename_product,
+    require_parent,
+    require_product,
+    stored_info,
+    to_lot,
+    was_there,
+)
 from tinkeeper.schema import (
+    WITH_DELETED,
     barcodes,
     event_changes,
     events,
+    ever_in_household,
     in_household,
     inbox,
     locations,
@@ -96,8 +124,8 @@ def get_stock(db: Connection, household_id: UUID) -> Stock:
             expires_on=lot.expires_on,
             count=lot.count,
         )
-        for _, stocked in shelves
-        for product in stocked
+        for _, children in shelves
+        for product in children
         for lot in product.lots
         if lot.expires_on is not None and lot.expires_on <= last_day
     ]
@@ -164,14 +192,22 @@ def search_parents(db: Connection, household_id: UUID, query: str) -> list[Paren
     return [summary for summary, _ in _shelves(db, household_id, parents.c.id.in_(found))]
 
 
+def list_products(db: Connection, household_id: UUID) -> ProductList:
+    """Also what Home hides."""
+    return ProductList(
+        parents=[
+            ParentProducts(parent=summary, products=children)
+            for summary, children in _shelves(db, household_id, true())
+        ]
+    )
+
+
 def create_parent(db: Connection, household_id: UUID, request: ParentCreate) -> ParentSummary:
-    """Sent again, it returns the parent product as it is now."""
+    """Sent again, it returns the parent product as it is now. If it was deleted, it is not
+    found."""
 
     def is_stored() -> bool:
-        return (
-            db.execute(select(parents.c.id).where(one(parents, household_id, request.id))).first()
-            is not None
-        )
+        return was_there(db, parents, household_id, request.id)
 
     with transaction(db):
         if not is_stored():
@@ -224,6 +260,24 @@ def update_parent(
         return _summary(db, household_id, parent_id)
 
 
+def delete_parent(db: Connection, household_id: UUID, parent_id: UUID) -> None:
+    """With its products, or not at all. Sent again, nothing changes."""
+    with transaction(db):
+        # Also keeps others from putting another product into it.
+        if not hold(db, parents, household_id, parent_id):
+            if was_there(db, parents, household_id, parent_id):
+                return
+            raise TinkeeperError(ErrorCode.NOT_FOUND, "This parent product does not exist")
+        in_parent = in_household(products, household_id) & (products.c.parent_id == parent_id)
+        children = select(products.c.id).where(in_parent).with_for_update()
+        mark_deleted(db, household_id, db.scalars(children).all())
+        db.execute(
+            update(parents)
+            .where(one(parents, household_id, parent_id))
+            .values(deleted_at=now(), default_location_id=None)
+        )
+
+
 def merge_parent(
     db: Connection, household_id: UUID, parent_id: UUID, request: ParentMerge
 ) -> ParentSummary:
@@ -231,9 +285,10 @@ def merge_parent(
     if parent_id == request.into_id:
         raise TinkeeperError(ErrorCode.INVALID_REQUEST, "These are the same parent product")
     with transaction(db):
+        require_parent(db, household_id, request.into_id)
         into = _summary(db, household_id, request.into_id)
         source = db.execute(
-            select(parents).where(one(parents, household_id, parent_id))
+            select(parents).where(one(parents, household_id, parent_id)).with_for_update()
         ).one_or_none()
         if source is None:
             return into
@@ -243,7 +298,13 @@ def merge_parent(
             # It is shown with its parent's name, which would change what it is.
             if product.info.name is None:
                 rename_product(db, household_id, product.id, source.name)
-        db.execute(update(products).where(in_parent).values(parent_id=request.into_id))
+        # Also those that were deleted, for their history
+        db.execute(
+            update(products)
+            .where(ever_in_household(products, household_id), products.c.parent_id == parent_id)
+            .values(parent_id=request.into_id)
+            .execution_options(**WITH_DELETED)
+        )
         if into.minimum is None and source.minimum_unit is not None:
             db.execute(
                 update(parents)
@@ -272,13 +333,13 @@ def _parent_values(request: ParentCreate | ParentUpdate) -> dict[str, Any]:
 def _shelves(
     db: Connection, household_id: UUID, condition: ColumnElement[bool]
 ) -> list[tuple[ParentSummary, list[Product]]]:
-    """Parents by name, each with its products in stock. The number of queries is fixed."""
+    """Parents by name, each with all its products. The number of queries is fixed."""
     condition = in_household(parents, household_id) & condition
     rows = db.execute(select(parents).where(condition)).all()
     ids = db.scalars(
         select(products.c.id)
         .join_from(products, parents)
-        .where(condition)
+        .where(condition, in_household(products, household_id))
         .order_by(products.c.created_at, products.c.id)
     ).all()
     products_of: defaultdict[UUID, list[Product]] = defaultdict(list)
@@ -321,7 +382,7 @@ def _shelves(
             ],
             missing=missing,
         )
-        result.append((summary, children))
+        result.append((summary, products_of[row.id]))
     return result
 
 
@@ -521,7 +582,7 @@ def _add(
     weight: int | None,
     count: int,
 ) -> None:
-    _check_product(db, household_id, product_id)
+    require_product(db, household_id, product_id)
     _check_location(db, household_id, location_id)
     lot_id = _put(db, household_id, product_id, location_id, expires_on, weight, count)
     _store_event(
@@ -580,9 +641,7 @@ def _transfer(
     content: dict[str, Any],
 ) -> None:
     """From one lot into the one with the other location, date or weight."""
-    lot = db.execute(select(lots).where(one(lots, household_id, request.lot_id))).one_or_none()
-    if lot is None:
-        raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
+    lot = _lot(db, household_id, request.lot_id)
     location_id, expires_on, weight = lot.location_id, lot.expires_on, lot.weight or None
     if isinstance(request, MoveRequest):
         location_id = request.location_id
@@ -613,9 +672,7 @@ def _change_lot(
     content: dict[str, Any],
     delta: int,
 ) -> None:
-    lot = db.execute(select(lots).where(one(lots, household_id, request.lot_id))).one_or_none()
-    if lot is None:
-        raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
+    lot = _lot(db, household_id, request.lot_id)
     if not _change_count(db, household_id, lot.id, delta):
         raise TinkeeperError(ErrorCode.NOT_ENOUGH_STOCK, "There are not that many left")
     kind = EventType(request.type)
@@ -637,6 +694,8 @@ def _undo(
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This change does not exist")
     if event.type == EventType.UNDO:
         raise TinkeeperError(ErrorCode.CANNOT_UNDO, "An undo cannot be undone")
+    if not hold(db, products, household_id, event.product_id):
+        raise TinkeeperError(ErrorCode.CANNOT_UNDO, "This product was deleted")
     check_not_undone()
     changes = {
         row.lot_id: -row.delta
@@ -682,36 +741,64 @@ def _change_count(db: Connection, household_id: UUID, lot_id: UUID, delta: int) 
     return changed.rowcount == 1
 
 
-def _check_product(db: Connection, household_id: UUID, product_id: UUID) -> None:
-    if (
-        db.execute(select(products.c.id).where(one(products, household_id, product_id))).first()
-        is None
-    ):
-        raise TinkeeperError(ErrorCode.NOT_FOUND, "This product does not exist")
+def _lot(db: Connection, household_id: UUID, lot_id: UUID) -> Row[Any]:
+    """Not one of a deleted product, which are all empty and have to stay so."""
+    lot = db.execute(select(lots).where(one(lots, household_id, lot_id))).one_or_none()
+    if lot is None or not hold(db, products, household_id, lot.product_id):
+        raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
+    return lot
 
 
 def _event_result(
     db: Connection, household_id: UUID, event_id: UUID, *, replayed: bool
 ) -> EventResult:
     (event,) = find_events(db, household_id, events.c.id == event_id, limit=1)
-    changed = db.execute(
-        select(lots)
-        .join_from(lots, event_changes)
-        .where(in_household(event_changes, household_id), event_changes.c.event_id == event_id)
-        .order_by(lots.c.id)
-    )
+    changed = [
+        to_lot(row)
+        for row in db.execute(
+            select(lots)
+            .join_from(lots, event_changes)
+            .where(in_household(event_changes, household_id), event_changes.c.event_id == event_id)
+            .order_by(lots.c.id)
+        )
+    ]
     return EventResult(
         event=event,
         replayed=replayed,
-        lots=[to_lot(row) for row in changed],
-        parent=_summary(db, household_id, event.parent.id),
+        lots=changed,
+        parent=_deleted_summary(event.parent, changed[0].location_id)
+        if event.parent_deleted
+        else _summary(db, household_id, event.parent.id),
+    )
+
+
+def _deleted_summary(parent: ParentRef, location_id: UUID) -> ParentSummary:
+    """For an event that is sent again after its parent product was deleted. It was stored, so
+    that is no error."""
+    return ParentSummary(
+        id=parent.id,
+        name=parent.name,
+        count=0,
+        product_count=0,
+        minimum=None,
+        held=None,
+        uncounted=0,
+        total=None,
+        is_low=False,
+        default_location_id=location_id,
+        asks_for_expiry=False,
+        asks_for_weight=False,
+        location_ids=[],
+        next_expiry=None,
+        packages=[],
+        missing=None,
     )
 
 
 def find_events(
     db: Connection, household_id: UUID, condition: ColumnElement[bool] | None, limit: int
 ) -> list[Event]:
-    """Newest first."""
+    """Newest first. Also those of deleted products, which nothing else shows."""
     undo, undone = events.alias("undo"), events.alias("undone")
     delta = (
         select(func.coalesce(func.sum(event_changes.c.delta), 0))
@@ -732,8 +819,11 @@ def find_events(
             undo.c.id.label("undone_by"),
             func.coalesce(undone.c.type, events.c.type).label("kind"),
             delta.label("delta"),
+            parents.c.deleted_at.is_not(None).label("parent_deleted"),
         )
         .join_from(events, users)
+        .join(products)
+        .join(parents)
         .outerjoin(
             undo, (undo.c.household_id == events.c.household_id) & (undo.c.undoes == events.c.id)
         )
@@ -744,13 +834,16 @@ def find_events(
         .where(in_household(events, household_id))
         .order_by(events.c.seq.desc())
         .limit(limit)
+        .execution_options(**WITH_DELETED)
     )
     if condition is not None:
         query = query.where(condition)
     rows = db.execute(query).all()
     product_of = {
         product.id: product
-        for product in get_products(db, household_id, list({row.product_id for row in rows}))
+        for product in get_products(
+            db, household_id, list({row.product_id for row in rows}), with_deleted=True
+        )
     }
     # Two lots change if items get another location, date or weight. The positive change says
     # what they have now. All other events only change one lot.
@@ -802,6 +895,7 @@ def find_events(
             product_id=row.product_id,
             product_name=full_name(product_of[row.product_id]),
             parent=product_of[row.product_id].parent,
+            parent_deleted=row.parent_deleted,
             delta=row.delta,
             moved=moved_of.get(row.id),
             dated=dated_of.get(row.id),
@@ -897,7 +991,7 @@ def resolve_inbox_item(
             _no_inbox_item()
         if item.event_id is not None or item.discarded_at is not None:
             _already_resolved()
-        _check_product(db, household_id, request.product_id)
+        require_product(db, household_id, request.product_id)
         items_per_scan = db.execute(
             select(barcodes.c.items_per_scan).where(
                 in_household(barcodes, household_id),

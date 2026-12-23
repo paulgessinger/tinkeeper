@@ -363,6 +363,43 @@
             "description": "Client Error"
           }
         }
+      },
+      "delete": {
+        "summary": "Delete Parent",
+        "description": "With its products. Refused with ``still_in_stock`` if one of them is at home.",
+        "operationId": "delete_parent_api_v1_parents__parent_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "parent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Parent Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client Error"
+          }
+        }
       }
     },
     "/api/v1/parents/{parent_id}/merge": {
@@ -421,6 +458,37 @@
       }
     },
     "/api/v1/products": {
+      "get": {
+        "summary": "List Products",
+        "operationId": "list_products_api_v1_products_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "post": {
         "summary": "Create Product",
         "operationId": "create_product_api_v1_products_post",
@@ -504,6 +572,43 @@
                 }
               }
             }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client Error"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete Product",
+        "description": "Refused with ``still_in_stock`` if it is at home. Its parent product stays.",
+        "operationId": "delete_product_api_v1_products__product_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "product_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Product Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "4XX": {
             "content": {
@@ -1179,6 +1284,7 @@
           "not_found",
           "id_reused",
           "not_enough_stock",
+          "still_in_stock",
           "already_undone",
           "cannot_undo",
           "name_taken",
@@ -1240,6 +1346,11 @@
           },
           "parent": {
             "$ref": "#/components/schemas/ParentRef"
+          },
+          "parent_deleted": {
+            "type": "boolean",
+            "title": "Parent Deleted",
+            "description": "Then there is no page to open. The names are those from before"
           },
           "delta": {
             "type": "integer",
@@ -1334,6 +1445,7 @@
           "product_id",
           "product_name",
           "parent",
+          "parent_deleted",
           "delta",
           "moved",
           "dated",
@@ -2020,6 +2132,27 @@
         "title": "ParentMerge",
         "description": "Moves all products to another parent product and removes this one.\n\nThe other one keeps its settings, but takes over the minimum if it has none."
       },
+      "ParentProducts": {
+        "properties": {
+          "parent": {
+            "$ref": "#/components/schemas/ParentSummary"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            },
+            "type": "array",
+            "title": "Products",
+            "description": "All of them, also those that are not at home now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parent",
+          "products"
+        ],
+        "title": "ParentProducts"
+      },
       "ParentRef": {
         "properties": {
           "id": {
@@ -2414,6 +2547,24 @@
         "type": "object",
         "title": "ProductInfo",
         "description": "What a source knows about a product. ``None`` means that it does not know."
+      },
+      "ProductList": {
+        "properties": {
+          "parents": {
+            "items": {
+              "$ref": "#/components/schemas/ParentProducts"
+            },
+            "type": "array",
+            "title": "Parents",
+            "description": "All parent products by name, also those without products"
+          }
+        },
+        "type": "object",
+        "required": [
+          "parents"
+        ],
+        "title": "ProductList",
+        "description": "Everything there is, also what Home hides."
       },
       "ProductUpdate": {
         "properties": {

@@ -38,9 +38,10 @@ from tinkeeper.models import (
     User,
 )
 from tinkeeper.presentation import full_date
+from tinkeeper.products import delete_product
 from tinkeeper.routes.web import ICON_TYPES, ICONS
 from tinkeeper.schema import lots
-from tinkeeper.stock import create_parent, record_event, update_parent
+from tinkeeper.stock import create_parent, delete_parent, record_event, update_parent
 
 SAME_SITE = {"Origin": "http://testserver"}
 DEMO = User(id=USER_ID, name="Demo", is_admin=False)
@@ -419,6 +420,25 @@ def test_history(browser: TestClient, db: Connection) -> None:
         "Used 1 Cirio Chopped tomatoes (undone)",
     ]
     assert "Older changes" not in page.text
+
+
+def test_deleted_parents_in_the_history(browser: TestClient, db: Connection) -> None:
+    oil = demo_id("Olive oil")
+    link = f'Part of <a href="/parents/{oil}">Olive oil</a>'
+    change(db, TakeRequest(type="use", id=uuid4(), lot_id=demo_id("lot 1 0"), count=1))
+    assert link in browser.get("/history").text
+    delete_product(db, HOUSEHOLD_ID, demo_id("Monini Classico"))
+    page = browser.get("/history")
+    assert link in page.text  # Its page is still there
+    assert "Monini" not in browser.get(f"/parents/{oil}").text
+
+    delete_parent(db, HOUSEHOLD_ID, oil)
+    page = browser.get("/history")
+    assert str(oil) not in page.text
+    assert "Used 1 Monini Classico Part of Olive oil Demo," in text(page.text)
+    assert browser.get(f"/parents/{oil}").status_code == 404
+    for path in ("/", "/?q=oil", "/?low=true"):
+        assert "Olive oil" not in browser.get(path).text
 
 
 def test_history_paging(browser: TestClient, db: Connection) -> None:

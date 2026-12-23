@@ -1,0 +1,1016 @@
+{
+  "parents": [
+    {
+      "parent": {
+        "id": "7a7eee0b-e718-56eb-8df2-a5d37c24c278",
+        "name": "Apple juice",
+        "count": 6,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": {
+          "value": 6000.0,
+          "unit": "ml"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
+        ],
+        "next_expiry": "2027-07-10",
+        "packages": [
+          {
+            "product_id": "9c496fd0-5235-572b-b79a-055f75de2391",
+            "shape": "carton",
+            "count": 6
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "9c496fd0-5235-572b-b79a-055f75de2391",
+          "parent": {
+            "id": "7a7eee0b-e718-56eb-8df2-a5d37c24c278",
+            "name": "Apple juice"
+          },
+          "info": {
+            "name": "Apple juice",
+            "brand": "Rauch",
+            "size": {
+              "value": 1000.0,
+              "unit": "ml"
+            },
+            "categories": null,
+            "shape": "carton",
+            "picture": null
+          },
+          "display_name": "Apple juice",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000037",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 6,
+          "lots": [
+            {
+              "id": "6402fa17-0394-5d5c-b860-67611a4afc8b",
+              "product_id": "9c496fd0-5235-572b-b79a-055f75de2391",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
+              "expires_on": "2027-07-10",
+              "weight": null,
+              "count": 6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "ef993dcd-7988-5dae-b679-b466e5b12e80",
+        "name": "Baking powder",
+        "count": 0,
+        "product_count": 0,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": null,
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": false,
+        "asks_for_weight": false,
+        "location_ids": [],
+        "next_expiry": null,
+        "packages": [],
+        "missing": null
+      },
+      "products": []
+    },
+    {
+      "parent": {
+        "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+        "name": "Canned tomatoes",
+        "count": 7,
+        "product_count": 2,
+        "minimum": {
+          "value": 4.0,
+          "unit": "items"
+        },
+        "held": 7.0,
+        "uncounted": 0,
+        "total": {
+          "value": 2760.0,
+          "unit": "g"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
+        ],
+        "next_expiry": "2027-01-15",
+        "packages": [
+          {
+            "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+            "shape": "tin",
+            "count": 4
+          },
+          {
+            "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+            "shape": "tin",
+            "count": 3
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+          "parent": {
+            "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+            "name": "Canned tomatoes"
+          },
+          "info": {
+            "name": "Peeled tomatoes",
+            "brand": "Mutti",
+            "size": {
+              "value": 400.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "tin",
+            "picture": null
+          },
+          "display_name": "Peeled tomatoes",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": {
+            "name": "Pelati interi",
+            "brand": "Mutti",
+            "size": {
+              "value": 400.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "tin",
+            "picture": null
+          },
+          "barcodes": [
+            {
+              "code": "4000000000044",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 4,
+          "lots": [
+            {
+              "id": "c31d97e3-f44e-580e-a5d7-6ca0aa892701",
+              "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": "2027-03-14",
+              "weight": null,
+              "count": 1
+            },
+            {
+              "id": "052f552f-45ce-54bc-b95f-0bd80c01ec55",
+              "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
+              "expires_on": "2028-08-29",
+              "weight": null,
+              "count": 3
+            }
+          ]
+        },
+        {
+          "id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+          "parent": {
+            "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
+            "name": "Canned tomatoes"
+          },
+          "info": {
+            "name": "Chopped tomatoes",
+            "brand": "Cirio",
+            "size": {
+              "value": 400.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "tin",
+            "picture": null
+          },
+          "display_name": "Chopped tomatoes",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000051",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 3,
+          "lots": [
+            {
+              "id": "4f556b87-13c9-5bb0-b56f-87e4a218cf02",
+              "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": "2027-01-15",
+              "weight": null,
+              "count": 1
+            },
+            {
+              "id": "3e0ecbfa-4db3-5786-b6fe-012923f395d3",
+              "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": "2027-11-30",
+              "weight": 380,
+              "count": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "f975cc6a-e1a0-587a-a2bf-d445034f7e65",
+        "name": "Cherries",
+        "count": 4,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": {
+          "value": 1880.0,
+          "unit": "g"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": false,
+        "asks_for_weight": true,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
+        ],
+        "next_expiry": null,
+        "packages": [
+          {
+            "product_id": "808ca0d3-b9d4-5c0a-a3c4-11e1f7dd1094",
+            "shape": "bag",
+            "count": 4
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "808ca0d3-b9d4-5c0a-a3c4-11e1f7dd1094",
+          "parent": {
+            "id": "f975cc6a-e1a0-587a-a2bf-d445034f7e65",
+            "name": "Cherries"
+          },
+          "info": {
+            "name": "Bag of cherries",
+            "brand": null,
+            "size": null,
+            "categories": null,
+            "shape": "bag",
+            "picture": null
+          },
+          "display_name": "Bag of cherries",
+          "edited_fields": [
+            "name",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [],
+          "count": 4,
+          "lots": [
+            {
+              "id": "01056ed8-ab10-53b1-85a5-00afa74be332",
+              "product_id": "808ca0d3-b9d4-5c0a-a3c4-11e1f7dd1094",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": null,
+              "weight": 500,
+              "count": 1
+            },
+            {
+              "id": "8d05e23a-4f49-5724-867b-16a99e16e94c",
+              "product_id": "808ca0d3-b9d4-5c0a-a3c4-11e1f7dd1094",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": null,
+              "weight": 480,
+              "count": 1
+            },
+            {
+              "id": "a29c5c54-20ff-5764-8d1b-68f2692af3c3",
+              "product_id": "808ca0d3-b9d4-5c0a-a3c4-11e1f7dd1094",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
+              "expires_on": null,
+              "weight": 450,
+              "count": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "aa7a354c-5c1e-5b34-b56a-6fbf8b27dab5",
+        "name": "Chickpeas",
+        "count": 5,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": {
+          "value": 2000.0,
+          "unit": "g"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        ],
+        "next_expiry": "2028-05-05",
+        "packages": [
+          {
+            "product_id": "f69f9ef6-0556-50b3-b3e1-5c8ce07d27f5",
+            "shape": "tin",
+            "count": 5
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "f69f9ef6-0556-50b3-b3e1-5c8ce07d27f5",
+          "parent": {
+            "id": "aa7a354c-5c1e-5b34-b56a-6fbf8b27dab5",
+            "name": "Chickpeas"
+          },
+          "info": {
+            "name": "Chickpeas",
+            "brand": "Bonduelle",
+            "size": {
+              "value": 400.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "tin",
+            "picture": null
+          },
+          "display_name": "Chickpeas",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000068",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 5,
+          "lots": [
+            {
+              "id": "729f6bfd-16f1-57b9-935d-1eb1332f0bd7",
+              "product_id": "f69f9ef6-0556-50b3-b3e1-5c8ce07d27f5",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": "2028-05-05",
+              "weight": null,
+              "count": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "d66b700e-f502-58ed-9c69-4928f3acf3af",
+        "name": "Coconut milk",
+        "count": 2,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": {
+          "value": 800.0,
+          "unit": "ml"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        ],
+        "next_expiry": "2027-01-02",
+        "packages": [
+          {
+            "product_id": "b7d2141d-ead2-5b19-b6c8-7fff4ff69f5f",
+            "shape": "tin",
+            "count": 2
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "b7d2141d-ead2-5b19-b6c8-7fff4ff69f5f",
+          "parent": {
+            "id": "d66b700e-f502-58ed-9c69-4928f3acf3af",
+            "name": "Coconut milk"
+          },
+          "info": {
+            "name": "Coconut milk",
+            "brand": "Aroy-D",
+            "size": {
+              "value": 400.0,
+              "unit": "ml"
+            },
+            "categories": null,
+            "shape": "tin",
+            "picture": null
+          },
+          "display_name": "Coconut milk",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000075",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 2,
+          "lots": [
+            {
+              "id": "d8c9ec98-d2b8-5840-9972-28373d458f20",
+              "product_id": "b7d2141d-ead2-5b19-b6c8-7fff4ff69f5f",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": "2027-01-02",
+              "weight": null,
+              "count": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "4c261255-951b-5234-8996-2dd4e7d6dc9f",
+        "name": "Duck eggs",
+        "count": 1,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": {
+          "value": 6.0,
+          "unit": "pieces"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        ],
+        "next_expiry": "2027-01-11",
+        "packages": [
+          {
+            "product_id": "dd84e0a4-123b-5413-bb12-759689a34315",
+            "shape": "tray",
+            "count": 1
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "dd84e0a4-123b-5413-bb12-759689a34315",
+          "parent": {
+            "id": "4c261255-951b-5234-8996-2dd4e7d6dc9f",
+            "name": "Duck eggs"
+          },
+          "info": {
+            "name": "Duck eggs",
+            "brand": "Coop",
+            "size": {
+              "value": 6.0,
+              "unit": "pieces"
+            },
+            "categories": null,
+            "shape": "tray",
+            "picture": null
+          },
+          "display_name": "Duck eggs",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000129",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 1,
+          "lots": [
+            {
+              "id": "2b648877-f7a2-5bbf-b9ef-e55e2d51d746",
+              "product_id": "dd84e0a4-123b-5413-bb12-759689a34315",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": "2027-01-11",
+              "weight": null,
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "71b8c328-fa76-5e64-8fab-fd4d93441abc",
+        "name": "Eggs",
+        "count": 1,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": {
+          "value": 318.0,
+          "unit": "g"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        ],
+        "next_expiry": "2026-12-28",
+        "packages": [
+          {
+            "product_id": "8675f204-734c-5560-9238-56a4f7e13a63",
+            "shape": "tray",
+            "count": 1
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "8675f204-734c-5560-9238-56a4f7e13a63",
+          "parent": {
+            "id": "71b8c328-fa76-5e64-8fab-fd4d93441abc",
+            "name": "Eggs"
+          },
+          "info": {
+            "name": "Free-range eggs",
+            "brand": "Coop",
+            "size": {
+              "value": 318.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "tray",
+            "picture": null
+          },
+          "display_name": "Free-range eggs",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000082",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 1,
+          "lots": [
+            {
+              "id": "cbf9ee46-5607-563c-a6a9-56a21837df70",
+              "product_id": "8675f204-734c-5560-9238-56a4f7e13a63",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": "2026-12-28",
+              "weight": null,
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "976aeba4-0b66-5590-b6c2-4c1d27e8d683",
+        "name": "Fish fingers",
+        "count": 2,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": {
+          "value": 900.0,
+          "unit": "g"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
+        ],
+        "next_expiry": "2027-05-21",
+        "packages": [
+          {
+            "product_id": "d8ba9d5a-4ef8-505f-a19e-916aa7ba5a7a",
+            "shape": "box",
+            "count": 2
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "d8ba9d5a-4ef8-505f-a19e-916aa7ba5a7a",
+          "parent": {
+            "id": "976aeba4-0b66-5590-b6c2-4c1d27e8d683",
+            "name": "Fish fingers"
+          },
+          "info": {
+            "name": "Fish fingers",
+            "brand": "Iglo",
+            "size": {
+              "value": 450.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "box",
+            "picture": null
+          },
+          "display_name": "Fish fingers",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000105",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 2,
+          "lots": [
+            {
+              "id": "50b5c8bc-cbfc-533e-9f3a-0f07992539ea",
+              "product_id": "d8ba9d5a-4ef8-505f-a19e-916aa7ba5a7a",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
+              "expires_on": "2027-05-21",
+              "weight": null,
+              "count": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
+        "name": "Olive oil",
+        "count": 1,
+        "product_count": 1,
+        "minimum": {
+          "value": 2.0,
+          "unit": "items"
+        },
+        "held": 1.0,
+        "uncounted": 0,
+        "total": {
+          "value": 750.0,
+          "unit": "ml"
+        },
+        "is_low": true,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": false,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        ],
+        "next_expiry": null,
+        "packages": [
+          {
+            "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+            "shape": "bottle",
+            "count": 1
+          }
+        ],
+        "missing": {
+          "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+          "shape": "bottle",
+          "count": 1
+        }
+      },
+      "products": [
+        {
+          "id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+          "parent": {
+            "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
+            "name": "Olive oil"
+          },
+          "info": {
+            "name": "Classico",
+            "brand": "Monini",
+            "size": {
+              "value": 750.0,
+              "unit": "ml"
+            },
+            "categories": null,
+            "shape": "bottle",
+            "picture": null
+          },
+          "display_name": "Classico",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000013",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 1,
+          "lots": [
+            {
+              "id": "e49906cd-ac54-5789-91ce-b0aeba485a37",
+              "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": null,
+              "weight": null,
+              "count": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "27e20e18-9707-5550-ac5e-0ae361aba352",
+        "name": "Rice",
+        "count": 0,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": null,
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [],
+        "next_expiry": null,
+        "packages": [],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "b71e7ed5-3946-5a76-a806-fd3726317089",
+          "parent": {
+            "id": "27e20e18-9707-5550-ac5e-0ae361aba352",
+            "name": "Rice"
+          },
+          "info": {
+            "name": "Basmati",
+            "brand": "Tilda",
+            "size": {
+              "value": 1000.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "bag",
+            "picture": null
+          },
+          "display_name": "Basmati",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000990",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 0,
+          "lots": []
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "08fae452-a164-5294-b115-53b67330f783",
+        "name": "Spaghetti",
+        "count": 2,
+        "product_count": 1,
+        "minimum": {
+          "value": 4.0,
+          "unit": "items"
+        },
+        "held": 2.0,
+        "uncounted": 0,
+        "total": {
+          "value": 1000.0,
+          "unit": "g"
+        },
+        "is_low": true,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": false,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        ],
+        "next_expiry": null,
+        "packages": [
+          {
+            "product_id": "7f57181d-df45-5aa7-a8dc-dc7839d2fb85",
+            "shape": "box",
+            "count": 2
+          }
+        ],
+        "missing": {
+          "product_id": "7f57181d-df45-5aa7-a8dc-dc7839d2fb85",
+          "shape": "box",
+          "count": 2
+        }
+      },
+      "products": [
+        {
+          "id": "7f57181d-df45-5aa7-a8dc-dc7839d2fb85",
+          "parent": {
+            "id": "08fae452-a164-5294-b115-53b67330f783",
+            "name": "Spaghetti"
+          },
+          "info": {
+            "name": "No. 5",
+            "brand": "Barilla",
+            "size": {
+              "value": 500.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "box",
+            "picture": null
+          },
+          "display_name": "No. 5",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000020",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 2,
+          "lots": [
+            {
+              "id": "48f173f6-9252-5ceb-a4b2-4336fb30a240",
+              "product_id": "7f57181d-df45-5aa7-a8dc-dc7839d2fb85",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": null,
+              "weight": null,
+              "count": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parent": {
+        "id": "fbba1207-ef43-53e4-895a-b52e7dfd1db0",
+        "name": "Tortilla wraps",
+        "count": 1,
+        "product_count": 1,
+        "minimum": null,
+        "held": null,
+        "uncounted": 0,
+        "total": {
+          "value": 326.0,
+          "unit": "g"
+        },
+        "is_low": false,
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "location_ids": [
+          "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        ],
+        "next_expiry": "2026-12-24",
+        "packages": [
+          {
+            "product_id": "649a3ab6-4869-50f5-89fe-0a5c7971e1c3",
+            "shape": "bag",
+            "count": 1
+          }
+        ],
+        "missing": null
+      },
+      "products": [
+        {
+          "id": "649a3ab6-4869-50f5-89fe-0a5c7971e1c3",
+          "parent": {
+            "id": "fbba1207-ef43-53e4-895a-b52e7dfd1db0",
+            "name": "Tortilla wraps"
+          },
+          "info": {
+            "name": "Wraps",
+            "brand": "Old El Paso",
+            "size": {
+              "value": 326.0,
+              "unit": "g"
+            },
+            "categories": null,
+            "shape": "bag",
+            "picture": null
+          },
+          "display_name": "Wraps",
+          "edited_fields": [
+            "name",
+            "brand",
+            "size",
+            "shape"
+          ],
+          "looked_up": null,
+          "barcodes": [
+            {
+              "code": "4000000000099",
+              "items_per_scan": 1
+            }
+          ],
+          "count": 1,
+          "lots": [
+            {
+              "id": "805126fc-29b9-5eca-b1f1-4847c092d3ea",
+              "product_id": "649a3ab6-4869-50f5-89fe-0a5c7971e1c3",
+              "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+              "expires_on": "2026-12-24",
+              "weight": null,
+              "count": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

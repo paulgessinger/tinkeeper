@@ -15,6 +15,7 @@ API = Path(__file__).parents[2] / "api"
 EXAMPLES: dict[str, Any] = {
     "stock": models.Stock,
     "parent": models.ParentDetail,
+    "products": models.ProductList,
     "history": models.History,
     "inbox": list[models.InboxItem],
     "lookup-known": models.BarcodeLookup,

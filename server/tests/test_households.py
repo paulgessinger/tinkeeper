@@ -11,7 +11,7 @@ from conftest import TODAY
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from household_guard import Unscoped, check
+from household_guard import FindsDeleted, Unscoped, check
 from sqlalchemy import Connection, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -24,8 +24,10 @@ from tinkeeper.households import create_household
 from tinkeeper.routes import account, api, server, signin, web
 from tinkeeper.schema import (
     ALL_HOUSEHOLDS,
+    WITH_DELETED,
     event_changes,
     events,
+    ever_in_household,
     in_household,
     inbox,
     lots,
@@ -52,7 +54,7 @@ def contents(db: Connection, household_id: UUID) -> Contents:
         table.name: sorted(map(tuple, db.execute(statement).all()), key=repr)
         for table in schema.metadata.sorted_tables
         if "household_id" in table.c
-        for statement in [select(table).where(in_household(table, household_id))]
+        for statement in [select(table).where(ever_in_household(table, household_id))]
     }
 
 
@@ -178,6 +180,7 @@ CASES: list[Case] = [
         PANTRY,
         lambda n, i: n.parent_values | {"name": "Mine", "default_location_id": i},
     ),
+    ("DELETE", A + "/parents/{id}", EGGS, nothing),
     ("POST", A + "/parents/{id}/merge", EGGS, lambda n, i: {"into_id": n.parent}),
     ("POST", A + "/parents/{own_parent}/merge", EGGS, lambda n, i: {"into_id": i}),
     (
@@ -190,6 +193,7 @@ CASES: list[Case] = [
     ),
     ("POST", A + "/products", EGGS, lambda n, i: {"id": str(uuid4()), "parent_id": i}),
     ("PATCH", A + "/products/{id}", EGGS_PRODUCT, lambda n, i: {"edits": {"name": "Mine"}}),
+    ("DELETE", A + "/products/{id}", EGGS_PRODUCT, nothing),
     ("PATCH", A + "/products/{own_product}", EGGS, lambda n, i: {"parent_id": i}),
     ("POST", A + "/products/{id}/barcodes", EGGS_PRODUCT, lambda n, i: {"code": "96385074"}),
     ("POST", A + "/events", EGGS_PRODUCT, lambda n, i: n.event("add", product_id=i, count=1)),
@@ -266,6 +270,7 @@ WITHOUT_IDS = {
     ("GET", A + "/me"),
     ("GET", A + "/stock"),
     ("GET", A + "/parents"),
+    ("GET", A + "/products"),
     ("GET", A + "/inbox"),
     ("POST", A + "/locations"),
     # Barcodes and pictures are the same for everyone, see test_barcodes_of_other_households
@@ -396,6 +401,12 @@ def test_same_ids_in_two_households(
     send("POST", "inbox", waiting | {"id": str(uuid4())})
     send("DELETE", f"inbox/{send('GET', 'inbox')[0]['id']}")
     send("POST", f"parents/{EGGS}/merge", {"into_id": str(TOMATOES)})
+    oil = demo_id("Olive oil")
+    send("POST", "events", event("use", lot_id=demo_id("lot 1 0"), count=1))
+    for _ in range(2):
+        send("DELETE", f"products/{demo_id('Monini Classico')}")
+        send("DELETE", f"parents/{oil}")
+    assert str(oil) not in {entry["parent"]["id"] for entry in send("GET", "products")["parents"]}
     for path, data in (
         (f"/settings/locations/{PANTRY}", {"name": "Larder"}),
         (f"/settings/locations/{demo.FRIDGE}/delete", None),
@@ -437,6 +448,7 @@ def test_new_household_is_empty(app: FastAPI, db: Connection, settings: Settings
     assert everything == {"parents": [], "use_soon": [], "inbox_count": 0}
     assert client.get("/api/v1/parents").json() == []
     assert client.get("/api/v1/parents", params={"query": "e"}).json() == []
+    assert client.get("/api/v1/products").json() == {"parents": []}
     assert client.get("/api/v1/events").json() == {"events": [], "next_before": None}
     assert client.get("/api/v1/inbox").json() == []
     names = ["Demo", *(product.parent for product in demo.PRODUCTS)]
@@ -515,7 +527,13 @@ def test_guard_refuses(statement: Any) -> None:
     [
         select(schema.source_records),
         select(parents).where(in_household(parents, HERE)),
-        select(parents, products).join_from(products, parents).where(in_household(products, HERE)),
+        select(parents, products)
+        .join_from(products, parents)
+        .where(in_household(products, HERE), in_household(parents, HERE)),
+        select(parents, products)
+        .join_from(products, parents)
+        .where(ever_in_household(products, HERE))
+        .execution_options(**WITH_DELETED),
         select(
             events,
             select(func.sum(event_changes.c.delta))
@@ -532,6 +550,29 @@ def test_guard_refuses(statement: Any) -> None:
 )
 def test_guard_accepts(statement: Any) -> None:
     check(statement)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        select(parents).where(ever_in_household(parents, HERE)),
+        select(parents, products).join_from(products, parents).where(in_household(products, HERE)),
+        select(parents).where(
+            ever_in_household(parents, HERE),
+            or_(parents.c.deleted_at.is_(None), parents.c.id == EGGS),
+        ),
+        select(parents).where(ever_in_household(parents, HERE), parents.c.deleted_at.is_not(None)),
+        select(lots).where(
+            in_household(lots, HERE),
+            lots.c.product_id.in_(select(products.c.id).where(ever_in_household(products, HERE))),
+        ),
+        update(products).where(ever_in_household(products, HERE)).values(parent_id=EGGS),
+    ],
+    ids=str,
+)
+def test_guard_refuses_what_finds_deleted_products(statement: Any) -> None:
+    with pytest.raises(FindsDeleted):
+        check(statement)
 
 
 def test_guard_watches_the_server(db: Connection, monkeypatch: pytest.MonkeyPatch) -> None:

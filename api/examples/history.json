@@ -9,6 +9,7 @@
         "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
         "name": "Canned tomatoes"
       },
+      "parent_deleted": false,
       "delta": -1,
       "moved": null,
       "dated": null,
@@ -28,6 +29,7 @@
         "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
         "name": "Canned tomatoes"
       },
+      "parent_deleted": false,
       "delta": 0,
       "moved": null,
       "dated": null,
@@ -50,6 +52,7 @@
         "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
         "name": "Canned tomatoes"
       },
+      "parent_deleted": false,
       "delta": 0,
       "moved": {
         "count": 2,
@@ -72,6 +75,7 @@
         "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
         "name": "Olive oil"
       },
+      "parent_deleted": false,
       "delta": -1,
       "moved": null,
       "dated": null,
@@ -91,6 +95,7 @@
         "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
         "name": "Olive oil"
       },
+      "parent_deleted": false,
       "delta": 1,
       "moved": null,
       "dated": null,
@@ -110,6 +115,7 @@
         "id": "46b87209-062d-51c8-9ff1-25b31270aa0b",
         "name": "Canned tomatoes"
       },
+      "parent_deleted": false,
       "delta": 1,
       "moved": null,
       "dated": null,
@@ -129,6 +135,7 @@
         "id": "f975cc6a-e1a0-587a-a2bf-d445034f7e65",
         "name": "Cherries"
       },
+      "parent_deleted": false,
       "delta": 1,
       "moved": null,
       "dated": null,

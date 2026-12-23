@@ -7,6 +7,9 @@ What belongs to a household has its ``household_id`` in every key, also in those
 to it. The database itself then refuses a link between two households, and an id or a name
 used in one of them is free in all others. Every query has to name the household, see
 ``in_household``. The tests check that.
+
+Deleted products and parent products stay, because lots and events refer to them.
+``in_household`` leaves them out, and the tests check that every query does, too.
 """
 
 from datetime import UTC, datetime
@@ -85,7 +88,19 @@ ALL_HOUSEHOLDS: Final = {"all_households": True}
 such as finding out whose session this is."""
 
 
+WITH_DELETED: Final = {"with_deleted": True}
+"""Execution options for the few statements that also find deleted products and parent
+products on purpose, such as those for the history. See ``ever_in_household``."""
+
+
 def in_household(table: FromClause, household_id: UUID) -> ColumnElement[bool]:
+    """Without what was deleted. A join needs this for each table that has ``deleted_at``."""
+    here = ever_in_household(table, household_id)
+    return here & table.c.deleted_at.is_(None) if "deleted_at" in table.c else here
+
+
+def ever_in_household(table: FromClause, household_id: UUID) -> ColumnElement[bool]:
+    """Also what was deleted. The statement has to say so with ``WITH_DELETED``."""
     return table.c.household_id == household_id
 
 
@@ -208,17 +223,30 @@ parents = Table(
     Column("id", Uuid, nullable=False),
     Column("name", String, nullable=False),
     Column("name_key", String, nullable=False),
-    Column("default_location_id", Uuid, nullable=False),
+    # Empty once it is deleted, or that location could never be deleted
+    Column("default_location_id", Uuid),
     Column("asks_for_expiry", Boolean, nullable=False),
     Column("asks_for_weight", Boolean, nullable=False, default=False),
     Column("minimum_value", Float),
     Column("minimum_unit", String),
+    Column("deleted_at", UtcDateTime),
     PrimaryKeyConstraint("household_id", "id"),
-    UniqueConstraint("household_id", "name_key"),
     _refers_to("locations", "default_location_id"),
     CheckConstraint("minimum_value > 0", name="minimum_value"),
     CheckConstraint("minimum_unit IN ('items', 'g', 'ml', 'pieces')", name="minimum_unit"),
     CheckConstraint("(minimum_value IS NULL) = (minimum_unit IS NULL)", name="minimum"),
+    CheckConstraint(
+        "default_location_id IS NOT NULL OR deleted_at IS NOT NULL", name="default_location"
+    ),
+)
+# The name of a deleted one can be used again.
+Index(
+    "ix_parents_name",
+    parents.c.household_id,
+    parents.c.name_key,
+    unique=True,
+    sqlite_where=parents.c.deleted_at.is_(None),
+    postgresql_where=parents.c.deleted_at.is_(None),
 )
 
 products = Table(
@@ -228,6 +256,8 @@ products = Table(
     Column("id", Uuid, nullable=False),
     Column("parent_id", Uuid, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
+    # Always set if its parent product is deleted
+    Column("deleted_at", UtcDateTime),
     PrimaryKeyConstraint("household_id", "id"),
     _refers_to("parents", "parent_id"),
     Index("ix_products_parent", "household_id", "parent_id"),
