@@ -15,16 +15,20 @@ nonisolated extension ParentRoute {
 struct StockView: View {
     let api: any TinkeeperAPI
     var onOpenInbox: () -> Void = {}
+    /// Leads to the scanner, for a new product of this parent product.
+    var onScan: (ParentSummary) -> Void = { _ in }
 
-    /// A swipe that needs an answer first.
+    /// What a swipe needs to know first, and adding what was searched for.
     private enum Question: Identifiable {
         case remove(ParentDetail, Removal)
         case putIn(ParentDetail)
+        case addNew(String)
 
         var id: String {
             switch self {
             case let .remove(detail, _): "out \(detail.parent.id)"
             case let .putIn(detail): "in \(detail.parent.id)"
+            case let .addNew(name): "new \(name)"
             }
         }
     }
@@ -36,6 +40,8 @@ struct StockView: View {
     @State private var isLeavingPage = false
     @State private var question: Question?
     @State private var chosen: EventRequest?
+    /// To be opened once the sheet has gone.
+    @State private var scansFor: ParentSummary?
     @State private var isAsking = false
     @State private var stock = PageLoader<Stock>()
     @State private var found = PageLoader<[ParentSummary]>()
@@ -78,7 +84,8 @@ struct StockView: View {
             // Sent only once the sheet has gone, so that an error can be shown.
             .sheet(item: $question) {
                 if let chosen { changes.perform(chosen) }
-                chosen = nil
+                if let scansFor { onScan(scansFor) }
+                (chosen, scansFor) = (nil, nil)
             } content: { question in
                 switch question {
                 case let .remove(detail, removal):
@@ -88,12 +95,13 @@ struct StockView: View {
                         chosen = removal.one(of: lot)
                         self.question = nil
                     }
-                case let .putIn(detail): AddStockSheet(detail: detail, locations: stock.value?.locations ?? [])
+                case let .putIn(detail): addSheet(.parent(detail))
+                case let .addNew(name): addSheet(.named(name))
                 }
             }
             .navigationDestination(for: ParentRoute.self) { route in
                 ParentView(
-                    api: api, route: route, locations: stock.value?.locations ?? [],
+                    api: api, route: route, locations: stock.value?.locations ?? [], onScan: onScan,
                     // After a merge another page has taken the place of the one that leaves.
                     onLeaving: { isLeavingPage = $0 && path.last == route },
                     onMerged: { path = [ParentRoute($0)] })
@@ -114,9 +122,13 @@ struct StockView: View {
         }
         // Hidden from here and not by the page itself: then the bar would only come back, without an animation,
         // once the page has gone.
-        .toolbarVisibility(isHome ? .visible : .hidden, for: .tabBar)
+        .showsTabBar(isHome)
         .animation(.default, value: isHome)
         .onChange(of: path) { isLeavingPage = false }
+    }
+
+    private func addSheet(_ start: AddByHand.Start) -> some View {
+        AddSheet(api: api, start: start, locations: stock.value?.locations ?? [], onScan: { scansFor = $0 })
     }
 
     // MARK: Loading
@@ -178,6 +190,7 @@ struct StockView: View {
             }
             // One list for both, so that a row found by searching moves up instead of being replaced.
             rows(parents, in: stock)
+            if !isHomeList { searchEnd(parents, in: stock) }
         }
         .padding(.bottom, 24)
         // Filtering, sorting and searching. What the server changes is animated by the loader.
@@ -196,6 +209,27 @@ struct StockView: View {
     private func results(in stock: Stock) -> [ParentSummary] {
         let parents = found.value ?? stock.parents.filter { $0.name.localizedStandardContains(trimmedQuery) }
         return StockList.sorted(parents, by: order)
+    }
+
+    /// Below what was found. Nothing is said until the server has answered.
+    @ViewBuilder private func searchEnd(_ parents: [ParentSummary], in stock: Stock) -> some View {
+        if found.value != nil || found.problem != nil {
+            if StockList.find(trimmedQuery, in: parents + stock.parents) == nil {
+                Button { question = .addNew(trimmedQuery) } label: {
+                    Label(.addNewNamed(name: trimmedQuery), systemImage: "plus")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Theme.tint)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 20)
+            }
+            if parents.isEmpty, found.problem == nil {
+                ContentUnavailableView.search(text: trimmedQuery).padding(.top, 40)
+            }
+        }
     }
 
     private func rows(_ parents: [ParentSummary], in stock: Stock) -> some View {
@@ -228,13 +262,7 @@ struct StockView: View {
     }
 
     private func putIn(_ parent: ParentSummary) {
-        withDetail(of: parent) { detail in
-            if detail.products.isEmpty {
-                changes.fail(String(localized: .stockNoProducts(parent: parent.name)))
-            } else {
-                question = .putIn(detail)
-            }
-        }
+        withDetail(of: parent) { question = .putIn($0) }
     }
 
     /// The list does not know the lots.
@@ -307,10 +335,7 @@ struct StockView: View {
 
     @ViewBuilder private var placeholder: some View {
         if let stock = stock.value {
-            if !trimmedQuery.isEmpty {
-                // Nothing is said until the server has answered.
-                if found.value != nil, results(in: stock).isEmpty { ContentUnavailableView.search(text: trimmedQuery) }
-            } else if StockList.parents(in: stock, filter: .all, order: order).isEmpty, stock.useSoon.isEmpty {
+            if trimmedQuery.isEmpty, StockList.parents(in: stock, filter: .all, order: order).isEmpty, stock.useSoon.isEmpty {
                 ContentUnavailableView(
                     .stockEmpty, systemImage: "square.stack.3d.up",
                     description: Text(.stockEmptyHint))

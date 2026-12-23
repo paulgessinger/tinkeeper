@@ -2,6 +2,8 @@ import SwiftUI
 
 struct HistoryView: View {
     let api: any TinkeeperAPI
+    /// Leads to the scanner, for a new product of this parent product.
+    private let onScan: (ParentSummary) -> Void
 
     @Environment(AppModel.self) private var model
     @Environment(StockChanges.self) private var changes
@@ -16,8 +18,9 @@ struct HistoryView: View {
     /// Also while going back to it.
     private var isHistory: Bool { path.isEmpty || isLeavingPage }
 
-    init(api: any TinkeeperAPI) {
+    init(api: any TinkeeperAPI, onScan: @escaping (ParentSummary) -> Void = { _ in }) {
         self.api = api
+        self.onScan = onScan
         _history = State(initialValue: HistoryPages(api: api))
     }
 
@@ -62,7 +65,7 @@ struct HistoryView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { ChangeConfirmation() }
             .navigationDestination(for: ParentRoute.self) { route in
                 ParentView(
-                    api: api, route: route, locations: locations,
+                    api: api, route: route, locations: locations, onScan: onScan,
                     onLeaving: { isLeavingPage = $0 && path.last == route },
                     onMerged: { path = [ParentRoute($0)] })
                     .id(route)
@@ -70,7 +73,7 @@ struct HistoryView: View {
             }
         }
         // Not hidden by the page itself, for the same reason as in ``StockView``.
-        .toolbarVisibility(isHistory ? .visible : .hidden, for: .tabBar)
+        .showsTabBar(isHistory)
         .animation(.default, value: isHistory)
         .onChange(of: path) { isLeavingPage = false }
         .task { await loadLocations() }

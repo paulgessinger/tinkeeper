@@ -8,9 +8,14 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "total": {
+        "value": 6000.0,
+        "unit": "ml"
+      },
       "is_low": false,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
       "asks_for_expiry": true,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
       ],
@@ -35,9 +40,14 @@
       },
       "held": 7.0,
       "uncounted": 0,
+      "total": {
+        "value": 2760.0,
+        "unit": "g"
+      },
       "is_low": false,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
@@ -58,6 +68,36 @@
       "missing": null
     },
     {
+      "id": "f975cc6a-e1a0-587a-a2bf-d445034f7e65",
+      "name": "Cherries",
+      "count": 4,
+      "product_count": 1,
+      "minimum": null,
+      "held": null,
+      "uncounted": 0,
+      "total": {
+        "value": 1880.0,
+        "unit": "g"
+      },
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": false,
+      "asks_for_weight": true,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
+      ],
+      "next_expiry": null,
+      "packages": [
+        {
+          "product_id": "808ca0d3-b9d4-5c0a-a3c4-11e1f7dd1094",
+          "shape": "bag",
+          "count": 4
+        }
+      ],
+      "missing": null
+    },
+    {
       "id": "aa7a354c-5c1e-5b34-b56a-6fbf8b27dab5",
       "name": "Chickpeas",
       "count": 5,
@@ -65,9 +105,14 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "total": {
+        "value": 2000.0,
+        "unit": "g"
+      },
       "is_low": false,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -89,9 +134,14 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "total": {
+        "value": 800.0,
+        "unit": "ml"
+      },
       "is_low": false,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -106,6 +156,35 @@
       "missing": null
     },
     {
+      "id": "4c261255-951b-5234-8996-2dd4e7d6dc9f",
+      "name": "Duck eggs",
+      "count": 1,
+      "product_count": 1,
+      "minimum": null,
+      "held": null,
+      "uncounted": 0,
+      "total": {
+        "value": 6.0,
+        "unit": "pieces"
+      },
+      "is_low": false,
+      "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+      "asks_for_expiry": true,
+      "asks_for_weight": false,
+      "location_ids": [
+        "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+      ],
+      "next_expiry": "2027-01-11",
+      "packages": [
+        {
+          "product_id": "dd84e0a4-123b-5413-bb12-759689a34315",
+          "shape": "tray",
+          "count": 1
+        }
+      ],
+      "missing": null
+    },
+    {
       "id": "71b8c328-fa76-5e64-8fab-fd4d93441abc",
       "name": "Eggs",
       "count": 1,
@@ -113,9 +192,14 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "total": {
+        "value": 318.0,
+        "unit": "g"
+      },
       "is_low": false,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -137,9 +221,14 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "total": {
+        "value": 900.0,
+        "unit": "g"
+      },
       "is_low": false,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
       "asks_for_expiry": true,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
       ],
@@ -164,9 +253,14 @@
       },
       "held": 1.0,
       "uncounted": 0,
+      "total": {
+        "value": 750.0,
+        "unit": "ml"
+      },
       "is_low": true,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": false,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -195,9 +289,14 @@
       },
       "held": 2.0,
       "uncounted": 0,
+      "total": {
+        "value": 1000.0,
+        "unit": "g"
+      },
       "is_low": true,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": false,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -223,9 +322,14 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "total": {
+        "value": 326.0,
+        "unit": "g"
+      },
       "is_low": false,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
+      "asks_for_weight": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],

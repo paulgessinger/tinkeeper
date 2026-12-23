@@ -1,7 +1,7 @@
 """How the web pages show dates, sizes, changes and packages."""
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -19,9 +19,9 @@ from tinkeeper.models import (
     Package,
     PackageShape,
     ParentSummary,
-    Product,
     Size,
     SizeUnit,
+    Weighed,
 )
 
 PACKAGES: dict[str, Any] = json.loads(Path(__file__).with_name("packages.json").read_text("utf-8"))
@@ -100,6 +100,8 @@ def full_date(value: date) -> str:
 
 
 def size(value: Size) -> str:
+    if value.unit == SizeUnit.PIECES:
+        return f"{value.value:.0f} {'piece' if value.value == 1 else 'pieces'}"
     units = {SizeUnit.GRAM: ("g", "kg"), SizeUnit.MILLILITRE: ("ml", "l")}
     small, large = units[value.unit]
     number, unit = (value.value / 1000, large) if value.value >= 1000 else (value.value, small)
@@ -113,18 +115,27 @@ def minimum(value: Minimum) -> str:
     return size(Size(value=value.value, unit=SizeUnit(value.unit.value)))
 
 
-def total_size(products: Iterable[Product]) -> Size | None:
-    """Only if the size of everything in stock is known and of the same kind."""
-    stocked = [product for product in products if product.count]
-    sizes = [(product.info.size, product.count) for product in stocked]
-    units = {found.unit if found else None for found, _ in sizes}
-    if len(units) != 1 or (unit := units.pop()) is None:
-        return None
-    return Size(value=sum(found.value * count for found, count in sizes if found), unit=unit)
+def weight(grams: int) -> str:
+    return size(Size(value=grams, unit=SizeUnit.GRAM))
+
+
+def shows_total(parent: ParentSummary) -> bool:
+    """In the list, where the number of items alone would say too little."""
+    if parent.total is None:
+        return False
+    return parent.asks_for_weight or parent.total.unit == SizeUnit.PIECES
 
 
 def describe(event: Event) -> tuple[str, str]:
     """What to write before and after the name of the product."""
+    before, after = _describe(event)
+    if event.weight is not None:
+        each = " each" if abs(event.delta) > 1 else ""
+        after = f"({weight(event.weight)}{each}) {after}".rstrip()
+    return before, after
+
+
+def _describe(event: Event) -> tuple[str, str]:
     count = abs(event.delta)
     match event.type:
         case EventType.ADD:
@@ -139,6 +150,8 @@ def describe(event: Event) -> tuple[str, str]:
             )
         case EventType.SET_EXPIRY:
             return _dated(event.dated) if event.dated else ("Changed the date of", "")
+        case EventType.SET_WEIGHT:
+            return _weighed(event.weighed) if event.weighed else ("Changed the weight of", "")
         case EventType.CORRECT:
             return "Corrected", f"by {'+' if event.delta > 0 else '−'}{count}"
         case EventType.UNDO:
@@ -146,6 +159,8 @@ def describe(event: Event) -> tuple[str, str]:
                 return f"Moved {event.moved.count}", f"back {_to(event.moved)}"
             if event.dated:
                 return _dated(event.dated, again=True)
+            if event.weighed:
+                return _weighed(event.weighed, again=True)
             return f"Undid a change: {count}", "back in" if event.delta > 0 else "out again"
 
 
@@ -154,6 +169,14 @@ def _dated(dated: Dated, again: bool = False) -> tuple[str, str]:
         return f"Removed the date of {dated.count}", "again" if again else ""
     to = "back to" if again else "to"
     return f"Set the date of {dated.count}", f"{to} {full_date(dated.expires_on)}"
+
+
+def _weighed(weighed: Weighed, again: bool = False) -> tuple[str, str]:
+    if weighed.weight is None:
+        return f"Removed the weight of {weighed.count}", "again" if again else ""
+    to = "back to" if again else "to"
+    each = " each" if weighed.count > 1 else ""
+    return f"Changed the weight of {weighed.count}", f"{to} {weight(weighed.weight)}{each}"
 
 
 def _to(moved: Moved) -> str:

@@ -196,3 +196,16 @@ def test_infinite_size(client: TestClient) -> None:
     )
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "invalid_request"
+
+
+@pytest.mark.parametrize(
+    ("value", "status"), [(6, 200), (10_000, 200), (0.5, 422), (6.5, 422), (10_001, 422)]
+)
+def test_pieces_are_whole_numbers(client: TestClient, value: float, status: int) -> None:
+    edits = {"size": {"value": value, "unit": "pieces"}}
+    request = {"id": str(uuid4()), "parent_id": str(EGGS), "edits": edits}
+    response = client.post("/api/v1/products", json=request)
+    assert response.status_code == status
+    if status == 200:
+        assert response.json()["info"]["size"] == edits["size"]
+    assert client.patch(f"/api/v1/products/{JUICE}", json={"edits": edits}).status_code == status

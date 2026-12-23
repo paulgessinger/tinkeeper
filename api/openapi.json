@@ -682,6 +682,9 @@
                     "$ref": "#/components/schemas/SetExpiryRequest"
                   },
                   {
+                    "$ref": "#/components/schemas/SetWeightRequest"
+                  },
+                  {
                     "$ref": "#/components/schemas/CorrectRequest"
                   },
                   {
@@ -696,6 +699,7 @@
                     "discard": "#/components/schemas/TakeRequest",
                     "move": "#/components/schemas/MoveRequest",
                     "set_expiry": "#/components/schemas/SetExpiryRequest",
+                    "set_weight": "#/components/schemas/SetWeightRequest",
                     "correct": "#/components/schemas/CorrectRequest",
                     "undo": "#/components/schemas/UndoRequest"
                   }
@@ -997,6 +1001,17 @@
               }
             ]
           },
+          "weight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weight"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of one item, in grams"
+          },
           "count": {
             "$ref": "#/components/schemas/Count"
           }
@@ -1253,6 +1268,29 @@
             ],
             "description": "Only for a new expiry date and for undoing one"
           },
+          "weighed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weighed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a new weight and for undoing one"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight",
+            "description": "Of one item, in grams, if it was weighed. Only for add, use, discard and correct, and for undoing one"
+          },
           "user_name": {
             "type": "string",
             "title": "User Name"
@@ -1299,6 +1337,8 @@
           "delta",
           "moved",
           "dated",
+          "weighed",
+          "weight",
           "user_name",
           "created_at",
           "undoes",
@@ -1345,6 +1385,7 @@
           "discard",
           "move",
           "set_expiry",
+          "set_weight",
           "correct",
           "undo"
         ],
@@ -1571,6 +1612,17 @@
                 "type": "null"
               }
             ]
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weight"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of one item, in grams"
           }
         },
         "additionalProperties": false,
@@ -1682,6 +1734,18 @@
             ],
             "title": "Expires On"
           },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight",
+            "description": "Of one item, in grams. None if it was not weighed"
+          },
           "count": {
             "type": "integer",
             "title": "Count"
@@ -1693,6 +1757,7 @@
           "product_id",
           "location_id",
           "expires_on",
+          "weight",
           "count"
         ],
         "title": "Lot"
@@ -1715,14 +1780,15 @@
           "unit"
         ],
         "title": "Minimum",
-        "description": "How much should always be at home: a number of items, a weight or a volume."
+        "description": "How much should always be at home: a number of items, a weight, a volume or pieces."
       },
       "MinimumUnit": {
         "type": "string",
         "enum": [
           "items",
           "g",
-          "ml"
+          "ml",
+          "pieces"
         ],
         "title": "MinimumUnit"
       },
@@ -1890,6 +1956,11 @@
             "type": "boolean",
             "title": "Asks For Expiry",
             "default": false
+          },
+          "asks_for_weight": {
+            "type": "boolean",
+            "title": "Asks For Weight",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -2013,7 +2084,18 @@
           "uncounted": {
             "type": "integer",
             "title": "Uncounted",
-            "description": "Items at home that do not count, because no size of that kind is known"
+            "description": "Items at home that do not count, because no weight or size of that kind is known"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Size"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What all items at home hold together. None without any, or if it is not known for all of them or in different units"
           },
           "is_low": {
             "type": "boolean",
@@ -2027,6 +2109,10 @@
           "asks_for_expiry": {
             "type": "boolean",
             "title": "Asks For Expiry"
+          },
+          "asks_for_weight": {
+            "type": "boolean",
+            "title": "Asks For Weight"
           },
           "location_ids": {
             "items": {
@@ -2077,9 +2163,11 @@
           "minimum",
           "held",
           "uncounted",
+          "total",
           "is_low",
           "default_location_id",
           "asks_for_expiry",
+          "asks_for_weight",
           "location_ids",
           "next_expiry",
           "packages",
@@ -2110,6 +2198,18 @@
           "asks_for_expiry": {
             "type": "boolean",
             "title": "Asks For Expiry"
+          },
+          "asks_for_weight": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asks For Weight",
+            "description": "Without it, the setting stays as it is"
           }
         },
         "additionalProperties": false,
@@ -2421,6 +2521,48 @@
         ],
         "title": "SetExpiryRequest"
       },
+      "SetWeightRequest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "set_weight",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "lot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lot Id"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weight"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of one item, in grams. Without it, they are not weighed"
+          },
+          "count": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "lot_id",
+          "count"
+        ],
+        "title": "SetWeightRequest"
+      },
       "Size": {
         "properties": {
           "value": {
@@ -2443,10 +2585,11 @@
         "type": "string",
         "enum": [
           "g",
-          "ml"
+          "ml",
+          "pieces"
         ],
         "title": "SizeUnit",
-        "description": "Sizes are stored in grams or millilitres. Clients choose how to show them."
+        "description": "Sizes are stored in grams, millilitres or pieces. Clients choose how to show them."
       },
       "Stock": {
         "properties": {
@@ -2572,6 +2715,37 @@
           "is_admin"
         ],
         "title": "User"
+      },
+      "Weighed": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight",
+            "description": "What one of them weighs now, in grams"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "weight"
+        ],
+        "title": "Weighed"
+      },
+      "Weight": {
+        "type": "integer",
+        "maximum": 1000000.0,
+        "minimum": 1.0
       }
     },
     "securitySchemes": {

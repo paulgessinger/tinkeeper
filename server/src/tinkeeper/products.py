@@ -4,7 +4,7 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import JSON, Connection, Row, delete, func, insert, select, update
@@ -99,7 +99,7 @@ def get_products(
         )
         .order_by(lots.c.expires_on.is_(None), lots.c.expires_on, lots.c.id)
     ):
-        lots_of[row.product_id].append(Lot.model_validate(row, from_attributes=True))
+        lots_of[row.product_id].append(to_lot(row))
     edits_of: defaultdict[UUID, dict[str, Any]] = defaultdict(dict)
     for row in db.execute(
         select(product_edits).where(
@@ -132,6 +132,17 @@ def get_products(
             )
         )
     return result
+
+
+def to_lot(row: Row[Any]) -> Lot:
+    return Lot(
+        id=row.id,
+        product_id=row.product_id,
+        location_id=row.location_id,
+        expires_on=row.expires_on,
+        weight=row.weight or None,
+        count=cast(Any, row).count,  # Not the method of tuples
+    )
 
 
 def all_product_ids(db: Connection, household_id: UUID) -> Sequence[UUID]:

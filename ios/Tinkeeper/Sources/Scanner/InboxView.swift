@@ -119,36 +119,46 @@ struct SortingFlow: View {
     let model: SortingModel
     /// Nothing is left, or the user closed it.
     let onClose: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
-            Group {
-                switch model.phase {
-                case .loading: ScrollView { SortEntrySkeleton() }.scrollDisabled(true).background(Theme.background)
-                case let .failed(message): LoadFailed(message: message) { await model.load() }
-                case .ready:
-                    if let entry = model.current {
-                        SortEntryView(entry: entry, model: model, position: position) {
-                            if model.current == nil { onClose() }
-                        }
-                        .id(entry.id)
-                        .transition(reduceMotion ? .opacity : .push(from: .trailing))
+            SortingSteps(model: model, onFinished: onClose)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(.commonClose, systemImage: "xmark", action: onClose)
                     }
                 }
-            }
-            .animation(.snappy, value: model.current?.id)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(.commonClose, systemImage: "xmark", action: onClose)
-                }
-            }
         }
         // Closing leaves the rest waiting, so it should not happen by accident.
         .interactiveDismissDisabled()
+    }
+}
+
+/// The forms of a ``SortingModel`` one after the other, as a page of a sheet.
+struct SortingSteps: View {
+    let model: SortingModel
+    let onFinished: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            switch model.phase {
+            case .loading: ScrollView { SortEntrySkeleton() }.scrollDisabled(true).background(Theme.background)
+            case let .failed(message): LoadFailed(message: message) { await model.load() }
+            case .ready:
+                if let entry = model.current {
+                    SortEntryView(entry: entry, model: model, position: position) {
+                        if model.current == nil { onFinished() }
+                    }
+                    .id(entry.id)
+                    .transition(reduceMotion ? .opacity : .push(from: .trailing))
+                }
+            }
+        }
+        .animation(.snappy, value: model.current?.id)
         .task {
             await model.load()
-            if model.phase == .ready, model.current == nil { onClose() }
+            if model.phase == .ready, model.current == nil { onFinished() }
         }
     }
 

@@ -354,6 +354,18 @@ def test_unit(quantity: str, unit: str | None) -> None:
     assert offcopy._unit(quantity) == unit  # pyright: ignore[reportPrivateUsage]
 
 
+@pytest.mark.parametrize("quantity", ["10 Stück", "6 œufs", "12 pièces", "6 αυγά"])
+def test_pieces_are_no_unit_of_the_amount(quantity: str) -> None:
+    """The copy keeps the text, so pieces are found without another import."""
+    header = ["code", "last_modified_t", "quantity", "product_quantity"]
+    line = "\t".join([NUTELLA, "1", quantity, "6"]).encode()
+    row = offcopy._from_csv(header, line)  # pyright: ignore[reportPrivateUsage]
+    assert row and (row["quantity"], row["unit"]) == (quantity, None)
+    payload = {"quantity": row["quantity"], "product_quantity": row["amount"]}
+    size = openfoodfacts.to_product_info(NUTELLA, payload).size
+    assert size and size.unit == SizeUnit.PIECES
+
+
 # Using it
 
 

@@ -11,15 +11,18 @@ nonisolated enum Skeleton {
 struct SkeletonLine: View {
     let width: CGFloat
     let font: Font
+    let fill: Color
 
-    init(_ width: CGFloat, _ font: Font) {
+    /// `fill` is for other backgrounds than the usual one.
+    init(_ width: CGFloat, _ font: Font, fill: Color = Theme.fill) {
         self.width = width
         self.font = font
+        self.fill = fill
     }
 
     var body: some View {
         Text(verbatim: " ").font(font).frame(width: width).overlay {
-            RoundedRectangle(cornerRadius: 5).fill(Theme.fill).padding(.vertical, 3)
+            RoundedRectangle(cornerRadius: 5).fill(fill).padding(.vertical, 3)
         }
     }
 }

@@ -6,6 +6,24 @@ extension View {
     func onLeaving(_ action: @escaping (Bool) -> Void) -> some View {
         background { LeavingObserver(action: action).accessibilityHidden(true) }
     }
+
+    /// For the navigation stack of a tab: the tab bar goes when a page opens, and fades in when it closes.
+    func showsTabBar(_ isVisible: Bool) -> some View { modifier(TabBarFade(isVisible: isVisible)) }
+}
+
+private struct TabBarFade: ViewModifier {
+    let isVisible: Bool
+    @State private var isShown = true
+
+    func body(content: Content) -> some View {
+        content
+            .toolbarVisibility(isShown ? .visible : .hidden, for: .tabBar)
+            .onChange(of: isVisible) {
+                // Only fades in. The first time after a launch, a bar that fades out does so once the page has
+                // arrived, and flashes over it.
+                withAnimation(isVisible ? .default : nil) { isShown = isVisible }
+            }
+    }
 }
 
 private struct LeavingObserver: UIViewControllerRepresentable {

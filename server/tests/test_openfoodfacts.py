@@ -123,8 +123,19 @@ def test_size_from_text(quantity: str, value: float, unit: str) -> None:
     "quantity",
     [
         "400",
-        "6 Stück",
         "ca. 400 g",
+        "6 eggs, 318 g",
+        "6 eggs (318 g)",
+        "10 Stück (6 x 50 g)",
+        "6 x 1 Stück",
+        "6 large",
+        "eggs",
+        "1.5 pieces",
+        "0 Stück",
+        "1 Stück",
+        "1 Ei",
+        "10001 Stück",
+        "x" * 90 + " 6 eggs",
         "1.000 g",
         "250 g + 50 g",
         "125 g (x 4)",
@@ -137,6 +148,40 @@ def test_size_from_text(quantity: str, value: float, unit: str) -> None:
 )
 def test_unclear_size(quantity: str) -> None:
     assert to_product_info(NUTELLA, {"quantity": quantity}).size is None
+
+
+@pytest.mark.parametrize(
+    ("quantity", "count"),
+    [
+        ("10 Stück", 10),
+        ("10 Stk.", 10),
+        ("6 eggs", 6),
+        ("6 pcs", 6),
+        ("12 pièces", 12),
+        ("12 pie\u0300ces", 12),
+        ("6 Eier", 6),
+        ("6 œufs", 6),
+        ("6 oeufs", 6),
+        ("6 αυγά", 6),
+        ("6 ΑΥΓΆ", 6),
+        (" 10STÜCK ", 10),
+    ],
+)
+def test_pieces(quantity: str, count: int) -> None:
+    pieces = Size(value=count, unit=SizeUnit.PIECES)
+    assert to_product_info(NUTELLA, {"quantity": quantity}).size == pieces
+    # The numbers alone do not say what they count.
+    payload = {"quantity": quantity, "product_quantity": count}
+    assert to_product_info(NUTELLA, payload).size == pieces
+    # A weight comes first.
+    payload = {"quantity": quantity, "product_quantity": 318, "product_quantity_unit": "g"}
+    assert to_product_info(NUTELLA, payload).size == Size(value=318, unit=SizeUnit.GRAM)
+
+
+@pytest.mark.parametrize("quantity", ["6 x 50 g", "300 g (6 x 50 g)"])
+def test_multipacks_keep_their_weight(quantity: str) -> None:
+    size = to_product_info(NUTELLA, {"quantity": quantity}).size
+    assert size == Size(value=300, unit=SizeUnit.GRAM)
 
 
 def test_size_from_numbers_first() -> None:
