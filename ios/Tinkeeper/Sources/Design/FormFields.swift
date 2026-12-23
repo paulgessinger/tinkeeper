@@ -38,14 +38,15 @@ struct FieldList<Content: View>: View {
 struct ProductFields: View {
     @Binding var details: ProductDetails
     let productId: UUID
-    var namePrompt = String(localized: .fieldNameAdd)
+    /// What it is called without a name.
+    var namePrompt: String?
     /// Offered where the user has something else.
     var lookedUp: ProductInfo?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         row(.name) {
-            TextField(.fieldName, text: $details.name, prompt: Text(namePrompt))
+            TextField(.fieldName, text: $details.name, prompt: namePrompt.map { Text($0) } ?? Text(.fieldNameAdd))
         }
         row(.brand) {
             TextField(.fieldBrand, text: $details.brand, prompt: Text(.fieldBrandAdd))

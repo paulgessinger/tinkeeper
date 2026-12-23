@@ -5,6 +5,8 @@ struct ParentView: View {
     let api: any TinkeeperAPI
     let route: ParentRoute
     let locations: [Location]
+    /// Leads to the scanner, for a new product.
+    var onScan: (ParentSummary) -> Void = { _ in }
     var onLeaving: (Bool) -> Void = { _ in }
     /// This parent product is gone, its products are in another one.
     var onMerged: (ParentSummary) -> Void = { _ in }
@@ -12,7 +14,7 @@ struct ParentView: View {
     private enum Editor: Identifiable {
         case parent(ParentSummary)
         case product(Product)
-        case add(ParentDetail, Product?)
+        case add(ParentDetail)
         case correct(Lot, String)
         case move(Lot, String)
         case expiry(Lot, String)
@@ -43,6 +45,8 @@ struct ParentView: View {
     @State private var isScrolled = false
     @State private var isLeaving = false
     @State private var merged: ParentSummary?
+    /// To be opened once the sheet has gone.
+    @State private var scansFor: ParentSummary?
     @State private var isSlow = false
 
     private var name: String { page.value?.parent.name ?? route.name }
@@ -95,6 +99,8 @@ struct ParentView: View {
             .animation(.default, value: isLeaving)
         }
         .sheet(item: $editor) {
+            if let scansFor { onScan(scansFor) }
+            scansFor = nil
             guard let merged else { return }
             onMerged(merged)
             model.stockChanged()
@@ -102,7 +108,8 @@ struct ParentView: View {
             switch editor {
             case let .parent(parent): ParentEditor(api: api, parent: parent, locations: locations)
             case let .product(product): ProductEditor(api: api, product: product, parent: page.value?.parent)
-            case let .add(detail, product): AddStockSheet(detail: detail, locations: locations, product: product)
+            case let .add(detail):
+                AddSheet(api: api, start: .parent(detail), locations: locations, onScan: { scansFor = $0 })
             case let .correct(lot, name): CorrectCountSheet(lot: lot, name: name)
             case let .move(lot, name): MoveSheet(lot: lot, name: name, locations: locations)
             case let .expiry(lot, name): LotExpirySheet(lot: lot, name: name)
@@ -177,23 +184,36 @@ struct ParentView: View {
             .disabled(hasNone)
             // Not disabled while sending, as it would flash.
             .allowsHitTesting(!changes.isSending)
-            Button(.parentPutOneIn, systemImage: "plus") {
-                if let detail { editor = .add(detail, nil) }
-            }
-            .labelStyle(.iconOnly)
-            .font(.title2)
-            .foregroundStyle(Theme.tint)
-            .frame(width: 60, height: 60)
-            .contentShape(.circle)
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
-            .disabled(detail?.products.isEmpty == true)
+            addButton(detail)
         }
         .allowsHitTesting(!isWaiting)
         .accessibilityHidden(isWaiting)
         .opacity(isWaiting && isSlow ? 0.5 : 1)
         .padding(.horizontal, 20)
         .padding(.top, 8)
+    }
+
+    /// While there is no product to put in, it adds one.
+    @ViewBuilder private func addButton(_ detail: ParentDetail?) -> some View {
+        Group {
+            if let detail, detail.products.isEmpty {
+                NewProductMenu(onScan: { onScan(detail.parent) }, onNewProduct: { editor = .add(detail) }) {
+                    plus(.addNewProduct)
+                }
+            } else {
+                Button { if let detail { editor = .add(detail) } } label: { plus(.parentPutOneIn) }.buttonStyle(.plain)
+            }
+        }
+        .glassEffect(.regular.interactive(), in: .circle)
+    }
+
+    private func plus(_ title: LocalizedStringResource) -> some View {
+        Label(title, systemImage: "plus")
+            .labelStyle(.iconOnly)
+            .font(.title2)
+            .foregroundStyle(Theme.tint)
+            .frame(width: 60, height: 60)
+            .contentShape(.circle)
     }
 
     private func takeOutHint(_ lots: [LotChoice]) -> String {
@@ -591,13 +611,16 @@ struct ParentSheet: View {
     let api: any TinkeeperAPI
     @State var route: ParentRoute
     let locations: [Location]
+    /// Closes this page, which lies over the scanner.
+    var onScan: (ParentSummary) -> Void = { _ in }
 
     @Environment(StockChanges.self) private var changes
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            ParentView(api: api, route: route, locations: locations, onMerged: { route = ParentRoute($0) })
+            ParentView(
+                api: api, route: route, locations: locations, onScan: onScan, onMerged: { route = ParentRoute($0) })
                 .id(route)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {

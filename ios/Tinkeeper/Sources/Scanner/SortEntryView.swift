@@ -84,7 +84,7 @@ struct SortEntryView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
         .safeAreaInset(edge: .bottom) { footer }
-        .navigationTitle(entry.code == nil ? .scanAddByHand : .scanNewProduct)
+        .navigationTitle(.scanNewProduct)
         .navigationSubtitle(position ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -156,7 +156,7 @@ struct SortEntryView: View {
     }
 
     private var name: Text {
-        if !entry.details.name.trimmed.isEmpty { return Text(entry.details.name) }
+        if let name = entry.shownName { return Text(name) }
         return Text(isFound ? .sortNoName : .scanNewProduct)
     }
 
@@ -179,7 +179,12 @@ struct SortEntryView: View {
     @ViewBuilder private var details: some View {
         if showsFields {
             FieldList {
-                ProductFields(details: $entry.details, productId: entry.newProductId, lookedUp: entry.info)
+                ProductFields(
+                    details: $entry.details, productId: entry.newProductId, namePrompt: parentAsName, lookedUp: entry.info)
+            }
+            if let parentAsName {
+                Text(.productNameHint(parent: parentAsName))
+                    .font(.footnote).foregroundStyle(Theme.secondary).padding(.top, 8)
             }
         } else if !entry.isProductFixed, entry.attachTo == nil {
             Button(.sortDetails) { editsDetails = true }
@@ -187,6 +192,11 @@ struct SortEntryView: View {
                 .foregroundStyle(Theme.tint)
                 .frame(minHeight: 44)
         }
+    }
+
+    /// Loose food rarely has a name besides that of its parent product.
+    private var parentAsName: String? {
+        entry.code == nil ? entry.parentName.flatMap { $0.isEmpty ? nil : $0 } : nil
     }
 
     // MARK: Where it belongs
@@ -208,7 +218,7 @@ struct SortEntryView: View {
                 .padding(.horizontal, inset).padding(.top, 6)
             case let .existing(parent):
                 chosen(parent)
-                changeParent
+                if !entry.isParentGiven { changeParent }
                 if !entry.siblings.isEmpty, !entry.isProductFixed { attachMenu.padding(.horizontal, inset) }
             case .new:
                 newParent.padding(.horizontal, inset)
@@ -238,6 +248,7 @@ struct SortEntryView: View {
 
     private var changeParent: some View {
         Button(.sortChooseOther) { choosesParent = true }
+            .multilineTextAlignment(.leading)
             .font(.callout.weight(.semibold)).foregroundStyle(entry.isParentFixed ? Theme.secondary : Theme.tint)
             .frame(minHeight: 44)
             .padding(.horizontal, inset)

@@ -5,63 +5,87 @@ enum FormOutcome {
     case failed(String)
 }
 
-/// A form in a sheet that is sent to the server and stays open if that fails.
+/// A form in a sheet of its own.
 struct FormSheet<Fields: View>: View {
+    let title: LocalizedStringResource
+    let saveTitle: LocalizedStringResource
+    let canSave: Bool
+    let save: () async -> FormOutcome
+    @ViewBuilder let fields: Fields
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            FormPage(title: title, saveTitle: saveTitle, canSave: canSave, close: { dismiss() }, save: save) { fields }
+        }
+    }
+}
+
+/// A form that is sent to the server and stays open if that fails.
+struct FormPage<Fields: View>: View {
     let title: LocalizedStringResource
     let saveTitle: LocalizedStringResource
     let canSave: Bool
     /// While it is unknown whether the first attempt arrived, only the same content may be sent.
     var isLocked = false
+    /// Not the first page of its sheet, so there is a way back.
+    var isPushed = false
     var onCancel: () -> Void = {}
+    /// Closes the whole sheet.
+    let close: () -> Void
     let save: () async -> FormOutcome
     @ViewBuilder let fields: Fields
 
-    @Environment(\.dismiss) private var dismiss
     @State private var isSaving = false
     @State private var problem: String?
 
+    /// Going back would lose what may have been sent.
+    private var isStuck: Bool { isSaving || isLocked }
+
     var body: some View {
-        NavigationStack {
-            Form {
-                if let problem {
-                    Section {
-                        Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
-                    } footer: {
-                        if isLocked { Text(.changeMaybeSaved) }
-                    }
+        Form {
+            if let problem {
+                Section {
+                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
+                } footer: {
+                    if isLocked { Text(.changeMaybeSaved) }
                 }
-                fields.disabled(isSaving || isLocked)
             }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .scrollDismissesKeyboard(.interactively)
-            .toolbar {
+            fields.disabled(isStuck)
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(isStuck)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            if !isPushed || isStuck {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(.commonCancel, systemImage: "xmark") {
                         onCancel()
-                        dismiss()
+                        close()
                     }
                     .disabled(isSaving)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    let isEnabled = canSave && !isSaving
-                    Button(action: submit) {
-                        Text(isLocked ? .commonTryAgain : saveTitle)
-                            .foregroundStyle(isEnabled ? Theme.onTint : Theme.secondary)
-                    }
-                    .buttonStyle(.glassProminent)
-                    .disabled(!isEnabled)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                let isEnabled = canSave && !isSaving
+                Button(action: submit) {
+                    Text(isLocked ? .commonTryAgain : saveTitle)
+                        .foregroundStyle(isEnabled ? Theme.onTint : Theme.secondary)
                 }
+                .buttonStyle(.glassProminent)
+                .disabled(!isEnabled)
             }
         }
-        .interactiveDismissDisabled(isSaving || isLocked)
+        .interactiveDismissDisabled(isStuck)
     }
 
     private func submit() {
         isSaving = true
         Task {
             switch await save() {
-            case .saved: dismiss()
+            case .saved: close()
             case .ignored: isSaving = false
             case let .failed(message):
                 isSaving = false
@@ -72,7 +96,7 @@ struct FormSheet<Fields: View>: View {
     }
 }
 
-/// A form for one stock change. It keeps the change, with its id, until it is known what became of it.
+/// A form for one stock change, in a sheet of its own.
 struct ChangeSheet<Fields: View>: View {
     let title: LocalizedStringResource
     let saveTitle: LocalizedStringResource
@@ -80,21 +104,45 @@ struct ChangeSheet<Fields: View>: View {
     let request: EventRequest?
     @ViewBuilder let fields: Fields
 
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ChangePage(title: title, saveTitle: saveTitle, request: request, close: { dismiss() }) { fields }
+        }
+    }
+}
+
+/// A form for one stock change. It keeps the change, with its id, until it is known what became of it.
+struct ChangePage<Fields: View>: View {
+    let title: LocalizedStringResource
+    let saveTitle: LocalizedStringResource
+    /// Nil while the form is incomplete.
+    let request: EventRequest?
+    var isPushed = false
+    /// Before it closes, with what the server has stored.
+    var onSaved: (EventRequest) -> Void = { _ in }
+    let close: () -> Void
+    @ViewBuilder let fields: Fields
+
     @Environment(AppModel.self) private var model
     @Environment(StockChanges.self) private var changes
     @State private var unsure: EventRequest?
 
     var body: some View {
-        FormSheet(
+        FormPage(
             title: title, saveTitle: saveTitle, canSave: (unsure ?? request) != nil && !changes.isSending,
-            isLocked: unsure != nil, onCancel: { if unsure != nil { model.stockChanged() } }, save: send
+            isLocked: unsure != nil, isPushed: isPushed, onCancel: { if unsure != nil { model.stockChanged() } },
+            close: close, save: send
         ) { fields }
     }
 
     private func send() async -> FormOutcome {
         guard let request = unsure ?? request else { return .ignored }
         switch await changes.send(request) {
-        case .done: return .saved
+        case .done:
+            onSaved(request)
+            return .saved
         case .ignored: return .ignored
         case let .refused(message):
             unsure = nil

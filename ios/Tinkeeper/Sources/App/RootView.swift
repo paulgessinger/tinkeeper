@@ -15,11 +15,17 @@ struct RootView: View {
 private struct MainView: View {
     private enum Page: Hashable { case stock, history, settings, scan }
 
+    private struct Scan: Identifiable {
+        let id = UUID()
+        /// Opened to add a product to this one.
+        var parent: ParentSummary?
+    }
+
     let api: any TinkeeperAPI
     let model: AppModel
     @State private var changes: StockChanges
     @State private var page = Page.stock
-    @State private var isScanning = false
+    @State private var scan: Scan?
     @State private var isSorting = false
 
     init(api: any TinkeeperAPI, model: AppModel) {
@@ -31,10 +37,10 @@ private struct MainView: View {
     var body: some View {
         TabView(selection: $page) {
             Tab(.tabStock, systemImage: "square.stack.3d.up", value: .stock) {
-                StockView(api: api, onOpenInbox: { isSorting = true })
+                StockView(api: api, onOpenInbox: { isSorting = true }, onScan: { scan = Scan(parent: $0) })
             }
             Tab(.historyTitle, systemImage: "clock", value: .history) {
-                HistoryView(api: api)
+                HistoryView(api: api, onScan: { scan = Scan(parent: $0) })
             }
             Tab(.settingsTitle, systemImage: "slider.horizontal.3", value: .settings) {
                 SettingsView(api: api)
@@ -47,14 +53,14 @@ private struct MainView: View {
         // switched by then, so the page has to change and go back. Refusing the change would leave it there.
         .onChange(of: page) { old, new in
             guard new == .scan else { return }
-            isScanning = true
+            scan = Scan()
             page = old
         }
-        .stockChangeProblem(changes, isEnabled: !isScanning)
-        .fullScreenCover(isPresented: $isScanning) {
+        .stockChangeProblem(changes, isEnabled: scan == nil)
+        .fullScreenCover(item: $scan) {
             model.stockChanged()
         } content: {
-            ScannerView(api: api)
+            ScannerView(api: api, parentOfNext: $0.parent)
         }
         .sheet(isPresented: $isSorting) {
             model.stockChanged()

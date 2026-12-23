@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "add_by_scanning" : {
+      "comment" : "How to add a new product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcode scannen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan a barcode"
+          }
+        }
+      }
+    },
     "add_choose_date" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18,6 +36,42 @@
         }
       }
     },
+    "add_new_named" : {
+      "comment" : "Below what a search has found. The name was typed, and becomes that of the parent product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Produkt: %1$(name)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New product: %1$(name)@"
+          }
+        }
+      }
+    },
+    "add_new_product" : {
+      "comment" : "Next to the known products of a parent product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Produkt…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New product…"
+          }
+        }
+      }
+    },
     "add_not_counted" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31,6 +85,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "It will not count towards the minimum of %1$(minimum)@, because its size is not known. Add the size to the product first or later."
+          }
+        }
+      }
+    },
+    "add_search_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für lose Lebensmittel und alles, was keinen eigenen Barcode hat. Such erst danach, vielleicht hast du es schon einmal hinzugefügt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For loose food and whatever has no barcode of its own. Look for it first, you may have added it before."
+          }
+        }
+      }
+    },
+    "add_title" : {
+      "comment" : "Title of a sheet, and VoiceOver for the button “No barcode?” that opens it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Barcode hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add without a barcode"
+          }
+        }
+      }
+    },
+    "add_without_barcode" : {
+      "comment" : "How to add a new product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Barcode"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a barcode"
           }
         }
       }
@@ -2366,13 +2473,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es gibt noch keine Produkte. Scanne eines, um es hier hinzuzufügen."
+            "value" : "Es gibt noch keine Produkte. Füge mit dem Plus eines hinzu."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There are no products yet. Scan one to add it here."
+            "value" : "There are no products yet. Add one with the plus button."
           }
         }
       }
@@ -3544,6 +3651,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Now the expiry date, or the next barcode"
+          }
+        }
+      }
+    },
+    "scan_no_barcode" : {
+      "comment" : "A button over the camera, for adding something without one. Has to be short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Barcode?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No barcode?"
           }
         }
       }
@@ -5558,23 +5683,6 @@
         }
       }
     },
-    "sort_no_barcode" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ohne Barcode"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Without barcode"
-          }
-        }
-      }
-    },
     "sort_no_name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6171,23 +6279,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "none"
-          }
-        }
-      }
-    },
-    "stock_no_products" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zu „%1$(parent)@“ gibt es noch keine Produkte. Scanne eines, um es hinzuzufügen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“%1$(parent)@” has no products yet. Scan one to add it."
           }
         }
       }

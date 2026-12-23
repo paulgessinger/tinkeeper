@@ -13,27 +13,44 @@ final class SortingModel {
     let api: any TinkeeperAPI
     /// Nil for everything in the inbox.
     private let scanned: [InboxItem]?
+    /// Chosen beforehand for the first of them, unless it turns out to be known.
+    private let parentOfFirst: ParentSummary?
 
     /// All waiting items.
     init(api: any TinkeeperAPI) {
         self.api = api
         scanned = nil
+        parentOfFirst = nil
         locations = []
     }
 
     /// The products just scanned, together with older items that have the same barcode.
-    init(api: any TinkeeperAPI, scanned: [InboxItem], locations: [Location]) {
+    init(api: any TinkeeperAPI, scanned: [InboxItem], locations: [Location], parentOfFirst: ParentSummary? = nil) {
         self.api = api
         self.scanned = scanned
+        self.parentOfFirst = parentOfFirst
         self.locations = locations
     }
 
-    /// One thing without a usable barcode.
-    init(api: any TinkeeperAPI, byHand scans: Int, expiresOn: LocalDate? = nil, locations: [Location]) {
+    /// One thing without a usable barcode: of this parent product, which then cannot be changed, or of a new one.
+    init(
+        api: any TinkeeperAPI, byHand count: Int, expiresOn: LocalDate? = nil, locations: [Location],
+        parent: ParentSummary? = nil, newParentName: String? = nil
+    ) {
         self.api = api
         scanned = []
+        parentOfFirst = nil
         self.locations = locations
-        entries = [SortEntry(byHand: scans, expiresOn: expiresOn)]
+        let entry = SortEntry(byHand: count, expiresOn: expiresOn)
+        entries = [entry]
+        if let parent {
+            choose(parent, products: [], for: entry)
+            entry.isParentGiven = true
+        } else if let newParentName {
+            chooseNewParent(for: entry, named: newParentName)
+        }
+        // There is nothing to load otherwise.
+        if !locations.isEmpty { phase = .ready }
     }
 
     var waiting: [SortEntry] { entries.filter { $0.state == .waiting || $0.state == .skipped } }
@@ -43,7 +60,11 @@ final class SortingModel {
     func load() async {
         if entries.isEmpty { phase = .loading }
         do {
-            if locations.isEmpty { locations = try await api.stock().locations }
+            if locations.isEmpty {
+                locations = try await api.stock().locations
+                // Needs one to start with.
+                for entry in entries where entry.parent == .new { chooseNewParent(for: entry) }
+            }
             if entries.first?.code != nil || entries.isEmpty { merge(try await waitingItems()) }
             phase = .ready
         } catch {
@@ -87,19 +108,21 @@ final class SortingModel {
     /// Fills in the form. Without an answer it is filled with what the inbox knows.
     func prepare(_ entry: SortEntry) async {
         guard !entry.isPrepared, let code = entry.code else { return }
-        if let lookup = try? await api.lookUp(code) {
-            // A second call may have been faster.
-            guard !entry.isPrepared else { return }
-            if let product = lookup.product {
-                await use(product, itemsPerScan: lookup.itemsPerScan, for: entry)
-            } else {
+        let lookup = try? await api.lookUp(code)
+        // A second call may have been faster.
+        guard !entry.isPrepared else { return }
+        if let lookup, let product = lookup.product {
+            await use(product, itemsPerScan: lookup.itemsPerScan, for: entry)
+        } else {
+            if let lookup {
                 entry.info = lookup.info ?? entry.info
                 entry.details = ProductDetails(entry.info)
-                if let suggested = lookup.suggestedParent, let detail = try? await api.parent(suggested.id) {
-                    guard !entry.isPrepared else { return }
-                    choose(detail.parent, products: detail.products, for: entry)
-                    entry.isSuggestion = true
-                }
+            }
+            let given = entry.id == entries.first?.id ? parentOfFirst : nil
+            if let id = given?.id ?? lookup?.suggestedParent?.id, let detail = try? await api.parent(id) {
+                guard !entry.isPrepared else { return }
+                choose(detail.parent, products: detail.products, for: entry)
+                entry.isSuggestion = given == nil
             }
         }
         entry.isPrepared = true
@@ -232,10 +255,9 @@ final class SortingModel {
         } catch let APIError.rejected(code, message) {
             entry.parentRequest = nil
             guard code == "name_taken" else { throw APIError.rejected(code: code, message: message) }
-            let key = request.name.folding(options: .caseInsensitive, locale: nil)
-            let existing = try await api.parents(matching: request.name)
-                .first { $0.name.folding(options: .caseInsensitive, locale: nil) == key }
-            guard let existing else { throw APIError.rejected(code: code, message: message) }
+            guard let existing = StockList.find(request.name, in: try await api.parents(matching: request.name)) else {
+                throw APIError.rejected(code: code, message: message)
+            }
             await choose(existing, for: entry)
             throw Stop(reason: .sortNameExists(parent: existing.name))
         }
@@ -328,7 +350,7 @@ final class SortingModel {
         }
         entry.stockRequest = request
         do {
-            _ = try await api.send(request)
+            entry.event = try await api.send(request).event
         } catch let error as APIError {
             if case .rejected = error { entry.stockRequest = nil }
             throw error

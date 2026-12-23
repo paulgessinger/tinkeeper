@@ -308,7 +308,9 @@ final class FakeAPI: nonisolated TinkeeperAPI {
 
     private func summary(_ id: UUID) -> ParentSummary {
         var parent = parentsById[id]!
-        parent.count = productsById.values.filter { $0.parent.id == id }.reduce(0) { $0 + count(of: $1) }
+        let products = productsById.values.filter { $0.parent.id == id }
+        parent.productCount = products.count
+        parent.count = products.reduce(0) { $0 + count(of: $1) }
         return parent
     }
 }
