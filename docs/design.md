@@ -416,6 +416,11 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
 - **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces are also only in the iPhone app so far. On hold by the owner.
 
+### Requested
+
+- **Choosing the colour of a package**, such as yellow for a bunch of bananas. Today the product's id picks one of the shape's palettes, so it is chance. Proposed: the form for a product shows the drawing in each palette of the chosen shape, below the shapes, and "Automatic" as now. The name of the palette is stored as a local edit, and dropped when a shape is chosen that does not have it. For boxes it also settles whether the box is tall or flat, which the id decides too.
+- **A list of all products**, to manage them and delete the unused ones. Today parent products without stock and minimum only turn up in the search, and nothing can be deleted. Details are being decided.
+
 ### Put off
 
 By the owner on 22 December 2026, in no particular order:
