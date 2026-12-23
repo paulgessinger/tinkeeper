@@ -1,55 +1,82 @@
 import SwiftUI
 
-/// Puts more of a product on the shelf.
-struct AddStockSheet: View {
+/// Puts more of a product on the shelf. A page of ``AddSheet``.
+struct AddStockPage: View {
     let detail: ParentDetail
     let locations: [Location]
+    let isPushed: Bool
+    /// For another product, by scanning it. Nil where that makes no sense.
+    let onScan: (() -> Void)?
+    /// For another product, without a barcode.
+    let onNewProduct: () -> Void
+    let onSaved: (Product, Int) -> Void
+    let close: () -> Void
+    private let hasReadDate: Bool
 
     @State private var id = UUID()
     @State private var productId: UUID?
-    @State private var count = 1
+    @State private var count: Int
     @State private var locationId: UUID
     @State private var hasDate: Bool
-    @State private var date: DateComponents?
+    @State private var date: LocalDate?
 
-    init(detail: ParentDetail, locations: [Location], product: Product? = nil) {
+    init(
+        detail: ParentDetail, locations: [Location], count: Int = 1, expiresOn: LocalDate? = nil, isPushed: Bool = false,
+        onScan: (() -> Void)?, onNewProduct: @escaping () -> Void, onSaved: @escaping (Product, Int) -> Void,
+        close: @escaping () -> Void
+    ) {
         self.detail = detail
         self.locations = locations
-        let only = detail.products.count == 1 ? detail.products[0] : nil
-        _productId = State(initialValue: (product ?? only)?.id)
+        self.isPushed = isPushed
+        self.onScan = onScan
+        self.onNewProduct = onNewProduct
+        self.onSaved = onSaved
+        self.close = close
+        hasReadDate = expiresOn != nil
+        _productId = State(initialValue: detail.products.count == 1 ? detail.products[0].id : nil)
+        _count = State(initialValue: count)
         _locationId = State(initialValue: detail.parent.defaultLocationId)
-        _hasDate = State(initialValue: detail.parent.asksForExpiry)
+        _hasDate = State(initialValue: detail.parent.asksForExpiry || expiresOn != nil)
+        _date = State(initialValue: expiresOn)
     }
 
     private var request: EventRequest? {
         guard let productId, !hasDate || date != nil else { return nil }
         return .add(
-            id: id, productId: productId, locationId: locationId,
-            expiresOn: hasDate ? date.flatMap { Calendar.current.date(from: $0) }.map { LocalDate($0) } : nil,
-            count: count)
+            id: id, productId: productId, locationId: locationId, expiresOn: hasDate ? date : nil, count: count)
     }
 
     /// The day tapped last replaces the one before.
     private var days: Binding<Set<DateComponents>> {
         Binding {
-            date.map { [$0] } ?? []
+            date.map { [Calendar.current.dateComponents([.calendar, .era, .year, .month, .day], from: $0.date)] } ?? []
         } set: { new in
-            date = new.first { $0 != date }
+            date = new.compactMap { Calendar.current.date(from: $0) }.map { LocalDate($0) }.first { $0 != date }
         }
     }
 
     var body: some View {
-        ChangeSheet(title: .stockPutIn, saveTitle: .stockPutIn, request: request) {
-            if detail.products.count > 1 {
-                Section(.product) {
-                    ForEach(detail.products) { product in
+        ChangePage(
+            title: .stockPutIn, saveTitle: .stockPutIn, request: request, isPushed: isPushed, onSaved: saved, close: close
+        ) {
+            Section {
+                ForEach(detail.products) { product in
+                    if detail.products.count > 1 {
                         Button { productId = product.id } label: { row(product) }
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(productId == product.id ? .isSelected : [])
+                    } else {
+                        row(product)
                     }
                 }
-            } else if let product = detail.products.first {
-                Section { row(product) }
+                NewProductMenu(onScan: onScan, onNewProduct: onNewProduct) {
+                    Label(.addNewProduct, systemImage: "plus")
+                        .foregroundStyle(Theme.tint)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                }
+            } header: {
+                if detail.products.count > 1 { Text(.product) }
             }
             Section {
                 CountField(title: .fieldCount, count: $count, range: 1...10_000)
@@ -60,7 +87,7 @@ struct AddStockSheet: View {
                     Text(.addNotCounted(minimum: StockText.minimum(minimum)))
                 }
             }
-            if detail.parent.asksForExpiry {
+            if detail.parent.asksForExpiry || hasReadDate {
                 Section {
                     Toggle(.fieldExpiryDate, isOn: $hasDate.animation())
                     if hasDate {
@@ -74,6 +101,12 @@ struct AddStockSheet: View {
                 }
             }
         }
+    }
+
+    private func saved(_ request: EventRequest) {
+        guard case let .add(_, productId, _, _, count) = request,
+              let product = detail.products.first(where: { $0.id == productId }) else { return }
+        onSaved(product, count)
     }
 
     private func row(_ product: Product) -> some View {

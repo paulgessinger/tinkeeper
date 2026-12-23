@@ -7,6 +7,7 @@ struct ScannerView: View {
     @State private var isTyping = false
     @State private var editsExpiryOf: ScanRow?
     @State private var sorting: Sorting?
+    @State private var adding: Adding?
     @State private var openedParent: ParentRoute?
     @State private var isFinishing = false
     @State private var asksToLeave = false
@@ -24,13 +25,22 @@ struct ScannerView: View {
         var row: ScanRow?
     }
 
-    init(api: any TinkeeperAPI) {
+    /// Adding without a barcode opened over the scanner.
+    private struct Adding: Identifiable {
+        let id = UUID()
+        /// With a shop's own barcode. Nil if nothing was scanned.
+        var row: ScanRow?
+    }
+
+    /// The next unknown product that is sorted out becomes part of `parentOfNext`, unless the user changes that.
+    init(api: any TinkeeperAPI, parentOfNext: ParentSummary? = nil) {
         self.api = api
-        _session = State(initialValue: ScanSession(api: api))
+        _session = State(initialValue: ScanSession(api: api, parentOfNext: parentOfNext))
     }
 
     private var isCovered: Bool {
-        session.rowChoosingLot != nil || editsExpiryOf != nil || sorting != nil || openedParent != nil || asksToLeave
+        session.rowChoosingLot != nil || editsExpiryOf != nil || sorting != nil || adding != nil || openedParent != nil
+            || asksToLeave
     }
 
     private var runsCamera: Bool { scenePhase == .active && !isCovered }
@@ -71,8 +81,12 @@ struct ScannerView: View {
         .sheet(item: $sorting) { sorting in
             SortingFlow(model: sorting.model) { closed(sorting) }
         }
+        .sheet(item: $adding) { addSheet($0) }
         .sheet(item: $openedParent) { route in
-            ParentSheet(api: api, route: route, locations: session.locations)
+            ParentSheet(api: api, route: route, locations: session.locations) {
+                session.parentOfNext = $0
+                openedParent = nil
+            }
                 .onDisappear { Task { await session.refresh(route.id) } }
         }
         .alert(.scanLeaveTitle(count: session.unsentRows.count), isPresented: $asksToLeave) {
@@ -106,29 +120,37 @@ struct ScannerView: View {
             .padding(.bottom, 46)
         }
         // Just above the list, within reach of the thumb.
-        .overlay(alignment: .bottomTrailing) {
-            HStack(alignment: .bottom, spacing: 8) {
-                if showsField {
-                    BarcodeField(scanned: { code in
-                        isTyping = false
-                        session.scanned(code)
-                    }, isFocusedAtOnce: isTyping)
-                    .transition(.opacity)
-                }
-                if camera.state == .running {
-                    // Goes back in the place where it was opened.
-                    roundButton(isTyping ? .scanUseCamera : .scanBarcodeField, icon: isTyping ? "camera.fill" : "keyboard") {
-                        isTyping.toggle()
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 50)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: isTyping)
+        .overlay(alignment: .bottom) {
+            bottomBar
         }
         .overlay(alignment: .bottom) {
             ScanBadge(feedback: session.feedback).padding(.bottom, showsField ? 106 : 52)
         }
+    }
+
+    private var bottomBar: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            // While typing with a camera there is no room, and the way back is next to the field.
+            if session.mode != .takeOut, !isTyping { addButton.transition(.opacity) }
+            Spacer(minLength: 0)
+            if showsField {
+                BarcodeField(scanned: { code in
+                    isTyping = false
+                    session.scanned(code)
+                }, isFocusedAtOnce: isTyping)
+                .transition(.opacity)
+            }
+            if camera.state == .running {
+                // Goes back in the place where it was opened.
+                roundButton(isTyping ? .scanUseCamera : .scanBarcodeField, icon: isTyping ? "camera.fill" : "keyboard") {
+                    isTyping.toggle()
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 50)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: isTyping)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: session.mode)
     }
 
     private var showsField: Bool {
@@ -208,10 +230,40 @@ struct ScannerView: View {
             .glassEffect(.regular.tint(Color(hex: 0x1E2421).opacity(0.6)).interactive(), in: .circle)
     }
 
+    /// For loose food. Only its icon where there is little room.
+    @ViewBuilder private var addButton: some View {
+        if showsField || typeSize.isAccessibilitySize {
+            roundButton(.addTitle, icon: "square.and.pencil") { adding = Adding() }
+        } else {
+            Button { adding = Adding() } label: {
+                Label(.scanNoBarcode, systemImage: "square.and.pencil")
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.tint(Color(hex: 0x1E2421).opacity(0.6)).interactive(), in: .capsule)
+            .fixedSize()
+            .accessibilityLabel(.addTitle)
+        }
+    }
+
+    private func addSheet(_ adding: Adding) -> some View {
+        AddSheet(
+            api: api, start: .search, count: adding.row?.scans ?? 1, expiresOn: adding.row?.readDate,
+            locations: session.locations,
+            onAdded: { product, count in
+                session.markAdded(product, count: count, for: adding.row)
+                Task { await session.refresh(product.parent.id) }
+            })
+    }
+
     // MARK: Which item
 
     private var choosing: Binding<ScanRow?> {
-        Binding { sorting == nil && editsExpiryOf == nil && openedParent == nil ? session.rowChoosingLot : nil } set: { new in
+        Binding { sorting == nil && adding == nil && editsExpiryOf == nil && openedParent == nil ? session.rowChoosingLot : nil } set: { new in
             // Closed without an answer. After an answer the row is no longer choosing.
             if new == nil, let row = session.rowChoosingLot { session.cancelLotChoice(for: row) }
         }
@@ -260,7 +312,8 @@ struct ScannerView: View {
     private func leave() {
         let items = session.waitingItems
         if sortsBeforeLeaving, !items.isEmpty {
-            sorting = Sorting(model: SortingModel(api: api, scanned: items, locations: session.locations))
+            sorting = Sorting(model: SortingModel(
+                api: api, scanned: items, locations: session.locations, parentOfFirst: session.parentOfNext))
         } else {
             dismiss()
         }
@@ -270,16 +323,17 @@ struct ScannerView: View {
     private func sort(_ row: ScanRow) {
         Task {
             await session.idle()
-            guard sorting == nil, row.phase == .shopInternal || !session.waitingItems(of: row).isEmpty else { return }
-            openSorting(row)
+            guard sorting == nil, adding == nil else { return }
+            if row.phase == .shopInternal {
+                adding = Adding(row: row)
+            } else if !session.waitingItems(of: row).isEmpty {
+                sorting = Sorting(
+                    model: SortingModel(
+                        api: api, scanned: session.waitingItems.filter { $0.code == row.code },
+                        locations: session.locations, parentOfFirst: session.parentOfNext),
+                    row: row)
+            }
         }
-    }
-
-    private func openSorting(_ row: ScanRow) {
-        let model = row.phase == .shopInternal
-            ? SortingModel(api: api, byHand: row.scans, expiresOn: row.readDate, locations: session.locations)
-            : SortingModel(api: api, scanned: session.waitingItems.filter { $0.code == row.code }, locations: session.locations)
-        sorting = Sorting(model: model, row: row)
     }
 
     private func closed(_ finished: Sorting) {
@@ -288,6 +342,7 @@ struct ScannerView: View {
         guard let entry = finished.model.entries.first else { return }
         switch entry.state {
         case .done:
+            session.parentOfNext = nil
             session.markSorted(
                 row, as: entry.parentName ?? "", count: entry.itemCount, productId: entry.finalProductId,
                 parent: entry.product?.parent)

@@ -48,6 +48,12 @@ nonisolated enum StockList {
         }
     }
 
+    /// The one with exactly this name. Names are unique, ignoring case.
+    static func find(_ name: String, in parents: [ParentSummary]) -> ParentSummary? {
+        func key(_ name: String) -> String { name.trimmed.folding(options: .caseInsensitive, locale: nil) }
+        return parents.first { key($0.name) == key(name) }
+    }
+
     static func lowCount(in stock: Stock) -> Int { stock.parents.count(where: \.isLow) }
 
     /// Locations in use, in the server's order.

@@ -92,7 +92,7 @@ struct PartOfLabel: View {
     }
 }
 
-/// Finds a parent product, or starts a new one.
+/// Finds a parent product, or starts a new one, in a sheet of its own.
 struct ParentPicker: View {
     let chosenId: UUID?
     let search: (String) async throws -> [ParentSummary]
@@ -101,34 +101,64 @@ struct ParentPicker: View {
     let choose: (ParentSummary) -> Void
     let create: (String) -> Void
 
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ParentSearch(
+                chosenId: chosenId, hint: .parentExplanation, search: search, newName: newName,
+                newTitle: { $0.isEmpty ? .sortNewParent : .sortNameNew(name: $0) }
+            ) {
+                choose($0)
+                dismiss()
+            } create: {
+                create($0)
+                dismiss()
+            }
+            .navigationTitle(.parentProduct)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(.commonCancel, systemImage: "xmark") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+/// A field for a name and the parent products that match, with an offer to create what is not there yet.
+struct ParentSearch: View {
+    var chosenId: UUID?
+    /// Before anything was typed.
+    let hint: LocalizedStringResource
+    let search: (String) async throws -> [ParentSummary]
+    /// The name for something new, given what was typed. Nil if there is none to offer.
+    let newName: (String) -> String?
+    let newTitle: (String) -> LocalizedStringResource
+    /// Below what was found, which should be looked at first.
+    var offersNewLast = false
+    let choose: (ParentSummary) -> Void
+    let create: (String) -> Void
+
     @State private var query = ""
     @State private var results: [ParentSummary]?
     @State private var failure: String?
     @State private var attempt = 0
-    @Environment(\.dismiss) private var dismiss
 
     /// Names are unique, so one that exists can only be chosen.
     private var offeredName: String? {
-        newName(query.trimmed).flatMap { name in
-            results?.contains { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame } == true ? nil : name
-        }
+        // Where it comes last, it waits for what is to stand above it.
+        if offersNewLast, results == nil, failure == nil { return nil }
+        return newName(query.trimmed).flatMap { StockList.find($0, in: results ?? []) == nil ? $0 : nil }
     }
 
     var body: some View {
-        NavigationStack {
-            List {
+        List {
+            Group {
                 if query.trimmed.isEmpty {
-                    Text(.parentExplanation).font(.subheadline).foregroundStyle(Theme.secondary)
+                    Text(hint).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
-                if let offeredName {
-                    Button {
-                        create(offeredName)
-                        dismiss()
-                    } label: {
-                        Label(offeredName.isEmpty ? .sortNewParent : .sortNameNew(name: offeredName), systemImage: "plus")
-                            .font(.body.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 32)
-                    }
-                }
+                if !offersNewLast { offer }
                 if let failure {
                     VStack(alignment: .leading) {
                         Text(failure).foregroundStyle(Theme.attention)
@@ -137,33 +167,36 @@ struct ParentPicker: View {
                 }
                 if results == nil, failure == nil { SkeletonRows() }
                 ForEach(results ?? []) { row($0) }
+                if offersNewLast { offer }
             }
-            .listStyle(.plain)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: .parentNameExample)
-            .navigationTitle(.parentProduct)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(.commonCancel, systemImage: "xmark") { dismiss() }
-                }
+            .listRowBackground(Theme.background)
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background)
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: .parentNameExample)
+        .task(id: "\(attempt) \(query)") {
+            if results != nil, (try? await Task.sleep(for: .milliseconds(200))) == nil { return }
+            do {
+                let found = try await search(query.trimmed)
+                if !Task.isCancelled { withAnimation(results == nil ? Skeleton.fade : nil) { (results, failure) = (found, nil) } }
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
             }
-            .task(id: "\(attempt) \(query)") {
-                if results != nil, (try? await Task.sleep(for: .milliseconds(200))) == nil { return }
-                do {
-                    let found = try await search(query.trimmed)
-                    if !Task.isCancelled { withAnimation(results == nil ? Skeleton.fade : nil) { (results, failure) = (found, nil) } }
-                } catch {
-                    if !Task.isCancelled { failure = error.localizedDescription }
-                }
+        }
+    }
+
+    @ViewBuilder private var offer: some View {
+        if let offeredName {
+            Button { create(offeredName) } label: {
+                Label(newTitle(offeredName), systemImage: "plus")
+                    .font(.body.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 32)
             }
         }
     }
 
     private func row(_ parent: ParentSummary) -> some View {
-        Button {
-            choose(parent)
-            dismiss()
-        } label: {
+        Button { choose(parent) } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(parent.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)

@@ -56,6 +56,7 @@ final class ScanRow: Identifiable {
     /// The mode when it was scanned, which stays valid if the mode changes meanwhile.
     let mode: ScanSession.Mode
 
+    /// Empty if it was added without one.
     var code: String
     var phase = Phase.lookingUp
     var direction: Direction?

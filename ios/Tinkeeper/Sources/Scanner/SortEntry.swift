@@ -25,6 +25,8 @@ final class SortEntry: Identifiable {
     var details = ProductDetails()
     var parent: ParentChoice?
     var isSuggestion = false
+    /// It was known before the form was opened, and stays.
+    var isParentGiven = false
     var newParent = ParentDraft()
     /// The chosen parent's products, any of which may get the barcode.
     var siblings: [Product] = []
@@ -52,6 +54,8 @@ final class SortEntry: Identifiable {
     var stockRequest: EventRequest?
     /// Where the last item went, for a correction of the count.
     var lotId: UUID?
+    /// Of what was added beyond the inbox, which is everything if there was no barcode.
+    var event: StockEvent?
 
     init(code: String, items: [InboxItem]) {
         id = code
@@ -92,7 +96,7 @@ final class SortEntry: Identifiable {
     var itemCount: Int { scans * (code == nil ? 1 : itemsPerScan) }
     var title: String {
         if let product { return ScanText.title(product.info, fallback: product.displayName) }
-        return ScanText.title(info, fallback: code.map(ScanText.barcode) ?? String(localized: .sortNoBarcode))
+        return ScanText.title(info, fallback: code.map(ScanText.barcode) ?? shownName ?? String(localized: .scanNewProduct))
     }
 
     // Parts of the form that can no longer be changed, because they are stored or may be.
@@ -146,6 +150,11 @@ final class SortEntry: Identifiable {
         case nil: nil
         }
         return minimum.flatMap { $0.counts(details.parsedSize) ? nil : $0 }
+    }
+
+    /// Without a name of its own it has that of its parent product. That goes without saying where there is no barcode.
+    var shownName: String? {
+        [details.name.trimmed, code == nil ? parentName ?? "" : ""].first { !$0.isEmpty }
     }
 
     var parentName: String? {

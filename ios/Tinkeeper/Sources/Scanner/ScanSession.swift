@@ -31,6 +31,8 @@ final class ScanSession {
     private(set) var scanCount = 0
 
     let api: any TinkeeperAPI
+    /// The scanner was opened to add a product to it. For the next unknown product that is sorted out.
+    var parentOfNext: ParentSummary?
     private var parents: [UUID: ParentSummary] = [:]
     /// Where the last scan went, until a date was read or refused for it.
     private var datedNext: ScanRow?
@@ -41,8 +43,9 @@ final class ScanSession {
     @ObservationIgnored private var queue: [ScanRow] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
 
-    init(api: any TinkeeperAPI) {
+    init(api: any TinkeeperAPI, parentOfNext: ParentSummary? = nil) {
         self.api = api
+        self.parentOfNext = parentOfNext
     }
 
     // MARK: State for the views
@@ -214,6 +217,16 @@ final class ScanSession {
         finish(row, as: text, count: count, productId: productId, parent: parent)
     }
 
+    /// Put in without a barcode: for the row with a shop's own barcode, or for a new one.
+    func markAdded(_ product: Product, count: Int, for scanned: ScanRow?) {
+        let row = scanned ?? ScanRow(code: "", mode: .putIn)
+        if scanned == nil {
+            row.product = product
+            rows.insert(row, at: 0)
+        }
+        markSorted(row, as: product.parent.name, count: count, productId: product.id, parent: product.parent)
+    }
+
     private func isWaiting(_ row: ScanRow, code: String) -> Bool {
         row.phase == .counting && row.isUnknown && row.code == code
     }
@@ -234,7 +247,7 @@ final class ScanSession {
         // Again if something was sent meanwhile, as the answers may be older than that.
         repeat {
             await idle()
-            for code in Set(rows.filter { $0.parent?.id == parentId }.map(\.code)) {
+            for code in Set(rows.filter { $0.parent?.id == parentId }.map(\.code)) where !code.isEmpty {
                 products[code] = try? await api.lookUp(code).product
             }
             for id in Set(products.values.map(\.parent.id)) { _ = try? await parent(id) }

@@ -61,11 +61,7 @@ final class StockChanges {
         isSending = true
         defer { isSending = false }
         do {
-            let event = try await api.send(request).event
-            let isUndo = event.type == .undo
-            confirmation = Confirmation(
-                id: event.id, text: StockText.sentence(for: event), undoes: isUndo ? nil : event.id)
-            model.stockChanged()
+            confirm(try await api.send(request).event)
             return .done
         } catch {
             guard let message = model.report(error) else { return .ignored }
@@ -74,6 +70,13 @@ final class StockChanges {
             model.stockChanged()
             return .refused(message)
         }
+    }
+
+    /// The server has stored it, also if it was not sent from here.
+    func confirm(_ event: StockEvent) {
+        confirmation = Confirmation(
+            id: event.id, text: StockText.sentence(for: event), undoes: event.type == .undo ? nil : event.id)
+        model.stockChanged()
     }
 
     /// The user gave up on a change that may have arrived, so look at what is there.
