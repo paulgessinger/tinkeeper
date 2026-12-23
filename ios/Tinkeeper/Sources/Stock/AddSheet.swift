@@ -1,13 +1,20 @@
 import SwiftUI
 
+/// What was put in with an ``AddSheet``.
+nonisolated struct AddedItems: Equatable {
+    let product: Product
+    let count: Int
+    /// Of one item, in grams.
+    var weight: Int?
+}
+
 /// Puts something in without scanning it, see ``AddByHand``.
 struct AddSheet: View {
     @State private var model: AddByHand
     /// Leads to the scanner, for another product of this parent product. Called before the sheet closes, so whoever
     /// shows it has to wait until it is gone. Nil where that makes no sense.
     private let onScan: ((ParentSummary) -> Void)?
-    /// A product, and how many items of it were put in.
-    private let onAdded: (Product, Int) -> Void
+    private let onAdded: (AddedItems) -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(StockChanges.self) private var changes
@@ -15,7 +22,7 @@ struct AddSheet: View {
 
     init(
         api: any TinkeeperAPI, start: AddByHand.Start, count: Int = 1, expiresOn: LocalDate? = nil, locations: [Location],
-        onScan: ((ParentSummary) -> Void)? = nil, onAdded: @escaping (Product, Int) -> Void = { _, _ in }
+        onScan: ((ParentSummary) -> Void)? = nil, onAdded: @escaping (AddedItems) -> Void = { _ in }
     ) {
         _model = State(initialValue: AddByHand(
             api: api, start: start, count: count, expiresOn: expiresOn, locations: locations))
@@ -105,7 +112,7 @@ struct AddSheet: View {
     private func finish(_ form: SortingModel) {
         if let entry = form.entries.first, entry.state == .done, let product = entry.product {
             if let event = entry.event { changes.confirm(event) } else { app.stockChanged() }
-            onAdded(product, entry.itemCount)
+            onAdded(AddedItems(product: product, count: entry.itemCount, weight: entry.itemWeight))
         }
         dismiss()
     }

@@ -28,6 +28,19 @@ import Testing
         #expect(german(.eventCorrected(product: "Jam", change: "−2")) == "Jam um −2 korrigiert")
     }
 
+    @Test func weightsAndPieces() {
+        #expect(german(.sizePieces(count: 1)) == "1 Stück")
+        #expect(german(.sizePieces(count: 6)) == "6 Stück")
+        #expect(german(.weightEach(weight: "500 g")) == "je 500 g")
+        #expect(german(.eventWeighed(count: 1, product: "Kirschen", weight: "250 g")) == "Gewicht von 1 Kirschen auf 250 g geändert")
+        #expect(german(.eventWeighedBack(count: 1, product: "Kirschen", weight: "250 g"))
+            == "Gewicht von 1 Kirschen wieder auf 250 g geändert")
+        #expect(german(.eventUnweighed(count: 1, product: "Kirschen")) == "Gewicht von 1 Kirschen entfernt")
+        #expect(german(.eventUnweighedAgain(count: 1, product: "Kirschen")) == "Gewicht von 1 Kirschen wieder entfernt")
+        #expect(german(.stockUncountedUnweighed(count: 1)).hasPrefix("1 Artikel zählt nicht"))
+        #expect(german(.stockUncountedUnweighed(count: 2)).hasPrefix("2 Artikel zählen nicht"))
+    }
+
     /// Names are never read as Markdown.
     @Test(arguments: ["en", "de"]) @MainActor func nameStandsOut(language: String) throws {
         var text = LocalizedStringResource.parentPartOf(parent: PartOfLabel.gap)

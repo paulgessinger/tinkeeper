@@ -89,6 +89,40 @@
         }
       }
     },
+    "add_not_counted_pieces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es zählt nicht zur Mindestmenge von %1$(minimum)@, weil nicht bekannt ist, wie viel Stück darin sind. Du kannst das vorher oder später als Größe des Produkts hinzufügen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will not count towards the minimum of %1$(minimum)@, because it is not known how many pieces are in it. Add them as the size of the product first or later."
+          }
+        }
+      }
+    },
+    "add_not_counted_weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Gewicht zählt es nicht zur Mindestmenge von %1$(minimum)@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a weight it will not count towards the minimum of %1$(minimum)@."
+          }
+        }
+      }
+    },
     "add_search_hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -947,6 +981,42 @@
         }
       }
     },
+    "event_unweighed" : {
+      "comment" : "In the history and after a change. The product is a name, such as “Cirio Chopped tomatoes”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht von %1$(count)lld %2$(product)@ entfernt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed the weight of %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
+    "event_unweighed_again" : {
+      "comment" : "In the history and after a change. The product is a name, such as “Cirio Chopped tomatoes”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht von %1$(count)lld %2$(product)@ wieder entfernt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removed the weight of %1$(count)lld %2$(product)@ again"
+          }
+        }
+      }
+    },
     "event_used" : {
       "comment" : "In the history and after a change. The product is a name, such as “Cirio Chopped tomatoes”.",
       "extractionState" : "manual",
@@ -961,6 +1031,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Used %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
+    "event_weighed" : {
+      "comment" : "In the history and after a change. The product is a name, such as “Cirio Chopped tomatoes”. The weight is “500 g” or “500 g each”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht von %1$(count)lld %2$(product)@ auf %3$(weight)@ geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed the weight of %1$(count)lld %2$(product)@ to %3$(weight)@"
+          }
+        }
+      }
+    },
+    "event_weighed_back" : {
+      "comment" : "In the history and after a change. The product is a name, such as “Cirio Chopped tomatoes”. The weight is “500 g” or “500 g each”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht von %1$(count)lld %2$(product)@ wieder auf %3$(weight)@ geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed the weight of %1$(count)lld %2$(product)@ back to %3$(weight)@"
+          }
+        }
+      }
+    },
+    "event_weight_unknown" : {
+      "comment" : "In the history and after a change. The product is a name, such as “Cirio Chopped tomatoes”. From a server that does not say to what.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht von %1$(product)@ geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed the weight of %1$(product)@"
           }
         }
       }
@@ -1366,7 +1490,7 @@
       }
     },
     "field_size" : {
-      "comment" : "Weight or volume of one item.",
+      "comment" : "Weight, volume or number of pieces of one item.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
@@ -1413,6 +1537,41 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Unit"
+          }
+        }
+      }
+    },
+    "field_weight" : {
+      "comment" : "What one item weighs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weight"
+          }
+        }
+      }
+    },
+    "field_weight_add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add weight"
           }
         }
       }
@@ -1555,6 +1714,23 @@
         }
       }
     },
+    "lot_add_weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht hinzufügen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add weight…"
+          }
+        }
+      }
+    },
     "lot_by" : {
       "comment" : "Expiry date, in a row after the count and the location.",
       "extractionState" : "manual",
@@ -1586,6 +1762,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Change expiry date…"
+          }
+        }
+      }
+    },
+    "lot_change_weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht ändern…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change weight…"
           }
         }
       }
@@ -1660,6 +1853,24 @@
         }
       }
     },
+    "lot_hint_weighed" : {
+      "comment" : "VoiceOver, what the menu of an item does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschiebt, wirft weg oder korrigiert Datum, Gewicht und Anzahl"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moves, discards, or corrects the date, the weight or the count"
+          }
+        }
+      }
+    },
     "lot_move" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1690,6 +1901,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No date"
+          }
+        }
+      }
+    },
+    "lot_not_weighed" : {
+      "comment" : "In a row of facts, where other items of the product have a weight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht gewogen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not weighed"
           }
         }
       }
@@ -2006,6 +2235,24 @@
         }
       }
     },
+    "parent_ask_weight" : {
+      "comment" : "A switch, for what is weighed in the shop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Gewicht fragen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask for weight"
+          }
+        }
+      }
+    },
     "parent_at_home" : {
       "comment" : "Below the large number of items.",
       "extractionState" : "manual",
@@ -2174,13 +2421,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mindestmenge, üblicher Ort und ob nach dem Ablaufdatum gefragt wird, stellst du beim Produkttyp ein. Barcodes gehören zu seinen Produkten."
+            "value" : "Mindestmenge, üblicher Ort und ob nach Ablaufdatum oder Gewicht gefragt wird, stellst du beim Produkttyp ein. Barcodes gehören zu seinen Produkten."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The minimum, the usual place and whether to ask for expiry dates are set for the parent product. Barcodes belong to its products."
+            "value" : "The minimum, the usual place and whether to ask for expiry dates or weights are set for the parent product. Barcodes belong to its products."
           }
         }
       }
@@ -2244,13 +2491,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ort und Ablaufdatum gelten für alles, was du ab jetzt einräumst. Was schon da ist, bleibt, wie es ist."
+            "value" : "Ort, Ablaufdatum und Gewicht gelten für alles, was du ab jetzt einräumst. Was schon da ist, bleibt, wie es ist."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Place and expiry dates apply to everything put in from now on. What is there already stays as it is."
+            "value" : "Place, expiry dates and weights apply to everything put in from now on. What is there already stays as it is."
           }
         }
       }
@@ -2269,6 +2516,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only products with a known size count."
+          }
+        }
+      }
+    },
+    "parent_footer_size_weighed" : {
+      "comment" : "Other sentences stand before and after it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Artikel mit Gewicht und Produkte mit bekannter Größe zählen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only items with a weight and products with a known size count."
           }
         }
       }
@@ -2414,13 +2679,13 @@
       }
     },
     "parent_minimum_items" : {
-      "comment" : "The minimum is a number of items, not a weight or volume.",
+      "comment" : "The minimum is a number of items, not a weight, volume or number of pieces.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stück"
+            "value" : "Artikel"
           }
         },
         "en" : {
@@ -2879,6 +3144,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add expiry date"
+          }
+        }
+      }
+    },
+    "scan_add_weight" : {
+      "comment" : "On a small button, next to “No weight”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht setzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add weight"
           }
         }
       }
@@ -3686,6 +3969,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tinkeeper may not use the camera"
+          }
+        }
+      }
+    },
+    "scan_no_weight" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Gewicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No weight"
           }
         }
       }
@@ -5251,6 +5551,48 @@
         }
       }
     },
+    "size_pieces" : {
+      "comment" : "The size of a product or a minimum, such as the eggs in a box.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Stück"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Stück"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld piece"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld pieces"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "sort_add" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5877,6 +6219,23 @@
         }
       }
     },
+    "sort_problem_pieces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Größe in Stück muss eine ganze Zahl sein, höchstens 10.000."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The size in pieces has to be a whole number, up to 10,000."
+          }
+        }
+      }
+    },
     "sort_problem_size" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5963,6 +6322,23 @@
         }
       }
     },
+    "sort_size_wanted_pieces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Mindestmenge ist %1$(minimum)@. Dieses Produkt zählt nur dazu, wenn es eine Größe in Stück hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The minimum is %1$(minimum)@. This product only counts towards it with a size in pieces."
+          }
+        }
+      }
+    },
     "sort_size_wanted_volume" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5976,6 +6352,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The minimum is %1$(minimum)@. This product only counts towards it with a size in ml or l."
+          }
+        }
+      }
+    },
+    "sort_size_wanted_weighed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Mindestmenge ist %1$(minimum)@. Dieses Produkt zählt nur dazu, wenn es ein Gewicht hat, oder eine Größe in g oder kg."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The minimum is %1$(minimum)@. This product only counts towards it with a weight, or a size in g or kg."
           }
         }
       }
@@ -6510,6 +6903,88 @@
         }
       }
     },
+    "stock_uncounted_pieces" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Artikel zählt nicht zur Mindestmenge, weil nicht bekannt ist, wie viel Stück darin sind. Tippe auf ein Produkt, um das als seine Größe hinzuzufügen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Artikel zählen nicht zur Mindestmenge, weil nicht bekannt ist, wie viel Stück darin sind. Tippe auf ein Produkt, um das als seine Größe hinzuzufügen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld item does not count towards the minimum, because it is not known how many pieces are in it. Tap a product to add them as its size."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld items do not count towards the minimum, because it is not known how many pieces are in them. Tap a product to add them as its size."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stock_uncounted_unweighed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Artikel zählt nicht zur Mindestmenge, weil sein Gewicht nicht bekannt ist. Tippe darauf, um das Gewicht hinzuzufügen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Artikel zählen nicht zur Mindestmenge, weil ihr Gewicht nicht bekannt ist. Tippe darauf, um das Gewicht hinzuzufügen."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld item does not count towards the minimum, because its weight is not known. Tap it to add the weight."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld items do not count towards the minimum, because their weight is not known. Tap them to add the weight."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "stock_uncounted_volume" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6657,6 +7132,147 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stock"
+          }
+        }
+      }
+    },
+    "unit_pieces" : {
+      "comment" : "A unit for what is in a package, such as eggs. Next to g and kg in a menu.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stück"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pieces"
+          }
+        }
+      }
+    },
+    "weight_each" : {
+      "comment" : "Said about several items. The weight is “500 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "je %1$(weight)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(weight)@ each"
+          }
+        }
+      }
+    },
+    "weight_invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib das Gewicht in ganzen Gramm ein, höchstens 1000 kg."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the weight in whole grams, up to 1000 kg."
+          }
+        }
+      }
+    },
+    "weight_of_one" : {
+      "comment" : "In front of a field, with little room. Several may be put in at once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht pro Artikel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weight of one item"
+          }
+        }
+      }
+    },
+    "weight_optional" : {
+      "comment" : "In the empty field for a weight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Optional"
+          }
+        }
+      }
+    },
+    "weight_remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove weight"
+          }
+        }
+      }
+    },
+    "weight_set" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht setzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set weight"
+          }
+        }
+      }
+    },
+    "weight_together" : {
+      "comment" : "Always two or more items.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld Artikel mit je %2$(weight)@ wiegen zusammen %3$(total)@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld items of %2$(weight)@ weigh %3$(total)@ together."
           }
         }
       }

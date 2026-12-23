@@ -2,6 +2,7 @@ import SwiftUI
 
 /// A minimum being edited.
 nonisolated struct MinimumDraft: Equatable {
+    /// Of items or pieces.
     var count = 1
     var amount: Double?
     /// Nil means a number of items.
@@ -9,18 +10,21 @@ nonisolated struct MinimumDraft: Equatable {
 
     init(_ minimum: Minimum? = nil) {
         guard let minimum else { return }
-        let isLarge = minimum.value >= 1000
-        switch minimum.unit {
-        case .items: count = Int(minimum.value)
-        case .gram: unit = isLarge ? .kilogram : .gram
-        case .millilitre: unit = isLarge ? .litre : .millilitre
+        unit = minimum.sizeUnit.map { SizeUnit(for: minimum.value, in: $0) }
+        if isCounted {
+            count = Int(minimum.value)
+        } else {
+            amount = unit.map { minimum.value / $0.factor }
         }
-        amount = unit.map { minimum.value / $0.factor }
     }
+
+    /// In whole numbers.
+    var isCounted: Bool { unit == nil || unit == .pieces }
 
     /// Nil while there is no usable amount.
     var minimum: Minimum? {
-        guard let unit else { return Minimum(value: Double(count), unit: .items) }
+        if isCounted { return Minimum(value: Double(count), unit: unit == nil ? .items : .pieces) }
+        guard let unit else { return nil }
         guard let amount, amount > 0, amount * unit.factor <= 10_000_000 else { return nil }
         return Minimum(value: amount * unit.factor, unit: unit.base == .gram ? .gram : .millilitre)
     }
@@ -28,17 +32,24 @@ nonisolated struct MinimumDraft: Equatable {
     /// For a picker of ``unit``.
     @MainActor @ViewBuilder static var unitChoices: some View {
         Text(.parentMinimumItems).tag(SizeUnit?.none)
-        ForEach(SizeUnit.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+        ForEach(SizeUnit.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
     }
 }
 
 nonisolated extension Minimum {
-    /// Whether a product of this size adds to it.
-    func counts(_ size: Size?) -> Bool {
+    /// Nil for a number of items.
+    var sizeUnit: Size.Unit? {
         switch unit {
-        case .items: true
-        case .gram: size?.unit == .gram
-        case .millilitre: size?.unit == .millilitre
+        case .items: nil
+        case .gram: .gram
+        case .millilitre: .millilitre
+        case .pieces: .pieces
         }
+    }
+
+    /// Whether an item adds to it that has this weight, of a product of this size.
+    func counts(_ size: Size?, weight: Int? = nil) -> Bool {
+        guard let sizeUnit else { return true }
+        return size?.unit == sizeUnit || (unit == .gram && weight != nil)
     }
 }

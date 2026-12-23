@@ -99,6 +99,58 @@ struct PillStyle: ButtonStyle {
     }
 }
 
+/// Asks what one item weighs, or for no weight.
+struct WeightSheet: View {
+    let title: String
+    /// How many get it.
+    let count: Int
+    let choose: (Int?) -> Void
+    private let hadWeight: Bool
+    @State private var weight: WeightDraft
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, count: Int, weight: Int?, choose: @escaping (Int?) -> Void) {
+        self.title = title
+        self.count = count
+        self.choose = choose
+        hadWeight = weight != nil
+        _weight = State(initialValue: WeightDraft(weight))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    WeightRow(weight: $weight, prompt: .fieldWeightAdd, startsTyping: true)
+                } header: {
+                    Text(title)
+                } footer: {
+                    WeightNote(weight: weight, count: count)
+                }
+                Button(hadWeight ? .weightRemove : .scanNoWeight) {
+                    choose(nil)
+                    dismiss()
+                }
+            }
+            .navigationTitle(.fieldWeight)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(.commonCancel, systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(.weightSet, systemImage: "checkmark") {
+                        choose(weight.grams)
+                        dismiss()
+                    }
+                    .disabled(weight.grams == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 /// Asks for an expiry date, or for none.
 struct ExpirySheet: View {
     let title: String

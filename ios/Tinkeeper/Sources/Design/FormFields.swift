@@ -53,10 +53,10 @@ struct ProductFields: View {
         }
         row(.size) {
             TextField(.fieldSize, text: $details.size, prompt: Text(.fieldSizeAdd))
-                .keyboardType(.decimalPad)
+                .keyboardType(details.unit == .pieces ? .numberPad : .decimalPad)
                 .foregroundStyle(details.hasInvalidSize ? Theme.attention : Theme.ink)
             Picker(.fieldUnit, selection: $details.unit) {
-                ForEach(SizeUnit.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(SizeUnit.allCases, id: \.self) { Text($0.title) }
             }
             .labelsHidden()
             .tint(Theme.ink)
@@ -136,7 +136,7 @@ struct ParentFields: View {
         Toggle(.parentKeepMinimum, isOn: hasMinimum.animation()).tint(Theme.tint)
         if draft.minimum != nil {
             FieldRow(title: .parentAtLeast) {
-                if minimum.wrappedValue.unit == nil {
+                if minimum.wrappedValue.isCounted {
                     CountField(title: .parentMinimum, count: minimum.count, range: 1...10_000, showsTitle: false)
                 } else {
                     AmountField(title: .parentMinimum, amount: minimum.amount, prompt: .parentMinimumAdd)
@@ -150,6 +150,7 @@ struct ParentFields: View {
             }
         }
         Toggle(.parentAskExpiry, isOn: $draft.asksForExpiry).tint(Theme.tint)
+        Toggle(.parentAskWeight, isOn: $draft.asksForWeight).tint(Theme.tint)
     }
 }
 

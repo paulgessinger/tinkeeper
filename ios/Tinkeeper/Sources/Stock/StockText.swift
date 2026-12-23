@@ -2,23 +2,33 @@ import Foundation
 
 /// How stock is put into words, on screen and for VoiceOver.
 nonisolated enum StockText {
+    /// "400 g", "1.234 kg" or "6 pieces"
     static func size(_ size: Size) -> String {
-        let isLarge = size.value >= 1000
-        let unit = switch size.unit {
-        case .gram: isLarge ? "kg" : "g"
-        case .millilitre: isLarge ? "l" : "ml"
-        }
-        let value = isLarge ? size.value / 1000 : size.value
-        return "\(value.formatted(.number.precision(.fractionLength(0...2)))) \(unit)"
+        // Far more than anyone has at home, but a number that is too large would crash.
+        if size.unit == .pieces { return String(localized: .sizePieces(count: Int(min(size.value, 1e15)))) }
+        let unit = SizeUnit(for: size.value, in: size.unit)
+        return "\((size.value / unit.factor).formatted(.number.precision(.fractionLength(0...3)))) \(unit.title)"
+    }
+
+    /// What one item weighs. "500 g each" if it is said about several.
+    static func weight(_ grams: Int, count: Int = 1) -> String {
+        let weight = size(Size(value: Double(grams), unit: .gram))
+        return count > 1 ? String(localized: .weightEach(weight: weight)) : weight
+    }
+
+    /// Nil if none was given, unless that is what tells it apart from other items of the product.
+    static func weight(of lot: Lot, in product: Product) -> String? {
+        if let weight = lot.weight { return Self.weight(weight, count: lot.count) }
+        guard product.info.size == nil, product.lots.contains(where: { $0.weight != nil }) else { return nil }
+        return String(localized: .lotNotWeighed)
     }
 
     /// "4" for items, "2.5 kg" for an amount.
     static func minimum(_ minimum: Minimum) -> String {
-        switch minimum.unit {
-        case .items: minimum.value.formatted(.number.precision(.fractionLength(0)).grouping(.never))
-        case .gram: size(Size(value: minimum.value, unit: .gram))
-        case .millilitre: size(Size(value: minimum.value, unit: .millilitre))
+        guard let unit = minimum.sizeUnit else {
+            return minimum.value.formatted(.number.precision(.fractionLength(0)).grouping(.never))
         }
+        return size(Size(value: minimum.value, unit: unit))
     }
 
     /// "Mutti Peeled tomatoes"
@@ -43,12 +53,13 @@ nonisolated enum StockText {
         [String(localized: .countAtHome(count: parent.count)), productCount(of: parent)].compactMap(\.self).joined(separator: ", ")
     }
 
-    /// "Canned tomatoes, 7, Pantry and Cellar, 2 products"
+    /// "Canned tomatoes, 7, Pantry and Cellar, 2 products", or "Cherries, 4, Pantry, 1.88 kg"
     static func label(for parent: ParentSummary, locations: [Location]) -> String {
         var parts = [parent.name, parent.count == 0 ? String(localized: .stockLabelNone) : "\(parent.count)"]
         let places = names(of: parent.locationIds, in: locations)
         if !places.isEmpty { parts.append(places.formatted(.list(type: .and))) }
         if let products = productCount(of: parent) { parts.append(products) }
+        if let total = Self.total(of: parent) { parts.append(total) }
         if parent.isLow, let minimum = parent.minimum {
             parts.append(String(localized: .stockLabelLow(minimum: Self.minimum(minimum))))
         }
@@ -62,26 +73,52 @@ nonisolated enum StockText {
             : .stockUseBy(parent: lot.parent.name, count: lot.count, date: date))
     }
 
-    /// Why a minimum by weight or volume may look lower than it should.
+    /// Why a minimum that is an amount may look lower than it should.
     static func uncounted(in parent: ParentSummary) -> String? {
-        guard let minimum = parent.minimum, parent.uncounted > 0 else { return nil }
-        return String(localized: minimum.unit == .gram
-            ? .stockUncountedWeight(count: parent.uncounted) : .stockUncountedVolume(count: parent.uncounted))
+        guard let unit = parent.minimum?.sizeUnit, parent.uncounted > 0 else { return nil }
+        let count = parent.uncounted
+        let text: LocalizedStringResource = switch unit {
+        case .gram: parent.asksForWeight ? .stockUncountedUnweighed(count: count) : .stockUncountedWeight(count: count)
+        case .millilitre: .stockUncountedVolume(count: count)
+        case .pieces: .stockUncountedPieces(count: count)
+        }
+        return String(localized: text)
     }
 
-    /// Everything at home together, if the size of each item is known and they are of one kind.
-    static func totalSize(of products: [Product]) -> Size? {
-        let stock = products.filter { $0.count > 0 }
-        let sizes = stock.compactMap(\.info.size)
-        guard let unit = sizes.first?.unit, sizes.count == stock.count, sizes.allSatisfy({ $0.unit == unit })
-        else { return nil }
-        return Size(value: stock.reduce(0) { $0 + Double($1.count) * ($1.info.size?.value ?? 0) }, unit: unit)
+    /// Before something is put in that will not count towards the minimum.
+    static func notCounted(_ minimum: Minimum, asksForWeight: Bool) -> LocalizedStringResource {
+        let amount = Self.minimum(minimum)
+        return switch minimum.unit {
+        case .gram where asksForWeight: .addNotCountedWeight(minimum: amount)
+        case .pieces: .addNotCountedPieces(minimum: amount)
+        default: .addNotCounted(minimum: amount)
+        }
     }
 
-    /// "Used 1 Cirio Chopped tomatoes"
-    static func sentence(for event: StockEvent) -> String { String(localized: text(for: event)) }
+    /// The same in the form for a new product, which has a field for its size.
+    static func sizeWanted(_ minimum: Minimum, asksForWeight: Bool) -> LocalizedStringResource {
+        let amount = Self.minimum(minimum)
+        return switch minimum.unit {
+        case .gram where asksForWeight: .sortSizeWantedWeighed(minimum: amount)
+        case .gram, .items: .sortSizeWantedWeight(minimum: amount)
+        case .millilitre: .sortSizeWantedVolume(minimum: amount)
+        case .pieces: .sortSizeWantedPieces(minimum: amount)
+        }
+    }
 
-    static func text(for event: StockEvent) -> LocalizedStringResource {
+    /// Only shown on Home where the number of items alone says too little.
+    static func total(of parent: ParentSummary) -> String? {
+        guard let total = parent.total, parent.asksForWeight || total.unit == .pieces else { return nil }
+        return size(total)
+    }
+
+    /// "Used 1 Cirio Chopped tomatoes", or "Put in 2 Cherries, 500 g each"
+    static func sentence(for event: StockEvent) -> String {
+        [String(localized: text(for: event)), event.weight.map { weight($0, count: abs(event.delta)) }]
+            .compactMap(\.self).joined(separator: ", ")
+    }
+
+    private static func text(for event: StockEvent) -> LocalizedStringResource {
         let count = abs(event.delta)
         let name = event.productName
         return switch event.type {
@@ -92,10 +129,12 @@ nonisolated enum StockText {
             event.moved.map { .eventMoved(count: $0.count, product: name, location: $0.location) }
                 ?? .eventMovedUnknown(product: name)
         case .setExpiry: event.dated.map { text(for: $0, name: name) } ?? .eventDatedUnknown(product: name)
+        case .setWeight: event.weighed.map { text(for: $0, name: name) } ?? .eventWeightUnknown(product: name)
         case .correct: .eventCorrected(product: name, change: signed(event.delta))
         case .undo where event.delta == 0:
             event.moved.map { .eventMovedBack(count: $0.count, product: name, location: $0.location) }
-                ?? event.dated.map { text(for: $0, name: name, isUndo: true) } ?? .eventUndoneUnknown(product: name)
+                ?? event.dated.map { text(for: $0, name: name, isUndo: true) }
+                ?? event.weighed.map { text(for: $0, name: name, isUndo: true) } ?? .eventUndoneUnknown(product: name)
         case .undo: .eventUndone(change: signed(event.delta), product: name)
         }
     }
@@ -110,6 +149,19 @@ nonisolated enum StockText {
         return isUndo
             ? .eventDatedBack(count: dated.count, product: name, date: date)
             : .eventDated(count: dated.count, product: name, date: date)
+    }
+
+    private static func text(
+        for weighed: StockEvent.Weighed, name: String, isUndo: Bool = false
+    ) -> LocalizedStringResource {
+        guard let weight = weighed.weight.map({ Self.weight($0, count: weighed.count) }) else {
+            return isUndo
+                ? .eventUnweighedAgain(count: weighed.count, product: name)
+                : .eventUnweighed(count: weighed.count, product: name)
+        }
+        return isUndo
+            ? .eventWeighedBack(count: weighed.count, product: name, weight: weight)
+            : .eventWeighed(count: weighed.count, product: name, weight: weight)
     }
 
     /// "Parent product of 2 products"

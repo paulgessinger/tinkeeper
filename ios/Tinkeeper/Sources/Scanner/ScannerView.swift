@@ -6,6 +6,7 @@ struct ScannerView: View {
     @State private var camera = Camera()
     @State private var isTyping = false
     @State private var editsExpiryOf: ScanRow?
+    @State private var editsWeightOf: ScanRow?
     @State private var sorting: Sorting?
     @State private var adding: Adding?
     @State private var openedParent: ParentRoute?
@@ -39,8 +40,8 @@ struct ScannerView: View {
     }
 
     private var isCovered: Bool {
-        session.rowChoosingLot != nil || editsExpiryOf != nil || sorting != nil || adding != nil || openedParent != nil
-            || asksToLeave
+        session.rowChoosingLot != nil || editsExpiryOf != nil || editsWeightOf != nil || sorting != nil || adding != nil
+            || openedParent != nil || asksToLeave
     }
 
     private var runsCamera: Bool { scenePhase == .active && !isCovered }
@@ -55,7 +56,8 @@ struct ScannerView: View {
                     .clipped()
                 ScanList(
                     session: session, isFinishing: isFinishing,
-                    onExpiry: { editsExpiryOf = $0 }, onSort: sort, onParent: { openedParent = ParentRoute($0) }, onDone: done)
+                    onExpiry: { editsExpiryOf = $0 }, onWeight: { editsWeightOf = $0 }, onSort: sort,
+                    onParent: { openedParent = ParentRoute($0) }, onDone: done)
             }
             .ignoresSafeArea(edges: .top)
         }
@@ -77,6 +79,11 @@ struct ScannerView: View {
         .sheet(item: choosing) { row in lotChooser(row) }
         .sheet(item: $editsExpiryOf) { row in
             ExpirySheet(title: ScanText.title(of: row), date: row.expiresOn) { session.setExpiry(of: row, to: $0) }
+        }
+        .sheet(item: $editsWeightOf) { row in
+            WeightSheet(title: ScanText.title(of: row), count: row.target.count, weight: row.weight) {
+                session.setWeight(of: row, to: $0)
+            }
         }
         .sheet(item: $sorting) { sorting in
             SortingFlow(model: sorting.model) { closed(sorting) }
@@ -254,16 +261,19 @@ struct ScannerView: View {
         AddSheet(
             api: api, start: .search, count: adding.row?.scans ?? 1, expiresOn: adding.row?.readDate,
             locations: session.locations,
-            onAdded: { product, count in
-                session.markAdded(product, count: count, for: adding.row)
-                Task { await session.refresh(product.parent.id) }
+            onAdded: { added in
+                session.markAdded(added, for: adding.row)
+                Task { await session.refresh(added.product.parent.id) }
             })
     }
 
     // MARK: Which item
 
     private var choosing: Binding<ScanRow?> {
-        Binding { sorting == nil && adding == nil && editsExpiryOf == nil && openedParent == nil ? session.rowChoosingLot : nil } set: { new in
+        Binding {
+            let isFree = sorting == nil && adding == nil && editsExpiryOf == nil && editsWeightOf == nil && openedParent == nil
+            return isFree ? session.rowChoosingLot : nil
+        } set: { new in
             // Closed without an answer. After an answer the row is no longer choosing.
             if new == nil, let row = session.rowChoosingLot { session.cancelLotChoice(for: row) }
         }
@@ -344,8 +354,8 @@ struct ScannerView: View {
         case .done:
             session.parentOfNext = nil
             session.markSorted(
-                row, as: entry.parentName ?? "", count: entry.itemCount, productId: entry.finalProductId,
-                parent: entry.product?.parent)
+                row, as: entry.parentName ?? "", count: entry.itemCount, weight: entry.itemWeight,
+                productId: entry.finalProductId, parent: entry.product?.parent)
         case .discarded: session.markSorted(row, as: "")
         case .waiting, .skipped: break
         }

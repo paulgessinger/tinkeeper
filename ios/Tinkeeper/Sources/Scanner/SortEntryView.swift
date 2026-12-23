@@ -161,7 +161,7 @@ struct SortEntryView: View {
     }
 
     private var brandAndSize: String {
-        [entry.details.brand.trimmed, entry.details.parsedSize.map(ScanText.size) ?? ""]
+        [entry.details.brand.trimmed, entry.details.parsedSize.map(StockText.size) ?? ""]
             .filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -230,9 +230,7 @@ struct SortEntryView: View {
 
     private func sizeIsWanted(_ minimum: Minimum) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(minimum.unit == .gram
-                ? .sortSizeWantedWeight(minimum: StockText.minimum(minimum))
-                : .sortSizeWantedVolume(minimum: StockText.minimum(minimum)))
+            Text(StockText.sizeWanted(minimum, asksForWeight: entry.asksForWeight))
                 .font(.subheadline).foregroundStyle(Theme.attention)
             if !showsFields {
                 Button(.fieldSizeAdd) { editsDetails = true }
@@ -362,6 +360,15 @@ struct SortEntryView: View {
                     .accessibilityLabel(.fieldExpiryDate)
                     .accessibilityValue(expiryText ?? String(localized: .fieldExpiryDateNone))
                 }
+            }
+            if entry.asksForWeight {
+                VStack(alignment: .leading, spacing: 8) {
+                    FieldList {
+                        FieldRow(title: .weightOfOne) { WeightField(weight: $entry.weight) }
+                    }
+                    WeightNote(weight: entry.weight, count: entry.itemCount).font(.subheadline)
+                }
+                .transition(.opacity)
             }
             if entry.olderScans > 0 {
                 Text(.sortOlderScans(count: entry.olderScans))

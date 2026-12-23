@@ -40,12 +40,13 @@ final class FakeAPI: nonisolated TinkeeperAPI {
 
     @discardableResult
     func addProduct(
-        _ name: String, code: String, parent: String = "Parent", asksForExpiry: Bool = false, itemsPerScan: Int = 1,
-        lots counts: [(Location, String?, Int)] = []
+        _ name: String, code: String, parent: String = "Parent", asksForExpiry: Bool = false,
+        asksForWeight: Bool = false, size: Size? = nil, itemsPerScan: Int = 1, lots counts: [(Location, String?, Int)] = []
     ) -> Product {
-        let known = parentsById.values.first { $0.name == parent } ?? addParent(parent, asksForExpiry: asksForExpiry)
+        let known = parentsById.values.first { $0.name == parent }
+            ?? addParent(parent, asksForExpiry: asksForExpiry, asksForWeight: asksForWeight)
         let product = Product(
-            id: UUID(), parent: ParentRef(id: known.id, name: parent), info: ProductInfo(name: name), displayName: name,
+            id: UUID(), parent: ParentRef(id: known.id, name: parent), info: ProductInfo(name: name, size: size), displayName: name,
             editedFields: [], barcodes: [Barcode(code: code, itemsPerScan: itemsPerScan)], count: 0, lots: [])
         productsById[product.id] = product
         for (location, date, count) in counts {
@@ -56,10 +57,12 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     }
 
     @discardableResult
-    func addParent(_ name: String, asksForExpiry: Bool = false) -> ParentSummary {
+    func addParent(
+        _ name: String, minimum: Minimum? = nil, asksForExpiry: Bool = false, asksForWeight: Bool = false
+    ) -> ParentSummary {
         let parent = ParentSummary(
-            id: UUID(), name: name, count: 0, minimum: nil, isLow: false, defaultLocationId: pantry.id,
-            asksForExpiry: asksForExpiry, locationIds: [], nextExpiry: nil, packages: [])
+            id: UUID(), name: name, count: 0, minimum: minimum, isLow: false, defaultLocationId: pantry.id,
+            asksForExpiry: asksForExpiry, asksForWeight: asksForWeight, locationIds: [], nextExpiry: nil, packages: [])
         parentsById[parent.id] = parent
         return parent
     }
@@ -74,6 +77,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
             code: code, status: status, itemsPerScan: 1, product: nil, info: info,
             suggestedParent: suggested.map { ParentRef(id: $0.id, name: $0.name) })
     }
+
+    func ask(forWeightOf parent: UUID) { parentsById[parent]?.asksForWeight = true }
 
     /// To another parent product, as from its page.
     func move(_ product: Product, to parent: ParentSummary) {
@@ -152,8 +157,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
             }
             let parent = ParentSummary(
                 id: request.id, name: request.name, count: 0, minimum: request.minimum, isLow: false,
-                defaultLocationId: request.defaultLocationId, asksForExpiry: request.asksForExpiry, locationIds: [],
-                nextExpiry: nil, packages: [])
+                defaultLocationId: request.defaultLocationId, asksForExpiry: request.asksForExpiry,
+                asksForWeight: request.asksForWeight, locationIds: [], nextExpiry: nil, packages: [])
             parentsById[parent.id] = parent
             return parent
         }
@@ -233,7 +238,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
             inboxItems.removeAll { $0.id == id }
             return try record(.add(
                 id: request.eventId, productId: request.productId, locationId: request.locationId,
-                expiresOn: request.expiresOn, count: item.scans * barcode.itemsPerScan))
+                expiresOn: request.expiresOn, weight: request.weight, count: item.scans * barcode.itemsPerScan))
         }
     }
 
@@ -252,20 +257,22 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         let index: Int
         let delta: Int
         switch event {
-        case let .add(_, productId, locationId, expiresOn, count):
+        case let .add(_, productId, locationId, expiresOn, weight, count):
             if let known = lots.firstIndex(where: {
                 $0.productId == productId && $0.locationId == locationId && $0.expiresOn == expiresOn
+                    && $0.weight == weight
             }) {
                 index = known
             } else {
-                lots.append(Lot(id: UUID(), productId: productId, locationId: locationId, expiresOn: expiresOn, count: 0))
+                lots.append(Lot(
+                    id: UUID(), productId: productId, locationId: locationId, expiresOn: expiresOn, weight: weight, count: 0))
                 index = lots.count - 1
             }
             delta = count
         case let .use(_, lotId, count), let .discard(_, lotId, count):
             index = lots.firstIndex { $0.id == lotId }!
             delta = -count
-        case .move, .setExpiry:
+        case .move, .setExpiry, .setWeight:
             throw rejected("not_implemented")
         case let .correct(_, lotId, difference):
             index = lots.firstIndex { $0.id == lotId }!

@@ -246,6 +246,73 @@ import Testing
         #expect(api.count(of: try product()) == 3)
     }
 
+    // MARK: Weights and pieces
+
+    @Test func weightDependsOnParentAndSize() async throws {
+        let (model, entry) = try await opened()
+        await model.choose(api.addParent("Cherries", asksForWeight: true), for: entry)
+        entry.weight.text = "500"
+        #expect(!entry.asksForWeight, "It has a size")
+        #expect(entry.itemWeight == nil)
+        entry.details.size = ""
+        #expect(entry.asksForWeight)
+        #expect(entry.itemWeight == 500)
+
+        model.chooseNewParent(for: entry, named: "Plums")
+        #expect(!entry.asksForWeight)
+        entry.newParent.asksForWeight = true
+        #expect(entry.asksForWeight)
+    }
+
+    @Test func weightOfAnExistingProduct() async throws {
+        let bag = api.addProduct("Bag", code: "1", parent: "Cherries", asksForWeight: true)
+        let box = api.addProduct("Box", code: "2", parent: "Cherries", size: Size(value: 400, unit: .gram))
+        let (model, entry) = try await opened()
+        await model.choose(try #require(api.parentsById[bag.parent.id]), for: entry)
+        entry.attachTo = entry.siblings.first { $0.id == box.id }
+        #expect(!entry.asksForWeight)
+        entry.attachTo = entry.siblings.first { $0.id == bag.id }
+        #expect(entry.asksForWeight, "The size in the form is not of this product")
+    }
+
+    @Test func weightIsSentForEveryItem() async throws {
+        let (model, entry) = try await opened(scans: [1, 2])
+        await model.choose(api.addParent("Cherries", asksForWeight: true), for: entry)
+        entry.details.size = ""
+        entry.weight.text = "much"
+        #expect(entry.problem != nil)
+        #expect(await model.save(entry) == false)
+        #expect(api.productRequests.isEmpty)
+        entry.weight = WeightDraft(480)
+        entry.scans = 4
+        #expect(await model.save(entry))
+        #expect(api.resolveRequests.map(\.weight) == [480, 480])
+        #expect(api.stockLots(of: try product()).map(\.weight) == [480], "Also the one more than was scanned")
+        #expect(api.count(of: try product()) == 4)
+    }
+
+    @Test func weightCountsTowardsTheMinimum() async throws {
+        let (model, entry) = try await opened()
+        let kilogram = Minimum(value: 1000, unit: .gram)
+        await model.choose(api.addParent("Cherries", minimum: kilogram, asksForWeight: true), for: entry)
+        #expect(entry.uncountedMinimum == kilogram)
+        entry.details.size = ""
+        #expect(entry.uncountedMinimum == kilogram)
+        entry.weight.text = "500"
+        #expect(entry.uncountedMinimum == nil)
+    }
+
+    @Test func piecesAreWhole() async throws {
+        let (model, entry) = try await opened()
+        await model.choose(api.addParent("Eggs"), for: entry)
+        entry.details.unit = .pieces
+        entry.details.size = "2,5"
+        #expect(entry.problem.map { String(localized: $0) } == String(localized: .sortProblemPieces))
+        entry.details.size = "6"
+        #expect(await model.save(entry))
+        #expect(api.productRequests[0].edits.size == Size(value: 6, unit: .pieces))
+    }
+
     @Test func byHand() async throws {
         let model = SortingModel(api: api, byHand: 2, locations: [api.pantry])
         await model.load()
