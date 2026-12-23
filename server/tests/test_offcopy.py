@@ -358,8 +358,14 @@ def test_unit(quantity: str, unit: str | None) -> None:
 
 
 def test_lookup_does_not_ask_the_api(
-    db: Connection, settings: Settings, http: httpx2.Client, monkeypatch: pytest.MonkeyPatch
+    db: Connection,
+    settings: Settings,
+    upstream: Upstream,
+    http: httpx2.Client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    named = {"code": NUTELLA, "last_modified_t": 1000, "product_name": "Nutella"}
+    upstream.changes.append([named])
     asked: list[str] = []
 
     def answer(request: httpx2.Request) -> httpx2.Response:
@@ -376,6 +382,44 @@ def test_lookup_does_not_ask_the_api(
     assert result.info and result.info.name == "Nutella"
     assert look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).status == LookupStatus.NOT_FOUND
     assert asked == [NUTELLA, UNKNOWN]
+
+
+@pytest.mark.parametrize("original", ["Mandelspekulatius", ""])
+def test_original_name_comes_from_the_api(
+    db: Connection,
+    settings: Settings,
+    http: httpx2.Client,
+    monkeypatch: pytest.MonkeyPatch,
+    original: str,
+) -> None:
+    """The export only has the English one."""
+    answers = [
+        httpx2.Response(503),
+        httpx2.Response(
+            200, json={"status": 1, "product": {"code": NUTELLA, "product_name": original}}
+        ),
+    ]
+    clock = [0.0]
+    api = openfoodfacts.Client(
+        httpx2.MockTransport(lambda request: answers.pop(0)), clock=lambda: clock[0]
+    )
+    monkeypatch.setattr(openfoodfacts, "client", api)
+    run_update(settings, http)
+
+    def name() -> str | None:
+        result = look_up(db, HOUSEHOLD_ID, settings, NUTELLA)
+        return result.info.name if result.info else None
+
+    # The English one has to do while there is no answer.
+    assert name() == "Nutella"
+    clock[0] += 60
+    expected = original or None
+    assert name() == expected
+    # Asked only once. The next update of the copy does not undo it.
+    assert name() == expected
+    assert not answers
+    refresh_records(db, settings)
+    assert name() == (original or "Nutella")
 
 
 def test_records_in_use_are_refreshed(

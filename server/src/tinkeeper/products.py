@@ -349,14 +349,23 @@ def _update_record(db: Connection, household_id: UUID, settings: Settings, code:
     if (record is None or record.payload is None) and (copied := _copied(db, settings, code)):
         _store_copied(db, {code: copied})
         record = _record(db, code)
-    if record is None or now() - record.fetched_at >= (
-        NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME
+    if (
+        record is None
+        or now() - record.fetched_at
+        >= (NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME)
+        or _lacks_original_name(record.payload)
     ):
         try:
             _ask(db, household_id, code)
         except openfoodfacts.Unavailable:
             return record is not None and record.payload is not None
     return True
+
+
+def _lacks_original_name(payload: dict[str, Any] | None) -> bool:
+    """Most records of the copy only have an English name, or what someone wrote in its place,
+    such as "Do not add English". Only answers of the API contain the code."""
+    return payload is not None and not payload.get("product_name") and "code" not in payload
 
 
 def _record(db: Connection, code: str) -> Row[Any] | None:

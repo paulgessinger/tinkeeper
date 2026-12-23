@@ -87,6 +87,7 @@ struct SortEntryView: View {
                 Text(entry.details.name.trimmed.isEmpty ? (isFound ? "No name" : "New product") : entry.details.name)
                     .font(.wide(.title2))
                     .foregroundStyle(Theme.ink)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
                 if !brandAndSize.isEmpty { Text(brandAndSize).foregroundStyle(Theme.ink) }
                 if let code = entry.code {
                     Text(ScanText.barcode(code)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
@@ -429,6 +430,7 @@ struct SortEntryView: View {
                 Task { if await model.save(entry) { onFinished() } }
             } label: {
                 Text(saveTitle)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     .opacity(entry.isSaving ? 0 : 1)
                     .overlay { if entry.isSaving { ProgressView().tint(Theme.onTint) } }
             }
