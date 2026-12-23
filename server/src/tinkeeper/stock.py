@@ -17,6 +17,7 @@ from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
     AddRequest,
     CorrectRequest,
+    Dated,
     Event,
     EventRequest,
     EventResult,
@@ -41,6 +42,7 @@ from tinkeeper.models import (
     ParentSummary,
     ParentUpdate,
     Product,
+    SetExpiryRequest,
     Stock,
     TakeRequest,
     UndoRequest,
@@ -388,8 +390,8 @@ def record_event(
                 )
             case TakeRequest():
                 _change_lot(db, household_id, user, request, content, -request.count)
-            case MoveRequest():
-                _move(db, household_id, user, request, content)
+            case MoveRequest() | SetExpiryRequest():
+                _transfer(db, household_id, user, request, content)
             case CorrectRequest():
                 if request.delta == 0:
                     raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The count is unchanged")
@@ -530,24 +532,33 @@ def _put(
     return db.execute(select(lots.c.id).where(this_lot)).scalar_one()
 
 
-def _move(
-    db: Connection, household_id: UUID, user: User, request: MoveRequest, content: dict[str, Any]
+def _transfer(
+    db: Connection,
+    household_id: UUID,
+    user: User,
+    request: MoveRequest | SetExpiryRequest,
+    content: dict[str, Any],
 ) -> None:
+    """From one lot into the one with the other location or date."""
     lot = db.execute(select(lots).where(one(lots, household_id, request.lot_id))).one_or_none()
     if lot is None:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
-    _check_location(db, household_id, request.location_id)
-    if lot.location_id == request.location_id:
-        raise TinkeeperError(ErrorCode.INVALID_REQUEST, "It is there already")
+    location_id, expires_on = lot.location_id, lot.expires_on
+    if isinstance(request, MoveRequest):
+        location_id = request.location_id
+        _check_location(db, household_id, location_id)
+        if lot.location_id == location_id:
+            raise TinkeeperError(ErrorCode.INVALID_REQUEST, "It is there already")
+    else:
+        expires_on = request.expires_on
+        if lot.expires_on == expires_on:
+            raise TinkeeperError(ErrorCode.INVALID_REQUEST, "It has this date already")
     if not _change_count(db, household_id, lot.id, -request.count):
         raise TinkeeperError(ErrorCode.NOT_ENOUGH_STOCK, "There are not that many left")
-    target = _put(
-        db, household_id, lot.product_id, request.location_id, lot.expires_on, request.count
-    )
+    target = _put(db, household_id, lot.product_id, location_id, expires_on, request.count)
     changes = {lot.id: -request.count, target: request.count}
-    _store_event(
-        db, household_id, user, request.id, EventType.MOVE, lot.product_id, content, changes
-    )
+    kind = EventType(request.type)
+    _store_event(db, household_id, user, request.id, kind, lot.product_id, content, changes)
 
 
 def _change_lot(
@@ -657,7 +668,7 @@ def find_events(
     db: Connection, household_id: UUID, condition: ColumnElement[bool] | None, limit: int
 ) -> list[Event]:
     """Newest first."""
-    undo = events.alias("undo")
+    undo, undone = events.alias("undo"), events.alias("undone")
     delta = (
         select(func.coalesce(func.sum(event_changes.c.delta), 0))
         .where(
@@ -675,11 +686,16 @@ def find_events(
             events.c.undoes,
             users.c.name.label("user_name"),
             undo.c.id.label("undone_by"),
+            func.coalesce(undone.c.type, events.c.type).label("kind"),
             delta.label("delta"),
         )
         .join_from(events, users)
         .outerjoin(
             undo, (undo.c.household_id == events.c.household_id) & (undo.c.undoes == events.c.id)
+        )
+        .outerjoin(
+            undone,
+            (undone.c.household_id == events.c.household_id) & (undone.c.id == events.c.undoes),
         )
         .where(in_household(events, household_id))
         .order_by(events.c.seq.desc())
@@ -692,19 +708,38 @@ def find_events(
         product.id: product
         for product in get_products(db, household_id, list({row.product_id for row in rows}))
     }
-    # Of the changes of a move, the positive one says where the items are now.
-    moved_of = {
-        row.event_id: Moved(count=row.delta, location=row.name)
+    # Two lots change if items get another location or date. The positive change says what they
+    # have now.
+    kind_of = {
+        row.id: row.kind for row in rows if row.kind in (EventType.MOVE, EventType.SET_EXPIRY)
+    }
+    now_of = {
+        row.event_id: row
         for row in db.execute(
-            select(event_changes.c.event_id, event_changes.c.delta, locations.c.name)
+            select(
+                event_changes.c.event_id,
+                event_changes.c.delta,
+                locations.c.name,
+                lots.c.expires_on,
+            )
             .join_from(event_changes, lots)
             .join(locations)
             .where(
                 in_household(event_changes, household_id),
-                event_changes.c.event_id.in_([row.id for row in rows if row.delta == 0]),
+                event_changes.c.event_id.in_(kind_of),
                 event_changes.c.delta > 0,
             )
         )
+    }
+    moved_of = {
+        event_id: Moved(count=lot.delta, location=lot.name)
+        for event_id, lot in now_of.items()
+        if kind_of[event_id] == EventType.MOVE
+    }
+    dated_of = {
+        event_id: Dated(count=lot.delta, expires_on=lot.expires_on)
+        for event_id, lot in now_of.items()
+        if kind_of[event_id] == EventType.SET_EXPIRY
     }
     return [
         Event(
@@ -715,6 +750,7 @@ def find_events(
             parent=product_of[row.product_id].parent,
             delta=row.delta,
             moved=moved_of.get(row.id),
+            dated=dated_of.get(row.id),
             user_name=row.user_name,
             created_at=row.created_at,
             undoes=row.undoes,

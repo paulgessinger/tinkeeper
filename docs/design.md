@@ -52,7 +52,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - **Parent product**: what something is, such as "Canned tomatoes". It holds the minimum count, the default location and whether to ask for an expiry date. It never has a barcode or stock of its own; its total is the sum of its child products.
 - **Child product**: one specific thing you can buy, such as "Mutti Peeled tomatoes 400 g". It has a brand, name, size, photo and one or more barcodes. "Product" on its own means a child product.
 - **Lot**: a number of identical items. Product, count, location, optional expiry date.
-- **Event**: a change to stock (add, use, discard, move, correct), with who and when.
+- **Event**: a change to stock (add, use, discard, move, new expiry date, correct), with who and when.
 
 Parent and child products are separate tables, unlike in Grocy, where both are rows in one table and a parent can also hold stock itself.
 
@@ -173,6 +173,8 @@ The user takes a photo. The phone suggests the brand, name and parent product. S
 
 Shop-internal barcodes (such as weighed produce) are not globally unique and can contain a price or weight. The app says so and offers to add the item by hand. They are never looked up or remembered.
 
+Barcodes of eight digits starting with 2 are treated like all others, although they are meant for use within one shop: Lidl, Aldi, Penny and other chains print them on their own brands, and Open Food Facts knows about 70,000 of them. Two chains can use the same one for different products.
+
 ## Stock (proposed)
 
 - The scanner has three modes, always visible and switched with one tap:
@@ -181,11 +183,11 @@ Shop-internal barcodes (such as weighed produce) are not globally unique and can
   - **Take out**: for cooking. Every scan is taken out without asking for the direction.
 - The mode stays until it is changed or the scanner is closed. It then goes back to Ask, so that a forgotten mode does not cause wrong entries later.
 - Taking out asks which item it is, in every mode, with a list by expiry date and location and the earliest date at the top. If there is only one, or all are identical, there is nothing to choose.
-- Items are moved to another location from the menu next to them on the parent product's page.
+- Items are moved to another location, or get another expiry date, from the menu next to them on the parent product's page.
 - Items can also be taken out without scanning, from the parent product's page. It asks which one in the same way, across all its products.
 - Swiping a row to the left offers Take out and Discard, on the home screen and for each lot on the parent product's page. Both are for one item, and ask which one if there is a choice. Swiping far takes it out. On the home screen, swiping to the right opens the form for putting one in.
 - Items under "Use soon" stand side by side, so holding one opens a menu with the same choices.
-- In the scan list, swiping takes back what the row did: it discards what was put in, and puts back what was taken out. In the inbox it discards the product, after asking, because that cannot be undone.
+- In the scan list, swiping takes back what the row did: it discards what was put in, and puts back what was taken out. Counting down to 0 does the same. The row then leaves the list, and Undo brings it back. In the inbox it discards the product, after asking, because that cannot be undone.
 - New and existing products are edited with the same fields in the same order, and so are parent products. The package shape is chosen from the drawings, not from a list of names.
 - Scanning out something that is not in stock changes nothing and says so.
 - Every change can be undone. Undo adds a reversing event and keeps the history.
@@ -197,6 +199,7 @@ Rules for lots and events:
 - Sending an event again returns the event first stored, with the current counts. The same id with different content is an error.
 - An event can be undone once. An undo cannot itself be undone. Undoing the "add" of an item sorted out from the inbox puts it back there. Undoing an "add" is refused if some of those items are already gone.
 - A move is one event that takes items from one lot and puts them into the lot of the same product and date at the other location. It can be some or all of them, and does not change any total. Undoing it is refused if some of the moved items are already gone.
+- Changing the expiry date works like a move, into the lot with the other date at the same location. A date can also be added or removed.
 - Changing the location or date of an item just scanned is an undo followed by a new "add".
 
 ### Expiry dates while scanning
@@ -205,7 +208,7 @@ Decided: the order is barcode, date, next barcode, with no tap in between. The d
 
 - The date goes to the last scan, whether the product is known or not, and whether or not its parent product asks for dates. If that line counts several items, all of them get it. The same product with another date becomes a line of its own.
 - It is set without asking, shown over the camera for a moment, and can be undone. Only the first date after a barcode counts, so that nothing else on the package can replace it.
-- Because a wrong date is worse than none, it is only used if two readings in a row agree and it is at most ten years ahead. Dates that have passed are ignored, as they are usually production dates; those have to be typed. If several dates are visible, one has to be marked, for example with "MHD" or "best before".
+- Because a wrong date is worse than none, it is only used if two readings in a row agree and it is at most ten years ahead. A date that has passed is offered in a button over the camera and only used when tapped, as it can also be the production date. If several dates are visible, one has to be marked, for example with "MHD" or "best before".
 - "03/2027" means the last day of March. A date without a year, such as "05.01.", is used if it is at most 180 days ahead.
 - In Ask mode the date can be read before choosing Put in. Taking out does not use dates.
 - **Typing**: tapping the date of an item opens a number field, where `120327`, `12032027`, `0327` and `032027` all work, above a calendar.
@@ -306,7 +309,7 @@ Still proposed: rules that have to give the same result everywhere (picking a dr
 ### In progress
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, the menu under "Use soon" and the shared fields for editing are also only in the iPhone app so far.
 
 ### Requested
 

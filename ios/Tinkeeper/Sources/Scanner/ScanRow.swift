@@ -168,6 +168,8 @@ final class ScanRow: Identifiable {
         switch phase {
         case .lookingUp, .asking: direction != .takeOut && readDate == nil
         case .counting: direction == .putIn && target.count > 0 && expiresOn == nil
+        // For the form.
+        case .shopInternal: mode != .takeOut && readDate == nil
         default: false
         }
     }

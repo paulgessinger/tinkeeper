@@ -3,7 +3,7 @@
 import re
 import runpy
 from collections.abc import Generator
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -11,7 +11,7 @@ import pytest
 from conftest import TODAY
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, delete, insert, update
+from sqlalchemy import Connection, delete, insert, select, update
 
 from tinkeeper import presentation, schema
 from tinkeeper.clock import now
@@ -29,13 +29,16 @@ from tinkeeper.models import (
     ParentCreate,
     ParentSummary,
     ParentUpdate,
+    SetExpiryRequest,
     Size,
     SizeUnit,
     TakeRequest,
     UndoRequest,
     User,
 )
+from tinkeeper.presentation import full_date
 from tinkeeper.routes.web import ICON_TYPES, ICONS
+from tinkeeper.schema import lots
 from tinkeeper.stock import create_parent, record_event, update_parent
 
 SAME_SITE = {"Origin": "http://testserver"}
@@ -303,6 +306,23 @@ def test_moves_say_where_things_went(browser: TestClient, db: Connection) -> Non
     assert "Moved 2 Rauch Apple juice to Freezer" in text(browser.get("/history").text)
     change(db, UndoRequest(type="undo", id=uuid4(), event_id=move.id))
     assert "Moved 2 Rauch Apple juice back to Cellar" in text(browser.get("/history").text)
+
+
+def test_new_dates_in_the_history(browser: TestClient, db: Connection) -> None:
+    lot_id = demo_id("lot 3 0")
+    before = db.execute(select(lots.c.expires_on).where(lots.c.id == lot_id)).scalar_one()
+    db.rollback()
+    new = SetExpiryRequest(
+        type="set_expiry", id=uuid4(), lot_id=lot_id, expires_on=date(2030, 5, 1), count=2
+    )
+    change(db, new)
+    page = text(browser.get("/history").text)
+    assert "Set the date of 2 Rauch Apple juice to 1 May 2030" in page
+    change(db, UndoRequest(type="undo", id=uuid4(), event_id=new.id))
+    page = text(browser.get("/history").text)
+    assert f"Set the date of 2 Rauch Apple juice back to {full_date(before)}" in page
+    change(db, SetExpiryRequest(type="set_expiry", id=uuid4(), lot_id=lot_id, count=1))
+    assert "Removed the date of 1 Rauch Apple juice" in text(browser.get("/history").text)
 
 
 def test_history(browser: TestClient, db: Connection) -> None:

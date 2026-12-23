@@ -316,13 +316,15 @@ events = Table(
     _refers_to("products", "product_id"),
     _refers_to("users", "user_id"),
     _refers_to("events", "undoes"),
-    CheckConstraint("type IN ('add', 'use', 'discard', 'move', 'correct', 'undo')", name="type"),
+    CheckConstraint(
+        "type IN ('add', 'use', 'discard', 'move', 'set_expiry', 'correct', 'undo')", name="type"
+    ),
     CheckConstraint("(type = 'undo') = (undoes IS NOT NULL)", name="undo"),
     Index("ix_events_household", "household_id", "seq"),
     Index("ix_events_product", "household_id", "product_id", "seq"),
 )
 
-# A lot's count is always the sum of its changes. A move has two of them.
+# A lot's count is always the sum of its changes. A move and a new date have two of them.
 event_changes = Table(
     "event_changes",
     metadata,

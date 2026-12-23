@@ -336,6 +336,14 @@ class MoveRequest(Request):
     count: Count
 
 
+class SetExpiryRequest(Request):
+    type: Literal["set_expiry"]
+    id: UUID
+    lot_id: UUID
+    expires_on: ExpiryDate | None = Field(default=None, description="Without it, they have no date")
+    count: Count
+
+
 class CorrectRequest(Request):
     """Counted differently than expected. ``delta`` is the difference, never the new count."""
 
@@ -352,7 +360,7 @@ class UndoRequest(Request):
 
 
 type EventRequest = Annotated[
-    AddRequest | TakeRequest | MoveRequest | CorrectRequest | UndoRequest,
+    AddRequest | TakeRequest | MoveRequest | SetExpiryRequest | CorrectRequest | UndoRequest,
     Field(discriminator="type"),
 ]
 
@@ -362,6 +370,7 @@ class EventType(StrEnum):
     USE = "use"
     DISCARD = "discard"
     MOVE = "move"
+    SET_EXPIRY = "set_expiry"
     CORRECT = "correct"
     UNDO = "undo"
 
@@ -369,6 +378,11 @@ class EventType(StrEnum):
 class Moved(Response):
     count: int
     location: str = Field(description="Name of the place they are in now")
+
+
+class Dated(Response):
+    count: int
+    expires_on: date | None = Field(description="The date they have now")
 
 
 class Event(Response):
@@ -379,6 +393,7 @@ class Event(Response):
     parent: ParentRef
     delta: int = Field(description="Change of the product's count, negative when taken out")
     moved: Moved | None = Field(description="Only for a move and for undoing one")
+    dated: Dated | None = Field(description="Only for a new expiry date and for undoing one")
     user_name: str
     created_at: AwareDatetime
     undoes: UUID | None = Field(description="The event this one reverses")

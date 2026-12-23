@@ -177,13 +177,14 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
     case use(id: UUID, lotId: UUID, count: Int)
     case discard(id: UUID, lotId: UUID, count: Int)
     case move(id: UUID, lotId: UUID, locationId: UUID, count: Int)
+    case setExpiry(id: UUID, lotId: UUID, expiresOn: LocalDate?, count: Int)
     case correct(id: UUID, lotId: UUID, delta: Int)
     case undo(id: UUID, eventId: UUID)
 
     var id: UUID {
         switch self {
         case let .add(id, _, _, _, _), let .use(id, _, _), let .discard(id, _, _),
-             let .move(id, _, _, _), let .correct(id, _, _), let .undo(id, _): id
+             let .move(id, _, _, _), let .setExpiry(id, _, _, _), let .correct(id, _, _), let .undo(id, _): id
         }
     }
 
@@ -211,6 +212,11 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
             try container.encode(lotId, forKey: .lotId)
             try container.encode(locationId, forKey: .locationId)
             try container.encode(count, forKey: .count)
+        case let .setExpiry(_, lotId, expiresOn, count):
+            try container.encode("set_expiry", forKey: .type)
+            try container.encode(lotId, forKey: .lotId)
+            try container.encode(expiresOn, forKey: .expiresOn)
+            try container.encode(count, forKey: .count)
         case let .correct(_, lotId, delta):
             try container.encode("correct", forKey: .type)
             try container.encode(lotId, forKey: .lotId)
@@ -223,12 +229,18 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
 }
 
 nonisolated struct StockEvent: Codable, Hashable, Identifiable {
-    enum Kind: String, Codable { case add, use, discard, move, correct, undo }
+    enum Kind: String, Codable { case add, use, discard, move, setExpiry = "set_expiry", correct, undo }
 
     struct Moved: Codable, Hashable {
         let count: Int
         /// Name of the place they are in now.
         let location: String
+    }
+
+    struct Dated: Codable, Hashable {
+        let count: Int
+        /// The date they have now.
+        let expiresOn: LocalDate?
     }
 
     let id: UUID
@@ -239,6 +251,8 @@ nonisolated struct StockEvent: Codable, Hashable, Identifiable {
     let delta: Int
     /// Only for a move and for undoing one.
     var moved: Moved?
+    /// Only for a new expiry date and for undoing one.
+    var dated: Dated?
     let userName: String
     let createdAt: Date
     let undoes: UUID?

@@ -252,6 +252,9 @@ struct SortEntryView: View {
         }
     }
 
+    /// Taking away the last one. Not possible while several dates need all of them.
+    private var canDiscard: Bool { entry.code != nil && entry.minimumScans == 1 }
+
     private var expiryText: String? {
         entry.hasSeveralDates ? "As scanned" : entry.expiresOn.map(ScanText.date)
     }
@@ -262,8 +265,10 @@ struct SortEntryView: View {
         return VStack(alignment: .leading, spacing: 18) {
             layout {
                 column("Count") {
-                    CountStepper(count: entry.scans, minimum: entry.minimumScans) {
-                        entry.scans = max(entry.minimumScans, entry.scans + $0)
+                    CountStepper(
+                        count: entry.scans, minimum: canDiscard ? 0 : entry.minimumScans, lastIcon: canDiscard ? "trash" : nil
+                    ) {
+                        if canDiscard, entry.scans + $0 < 1 { asksToDiscard = true } else { entry.scans += $0 }
                     }
                         .padding(.vertical, 3)
                 }

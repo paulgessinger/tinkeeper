@@ -215,6 +215,10 @@ sealed interface EventRequest {
     data class Move(override val id: Id, val lotId: Id, val locationId: Id, val count: Int) : EventRequest
 
     @Serializable
+    @SerialName("set_expiry")
+    data class SetExpiry(override val id: Id, val lotId: Id, val expiresOn: Day?, val count: Int) : EventRequest
+
+    @Serializable
     @SerialName("correct")
     data class Correct(override val id: Id, val lotId: Id, val delta: Int) : EventRequest
 
@@ -233,6 +237,8 @@ data class StockEvent(
     val delta: Int,
     /** Only for a move and for undoing one. */
     val moved: Moved? = null,
+    /** Only for a new expiry date and for undoing one. */
+    val dated: Dated? = null,
     val userName: String,
     val createdAt: Moment,
     val undoes: Id? = null,
@@ -244,6 +250,7 @@ data class StockEvent(
         @SerialName("use") USE,
         @SerialName("discard") DISCARD,
         @SerialName("move") MOVE,
+        @SerialName("set_expiry") SET_EXPIRY,
         @SerialName("correct") CORRECT,
         @SerialName("undo") UNDO,
     }
@@ -251,6 +258,10 @@ data class StockEvent(
     /** [location] is the name of the place they are in now. */
     @Serializable
     data class Moved(val count: Int, val location: String)
+
+    /** [expiresOn] is the date they have now. */
+    @Serializable
+    data class Dated(val count: Int, val expiresOn: Day? = null)
 
     val isUndone: Boolean get() = undoneBy != null
     val canBeUndone: Boolean get() = type != Type.UNDO && !isUndone

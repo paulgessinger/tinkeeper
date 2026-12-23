@@ -39,7 +39,7 @@ enum ScanText {
         return "\(title(of: row)), \(row.target.count) \(done)\(total)"
     }
 
-    static func date(_ date: LocalDate) -> String {
+    nonisolated static func date(_ date: LocalDate) -> String {
         date.date.formatted(.dateTime.day().month(.abbreviated).year())
     }
 

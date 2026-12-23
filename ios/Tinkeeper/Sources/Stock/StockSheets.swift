@@ -181,6 +181,46 @@ struct MoveSheet: View {
     }
 }
 
+/// Gives items another expiry date, or none. All of them, unless told otherwise.
+struct LotExpirySheet: View {
+    let lot: Lot
+    let name: String
+
+    @State private var id = UUID()
+    @State private var count: Int
+    @State private var hasDate = true
+    @State private var date: LocalDate?
+
+    init(lot: Lot, name: String) {
+        self.lot = lot
+        self.name = name
+        _count = State(initialValue: lot.count)
+        _date = State(initialValue: lot.expiresOn)
+    }
+
+    private var request: EventRequest? {
+        let new = hasDate ? date : nil
+        guard new != lot.expiresOn, !hasDate || date != nil else { return nil }
+        return .setExpiry(id: id, lotId: lot.id, expiresOn: new, count: count)
+    }
+
+    var body: some View {
+        ChangeSheet(title: "Expiry date", saveTitle: "Save", request: request) {
+            if lot.count > 1 {
+                Section("\(name), \(lot.count) here") {
+                    CountField(title: "Count", count: $count, range: 1...lot.count)
+                }
+            }
+            Section {
+                if lot.expiresOn != nil { Toggle("Expiry date", isOn: $hasDate.animation()) }
+                if hasDate { ExpiryEntry(date: $date).padding(.vertical, 4) }
+            } header: {
+                if lot.count == 1 { Text(name) }
+            }
+        }
+    }
+}
+
 struct ParentEditor: View {
     let api: any TinkeeperAPI
     let id: UUID

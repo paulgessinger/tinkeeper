@@ -28,9 +28,11 @@ final class Camera {
     }
 
     /// Reads printed dates until cancelled, while ``readsDates`` is set.
-    func dates(_ read: (LocalDate) -> Void) async {
+    func dates(_ read: (_ date: LocalDate, _ hasPassed: Bool) -> Void) async {
         for await lines in capture.texts where state == .running && readsDates {
-            if let date = vote.add(PrintedDate.find(in: lines, today: LocalDate(.now))) { read(date) }
+            let today = LocalDate(.now)
+            let found = PrintedDate.find(in: lines, today: today) ?? PrintedDate.findPassed(in: lines, today: today)
+            if let date = vote.add(found) { read(date, date < today) }
         }
     }
 

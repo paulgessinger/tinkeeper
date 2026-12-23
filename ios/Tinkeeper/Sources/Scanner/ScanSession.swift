@@ -34,6 +34,8 @@ final class ScanSession {
     private var parents: [UUID: ParentSummary] = [:]
     /// Where the last scan went, until a date was read or refused for it.
     private var datedNext: ScanRow?
+    /// Read for the last scan. Only set if the user says so, as it may be the day it was made.
+    private var passedDate: LocalDate?
     /// What ``undoLast()`` goes back to.
     private var changes: [(row: ScanRow, before: ScanRow.Target)] = []
     @ObservationIgnored private var queue: [ScanRow] = []
@@ -51,6 +53,8 @@ final class ScanSession {
     var rowChoosingLot: ScanRow? { rows.last { $0.phase == .choosingLot } }
     /// The last scan, if a date the camera sees now belongs to it.
     var awaitsDate: Bool { datedNext?.canGetDate == true }
+    /// To be offered for the last scan.
+    var offeredDate: LocalDate? { awaitsDate ? passedDate : nil }
     var canUndo: Bool { changes.contains(where: isUndoable) }
 
     /// Unknown products of this session that wait in the inbox.
@@ -78,13 +82,20 @@ final class ScanSession {
         let row = ScanRow(code: code, mode: mode)
         rows.insert(row, at: 0)
         datedNext = row
+        passedDate = nil
         enqueue(row)
     }
 
     /// The camera has read an expiry date. It belongs to the last scan, and only the first one counts,
     /// so that nothing else printed on the package can replace it.
-    func dateRead(_ date: LocalDate) {
+    func dateRead(_ date: LocalDate, hasPassed: Bool = false) {
         guard let row = datedNext, row.canGetDate else { return }
+        guard !hasPassed else {
+            guard passedDate != date else { return }
+            passedDate = date
+            announce("Expired \(ScanText.date(date)). Use this date?")
+            return
+        }
         datedNext = nil
         if row.phase == .counting {
             setExpiry(of: row, to: date)
@@ -93,6 +104,10 @@ final class ScanSession {
         }
         let text = ScanText.date(date)
         report(.counted, text, speech: "Expires \(text)")
+    }
+
+    func useOfferedDate() {
+        if let offeredDate { dateRead(offeredDate) }
     }
 
     func choose(_ direction: ScanRow.Direction, for row: ScanRow) {
@@ -126,6 +141,7 @@ final class ScanSession {
         let count = max(0, row.target.count + difference)
         guard row.phase == .counting, count != row.target.count else { return }
         change(row) { $0.count = count }
+        row.leavesWhenEmpty = count == 0
         enqueue(row)
     }
 
@@ -165,6 +181,8 @@ final class ScanSession {
             guard isUndoable(change) else { continue }
             retarget(change.row, to: change.before)
             change.row.leavesWhenEmpty = change.before.count == 0
+            // Taking away its last item has removed it.
+            if !rows.contains(where: { $0 === change.row }) { rows.insert(change.row, at: 0) }
             announce("Undone, \(ScanText.title(of: change.row))")
             enqueue(change.row)
             return
@@ -177,6 +195,7 @@ final class ScanSession {
     }
 
     /// Takes back all that the row did, and then the row itself. It stays if the server does not answer.
+    /// ``undoLast()`` brings it back.
     func discard(_ row: ScanRow) {
         guard row.phase == .counting else { return remove(row) }
         guard row.target.count > 0 || !row.isUpToDate else { return forget(row) }
@@ -365,7 +384,8 @@ final class ScanSession {
             }
         }
         if row.leavesWhenEmpty, row.target.count == 0 {
-            forget(row)
+            // Its changes stay, so that they can still be undone.
+            rows.removeAll { $0 === row }
         } else if row.notice == nil {
             announce(ScanText.outcome(of: row))
         }
@@ -459,7 +479,7 @@ final class ScanSession {
     }
 
     private func isUndoable(_ change: (row: ScanRow, before: ScanRow.Target)) -> Bool {
-        change.row.phase == .counting && change.row.target != change.before && rows.contains { $0 === change.row }
+        change.row.phase == .counting && change.row.target != change.before
     }
 
     private func replace(_ row: ScanRow, with other: ScanRow) {

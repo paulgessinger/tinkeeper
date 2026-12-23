@@ -13,6 +13,8 @@ import Testing
         // Good until the end of the month.
         ("03/27", "2027-03-31"), ("02.2028", "2028-02-29"), ("02 2027", "2027-02-28"), ("Best before SEPT 2028", "2028-09-30"),
         ("EXP 03.27", "2027-03-31"),
+        // Followed by the line and the time, on a bag from Lidl.
+        ("21 01 27 2 10:43", "2027-01-21"), ("21 01 27 210:43", "2027-01-21"), ("06 04 27 14:05", "2027-04-06"),
         // Without a year.
         ("05.01.", "2027-01-05"), ("zu verbrauchen bis 05.01", "2027-01-05"), ("MHD: 24.12.", "2026-12-24"),
     ])
@@ -21,13 +23,23 @@ import Testing
     }
 
     @Test(arguments: [
-        "400 g", "1.99 €", "3.12", "0800 12 03 27 5", "4 000000 002741", "12:30", "Margarine 30", "Fett 10.11 g", "50/50",
+        "400 g", "1.99 €", "3.12", "0800 12 03 27 5", "12 03 27 5", "12 03 27 210", "12 03 27 210:435", "4 000000 002741", "12:30", "Margarine 30", "Fett 10.11 g", "50/50",
         "31.02.2027", "192.168.12.10", "12.03.2099", "03.27",
         // Passed, so more likely the day it was made.
         "12.03.2026", "11/26", "20.12.",
     ])
     func ignores(text: String) {
         #expect(PrintedDate.find(in: [text], today: today) == nil)
+    }
+
+    @Test func passed() {
+        func find(_ lines: String...) -> String? { PrintedDate.findPassed(in: lines, today: today)?.description }
+        #expect(find("suma de preferință", "21 11 26 210:43", "OSI1263071") == "2026-11-21")
+        #expect(find("12.03.26", "MHD 18.04.26") == "2026-04-18")
+        #expect(find("12.03.26", "18.04.26") == nil)
+        #expect(find("12.03.26", "18.04.27") == nil)
+        #expect(find("18.04.27") == nil)
+        #expect(find("12.03.14") == nil)
     }
 
     @Test func severalDates() {

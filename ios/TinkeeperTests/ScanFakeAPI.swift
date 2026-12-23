@@ -260,7 +260,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         case let .use(_, lotId, count), let .discard(_, lotId, count):
             index = lots.firstIndex { $0.id == lotId }!
             delta = -count
-        case .move:
+        case .move, .setExpiry:
             throw rejected("not_implemented")
         case let .correct(_, lotId, difference):
             index = lots.firstIndex { $0.id == lotId }!

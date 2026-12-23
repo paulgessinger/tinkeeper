@@ -38,6 +38,11 @@ import Testing
             EventRequest.move(
                 id: id(move["id"]), lotId: id(move["lot_id"]), locationId: id(move["location_id"]), count: 2),
             encodesAs: "request-move")
+        let expiry = try fields("request-set-expiry")
+        try expect(
+            EventRequest.setExpiry(
+                id: id(expiry["id"]), lotId: id(expiry["lot_id"]), expiresOn: LocalDate("2027-12-01"), count: 2),
+            encodesAs: "request-set-expiry")
         try expect(
             EventRequest.undo(id: id(undo["id"]), eventId: id(undo["event_id"])), encodesAs: "request-undo")
     }

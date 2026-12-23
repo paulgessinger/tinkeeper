@@ -21,6 +21,7 @@ import tinkeeper
 from tinkeeper.schema import ALL_HOUSEHOLDS
 
 SOURCE = str(Path(tinkeeper.__file__).parent)
+MIGRATIONS = str(Path(SOURCE) / "migrations")
 TESTS = str(Path(__file__).parent)
 
 
@@ -113,12 +114,12 @@ def _is_household(side: Any) -> bool:
 
 
 def _is_from_the_server() -> bool:
-    """Tests may look at everything."""
+    """Tests may look at everything, and migrations have to."""
     frame = sys._getframe(1)  # pyright: ignore[reportPrivateUsage]
     while frame is not None:
         name = frame.f_code.co_filename
         if name != __file__ and name.startswith((SOURCE, TESTS)):
-            return name.startswith(SOURCE)
+            return name.startswith(SOURCE) and not name.startswith(MIGRATIONS)
         frame = frame.f_back
     return False
 

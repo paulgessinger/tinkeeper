@@ -4,15 +4,25 @@ import Foundation
 ///
 /// A wrong date is worse than none, as it is set without asking. So a date has to lie ahead, which also
 /// leaves out production dates, and if there are several, one of them has to be marked as the expiry date.
+/// One that has passed is only offered.
 nonisolated enum PrintedDate {
     /// `lines` from top to bottom, as the text recognition delivers them.
     static func find(in lines: [String], today: LocalDate) -> LocalDate? {
+        only(in: lines, today: today) { $0 >= today && $0.year <= today.year + 10 }
+    }
+
+    /// Nil if there is also a date that lies ahead.
+    static func findPassed(in lines: [String], today: LocalDate) -> LocalDate? {
+        only(in: lines, today: today) { _ in true }.flatMap { $0 < today ? $0 : nil }
+    }
+
+    private static func only(in lines: [String], today: LocalDate, where isPossible: (LocalDate) -> Bool) -> LocalDate? {
         var marked: Set<LocalDate> = [], unmarked: Set<LocalDate> = []
         var follows = false
         for line in lines.map(tidied) {
             let isMarked = matches(marks, line) != nil
             for date in dates(in: line, isMarked: isMarked || follows, today: today)
-            where date >= today && date.year <= today.year + 10 {
+            where isPossible(date) {
                 if isMarked || follows { marked.insert(date) } else { unmarked.insert(date) }
             }
             // "Mindestens haltbar bis:" often stands above the date.
@@ -55,8 +65,10 @@ nonisolated enum PrintedDate {
 
     private static let yearFirst = regex(start + #"(20\d\d)\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{1,2})"# + end)
     private static let dayFirst = regex(start + #"(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?"# + year + end)
-    /// Only with nothing around it, since phone and batch numbers look alike.
-    private static let spaced = regex(#"(?<!\d)(?<!\d\s)(\d\d)\s(\d\d)\s"# + year + #"(?!\d)(?!\s\d)"#)
+    /// Only with nothing around it, since phone and batch numbers look alike. A time may follow, also after
+    /// the number of the production line, which is often read as part of it: "21 11 26 210:43".
+    private static let spaced = regex(
+        #"(?<!\d)(?<!\d\s)(\d\d)\s(\d\d)\s"# + year + #"(?!\d)(?!\s(?!\d?\s?\d\d?:\d\d(?!\d))\d)"#)
     private static let dayAndName = regex(start + #"(\d{1,2})[\s./-]*("# + names + #")[\s./-]*"# + year + end)
     private static let monthName = regex(#"(?<![A-Z])("# + names + #")[\s./-]*"# + year + end)
     private static let monthAndYear = regex(start + #"(\d{1,2})"# + gap + #"(20\d\d)"# + end)

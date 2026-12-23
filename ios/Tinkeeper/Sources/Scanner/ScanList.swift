@@ -195,7 +195,8 @@ private struct ScanRowView: View {
         case .counting:
             CountStepper(
                 count: row.target.count, label: "Count of \(ScanText.title(of: row))", canAdd: row.canAddMore,
-                canTakeAway: row.canTakeAway, fill: isOpen ? Theme.background : Theme.fill
+                canTakeAway: row.canTakeAway, fill: isOpen ? Theme.background : Theme.fill,
+                lastIcon: row.direction == .takeOut ? "arrow.uturn.backward" : "trash"
             ) { session.changeCount(of: row, by: $0) }
         case .lookingUp, .choosingLot:
             EmptyView()
@@ -228,7 +229,8 @@ private struct ScanRowView: View {
             return parts.joined(separator: ", ")
         case .choosingLot: return "Which one?"
         case .notInStock: return "Not in stock, nothing was changed"
-        case .shopInternal: return "This barcode only works in the shop"
+        case .shopInternal:
+            return ["This barcode only works in the shop", row.readDate.map(ScanText.date)].compactMap(\.self).joined(separator: ", ")
         case let .sorted(parent): return parent.isEmpty ? "Removed" : "Added to \(parent)"
         case .counting: break
         }

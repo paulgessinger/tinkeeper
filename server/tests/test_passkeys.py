@@ -765,7 +765,8 @@ def test_passkey_names_are_cleaned(ada: Person, db: Connection) -> None:
     options = options_in(ada.get("/account"))
     data = {"name": "x\x1b[2K\r\n iPhone", "passkey": Authenticator().create(options)}
     ada.post("/account/passkeys", **data)
-    assert passkeys.list_passkeys(db, ada.id)[-1].name == "x[2K iPhone"
+    # Both can be from the same second.
+    assert "x[2K iPhone" in {passkey.name for passkey in passkeys.list_passkeys(db, ada.id)}
 
 
 def test_challenge_for_a_new_passkey_works_once(ada: Person) -> None:

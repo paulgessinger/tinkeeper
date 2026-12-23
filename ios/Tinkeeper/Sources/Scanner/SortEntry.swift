@@ -66,11 +66,12 @@ final class SortEntry: Identifiable {
     }
 
     /// Something without a usable barcode.
-    init(byHand scans: Int) {
+    init(byHand scans: Int, expiresOn: LocalDate? = nil) {
         id = UUID().uuidString
         code = nil
         items = []
         self.scans = scans
+        self.expiresOn = expiresOn
         isPrepared = true
     }
 

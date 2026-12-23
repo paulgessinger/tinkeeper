@@ -50,6 +50,7 @@ class ContractTest {
         assertTrue(roundTrip<EventRequest>("request-add") is EventRequest.Add)
         assertTrue(roundTrip<EventRequest>("request-use") is EventRequest.Use)
         assertTrue(roundTrip<EventRequest>("request-move") is EventRequest.Move)
+        assertTrue(roundTrip<EventRequest>("request-set-expiry") is EventRequest.SetExpiry)
         assertTrue(roundTrip<EventRequest>("request-correct") is EventRequest.Correct)
         assertTrue(roundTrip<EventRequest>("request-undo") is EventRequest.Undo)
     }

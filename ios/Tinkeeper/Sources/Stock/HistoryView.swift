@@ -218,6 +218,7 @@ private extension StockEvent.Kind {
         case .use: "minus"
         case .discard: "trash"
         case .move: "arrow.right"
+        case .setExpiry: "calendar"
         case .correct: "number"
         case .undo: "arrow.uturn.backward"
         }

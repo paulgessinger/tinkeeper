@@ -314,11 +314,41 @@ import Testing
         session.changeCount(of: row, by: -1)
         session.changeCount(of: row, by: -1)
         await session.idle()
-        #expect(row.target.count == 0)
         #expect(api.count(of: tin) == 0)
-        #expect(session.rows.count == 1)
-        session.changeCount(of: row, by: 1)
+        #expect(session.rows.isEmpty)
+    }
+
+    @Test func undoBringsARemovedRowBack() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        await scan("9")
+        for row in session.rows { session.changeCount(of: row, by: -1) }
         await session.idle()
+        #expect(session.rows.isEmpty)
+        #expect(session.itemCount == 0)
+        #expect(api.inboxItems.isEmpty)
+        session.undoLast()
+        session.undoLast()
+        await session.idle()
+        #expect(session.rows.count == 2)
+        #expect(api.count(of: tin) == 1)
+        #expect(api.inboxItems.count == 1)
+        session.undoLast()
+        session.undoLast()
+        await session.idle()
+        #expect(session.rows.isEmpty)
+        #expect(api.count(of: tin) == 0)
+        #expect(api.inboxItems.isEmpty)
+        #expect(!session.canUndo)
+    }
+
+    @Test func plusBeforeTheAnswerKeepsTheRow() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        session.changeCount(of: session.rows[0], by: -1)
+        session.changeCount(of: session.rows[0], by: 1)
+        await session.idle()
+        #expect(session.rows.count == 1)
         #expect(api.count(of: tin) == 1)
     }
 
@@ -446,6 +476,34 @@ import Testing
         #expect(api.count(of: tin) == 2)
     }
 
+    @Test func passedDateIsOnlyOffered() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        session.dateRead(date, hasPassed: true)
+        await session.idle()
+        #expect(session.offeredDate == date)
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [nil])
+        session.useOfferedDate()
+        await session.idle()
+        #expect(session.offeredDate == nil)
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [date])
+    }
+
+    @Test func passedDateMakesWayForAnother() async {
+        let tin = api.addProduct("Tin", code: "1")
+        await scan("1", mode: .putIn)
+        session.dateRead(date, hasPassed: true)
+        session.dateRead(otherDate)
+        await session.idle()
+        #expect(session.offeredDate == nil)
+        #expect(api.stockLots(of: tin).map(\.expiresOn) == [otherDate])
+        session.scanned("1")
+        session.dateRead(date, hasPassed: true)
+        session.scanned("1")
+        #expect(session.offeredDate == nil)
+        await session.idle()
+    }
+
     @Test func dateBeforeTheAnswerArrives() async {
         let tin = api.addProduct("Tin", code: "1", asksForExpiry: true)
         session.mode = .putIn
@@ -543,7 +601,12 @@ import Testing
         #expect(session.rows.isEmpty)
         #expect(api.count(of: tin) == 0)
         #expect(api.inboxItems.isEmpty)
-        #expect(!session.canUndo)
+        session.undoLast()
+        session.undoLast()
+        await session.idle()
+        #expect(session.rows.count == 2)
+        #expect(api.count(of: tin) == 2)
+        #expect(api.inboxItems.count == 1)
     }
 
     @Test func discardingPutsBackWhatWasTaken() async {

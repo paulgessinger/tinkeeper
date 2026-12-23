@@ -679,6 +679,9 @@
                     "$ref": "#/components/schemas/MoveRequest"
                   },
                   {
+                    "$ref": "#/components/schemas/SetExpiryRequest"
+                  },
+                  {
                     "$ref": "#/components/schemas/CorrectRequest"
                   },
                   {
@@ -692,6 +695,7 @@
                     "use": "#/components/schemas/TakeRequest",
                     "discard": "#/components/schemas/TakeRequest",
                     "move": "#/components/schemas/MoveRequest",
+                    "set_expiry": "#/components/schemas/SetExpiryRequest",
                     "correct": "#/components/schemas/CorrectRequest",
                     "undo": "#/components/schemas/UndoRequest"
                   }
@@ -1123,6 +1127,33 @@
         "maximum": 10000.0,
         "minimum": 1.0
       },
+      "Dated": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires On",
+            "description": "The date they have now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "expires_on"
+        ],
+        "title": "Dated"
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -1211,6 +1242,17 @@
             ],
             "description": "Only for a move and for undoing one"
           },
+          "dated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dated"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a new expiry date and for undoing one"
+          },
           "user_name": {
             "type": "string",
             "title": "User Name"
@@ -1256,6 +1298,7 @@
           "parent",
           "delta",
           "moved",
+          "dated",
           "user_name",
           "created_at",
           "undoes",
@@ -1301,6 +1344,7 @@
           "use",
           "discard",
           "move",
+          "set_expiry",
           "correct",
           "undo"
         ],
@@ -2314,6 +2358,48 @@
           "user"
         ],
         "title": "Session"
+      },
+      "SetExpiryRequest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "set_expiry",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "lot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lot Id"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpiryDate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Without it, they have no date"
+          },
+          "count": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "lot_id",
+          "count"
+        ],
+        "title": "SetExpiryRequest"
       },
       "Size": {
         "properties": {

@@ -17,7 +17,11 @@ def normalise(code: str) -> str:
 
 
 def is_shop_internal(code: str) -> bool:
-    """Whether a normalised code is from a range that shops use for themselves."""
+    """Whether a normalised code is from a range that shops use for themselves.
+
+    Eight digits starting with 2 are such a range too, but Lidl, Aldi, Penny and others print them
+    on their own brands, always the same for a product. They have no room for a price or weight.
+    """
     if len(code) == 8:
-        return code[0] in "02"
+        return code[0] == "0"
     return len(code) == 13 and (code[0] == "2" or code[:2] in ("02", "04"))

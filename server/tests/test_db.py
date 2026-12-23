@@ -6,13 +6,13 @@ from uuid import uuid4
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Connection, create_engine, insert, inspect, select, text
+from sqlalchemy import Connection, create_engine, func, insert, inspect, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from tinkeeper import demo
 from tinkeeper.config import Settings
 from tinkeeper.db import migrate, open_database, transaction
-from tinkeeper.schema import lots, metadata, users
+from tinkeeper.schema import events, lots, metadata, users
 
 
 def test_migrations_match_the_schema(db: Connection) -> None:
@@ -51,6 +51,29 @@ def test_refuses_the_database_of_another_version(tmp_path: Path) -> None:
     raw.close()
     with pytest.raises(RuntimeError, match="another version"):
         migrate(path)
+
+
+def test_upgrades_a_database_with_stock(db: Connection, settings: Settings) -> None:
+    """From the first version, which knew fewer types of events."""
+    path = settings.database_path
+    before = db.execute(select(func.count()).select_from(events)).scalar_one()
+    db.rollback()
+    with sqlite3.connect(path) as raw:
+        raw.execute("PRAGMA writable_schema = ON")
+        raw.execute(
+            "UPDATE sqlite_schema SET sql = replace(sql, ?, '') WHERE name = 'events'",
+            ("'set_expiry', ",),
+        )
+        raw.execute("UPDATE alembic_version SET version_num = 'households_0001'")
+    raw.close()
+    db.invalidate()
+    db.rollback()
+    migrate(path)
+    assert db.execute(select(func.count()).select_from(events)).scalar_one() == before > 0
+    assert db.execute(text("PRAGMA foreign_key_check")).all() == []
+    db.rollback()
+    test_migrations_have_the_same_checks(db)
+    test_migrations_match_the_schema(db)
 
 
 def test_backs_up_before_migrating(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

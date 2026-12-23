@@ -8,11 +8,13 @@ struct CountStepper: View {
     var canAdd = true
     var canTakeAway = true
     var fill = Theme.fill
+    /// Instead of the minus for the last one, if taking that away does more.
+    var lastIcon: String?
     let change: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            button("minus", difference: -1).disabled(!canTakeAway || count <= minimum)
+            button(count == 1 ? lastIcon ?? "minus" : "minus", difference: -1).disabled(!canTakeAway || count <= minimum)
             Text(count, format: .number)
                 .font(.callout.weight(.semibold).monospacedDigit())
                 .contentTransition(.numericText(value: Double(count)))
@@ -38,6 +40,7 @@ struct CountStepper: View {
         Button { change(difference) } label: {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: 38, height: 38)
                 .padding(.vertical, 3)
                 .padding(.horizontal, 3)
@@ -101,40 +104,22 @@ struct ExpirySheet: View {
     let title: String
     let choose: (LocalDate?) -> Void
     private let hadDate: Bool
-    @State private var date: Date
-    @State private var text = ""
-    @FocusState private var isTyping: Bool
+    @State private var date: LocalDate?
     @Environment(\.dismiss) private var dismiss
 
     init(title: String, date: LocalDate?, choose: @escaping (LocalDate?) -> Void) {
         self.title = title
         self.choose = choose
         hadDate = date != nil
-        _date = State(initialValue: date?.date ?? .now)
+        _date = State(initialValue: date ?? LocalDate(.now))
     }
-
-    private var typed: LocalDate? { PrintedDate.typed(text, today: LocalDate(.now)) }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
                     Text(title).font(.headline).multilineTextAlignment(.center)
-                    TextField("Type it, such as 120327 or 0327", text: $text)
-                        .keyboardType(.numberPad)
-                        .font(.title3.weight(.semibold).monospacedDigit())
-                        .multilineTextAlignment(.center)
-                        .focused($isTyping)
-                        .frame(minHeight: 48)
-                        .background(Theme.fill, in: .capsule)
-                        .accessibilityLabel("Expiry date as digits")
-                    if !text.isEmpty {
-                        Text(typed.map(ScanText.date) ?? "Day, month and year, or month and year")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(typed == nil ? Theme.secondary : Theme.ink)
-                    }
-                    DatePicker("Expiry date", selection: $date, displayedComponents: .date)
-                        .datePickerStyle(.graphical)
+                    ExpiryEntry(date: $date, startsTyping: true)
                     Button(hadDate ? "Remove date" : "No date") {
                         choose(nil)
                         dismiss()
@@ -151,16 +136,12 @@ struct ExpirySheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Set date", systemImage: "checkmark") {
-                        choose(LocalDate(date))
+                        choose(date)
                         dismiss()
                     }
-                    .disabled(!text.isEmpty && typed == nil)
+                    .disabled(date == nil)
                 }
             }
-            .onChange(of: text) { if let typed { date = typed.date } }
-            // Another choice in the calendar replaces what was typed.
-            .onChange(of: date) { if typed != LocalDate(date) { text = "" } }
-            .onAppear { isTyping = true }
         }
         .presentationDetents([.fraction(0.75), .large])
         .presentationBackground(Theme.background)

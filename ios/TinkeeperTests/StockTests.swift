@@ -231,6 +231,19 @@ private func event(
         #expect(moved(.undo) == "Moved 2 Jam back to Cellar")
     }
 
+    @Test func newDates() throws {
+        let day = try #require(LocalDate("2030-05-01"))
+        func dated(_ type: StockEvent.Kind, _ date: LocalDate?) -> String {
+            var event = event(type, delta: 0)
+            event.dated = StockEvent.Dated(count: 2, expiresOn: date)
+            return StockText.sentence(for: event)
+        }
+        #expect(dated(.setExpiry, day) == "Set the date of 2 Jam to \(ScanText.date(day))")
+        #expect(dated(.undo, day) == "Set the date of 2 Jam back to \(ScanText.date(day))")
+        #expect(dated(.setExpiry, nil) == "Removed the date of 2 Jam")
+        #expect(dated(.undo, nil) == "Removed the date of 2 Jam again")
+    }
+
     @Test func sentences() {
         #expect(StockText.sentence(for: event(.use, delta: -1)) == "Used 1 Jam")
         #expect(StockText.sentence(for: event(.add, delta: 3)) == "Put in 3 Jam")

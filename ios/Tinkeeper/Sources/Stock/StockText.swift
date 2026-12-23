@@ -74,11 +74,20 @@ nonisolated enum StockText {
         case .use: "Used \(count) \(name)"
         case .discard: "Discarded \(count) \(name)"
         case .move: event.moved.map { "Moved \($0.count) \(name) to \($0.location)" } ?? "Moved \(name)"
+        case .setExpiry: event.dated.map { sentence(for: $0, name: name) } ?? "Changed the date of \(name)"
         case .correct: "Corrected \(name) by \(signed(event.delta))"
         case .undo where event.delta == 0:
-            event.moved.map { "Moved \($0.count) \(name) back to \($0.location)" } ?? "Undid a change to \(name)"
+            event.moved.map { "Moved \($0.count) \(name) back to \($0.location)" }
+                ?? event.dated.map { sentence(for: $0, name: name, isUndo: true) } ?? "Undid a change to \(name)"
         case .undo: "Undid a change: \(signed(event.delta)) \(name)"
         }
+    }
+
+    private static func sentence(for dated: StockEvent.Dated, name: String, isUndo: Bool = false) -> String {
+        guard let date = dated.expiresOn else {
+            return "Removed the date of \(dated.count) \(name)" + (isUndo ? " again" : "")
+        }
+        return "Set the date of \(dated.count) \(name) \(isUndo ? "back to" : "to") \(ScanText.date(date))"
     }
 
     private static func signed(_ delta: Int) -> String {

@@ -186,6 +186,7 @@ private val StockEvent.Type.icon: Int
         StockEvent.Type.USE -> R.drawable.ic_remove
         StockEvent.Type.DISCARD -> R.drawable.ic_delete
         StockEvent.Type.MOVE -> R.drawable.ic_arrow_forward
+        StockEvent.Type.SET_EXPIRY -> R.drawable.ic_calendar_month
         StockEvent.Type.CORRECT -> R.drawable.ic_tag
         StockEvent.Type.UNDO -> R.drawable.ic_undo
     }

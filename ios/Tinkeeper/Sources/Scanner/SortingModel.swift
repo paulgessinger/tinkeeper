@@ -29,11 +29,11 @@ final class SortingModel {
     }
 
     /// One thing without a usable barcode.
-    init(api: any TinkeeperAPI, byHand scans: Int, locations: [Location]) {
+    init(api: any TinkeeperAPI, byHand scans: Int, expiresOn: LocalDate? = nil, locations: [Location]) {
         self.api = api
         scanned = []
         self.locations = locations
-        entries = [SortEntry(byHand: scans)]
+        entries = [SortEntry(byHand: scans, expiresOn: expiresOn)]
     }
 
     var waiting: [SortEntry] { entries.filter { $0.state == .waiting || $0.state == .skipped } }

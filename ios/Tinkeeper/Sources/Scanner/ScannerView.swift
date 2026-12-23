@@ -53,7 +53,7 @@ struct ScannerView: View {
         .background(Theme.background)
         .task { await session.start() }
         .task { await camera.codes(session.scanned) }
-        .task { await camera.dates(session.dateRead) }
+        .task { await camera.dates { session.dateRead($0, hasPassed: $1) } }
         .onChange(of: session.scanCount) { camera.forgetDate() }
         .onChange(of: session.awaitsDate) { _, new in camera.readsDates = new }
         .task(id: runsCamera) { await camera.run(runsCamera) }
@@ -135,6 +135,8 @@ struct ScannerView: View {
         isTyping || camera.state == .missing || camera.state == .denied
     }
 
+    private var showsHint: Bool { session.awaitsDate || session.rows.isEmpty && session.mode != .takeOut }
+
     @ViewBuilder private var middle: some View {
         switch camera.state {
         case .denied:
@@ -153,18 +155,25 @@ struct ScannerView: View {
                 .frame(width: 170, height: 112)
                 .accessibilityHidden(true)
                 .overlay(alignment: .top) {
-                    Text("Now the expiry date, or the next barcode")
-                        .font(.subheadline.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(Color(hex: 0x1E2421).opacity(0.6), in: .capsule)
-                        .frame(width: 350)
-                        .fixedSize()
-                        .alignmentGuide(.top) { $0[.bottom] + 12 }
-                        .opacity(session.awaitsDate ? 1 : 0)
-                        .accessibilityHidden(!session.awaitsDate)
+                    Group {
+                        if let date = session.offeredDate {
+                            Button("Expired \(ScanText.date(date)). Use this date") { session.useOfferedDate() }
+                                .buttonStyle(PillStyle(kind: .attention, height: 44))
+                        } else {
+                            Text(session.rows.isEmpty ? "The barcode, then the expiry date" : "Now the expiry date, or the next barcode")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .background(Color(hex: 0x1E2421).opacity(0.6), in: .capsule)
+                                .opacity(showsHint ? 1 : 0)
+                                .accessibilityHidden(!showsHint)
+                        }
+                    }
+                    .multilineTextAlignment(.center)
+                    .frame(width: 350)
+                    .fixedSize()
+                    .alignmentGuide(.top) { $0[.bottom] + 12 }
                 }
                 .opacity(isTyping ? 0 : 1)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: isTyping)
@@ -268,7 +277,7 @@ struct ScannerView: View {
 
     private func openSorting(_ row: ScanRow) {
         let model = row.phase == .shopInternal
-            ? SortingModel(api: api, byHand: row.scans, locations: session.locations)
+            ? SortingModel(api: api, byHand: row.scans, expiresOn: row.readDate, locations: session.locations)
             : SortingModel(api: api, scanned: session.waitingItems.filter { $0.code == row.code }, locations: session.locations)
         sorting = Sorting(model: model, row: row)
     }

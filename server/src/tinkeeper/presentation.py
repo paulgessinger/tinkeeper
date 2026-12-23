@@ -10,6 +10,7 @@ from uuid import UUID
 
 from tinkeeper.clock import local, today
 from tinkeeper.models import (
+    Dated,
     Event,
     EventType,
     Minimum,
@@ -136,12 +137,23 @@ def describe(event: Event) -> tuple[str, str]:
             return (
                 (f"Moved {event.moved.count}", _to(event.moved)) if event.moved else ("Moved", "")
             )
+        case EventType.SET_EXPIRY:
+            return _dated(event.dated) if event.dated else ("Changed the date of", "")
         case EventType.CORRECT:
             return "Corrected", f"by {'+' if event.delta > 0 else '−'}{count}"
         case EventType.UNDO:
             if event.moved:
                 return f"Moved {event.moved.count}", f"back {_to(event.moved)}"
+            if event.dated:
+                return _dated(event.dated, again=True)
             return f"Undid a change: {count}", "back in" if event.delta > 0 else "out again"
+
+
+def _dated(dated: Dated, again: bool = False) -> tuple[str, str]:
+    if dated.expires_on is None:
+        return f"Removed the date of {dated.count}", "again" if again else ""
+    to = "back to" if again else "to"
+    return f"Set the date of {dated.count}", f"{to} {full_date(dated.expires_on)}"
 
 
 def _to(moved: Moved) -> str:

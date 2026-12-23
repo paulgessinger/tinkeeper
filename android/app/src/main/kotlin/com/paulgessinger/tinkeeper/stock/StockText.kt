@@ -81,19 +81,29 @@ object StockText {
         val count = abs(event.delta)
         val name = event.productName
         val moved = event.moved
+        val dated = event.dated
         return when (event.type) {
             StockEvent.Type.ADD -> "Put in $count $name"
             StockEvent.Type.USE -> "Used $count $name"
             StockEvent.Type.DISCARD -> "Discarded $count $name"
             StockEvent.Type.MOVE ->
                 if (moved != null) "Moved ${moved.count} $name to ${moved.location}" else "Moved $name"
+            StockEvent.Type.SET_EXPIRY ->
+                if (dated != null) sentence(dated, name) else "Changed the date of $name"
             StockEvent.Type.CORRECT -> "Corrected $name by ${signed(event.delta)}"
             StockEvent.Type.UNDO -> when {
                 event.delta != 0 -> "Undid a change: ${signed(event.delta)} $name"
                 moved != null -> "Moved ${moved.count} $name back to ${moved.location}"
+                dated != null -> sentence(dated, name, isUndo = true)
                 else -> "Undid a change to $name"
             }
         }
+    }
+
+    private fun sentence(dated: StockEvent.Dated, name: String, isUndo: Boolean = false): String {
+        val date = dated.expiresOn ?: return "Removed the date of ${dated.count} $name" + if (isUndo) " again" else ""
+        val to = if (isUndo) "back to" else "to"
+        return "Set the date of ${dated.count} $name $to ${date.text(DateStyle.DAY)}"
     }
 
     private fun signed(delta: Int): String = if (delta < 0) "−${-delta}" else "+$delta"

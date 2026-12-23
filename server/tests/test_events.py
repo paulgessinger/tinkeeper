@@ -66,6 +66,16 @@ def move(lot_id: UUID, location_id: UUID, count: int) -> dict[str, Any]:
     }
 
 
+def date(lot_id: UUID, expires_on: str | None, count: int) -> dict[str, Any]:
+    return {
+        "type": "set_expiry",
+        "id": str(uuid4()),
+        "lot_id": str(lot_id),
+        "expires_on": expires_on,
+        "count": count,
+    }
+
+
 def correct(lot_id: UUID, delta: int) -> dict[str, Any]:
     return {"type": "correct", "id": str(uuid4()), "lot_id": str(lot_id), "delta": delta}
 
@@ -273,6 +283,47 @@ def test_moves_that_are_refused(client: TestClient, db: Connection) -> None:
     fail(client, move(JUICE_LOT, CELLAR, 1), "invalid_request")
     fail(client, move(JUICE_LOT, uuid4(), 1), "not_found")
     fail(client, move(uuid4(), FREEZER, 1), "not_found")
+    assert count_of(db, JUICE_LOT) == 6
+
+
+def test_another_expiry_date(client: TestClient, db: Connection) -> None:
+    before = send(client, take(JUICE_LOT))["lots"][0]["expires_on"]
+    request = date(JUICE_LOT, "2030-05-01", 2)
+    result = send(client, request)
+    event = result["event"]
+    assert (event["type"], event["delta"], event["moved"]) == ("set_expiry", 0, None)
+    assert event["dated"] == {"count": 2, "expires_on": "2030-05-01"}
+    assert {lot["expires_on"]: lot["count"] for lot in result["lots"]} == {
+        before: 3,
+        "2030-05-01": 2,
+    }
+    assert {lot["location_id"] for lot in result["lots"]} == {str(CELLAR)}
+    assert result["parent"]["count"] == 5
+    assert send(client, request)["replayed"] is True
+    assert count_of(db, JUICE_LOT) == 3
+
+    # More with the same date joins the lot that is there.
+    again = send(client, date(JUICE_LOT, "2030-05-01", 1))
+    assert {lot["id"] for lot in again["lots"]} == {lot["id"] for lot in result["lots"]}
+    back = send(client, undo(event))["event"]
+    assert (back["type"], back["dated"]) == ("undo", {"count": 2, "expires_on": before})
+    assert count_of(db, JUICE_LOT) == 4
+
+
+def test_removing_the_expiry_date(client: TestClient) -> None:
+    request = date(JUICE_LOT, None, 6)
+    del request["expires_on"]
+    result = send(client, request)
+    assert result["event"]["dated"] == {"count": 6, "expires_on": None}
+    undated = next(UUID(lot["id"]) for lot in result["lots"] if lot["expires_on"] is None)
+    fail(client, date(undated, None, 1), "invalid_request")
+    dated = send(client, date(undated, "2031-01-01", 6))
+    assert dated["event"]["dated"] == {"count": 6, "expires_on": "2031-01-01"}
+
+
+def test_expiry_dates_that_are_refused(client: TestClient, db: Connection) -> None:
+    fail(client, date(JUICE_LOT, "2030-05-01", 7), "not_enough_stock")
+    fail(client, date(uuid4(), "2030-05-01", 1), "not_found")
     assert count_of(db, JUICE_LOT) == 6
 
 

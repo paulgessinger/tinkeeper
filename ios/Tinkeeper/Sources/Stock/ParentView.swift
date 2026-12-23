@@ -15,6 +15,7 @@ struct ParentView: View {
         case add(ParentDetail, Product?)
         case correct(Lot, String)
         case move(Lot, String)
+        case expiry(Lot, String)
         case merge(ParentSummary)
 
         var id: String {
@@ -24,6 +25,7 @@ struct ParentView: View {
             case .add: "add"
             case let .correct(lot, _): "correct \(lot.id)"
             case let .move(lot, _): "move \(lot.id)"
+            case let .expiry(lot, _): "expiry \(lot.id)"
             case .merge: "merge"
             }
         }
@@ -96,6 +98,7 @@ struct ParentView: View {
             case let .add(detail, product): AddStockSheet(detail: detail, locations: locations, product: product)
             case let .correct(lot, name): CorrectCountSheet(lot: lot, name: name)
             case let .move(lot, name): MoveSheet(lot: lot, name: name, locations: locations)
+            case let .expiry(lot, name): LotExpirySheet(lot: lot, name: name)
             case let .merge(parent): MergeSheet(api: api, parent: parent) { merged = $0 }
             }
         }
@@ -296,6 +299,7 @@ struct ParentView: View {
                     onUse: { use(choice.lot) },
                     onDiscard: { changes.perform(.discard(id: UUID(), lotId: choice.lot.id, count: $0)) },
                     onMove: { editor = .move(choice.lot, StockText.name(of: product)) },
+                    onExpiry: { editor = .expiry(choice.lot, StockText.name(of: product)) },
                     onCorrect: { editor = .correct(choice.lot, StockText.name(of: product)) })
                     .padding(.leading, textSize.isAccessibilitySize ? 0 : 42)
                     .background(Theme.background)
@@ -384,6 +388,7 @@ private struct LotRow: View {
     let onUse: () -> Void
     let onDiscard: (Int) -> Void
     let onMove: () -> Void
+    let onExpiry: () -> Void
     let onCorrect: () -> Void
 
     @Environment(StockChanges.self) private var changes
@@ -395,6 +400,7 @@ private struct LotRow: View {
             HStack(spacing: 8) {
                 Menu {
                     Button("Move…", systemImage: "arrow.right", action: onMove)
+                    Button(lot.expiresOn == nil ? "Add expiry date…" : "Change expiry date…", systemImage: "calendar", action: onExpiry)
                     Button("Discard one", systemImage: "trash") { onDiscard(1) }
                     if lot.count > 1 {
                         Button("Discard all \(lot.count)", systemImage: "trash") { onDiscard(lot.count) }
@@ -406,7 +412,7 @@ private struct LotRow: View {
                 .buttonStyle(.plain)
                 .allowsHitTesting(!changes.isSending)
                 .accessibilityLabel(label)
-                .accessibilityHint("Moves, discards or corrects the count")
+                .accessibilityHint("Moves, discards, or corrects the date or the count")
                 Button(action: onUse) {
                     Text("Use")
                         .font(.subheadline.weight(.semibold))
