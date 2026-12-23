@@ -344,20 +344,20 @@ The web interface, including the page for signing in, stays English. A translati
 
 ### German terms
 
-Short and plain like the English texts, and "du". ß is used, as in Germany.
+Short and plain like the English texts, and "du". ß is used, as in Germany. Terms marked as decided were chosen by the owner, as were the names of the package shapes.
 
 | English | German | Note |
 |---|---|---|
-| Parent product | Oberprodukt | Not a usual word, but short, and the app explains it. Alternatives: "Übergeordnetes Produkt" as in Grocy, "Produktgruppe" (but it is never called a group in English), "Sorte" |
+| Parent product | Produkttyp | "Neuer Produkttyp". Decided |
 | (Child) product | Produkt | |
 | Part of … | Gehört zu … | |
 | Item | Artikel | "Stück" as the unit of a minimum |
-| Stock | Vorrat | Not "Bestand", which sounds like a warehouse |
+| Stock | Vorrat | Not "Bestand", which sounds like a warehouse. Decided |
 | At home | Zu Hause | |
 | Put in | Einräumen | |
-| Take out, use | Entnehmen | One word for both |
-| Discard (stock) | Wegwerfen | |
-| Discard (a scan) | Verwerfen | Nothing is thrown away here |
+| Take out, use | Entnehmen | One word for both. Decided |
+| Discard (stock) | Wegwerfen | Decided |
+| Discard (a scan) | Verwerfen | Nothing is thrown away here. Decided |
 | Move | Verschieben | |
 | Correct | Korrigieren | |
 | Location | Ort | |

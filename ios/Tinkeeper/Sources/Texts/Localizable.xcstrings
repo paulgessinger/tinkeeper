@@ -1714,7 +1714,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es gibt kein anderes Oberprodukt"
+            "value" : "Es gibt keinen anderen Produkttyp"
           }
         },
         "en" : {
@@ -1942,7 +1942,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oberprodukt"
+            "value" : "Produkttyp"
           }
         },
         "en" : {
@@ -1960,7 +1960,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oberprodukt bearbeiten"
+            "value" : "Produkttyp bearbeiten"
           }
         },
         "en" : {
@@ -1978,7 +1978,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erklärt, was ein Oberprodukt ist"
+            "value" : "Erklärt, was ein Produkttyp ist"
           }
         },
         "en" : {
@@ -2031,7 +2031,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mindestmenge, üblicher Ort und ob nach dem Ablaufdatum gefragt wird, stellst du beim Oberprodukt ein. Barcodes gehören zu seinen Produkten."
+            "value" : "Mindestmenge, üblicher Ort und ob nach dem Ablaufdatum gefragt wird, stellst du beim Produkttyp ein. Barcodes gehören zu seinen Produkten."
           }
         },
         "en" : {
@@ -2048,7 +2048,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Was ist ein Oberprodukt?"
+            "value" : "Was ist ein Produkttyp?"
           }
         },
         "en" : {
@@ -2295,7 +2295,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Name des Oberprodukts"
+            "value" : "Name des Produkttyps"
           }
         },
         "en" : {
@@ -2365,7 +2365,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oberprodukt von „%1$(product)@“"
+            "value" : "Produkttyp von „%1$(product)@“"
           }
         },
         "en" : {
@@ -2385,13 +2385,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Oberprodukt von %1$(count)lld Produkt"
+                  "value" : "Produkttyp von %1$(count)lld Produkt"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Oberprodukt von %1$(count)lld Produkten"
+                  "value" : "Produkttyp von %1$(count)lld Produkten"
                 }
               }
             }
@@ -2442,7 +2442,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oberprodukt"
+            "value" : "Produkttyp"
           }
         },
         "en" : {
@@ -2599,7 +2599,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wählt ein anderes Oberprodukt"
+            "value" : "Wählt einen anderen Produkttyp"
           }
         },
         "en" : {
@@ -3387,7 +3387,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neu, noch kein Oberprodukt"
+            "value" : "Neu, noch kein Produkttyp"
           }
         },
         "en" : {
@@ -3733,7 +3733,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entnimm es auf der Seite seines Oberprodukts."
+            "value" : "Entnimm es auf der Seite seines Produkttyps."
           }
         },
         "en" : {
@@ -5087,7 +5087,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anderes Oberprodukt wählen"
+            "value" : "Anderen Produkttyp wählen"
           }
         },
         "en" : {
@@ -5104,7 +5104,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Oberprodukt wählen"
+            "value" : "Produkttyp wählen"
           }
         },
         "en" : {
@@ -5364,7 +5364,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neues Oberprodukt"
+            "value" : "Neuer Produkttyp"
           }
         },
         "en" : {
@@ -5575,7 +5575,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gib dem Oberprodukt einen Namen."
+            "value" : "Gib dem Produkttyp einen Namen."
           }
         },
         "en" : {
@@ -5592,7 +5592,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle ein Oberprodukt."
+            "value" : "Wähle einen Produkttyp."
           }
         },
         "en" : {
@@ -5729,7 +5729,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vorgeschlagenes Oberprodukt"
+            "value" : "Vorgeschlagener Produkttyp"
           }
         },
         "en" : {
