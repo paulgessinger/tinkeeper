@@ -210,13 +210,14 @@ parents = Table(
     Column("name_key", String, nullable=False),
     Column("default_location_id", Uuid, nullable=False),
     Column("asks_for_expiry", Boolean, nullable=False),
+    Column("asks_for_weight", Boolean, nullable=False, default=False),
     Column("minimum_value", Float),
     Column("minimum_unit", String),
     PrimaryKeyConstraint("household_id", "id"),
     UniqueConstraint("household_id", "name_key"),
     _refers_to("locations", "default_location_id"),
     CheckConstraint("minimum_value > 0", name="minimum_value"),
-    CheckConstraint("minimum_unit IN ('items', 'g', 'ml')", name="minimum_unit"),
+    CheckConstraint("minimum_unit IN ('items', 'g', 'ml', 'pieces')", name="minimum_unit"),
     CheckConstraint("(minimum_value IS NULL) = (minimum_unit IS NULL)", name="minimum"),
 )
 
@@ -271,8 +272,8 @@ source_records = Table(
     Column("fetched_at", UtcDateTime, nullable=False),
 )
 
-# Unique by product, location and date. A unique constraint does not cover lots without
-# a date, because no NULL equals another, so those have an index of their own.
+# Unique by product, location, date and weight. A unique constraint does not cover lots
+# without a date, because no NULL equals another, so those have an index of their own.
 lots = Table(
     "lots",
     metadata,
@@ -281,11 +282,14 @@ lots = Table(
     Column("product_id", Uuid, nullable=False),
     Column("location_id", Uuid, nullable=False),
     Column("expires_on", Date),
+    # Of one item, in grams. 0 if it was not weighed: a NULL would need two more indexes.
+    Column("weight", Integer, nullable=False, default=0),
     Column("count", Integer, nullable=False),
     PrimaryKeyConstraint("household_id", "id"),
-    UniqueConstraint("household_id", "product_id", "location_id", "expires_on"),
+    UniqueConstraint("household_id", "product_id", "location_id", "expires_on", "weight"),
     _refers_to("products", "product_id"),
     _refers_to("locations", "location_id"),
+    CheckConstraint("weight >= 0", name="weight"),
     CheckConstraint("count >= 0", name="count"),
 )
 Index(
@@ -293,6 +297,7 @@ Index(
     lots.c.household_id,
     lots.c.product_id,
     lots.c.location_id,
+    lots.c.weight,
     unique=True,
     sqlite_where=lots.c.expires_on.is_(None),
     postgresql_where=lots.c.expires_on.is_(None),
@@ -317,14 +322,16 @@ events = Table(
     _refers_to("users", "user_id"),
     _refers_to("events", "undoes"),
     CheckConstraint(
-        "type IN ('add', 'use', 'discard', 'move', 'set_expiry', 'correct', 'undo')", name="type"
+        "type IN ('add', 'use', 'discard', 'move', 'set_expiry', 'set_weight', 'correct', 'undo')",
+        name="type",
     ),
     CheckConstraint("(type = 'undo') = (undoes IS NOT NULL)", name="undo"),
     Index("ix_events_household", "household_id", "seq"),
     Index("ix_events_product", "household_id", "product_id", "seq"),
 )
 
-# A lot's count is always the sum of its changes. A move and a new date have two of them.
+# A lot's count is always the sum of its changes. A move, a new date and a new weight have
+# two of them.
 event_changes = Table(
     "event_changes",
     metadata,

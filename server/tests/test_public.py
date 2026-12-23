@@ -284,7 +284,7 @@ def test_backup_and_restore(db: Connection, settings: Settings, tmp_path: Path) 
     app = create_app(restored)
     token = {"Authorization": "Bearer app-token-of-the-demo-user"}
     with TestClient(app, headers=token) as client:
-        assert len(client.get("/api/v1/stock").json()["parents"]) == 9
+        assert len(client.get("/api/v1/stock").json()["parents"]) == 11
     app.state.engine.dispose()
 
 

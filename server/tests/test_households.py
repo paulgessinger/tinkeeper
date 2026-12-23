@@ -202,6 +202,8 @@ CASES: list[Case] = [
     ("POST", A + "/events", LOT, lambda n, i: n.event("use", lot_id=i, count=1)),
     ("POST", A + "/events", LOT, lambda n, i: n.event("discard", lot_id=i, count=1)),
     ("POST", A + "/events", LOT, lambda n, i: n.event("correct", lot_id=i, delta=1)),
+    ("POST", A + "/events", LOT, lambda n, i: n.event("set_expiry", lot_id=i, count=1)),
+    ("POST", A + "/events", LOT, lambda n, i: n.event("set_weight", lot_id=i, weight=5, count=1)),
     (
         "POST",
         A + "/events",
@@ -385,6 +387,7 @@ def test_same_ids_in_two_households(
     send("POST", "events", event("undo", event_id=use["id"]))
     send("POST", "events", event("correct", lot_id=LOT, delta=5))
     send("POST", "events", event("move", lot_id=LOT, location_id=CELLAR, count=2))
+    send("POST", "events", event("set_weight", lot_id=LOT, weight=300, count=1))
     send("POST", "events", event("undo", event_id=demo_id("event 7 0")))
     waiting = {"id": str(WAITING), "code": EGGS_CODE, "scans": 1}
     send("POST", "inbox", waiting)

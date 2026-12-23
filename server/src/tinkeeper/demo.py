@@ -30,12 +30,19 @@ FRIDGE = UUID("7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a04")
 @dataclass(frozen=True)
 class DemoProduct:
     parent: str
-    brand: str
+    brand: str | None
+    """Without one it is loose food, which has no barcode either."""
     name: str
-    size: tuple[float, str]
+    size: tuple[float, str] | None
     shape: str
     lots: tuple[tuple[int, UUID, int | None], ...]
     """Count, location, and days until it expires."""
+    weights: tuple[int, ...] = ()
+    """Of one item, for each of the lots."""
+
+    @property
+    def id(self) -> UUID:
+        return demo_id(f"{self.brand} {self.name}" if self.brand else self.name)
 
 
 MINIMUMS = {"Olive oil": 2, "Spaghetti": 4, "Canned tomatoes": 4}
@@ -65,6 +72,16 @@ PRODUCTS = (
     DemoProduct("Eggs", "Coop", "Free-range eggs", (318, "g"), "tray", ((1, PANTRY, 6),)),
     DemoProduct("Tortilla wraps", "Old El Paso", "Wraps", (326, "g"), "bag", ((1, PANTRY, 2),)),
     DemoProduct("Fish fingers", "Iglo", "Fish fingers", (450, "g"), "box", ((2, FREEZER, 150),)),
+    DemoProduct(
+        "Cherries",
+        None,
+        "Bag of cherries",
+        None,
+        "bag",
+        ((1, PANTRY, None), (1, PANTRY, None), (2, FREEZER, None)),
+        weights=(500, 480, 450),
+    ),
+    DemoProduct("Duck eggs", "Coop", "Duck eggs", (6, "pieces"), "tray", ((1, PANTRY, 20),)),
 )
 
 
@@ -95,6 +112,7 @@ def fill(
     )
     db.execute(insert(schema.dev_users).values(**here, name_key="demo", user_id=user_id))
     first_lots = {product.parent: product.lots[0] for product in reversed(PRODUCTS)}
+    weighed = {product.parent for product in PRODUCTS if product.weights}
     for name, (_, location_id, days) in first_lots.items():
         db.execute(
             insert(schema.parents).values(
@@ -104,34 +122,39 @@ def fill(
                 name_key=name.casefold(),
                 default_location_id=location_id,
                 asks_for_expiry=days is not None,
+                asks_for_weight=name in weighed,
                 minimum_value=MINIMUMS.get(name),
                 minimum_unit="items" if name in MINIMUMS else None,
             )
         )
     for number, product in enumerate(PRODUCTS, start=1):
-        product_id = demo_id(f"{product.brand} {product.name}")
+        product_id = product.id
         db.execute(
             insert(schema.products).values(
                 **here, id=product_id, parent_id=demo_id(product.parent), created_at=created_at
             )
         )
-        db.execute(
-            insert(schema.barcodes).values(
-                **here, code=_barcode(number), product_id=product_id, position=0, items_per_scan=1
+        edits: dict[str, object] = {"name": product.name, "shape": product.shape}
+        if product.brand:
+            edits["brand"] = product.brand
+            db.execute(
+                insert(schema.barcodes).values(
+                    **here,
+                    code=_barcode(number),
+                    product_id=product_id,
+                    position=0,
+                    items_per_scan=1,
+                )
             )
-        )
-        edits = {
-            "name": product.name,
-            "brand": product.brand,
-            "size": {"value": product.size[0], "unit": product.size[1]},
-            "shape": product.shape,
-        }
+        if product.size:
+            edits["size"] = {"value": product.size[0], "unit": product.size[1]}
         db.execute(
             insert(schema.product_edits),
             [here | {"product_id": product_id, "field": f, "value": v} for f, v in edits.items()],
         )
         for index, (count, location_id, days) in enumerate(product.lots):
             expires_on = None if days is None else today + timedelta(days=days)
+            weight = product.weights[index] if product.weights else None
             lot_id = demo_id(f"lot {number} {index}")
             request = AddRequest(
                 type="add",
@@ -139,6 +162,7 @@ def fill(
                 product_id=product_id,
                 location_id=location_id,
                 expires_on=expires_on,
+                weight=weight,
                 count=count,
             )
             db.execute(
@@ -148,6 +172,7 @@ def fill(
                     product_id=product_id,
                     location_id=location_id,
                     expires_on=expires_on,
+                    weight=weight or 0,
                     count=count,
                 )
             )

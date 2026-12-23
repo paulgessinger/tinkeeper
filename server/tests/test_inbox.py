@@ -144,3 +144,15 @@ def test_discard(client: TestClient, oil_code: str) -> None:
     assert client.get("/api/v1/stock").json()["inbox_count"] == 0
     assert error(resolve(client, created["id"], resolution())) == "already_resolved"
     assert error(client.delete(f"/api/v1/inbox/{uuid4()}")) == "not_found"
+
+
+def test_resolve_with_a_weight(client: TestClient, db: Connection, oil_code: str) -> None:
+    created = put_in(client, item(oil_code))
+    request = resolution(weight=900)
+    result = resolve(client, created["id"], request).json()
+    assert [(lot["count"], lot["weight"]) for lot in result["lots"]] == [(12, 900)]
+    assert result["event"]["weight"] == 900
+    assert resolve(client, created["id"], request).json() == result | {"replayed": True}
+    assert error(resolve(client, created["id"], request | {"weight": 901})) == "id_reused"
+    assert error(resolve(client, created["id"], resolution(weight=0))) == "invalid_request"
+    assert_counts_add_up(db)

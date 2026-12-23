@@ -7,13 +7,19 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import Connection, func, insert, select
+from sqlalchemy import Connection, func, insert, select, update
 
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, demo_id
-from tinkeeper.schema import event_changes, lots, products
+from tinkeeper.schema import event_changes, events, lots, products
 
+CHERRIES = demo_id("Bag of cherries")
+BAG_500 = demo_id("lot 11 0")
+BAG_480 = demo_id("lot 11 1")
+"""Hold one bag each, in the pantry, without a date."""
+FROZEN = demo_id("lot 11 2")
+"""Holds two bags of 450 g."""
 JUICE = demo_id("Rauch Apple juice")
 OIL = demo_id("Monini Classico")
 OIL_LOT = demo_id("lot 1 0")
@@ -72,6 +78,16 @@ def date(lot_id: UUID, expires_on: str | None, count: int) -> dict[str, Any]:
         "id": str(uuid4()),
         "lot_id": str(lot_id),
         "expires_on": expires_on,
+        "count": count,
+    }
+
+
+def weigh(lot_id: UUID | str, weight: int | None, count: int) -> dict[str, Any]:
+    return {
+        "type": "set_weight",
+        "id": str(uuid4()),
+        "lot_id": str(lot_id),
+        "weight": weight,
         "count": count,
     }
 
@@ -327,6 +343,137 @@ def test_expiry_dates_that_are_refused(client: TestClient, db: Connection) -> No
     assert count_of(db, JUICE_LOT) == 6
 
 
+# Weights
+
+
+def counts(result: dict[str, Any]) -> dict[int | None, int]:
+    """How many items of each weight the changed lots hold."""
+    return {lot["weight"]: lot["count"] for lot in result["lots"]}
+
+
+@pytest.mark.parametrize("expires_on", [None, "2027-05-01"])
+def test_lots_differ_by_weight(client: TestClient, expires_on: str | None) -> None:
+    ids = set[str]()
+    for weight in (500, 480, None):
+        request = add(CHERRIES, FREEZER, expires_on=expires_on, weight=weight)
+        first, second = send(client, request), send(client, request | {"id": str(uuid4())})
+        assert counts(second) == {weight: 2}
+        assert first["event"]["weight"] == weight
+        assert first["event"]["weighed"] is None
+        assert first["lots"][0]["id"] == second["lots"][0]["id"]
+        ids.add(second["lots"][0]["id"])
+    assert len(ids) == 3
+
+
+def test_taking_a_weighed_item(client: TestClient, db: Connection) -> None:
+    for request, delta in (
+        (take(BAG_480), -1),
+        (take(BAG_480, kind="discard"), -1),
+        (correct(BAG_480, 2), 2),
+    ):
+        done = send(client, request)
+        assert (done["event"]["weight"], done["event"]["delta"]) == (480, delta)
+        assert counts(done) == {480: 1 + delta}
+        assert (count_of(db, BAG_500), count_of(db, BAG_480)) == (1, 1 + delta)
+        undone = send(client, undo(done["event"]))
+        assert (undone["event"]["weight"], undone["event"]["weighed"]) == (480, None)
+        assert count_of(db, BAG_480) == 1
+    assert send(client, take())["event"]["weight"] is None
+
+
+def test_moves_and_new_dates_keep_the_weight(client: TestClient, db: Connection) -> None:
+    for request in (move(FROZEN, PANTRY, 1), date(FROZEN, "2027-05-01", 1)):
+        done = send(client, request)
+        assert [lot["weight"] for lot in done["lots"]] == [450, 450]
+        assert (done["event"]["weight"], done["event"]["weighed"]) == (None, None)
+        undone = send(client, undo(done["event"]))
+        assert [lot["weight"] for lot in undone["lots"]] == [450, 450]
+        assert undone["event"]["weight"] is None
+        assert count_of(db, FROZEN) == 2
+    # Not into the lot with another weight that is there.
+    assert (count_of(db, BAG_500), count_of(db, BAG_480)) == (1, 1)
+
+
+def test_another_weight(client: TestClient, db: Connection) -> None:
+    request = weigh(FROZEN, 300, 1)
+    result = send(client, request)
+    event = result["event"]
+    assert (event["type"], event["delta"], event["weight"]) == ("set_weight", 0, None)
+    assert (event["moved"], event["dated"]) == (None, None)
+    assert event["weighed"] == {"count": 1, "weight": 300}
+    assert counts(result) == {450: 1, 300: 1}
+    assert {lot["location_id"] for lot in result["lots"]} == {str(FREEZER)}
+    assert result["parent"]["total"] == {"value": 1730, "unit": "g"}
+    assert send(client, request) == result | {"replayed": True}
+    fail(client, request | {"weight": 301}, "id_reused")
+    back = send(client, undo(event))
+    assert (back["event"]["type"], back["event"]["weight"]) == ("undo", None)
+    assert back["event"]["weighed"] == {"count": 1, "weight": 450}
+    assert count_of(db, FROZEN) == 2
+
+    # Into the lot that has this weight already.
+    joined = send(client, weigh(BAG_480, 500, 1))
+    assert {lot["id"] for lot in joined["lots"]} == {str(BAG_480), str(BAG_500)}
+    assert count_of(db, BAG_500) == 2
+
+
+def test_adding_and_removing_a_weight(client: TestClient) -> None:
+    request = weigh(FROZEN, None, 2)
+    del request["weight"]
+    removed = send(client, request)
+    assert removed["event"]["weighed"] == {"count": 2, "weight": None}
+    assert counts(removed) == {450: 0, None: 2}
+    assert send(client, request | {"weight": None})["replayed"] is True
+    unweighed = next(lot["id"] for lot in removed["lots"] if lot["weight"] is None)
+    fail(client, weigh(unweighed, None, 1), "invalid_request")
+    added = send(client, weigh(unweighed, 470, 1))
+    assert added["event"]["weighed"] == {"count": 1, "weight": 470}
+    back = send(client, undo(added["event"]))
+    assert back["event"]["weighed"] == {"count": 1, "weight": None}
+
+
+def test_weights_that_are_refused(client: TestClient, db: Connection) -> None:
+    fail(client, weigh(FROZEN, 300, 3), "not_enough_stock")
+    fail(client, weigh(FROZEN, 450, 1), "invalid_request")
+    fail(client, weigh(uuid4(), 300, 1), "not_found")
+    for weight in (0, -1, 1.5, 1_000_001):
+        fail(client, weigh(FROZEN, 1, 1) | {"weight": weight}, "invalid_request")
+        fail(client, add(CHERRIES, weight=weight), "invalid_request")
+    assert send(client, add(CHERRIES, weight=1_000_000))["event"]["weight"] == 1_000_000
+    assert count_of(db, FROZEN) == 2
+
+
+def test_undoing_a_weight_of_items_that_are_gone(client: TestClient, db: Connection) -> None:
+    weighed = send(client, weigh(FROZEN, 300, 1))
+    target = next(lot["id"] for lot in weighed["lots"] if lot["weight"] == 300)
+    send(client, take(target))
+    fail(client, undo(weighed["event"]), "cannot_undo")
+    assert count_of(db, FROZEN) == 1
+
+
+def test_resending_what_was_stored_before_there_were_weights(
+    client: TestClient, db: Connection
+) -> None:
+    request = add(count=2)
+    send(client, request)
+    this = events.c.id == UUID(request["id"])
+    stored = db.execute(select(events.c.request).where(this)).scalar_one()
+    del stored["weight"]
+    with transaction(db):
+        db.execute(update(events).where(this).values(request=stored))
+    for again in (request, request | {"weight": None}):
+        result = send(client, again)
+        assert (result["replayed"], result["lots"][0]["count"]) == (True, 2)
+    fail(client, request | {"weight": 500}, "id_reused")
+
+
+def test_simultaneous_adds_of_one_weight(client: TestClient, db: Connection) -> None:
+    requests = [add(CHERRIES, FREEZER, weight=333) for _ in range(6)]
+    responses = send_together(client, requests)
+    (lot_id,) = {response.json()["lots"][0]["id"] for response in responses}
+    assert count_of(db, UUID(lot_id)) == 6
+
+
 def test_undo_reverses_every_change_or_none(client: TestClient, db: Connection) -> None:
     moved = send(client, move(JUICE_LOT, FREEZER, 2))
     target = next(lot["id"] for lot in moved["lots"] if lot["id"] != str(JUICE_LOT))
@@ -351,7 +498,7 @@ def test_history(client: TestClient) -> None:
         params = {"limit": 5, "before": page["next_before"]}
         page = client.get("/api/v1/events", params=params).json()
         seen += [event["id"] for event in page["events"]]
-    assert len(seen) == len(set(seen)) == 14
+    assert len(seen) == len(set(seen)) == 18
     unknown = client.get("/api/v1/events", params={"before": str(uuid4())})
     assert unknown.json()["error"]["code"] == "not_found"
 

@@ -28,6 +28,7 @@ EXAMPLES: dict[str, Any] = {
     "request-correct": models.EventRequest,
     "request-move": models.EventRequest,
     "request-set-expiry": models.EventRequest,
+    "request-set-weight": models.EventRequest,
     "request-merge": models.ParentMerge,
     "request-parent-update": models.ParentUpdate,
     "request-undo": models.EventRequest,
