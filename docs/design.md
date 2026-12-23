@@ -117,7 +117,7 @@ What is weighed in the shop has another weight every time, so the weight belongs
 - They follow the rules for amounts, also in the minimum. Products without a known number are left out, and the page says so.
 - Boxes are put in and taken out whole. A box with one egg left still counts as 6.
 - The unit has no name of its own, it is always "pieces" ("Stück").
-- Open Food Facts rarely has the number. It is used if the quantity says it clearly ("10 Stück", "6 eggs") and there is no weight or volume.
+- Open Food Facts rarely has the number. It is used if the quantity says it clearly ("10 Stück", "6 eggs") and there is no weight or volume. "1 Stück" is not a size, as it is often something that is weighed.
 
 ### Amounts on the home screen (decided)
 

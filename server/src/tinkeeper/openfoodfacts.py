@@ -162,9 +162,12 @@ _PIECES = frozenset(
 
 
 def _parse_pieces(text: str) -> Size | None:
-    """Only if it says nothing else: "10 Stück", but neither "10" nor "6 eggs, 318 g"."""
+    """Only if it says nothing else: "10 Stück", but neither "10" nor "6 eggs, 318 g".
+
+    One piece says nothing about the size, and is often something that is weighed.
+    """
     match = re.fullmatch(r"([0-9]{1,5})\s*([^\W\d_]+)\.?", _without_accents(text.strip()))
-    if match is None or match[2] not in _PIECES or not 1 <= int(match[1]) <= 10_000:
+    if match is None or match[2] not in _PIECES or not 2 <= int(match[1]) <= 10_000:
         return None
     return Size(value=int(match[1]), unit=SizeUnit.PIECES)
 

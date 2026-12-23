@@ -132,6 +132,8 @@ def test_size_from_text(quantity: str, value: float, unit: str) -> None:
         "eggs",
         "1.5 pieces",
         "0 Stück",
+        "1 Stück",
+        "1 Ei",
         "10001 Stück",
         "x" * 90 + " 6 eggs",
         "1.000 g",
@@ -163,7 +165,6 @@ def test_unclear_size(quantity: str) -> None:
         ("6 αυγά", 6),
         ("6 ΑΥΓΆ", 6),
         (" 10STÜCK ", 10),
-        ("1 Ei", 1),
     ],
 )
 def test_pieces(quantity: str, count: int) -> None:
