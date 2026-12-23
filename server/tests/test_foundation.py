@@ -27,7 +27,7 @@ def test_transaction_rolls_back(db: Connection) -> None:
     with pytest.raises(RuntimeError), transaction(db):
         db.execute(update(lots).values(count=0))
         raise RuntimeError
-    assert db.scalar(select(func.sum(lots.c.count))) == 27
+    assert db.scalar(select(func.sum(lots.c.count))) == 32
 
 
 def test_transactions_cannot_be_nested(db: Connection) -> None:

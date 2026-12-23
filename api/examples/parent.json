@@ -10,9 +10,14 @@
     },
     "held": 7.0,
     "uncounted": 0,
+    "total": {
+      "value": 2760.0,
+      "unit": "g"
+    },
     "is_low": false,
     "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
     "asks_for_expiry": true,
+    "asks_for_weight": false,
     "location_ids": [
       "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
@@ -81,6 +86,7 @@
           "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
           "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
           "expires_on": "2027-03-14",
+          "weight": null,
           "count": 1
         },
         {
@@ -88,6 +94,7 @@
           "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
           "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
           "expires_on": "2028-08-29",
+          "weight": null,
           "count": 3
         }
       ]
@@ -130,6 +137,7 @@
           "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
           "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
           "expires_on": "2027-01-15",
+          "weight": null,
           "count": 1
         },
         {
@@ -137,6 +145,7 @@
           "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
           "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
           "expires_on": "2027-11-30",
+          "weight": 380,
           "count": 2
         }
       ]
@@ -154,6 +163,8 @@
     "delta": -1,
     "moved": null,
     "dated": null,
+    "weighed": null,
+    "weight": null,
     "user_name": "Demo",
     "created_at": "2026-12-20T18:04:00Z",
     "undoes": null,

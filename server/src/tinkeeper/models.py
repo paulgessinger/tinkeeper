@@ -17,6 +17,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 
@@ -41,6 +42,12 @@ type ExpiryDate = Annotated[
     date, BeforeValidator(_only_text), Field(ge=date(2000, 1, 1), lt=date(2200, 1, 1))
 ]
 type Count = Annotated[int, Field(ge=1, le=10_000)]
+type Weight = Annotated[int, Field(ge=1, le=1_000_000)]
+"""Whole grams of one item."""
+
+
+def _is_count(value: float) -> bool:
+    return value.is_integer() and 1 <= value <= 10_000
 
 
 class Response(BaseModel):
@@ -64,10 +71,11 @@ class ErrorResponse(Response):
 
 
 class SizeUnit(StrEnum):
-    """Sizes are stored in grams or millilitres. Clients choose how to show them."""
+    """Sizes are stored in grams, millilitres or pieces. Clients choose how to show them."""
 
     GRAM = "g"
     MILLILITRE = "ml"
+    PIECES = "pieces"
 
 
 class Size(BaseModel):
@@ -141,6 +149,14 @@ class ProductInfo(BaseModel):
     shape: PackageShape | None = None
     picture: str | None = Field(default=None, description="Path of the picture on this server")
 
+    # Not in Size, because the total of a parent product can be more.
+    @field_validator("size")
+    @classmethod
+    def _whole_pieces(cls, size: Size | None) -> Size | None:
+        if size and size.unit == SizeUnit.PIECES and not _is_count(size.value):
+            raise ValueError("Pieces are whole numbers from 1 to 10000")
+        return size
+
 
 # Places, parents, products, lots
 
@@ -172,20 +188,19 @@ class MinimumUnit(StrEnum):
     ITEMS = "items"
     GRAM = "g"
     MILLILITRE = "ml"
+    PIECES = "pieces"
 
 
 class Minimum(BaseModel):
-    """How much should always be at home: a number of items, a weight or a volume."""
+    """How much should always be at home: a number of items, a weight, a volume or pieces."""
 
     value: Annotated[float, Field(gt=0, le=10_000_000, allow_inf_nan=False)]
     unit: MinimumUnit
 
     @model_validator(mode="after")
     def _whole_items(self) -> Self:
-        if self.unit == MinimumUnit.ITEMS and not (
-            self.value.is_integer() and self.value <= 10_000
-        ):
-            raise ValueError("Items are counted in whole numbers up to 10000")
+        if self.unit in (MinimumUnit.ITEMS, MinimumUnit.PIECES) and not _is_count(self.value):
+            raise ValueError("Items and pieces are counted in whole numbers up to 10000")
         return self
 
 
@@ -199,11 +214,17 @@ class ParentSummary(Response):
         description="What counts towards the minimum, in its unit. None without a minimum"
     )
     uncounted: int = Field(
-        description="Items at home that do not count, because no size of that kind is known"
+        description="Items at home that do not count, because no weight or size of that kind "
+        "is known"
+    )
+    total: Size | None = Field(
+        description="What all items at home hold together. None without any, or if it is not "
+        "known for all of them or in different units"
     )
     is_low: bool
     default_location_id: UUID
     asks_for_expiry: bool
+    asks_for_weight: bool
     location_ids: list[UUID] = Field(description="Where there is stock now")
     next_expiry: date | None
     packages: list[Package]
@@ -220,6 +241,7 @@ class ParentCreate(Request):
     default_location_id: UUID
     minimum: Minimum | None = None
     asks_for_expiry: bool = False
+    asks_for_weight: bool = False
 
 
 class ParentUpdate(Request):
@@ -229,6 +251,9 @@ class ParentUpdate(Request):
     default_location_id: UUID
     minimum: Minimum | None
     asks_for_expiry: bool
+    asks_for_weight: bool | None = Field(
+        default=None, description="Without it, the setting stays as it is"
+    )
 
 
 class ParentMerge(Request):
@@ -245,6 +270,7 @@ class Lot(Response):
     product_id: UUID
     location_id: UUID
     expires_on: date | None
+    weight: int | None = Field(description="Of one item, in grams. None if it was not weighed")
     count: int
 
 
@@ -322,6 +348,7 @@ class AddRequest(Request):
     product_id: UUID
     location_id: UUID
     expires_on: ExpiryDate | None = None
+    weight: Weight | None = Field(default=None, description="Of one item, in grams")
     count: Count
 
 
@@ -348,6 +375,16 @@ class SetExpiryRequest(Request):
     count: Count
 
 
+class SetWeightRequest(Request):
+    type: Literal["set_weight"]
+    id: UUID
+    lot_id: UUID
+    weight: Weight | None = Field(
+        default=None, description="Of one item, in grams. Without it, they are not weighed"
+    )
+    count: Count
+
+
 class CorrectRequest(Request):
     """Counted differently than expected. ``delta`` is the difference, never the new count."""
 
@@ -364,7 +401,13 @@ class UndoRequest(Request):
 
 
 type EventRequest = Annotated[
-    AddRequest | TakeRequest | MoveRequest | SetExpiryRequest | CorrectRequest | UndoRequest,
+    AddRequest
+    | TakeRequest
+    | MoveRequest
+    | SetExpiryRequest
+    | SetWeightRequest
+    | CorrectRequest
+    | UndoRequest,
     Field(discriminator="type"),
 ]
 
@@ -375,6 +418,7 @@ class EventType(StrEnum):
     DISCARD = "discard"
     MOVE = "move"
     SET_EXPIRY = "set_expiry"
+    SET_WEIGHT = "set_weight"
     CORRECT = "correct"
     UNDO = "undo"
 
@@ -389,6 +433,11 @@ class Dated(Response):
     expires_on: date | None = Field(description="The date they have now")
 
 
+class Weighed(Response):
+    count: int
+    weight: int | None = Field(description="What one of them weighs now, in grams")
+
+
 class Event(Response):
     id: UUID
     type: EventType
@@ -398,6 +447,11 @@ class Event(Response):
     delta: int = Field(description="Change of the product's count, negative when taken out")
     moved: Moved | None = Field(description="Only for a move and for undoing one")
     dated: Dated | None = Field(description="Only for a new expiry date and for undoing one")
+    weighed: Weighed | None = Field(description="Only for a new weight and for undoing one")
+    weight: int | None = Field(
+        description="Of one item, in grams, if it was weighed. Only for add, use, discard and "
+        "correct, and for undoing one"
+    )
     user_name: str
     created_at: AwareDatetime
     undoes: UUID | None = Field(description="The event this one reverses")
@@ -468,6 +522,7 @@ class InboxResolve(Request):
     product_id: UUID
     location_id: UUID
     expires_on: ExpiryDate | None = None
+    weight: Weight | None = Field(default=None, description="Of one item, in grams")
 
 
 # Users

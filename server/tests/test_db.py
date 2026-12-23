@@ -1,18 +1,39 @@
 import sqlite3
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Connection, create_engine, func, insert, inspect, select, text
+from conftest import TODAY
+from sqlalchemy import (
+    Column,
+    Connection,
+    MetaData,
+    Table,
+    create_engine,
+    insert,
+    inspect,
+    select,
+    text,
+    true,
+)
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from tinkeeper import demo
 from tinkeeper.config import Settings
-from tinkeeper.db import migrate, open_database, transaction
-from tinkeeper.schema import events, lots, metadata, users
+from tinkeeper.db import (
+    _alembic_config,  # pyright: ignore[reportPrivateUsage]
+    migrate,
+    open_database,
+    transaction,
+)
+from tinkeeper.models import AddRequest, User
+from tinkeeper.schema import event_changes, events, lots, metadata, parents, products, users
+from tinkeeper.stock import record_event
 
 
 def test_migrations_match_the_schema(db: Connection) -> None:
@@ -37,6 +58,30 @@ def test_migrations_have_the_same_checks(db: Connection) -> None:
     fresh.dispose()
 
 
+def test_migrations_have_the_same_columns_and_indexes(db: Connection) -> None:
+    """Alembic does not compare defaults, nor which rows an index is for."""
+
+    def described(connection: Connection) -> tuple[dict[str, Any], dict[str, str]]:
+        found = inspect(connection)
+        columns = {
+            table: {
+                c["name"]: (str(c["type"]), c["nullable"], c["default"])
+                for c in found.get_columns(table)
+            }
+            for table in metadata.tables
+        }
+        indexes = connection.execute(
+            text("SELECT name, sql FROM sqlite_schema WHERE type = 'index' AND sql IS NOT NULL")
+        )
+        return columns, {row.name: " ".join(row.sql.split()) for row in indexes}
+
+    fresh = create_engine("sqlite://")
+    with fresh.connect() as other:
+        metadata.create_all(other)
+        assert described(db) == described(other)
+    fresh.dispose()
+
+
 def test_migrating_again_changes_nothing(db: Connection, settings: Settings) -> None:
     migrate(settings.database_path)
     assert not (settings.data_dir / "backups").exists()
@@ -53,27 +98,76 @@ def test_refuses_the_database_of_another_version(tmp_path: Path) -> None:
         migrate(path)
 
 
-def test_upgrades_a_database_with_stock(db: Connection, settings: Settings) -> None:
-    """From the first version, which knew fewer types of events."""
-    path = settings.database_path
-    before = db.execute(select(func.count()).select_from(events)).scalar_one()
+def old_database(db: Connection, path: Path, revision: str) -> None:
+    """One of an earlier version, with everything from the demo stock that it could hold."""
+    engine = open_database(path)
+    with engine.connect() as old:
+        config = _alembic_config()
+        config.attributes["connection"] = old
+        with transaction(old):
+            command.upgrade(config, revision)
+        with transaction(old):
+            weighed = select(lots.c.id).where(lots.c.weight > 0)
+            changes = select(event_changes.c.event_id).where(event_changes.c.lot_id.in_(weighed))
+            left_out = {
+                "lots": lots.c.id.in_(weighed),
+                "events": events.c.id.in_(changes),
+                "event_changes": event_changes.c.lot_id.in_(weighed),
+            }
+            for table in metadata.sorted_tables:
+                known = {column["name"] for column in inspect(old).get_columns(table.name)}
+                query = select(*(column for column in table.c if column.name in known))
+                if table.name in left_out:
+                    query = query.where(~left_out[table.name])
+                rows = [dict(row) for row in db.execute(query).mappings()]
+                if rows:
+                    names = [column for column in table.c if column.name in known]
+                    old.execute(insert(Table(table.name, MetaData(), *map(_plain, names))), rows)
+    engine.dispose()
     db.rollback()
-    with sqlite3.connect(path) as raw:
-        raw.execute("PRAGMA writable_schema = ON")
-        raw.execute(
-            "UPDATE sqlite_schema SET sql = replace(sql, ?, '') WHERE name = 'events'",
-            ("'set_expiry', ",),
-        )
-        raw.execute("UPDATE alembic_version SET version_num = 'households_0001'")
-    raw.close()
-    db.invalidate()
-    db.rollback()
+
+
+def _plain(column: Column[Any]) -> Column[Any]:
+    """Without the default, which could be for a column that did not exist."""
+    return Column(column.name, column.type)
+
+
+@pytest.mark.parametrize("revision", ["households_0001", "households_0002"])
+def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision: str) -> None:
+    path = tmp_path / "old.sqlite3"
+    old_database(db, path, revision)
     migrate(path)
-    assert db.execute(select(func.count()).select_from(events)).scalar_one() == before > 0
-    assert db.execute(text("PRAGMA foreign_key_check")).all() == []
-    db.rollback()
-    test_migrations_have_the_same_checks(db)
-    test_migrations_match_the_schema(db)
+    engine = open_database(path)
+    with engine.connect() as upgraded:
+        assert upgraded.execute(text("PRAGMA foreign_key_check")).all() == []
+        test_migrations_have_the_same_checks(upgraded)
+        test_migrations_match_the_schema(upgraded)
+        test_migrations_have_the_same_columns_and_indexes(upgraded)
+        for table in (parents, products, lots, events, event_changes):
+            # Without the parent product that asks for weights, which only the new one can store.
+            is_same = table.c.name != "Cherries" if table is parents else true()
+            before = {repr(row) for row in db.execute(select(table).where(is_same))}
+            after = {repr(row) for row in upgraded.execute(select(table).where(is_same))}
+            assert after and after <= before, table.name
+        assert set(upgraded.scalars(select(lots.c.weight))) == {0}
+        assert set(upgraded.scalars(select(parents.c.asks_for_weight))) == {False}
+        upgraded.rollback()
+
+        # What is there already still works: more of the same joins it, another weight does not.
+        demo_user = User(id=demo.USER_ID, name="Demo", is_admin=False)
+        for weight, count in ((None, 7), (900, 1)):
+            add = AddRequest(
+                type="add",
+                id=uuid4(),
+                product_id=demo.demo_id("Rauch Apple juice"),
+                location_id=demo.CELLAR,
+                expires_on=TODAY + timedelta(days=200),
+                weight=weight,
+                count=1,
+            )
+            result = record_event(upgraded, demo.HOUSEHOLD_ID, demo_user, add)
+            assert [lot.count for lot in result.lots] == [count]
+    engine.dispose()
 
 
 def test_backs_up_before_migrating(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,6 +201,10 @@ def test_lots_are_unique(db: Connection, expires_on: date | None) -> None:
         db.execute(insert(lots).values(id=uuid4(), **lot))
     with pytest.raises(IntegrityError), transaction(db):
         db.execute(insert(lots).values(id=uuid4(), **lot))
+    with transaction(db):
+        db.execute(insert(lots).values(id=uuid4(), **lot, weight=500))
+    with pytest.raises(IntegrityError), transaction(db):
+        db.execute(insert(lots).values(id=uuid4(), **lot, weight=500))
 
 
 def test_only_one_transaction_at_a_time(db: Connection, settings: Settings) -> None:

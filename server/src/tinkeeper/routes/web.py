@@ -86,7 +86,6 @@ def parent_page(request: Request, db: Db, session: WebSession, parent_id: UUID) 
     context: dict[str, object] = {
         "parent": detail.parent,
         "products": [_product_view(product) for product in detail.products],
-        "total_size": presentation.total_size(detail.products),
         "names": {place.id: place.name for place in admin.list_locations(db, session.household_id)},
         "changes": stock.find_events(db, session.household_id, in_parent, LATEST_CHANGES),
         "today": today(),

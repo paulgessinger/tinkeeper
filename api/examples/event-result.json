@@ -11,6 +11,8 @@
     "delta": 1,
     "moved": null,
     "dated": null,
+    "weighed": null,
+    "weight": null,
     "user_name": "Demo",
     "created_at": "2026-12-20T18:04:00Z",
     "undoes": null,
@@ -23,6 +25,7 @@
       "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
       "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "expires_on": null,
+      "weight": null,
       "count": 2
     }
   ],
@@ -37,9 +40,14 @@
     },
     "held": 2.0,
     "uncounted": 0,
+    "total": {
+      "value": 1500.0,
+      "unit": "ml"
+    },
     "is_low": false,
     "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
     "asks_for_expiry": false,
+    "asks_for_weight": false,
     "location_ids": [
       "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
     ],

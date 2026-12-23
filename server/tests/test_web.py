@@ -30,6 +30,7 @@ from tinkeeper.models import (
     ParentSummary,
     ParentUpdate,
     SetExpiryRequest,
+    SetWeightRequest,
     Size,
     SizeUnit,
     TakeRequest,
@@ -93,8 +94,11 @@ def test_home(browser: TestClient) -> None:
     page = browser.get("/")
     assert page.status_code == 200
     found = rows(page.text)
-    assert list(found)[:3] == ["Apple juice", "Canned tomatoes", "Chickpeas"]
-    assert len(found) == 9
+    assert list(found)[:3] == ["Apple juice", "Canned tomatoes", "Cherries"]
+    assert len(found) == 11
+    # Weights and pieces, but not the sizes that are the same every time.
+    assert text(found["Cherries"]) == "Cherries Freezer, Pantry, 1.88 kg 4 at home"
+    assert text(found["Duck eggs"]) == "Duck eggs Pantry, 6 pieces 1 at home"
     assert text(found["Canned tomatoes"]) == "Canned tomatoes Cellar, Pantry, 2 products 7 at home"
     assert text(found["Spaghetti"]) == "Spaghetti Pantry, keep 4 2 at home"
     assert found["Spaghetti"].count('href="#tall-box"') == 2
@@ -165,7 +169,7 @@ def test_search(browser: TestClient, db: Connection) -> None:
     # Not a pattern.
     assert rows(browser.get("/", params={"q": "%"}).text) == {}
     assert "No product has this in its name" in browser.get("/", params={"q": "%"}).text
-    assert len(rows(browser.get("/", params={"q": "  "}).text)) == 9
+    assert len(rows(browser.get("/", params={"q": "  "}).text)) == 11
 
 
 def test_inbox_count(browser: TestClient, db: Connection) -> None:
@@ -207,9 +211,11 @@ def summary(count: int, missing: int, shape: PackageShape) -> ParentSummary:
         minimum=None,
         held=None,
         uncounted=0,
+        total=None,
         is_low=False,
         default_location_id=PANTRY,
         asks_for_expiry=False,
+        asks_for_weight=False,
         location_ids=[],
         next_expiry=None,
         packages=[Package(product_id=product_id, shape=shape, count=count)] if count else [],
@@ -289,6 +295,46 @@ def test_minimum_as_an_amount(browser: TestClient, db: Connection) -> None:
     assert len(re.findall(r'href="#[a-z-]+-missing"', page)) == 3  # 2 boxes of 500 g are there
 
 
+def test_weights_of_items(browser: TestClient, db: Connection) -> None:
+    path = f"/parents/{demo_id('Cherries')}"
+    shown = text(browser.get(path).text)
+    assert "4 at home, 1.88 kg" in shown
+    assert "1 Pantry 500 g no date" in shown
+    assert "1 Pantry 480 g no date" in shown
+    assert "2 Freezer 450 g no date" in shown
+
+    cherries = demo_id("Bag of cherries")
+    add = AddRequest(type="add", id=uuid4(), product_id=cherries, location_id=PANTRY, count=1)
+    change(db, add)
+    settings = ParentUpdate(
+        name="Cherries",
+        default_location_id=PANTRY,
+        minimum=Minimum(value=1000, unit=MinimumUnit.GRAM),
+        asks_for_expiry=False,
+    )
+    update_parent(db, HOUSEHOLD_ID, demo_id("Cherries"), settings)
+    shown = text(browser.get(path).text)
+    assert "5 at home Keep" in shown
+    assert "1 Pantry not weighed no date" in shown
+    assert "1 item does not count, because the weight is not known." in shown
+    assert "not weighed" not in browser.get(f"/parents/{TOMATOES}").text
+
+
+def test_pieces(browser: TestClient, db: Connection) -> None:
+    settings = ParentUpdate(
+        name="Duck eggs",
+        default_location_id=PANTRY,
+        minimum=Minimum(value=12, unit=MinimumUnit.PIECES),
+        asks_for_expiry=True,
+    )
+    update_parent(db, HOUSEHOLD_ID, demo_id("Duck eggs"), settings)
+    home = text(rows(browser.get("/").text)["Duck eggs"])
+    assert home == "Duck eggs Pantry, 6 pieces, keep 12 pieces 1 at home"
+    page = text(browser.get(f"/parents/{demo_id('Duck eggs')}").text)
+    assert "1 at home, 6 pieces Keep at least 12 pieces" in page
+    assert "Coop Duck eggs 6 pieces 1 at home" in page
+
+
 def test_parent_without_products(browser: TestClient, db: Connection) -> None:
     parent = ParentCreate(id=uuid4(), name="Rice", default_location_id=PANTRY, minimum=THREE)
     create_parent(db, HOUSEHOLD_ID, parent)
@@ -325,6 +371,32 @@ def test_new_dates_in_the_history(browser: TestClient, db: Connection) -> None:
     assert f"Set the date of 2 Rauch Apple juice back to {full_date(before)}" in page
     change(db, SetExpiryRequest(type="set_expiry", id=uuid4(), lot_id=lot_id, count=1))
     assert "Removed the date of 1 Rauch Apple juice" in text(browser.get("/history").text)
+
+
+def test_weights_in_the_history(browser: TestClient, db: Connection) -> None:
+    def latest() -> str:
+        page = browser.get("/history").text
+        changes = page.split('<ul class="changes">')[1]
+        return text(changes.split("</li>")[0]).split(" Part of")[0]
+
+    frozen = demo_id("lot 11 2")
+    new = SetWeightRequest(type="set_weight", id=uuid4(), lot_id=frozen, weight=1200, count=1)
+    change(db, new)
+    assert latest() == "Changed the weight of 1 Bag of cherries to 1.2 kg"
+    change(db, UndoRequest(type="undo", id=uuid4(), event_id=new.id))
+    assert latest() == "Changed the weight of 1 Bag of cherries back to 450 g"
+    use = TakeRequest(type="use", id=uuid4(), lot_id=frozen, count=2)
+    change(db, use)
+    assert latest() == "Used 2 Bag of cherries (450 g each)"
+    change(db, UndoRequest(type="undo", id=uuid4(), event_id=use.id))
+    assert latest() == "Undid a change: 2 Bag of cherries (450 g each) back in"
+    change(db, CorrectRequest(type="correct", id=uuid4(), lot_id=frozen, delta=1))
+    assert latest() == "Corrected Bag of cherries (450 g) by +1"
+    new = SetWeightRequest(type="set_weight", id=uuid4(), lot_id=frozen, weight=300, count=2)
+    change(db, new)
+    assert latest() == "Changed the weight of 2 Bag of cherries to 300 g each"
+    change(db, SetWeightRequest(type="set_weight", id=uuid4(), lot_id=frozen, count=1))
+    assert latest() == "Removed the weight of 1 Bag of cherries"
 
 
 def test_history(browser: TestClient, db: Connection) -> None:
@@ -365,7 +437,7 @@ def test_history_paging(browser: TestClient, db: Connection) -> None:
         path = older[1] if older else ""
     assert path == ""
     assert seen[:100] == [str(100 + number) for number in range(100, 0, -1)]
-    assert len(seen) == 112
+    assert len(seen) == 116
     assert browser.get("/history", params={"before": str(uuid4())}).status_code == 404
 
 
@@ -484,6 +556,8 @@ def test_icons_equal_the_originals(app: FastAPI) -> None:
         (1500, SizeUnit.GRAM, "1.5 kg"),
         (37.5, SizeUnit.GRAM, "37.5 g"),
         (100_000, SizeUnit.GRAM, "100 kg"),
+        (1, SizeUnit.PIECES, "1 piece"),
+        (12_000, SizeUnit.PIECES, "12000 pieces"),
     ],
 )
 def test_size(value: float, unit: SizeUnit, expected: str) -> None:

@@ -114,7 +114,9 @@ def _size(payload: dict[str, Any]) -> Size | None:
         if size:
             return size
     text = payload.get("quantity")
-    return _parse_quantity(text) if isinstance(text, str) and len(text) <= 100 else None
+    if not isinstance(text, str) or len(text) > 100:
+        return None
+    return _parse_quantity(text) or _parse_pieces(text)
 
 
 def _in_base_unit(value: float, unit: str) -> Size | None:
@@ -143,6 +145,34 @@ def _parse_quantity(text: str) -> Size | None:
     if _MULTIPLE.search(note) and _parse_quantity(note) != size:
         return None
     return size
+
+
+# In lower case and without accents. Eggs are what is most often sold by number.
+_PIECES = frozenset(
+    [
+        *("piece", "pieces", "pc", "pcs", "egg", "eggs"),
+        *("stuck", "stucke", "stk", "stck", "ei", "eier"),
+        *("oeuf", "oeufs", "œuf", "œufs"),  # "pièces" is like the English word
+        *("pezzo", "pezzi", "pz", "uovo", "uova"),
+        *("pieza", "piezas", "huevo", "huevos"),
+        *("stuks", "eieren"),
+        *("τεμαχιο", "τεμαχια", "τεμ", "αυγο", "αυγα"),
+    ]
+)
+
+
+def _parse_pieces(text: str) -> Size | None:
+    """Only if it says nothing else: "10 Stück", but neither "10" nor "6 eggs, 318 g"."""
+    match = re.fullmatch(r"([0-9]{1,5})\s*([^\W\d_]+)\.?", _without_accents(text.strip()))
+    if match is None or match[2] not in _PIECES or not 1 <= int(match[1]) <= 10_000:
+        return None
+    return Size(value=int(match[1]), unit=SizeUnit.PIECES)
+
+
+def _without_accents(text: str) -> str:
+    """In lower case."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
 def _categories(payload: dict[str, Any]) -> list[str]:
@@ -349,8 +379,7 @@ def _part_words(payload: dict[str, Any]) -> list[frozenset[str]]:
 
 def _words(tag: str) -> frozenset[str]:
     """Without language, accents and plural: ``fr:boîtes-métal`` is ``boite``, ``metal``."""
-    tag = re.sub(r"^[a-z]{2}:", "", tag[:200].casefold())
-    tag = "".join(c for c in unicodedata.normalize("NFKD", tag) if not unicodedata.combining(c))
+    tag = _without_accents(re.sub(r"^[a-z]{2}:", "", tag[:200].casefold()))
     # In "jar with metal lid", only the jar matters.
     tag = re.split(r"\b(?:with|avec|mit)\b", tag)[0]
     words = re.findall(r"[a-z]+", tag)

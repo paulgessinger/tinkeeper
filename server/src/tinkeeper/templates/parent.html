@@ -8,10 +8,10 @@
 <p class="kind secondary">Parent product
   {%- if products|length == 1 %} of “{{ products[0].name }}”{% elif products %} of {{ products|length }} products{% endif %}</p>
 <div class="total">
-  <p><span class="count">{{ parent.count }}</span> <span class="secondary">at home{% if total_size %}, {{ total_size|size }}{% endif %}</span></p>
+  <p><span class="count">{{ parent.count }}</span> <span class="secondary">at home{% if parent.total %}, {{ parent.total|size }}{% endif %}</span></p>
   <div class="packages">{% for drawing in parent|shelf %}{{ package(drawing, 1.5) }}{% endfor %}</div>
   {% if parent.minimum %}<p class="minimum{{ ' attention' if parent.is_low }}">Keep at least {{ parent.minimum|minimum }}</p>{% endif %}
-  {% if parent.uncounted %}<p class="secondary">{{ parent.uncounted }} {{ "item does" if parent.uncounted == 1 else "items do" }} not count, because the size is not known in this unit.</p>{% endif %}
+  {% if parent.uncounted %}<p class="secondary">{{ parent.uncounted }} {{ "item does" if parent.uncounted == 1 else "items do" }} not count, because {{ "the weight is not known" if parent.minimum.unit == "g" else "the size is not known in this unit" }}.</p>{% endif %}
 </div>
 <p class="secondary">New items go to {{ names[parent.default_location_id] }}.</p>
 
@@ -27,13 +27,15 @@
     <span class="count">{{ product.count }}<span class="hidden"> at home</span></span>
   </div>
   {% if product.lots %}
+  {% set has_weights = product.lots|selectattr("weight")|list or (parent.asks_for_weight and not product.size) %}
   <table>
-    <thead><tr><th scope="col"><span class="hidden">Count</span></th><th scope="col"><span class="hidden">Location</span></th><th scope="col"><span class="hidden">Expiry date</span></th></tr></thead>
+    <thead><tr><th scope="col"><span class="hidden">Count</span></th><th scope="col"><span class="hidden">Location</span></th>{% if has_weights %}<th scope="col"><span class="hidden">Weight</span></th>{% endif %}<th scope="col"><span class="hidden">Expiry date</span></th></tr></thead>
     <tbody>
       {% for lot in product.lots %}
       <tr>
         <td class="number">{{ lot.count }}</td>
         <td class="secondary">{{ names[lot.location_id] }}</td>
+        {% if has_weights %}<td>{% if lot.weight %}{{ lot.weight|weight }}{% else %}<span class="secondary">not weighed</span>{% endif %}</td>{% endif %}
         <td>{% if lot.expires_on %}<time datetime="{{ lot.expires_on }}"{% if lot.expires_on < today %} class="attention"{% endif %}>{{ "expired" if lot.expires_on < today else "by" }} {{ lot.expires_on|full_date }}</time>{% else %}<span class="secondary">no date</span>{% endif %}</td>
       </tr>
       {% endfor %}

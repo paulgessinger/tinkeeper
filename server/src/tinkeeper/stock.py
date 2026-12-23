@@ -3,7 +3,7 @@
 from collections import defaultdict
 from collections.abc import Callable
 from datetime import date, timedelta
-from math import ceil
+from math import ceil, isfinite
 from typing import Any, NoReturn
 from uuid import UUID, uuid4
 
@@ -43,13 +43,17 @@ from tinkeeper.models import (
     ParentUpdate,
     Product,
     SetExpiryRequest,
+    SetWeightRequest,
+    Size,
+    SizeUnit,
     Stock,
     TakeRequest,
     UndoRequest,
     User,
+    Weighed,
 )
 from tinkeeper.names import fold
-from tinkeeper.products import all_product_ids, get_products, rename_product, stored_info
+from tinkeeper.products import all_product_ids, get_products, rename_product, stored_info, to_lot
 from tinkeeper.schema import (
     barcodes,
     event_changes,
@@ -251,7 +255,7 @@ def merge_parent(
 
 
 def _parent_values(request: ParentCreate | ParentUpdate) -> dict[str, Any]:
-    return {
+    values: dict[str, Any] = {
         "name": request.name,
         "name_key": request.name.casefold(),
         "default_location_id": request.default_location_id,
@@ -259,6 +263,10 @@ def _parent_values(request: ParentCreate | ParentUpdate) -> dict[str, Any]:
         "minimum_value": request.minimum.value if request.minimum else None,
         "minimum_unit": request.minimum.unit.value if request.minimum else None,
     }
+    # Older apps do not send it and must not reset it.
+    if request.asks_for_weight is not None:
+        values["asks_for_weight"] = request.asks_for_weight
+    return values
 
 
 def _shelves(
@@ -285,9 +293,9 @@ def _shelves(
         uncounted = 0
         if row.minimum_unit is not None:
             minimum = Minimum(value=row.minimum_value, unit=row.minimum_unit)
-            counted = [product for product in children if _amount(product, minimum.unit)]
-            held_amount = sum(p.count * _amount(p, minimum.unit) for p in counted)
-            uncounted = count - sum(product.count for product in counted)
+            amounts = [(lot, _amount(p, lot, minimum.unit)) for p in children for lot in p.lots]
+            held_amount = sum(lot.count * amount for lot, amount in amounts)
+            uncounted = sum(lot.count for lot, amount in amounts if not amount)
             # Sizes are not always exact in binary, such as three times 0.1 g.
             if (lacking := minimum.value - held_amount) > 1e-6:
                 missing = _missing(children or products_of[row.id], row.id, minimum.unit, lacking)
@@ -300,9 +308,11 @@ def _shelves(
             minimum=minimum,
             held=held_amount,
             uncounted=uncounted,
+            total=_total(children),
             is_low=missing is not None,
             default_location_id=row.default_location_id,
             asks_for_expiry=row.asks_for_expiry,
+            asks_for_weight=row.asks_for_weight,
             location_ids=sorted({lot.location_id for lot in held}),
             next_expiry=min((lot.expires_on for lot in held if lot.expires_on), default=None),
             packages=[
@@ -315,12 +325,36 @@ def _shelves(
     return result
 
 
-def _amount(product: Product, unit: MinimumUnit) -> float:
+def _amount(product: Product, lot: Lot | None, unit: MinimumUnit) -> float:
     """What one item counts towards a minimum. Zero if it cannot be counted."""
     if unit == MinimumUnit.ITEMS:
         return 1
+    if unit == MinimumUnit.GRAM and lot and lot.weight:
+        return lot.weight
     size = product.info.size
     return size.value if size and size.unit.value == unit.value else 0
+
+
+def _usual_amount(product: Product, unit: MinimumUnit) -> float:
+    """The average of the items at home that count, because their weights can differ."""
+    counted = [(lot, amount) for lot in product.lots if (amount := _amount(product, lot, unit))]
+    if not counted:
+        return _amount(product, None, unit)
+    return sum(lot.count * amount for lot, amount in counted) / sum(lot.count for lot, _ in counted)
+
+
+def _total(stocked: list[Product]) -> Size | None:
+    """Only if it is known for every item, in the same unit."""
+    value, units = 0.0, set[SizeUnit | None]()
+    for product in stocked:
+        for lot in product.lots:
+            size = Size(value=lot.weight, unit=SizeUnit.GRAM) if lot.weight else product.info.size
+            units.add(size.unit if size else None)
+            value += lot.count * size.value if size else 0
+    # Sizes have no upper limit, so their sum can be too large for a number.
+    if len(units) != 1 or (unit := units.pop()) is None or not isfinite(value):
+        return None
+    return Size(value=value, unit=unit)
 
 
 def _missing(
@@ -328,7 +362,7 @@ def _missing(
 ) -> Package:
     """As many of the last product as would fill up the minimum."""
     # Without any product, the parent's id still gives a stable look.
-    model = next((p for p in reversed(candidates) if _amount(p, unit)), None)
+    model = next((p for p in reversed(candidates) if _usual_amount(p, unit)), None)
     if model is None:
         last = candidates[-1] if candidates else None
         return Package(
@@ -336,7 +370,7 @@ def _missing(
             shape=_shape(last) if last else PackageShape.OTHER,
             count=ceil(lacking) if unit == MinimumUnit.ITEMS else 1,
         )
-    count = max(1, ceil(lacking / _amount(model, unit) - 1e-6))
+    count = max(1, ceil(lacking / _usual_amount(model, unit) - 1e-6))
     return Package(product_id=model.id, shape=_shape(model), count=count)
 
 
@@ -387,11 +421,12 @@ def record_event(
                     product_id=request.product_id,
                     location_id=request.location_id,
                     expires_on=request.expires_on,
+                    weight=request.weight,
                     count=request.count,
                 )
             case TakeRequest():
                 _change_lot(db, household_id, user, request, content, -request.count)
-            case MoveRequest() | SetExpiryRequest():
+            case MoveRequest() | SetExpiryRequest() | SetWeightRequest():
                 _transfer(db, household_id, user, request, content)
             case CorrectRequest():
                 if request.delta == 0:
@@ -483,11 +518,12 @@ def _add(
     product_id: UUID,
     location_id: UUID,
     expires_on: date | None,
+    weight: int | None,
     count: int,
 ) -> None:
     _check_product(db, household_id, product_id)
     _check_location(db, household_id, location_id)
-    lot_id = _put(db, household_id, product_id, location_id, expires_on, count)
+    lot_id = _put(db, household_id, product_id, location_id, expires_on, weight, count)
     _store_event(
         db, household_id, user, event_id, EventType.ADD, product_id, content, {lot_id: count}
     )
@@ -499,6 +535,7 @@ def _put(
     product_id: UUID,
     location_id: UUID,
     expires_on: date | None,
+    weight: int | None,
     count: int,
 ) -> UUID:
     """Increases the lot, or creates it. Returns its id."""
@@ -507,6 +544,7 @@ def _put(
         & (lots.c.product_id == product_id)
         & (lots.c.location_id == location_id)
         & (lots.c.expires_on == expires_on)  # IS NULL without a date
+        & (lots.c.weight == (weight or 0))
     )
 
     def increase() -> bool:
@@ -523,6 +561,7 @@ def _put(
                         product_id=product_id,
                         location_id=location_id,
                         expires_on=expires_on,
+                        weight=weight or 0,
                         count=count,
                     )
                 )
@@ -537,26 +576,30 @@ def _transfer(
     db: Connection,
     household_id: UUID,
     user: User,
-    request: MoveRequest | SetExpiryRequest,
+    request: MoveRequest | SetExpiryRequest | SetWeightRequest,
     content: dict[str, Any],
 ) -> None:
-    """From one lot into the one with the other location or date."""
+    """From one lot into the one with the other location, date or weight."""
     lot = db.execute(select(lots).where(one(lots, household_id, request.lot_id))).one_or_none()
     if lot is None:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
-    location_id, expires_on = lot.location_id, lot.expires_on
+    location_id, expires_on, weight = lot.location_id, lot.expires_on, lot.weight or None
     if isinstance(request, MoveRequest):
         location_id = request.location_id
         _check_location(db, household_id, location_id)
         if lot.location_id == location_id:
             raise TinkeeperError(ErrorCode.INVALID_REQUEST, "It is there already")
-    else:
+    elif isinstance(request, SetExpiryRequest):
         expires_on = request.expires_on
         if lot.expires_on == expires_on:
             raise TinkeeperError(ErrorCode.INVALID_REQUEST, "It has this date already")
+    else:
+        if request.weight == weight:
+            raise TinkeeperError(ErrorCode.INVALID_REQUEST, "It has this weight already")
+        weight = request.weight
     if not _change_count(db, household_id, lot.id, -request.count):
         raise TinkeeperError(ErrorCode.NOT_ENOUGH_STOCK, "There are not that many left")
-    target = _put(db, household_id, lot.product_id, location_id, expires_on, request.count)
+    target = _put(db, household_id, lot.product_id, location_id, expires_on, weight, request.count)
     changes = {lot.id: -request.count, target: request.count}
     kind = EventType(request.type)
     _store_event(db, household_id, user, request.id, kind, lot.product_id, content, changes)
@@ -660,7 +703,7 @@ def _event_result(
     return EventResult(
         event=event,
         replayed=replayed,
-        lots=[Lot.model_validate(row, from_attributes=True) for row in changed],
+        lots=[to_lot(row) for row in changed],
         parent=_summary(db, household_id, event.parent.id),
     )
 
@@ -709,12 +752,11 @@ def find_events(
         product.id: product
         for product in get_products(db, household_id, list({row.product_id for row in rows}))
     }
-    # Two lots change if items get another location or date. The positive change says what they
-    # have now.
-    kind_of = {
-        row.id: row.kind for row in rows if row.kind in (EventType.MOVE, EventType.SET_EXPIRY)
-    }
-    now_of = {
+    # Two lots change if items get another location, date or weight. The positive change says
+    # what they have now. All other events only change one lot.
+    transfers = (EventType.MOVE, EventType.SET_EXPIRY, EventType.SET_WEIGHT)
+    kind_of = {row.id: EventType(row.kind) for row in rows}
+    lot_of = {
         row.event_id: row
         for row in db.execute(
             select(
@@ -722,25 +764,36 @@ def find_events(
                 event_changes.c.delta,
                 locations.c.name,
                 lots.c.expires_on,
+                lots.c.weight,
             )
             .join_from(event_changes, lots)
             .join(locations)
             .where(
                 in_household(event_changes, household_id),
                 event_changes.c.event_id.in_(kind_of),
-                event_changes.c.delta > 0,
             )
         )
+        if row.delta > 0 or kind_of[row.event_id] not in transfers
     }
     moved_of = {
         event_id: Moved(count=lot.delta, location=lot.name)
-        for event_id, lot in now_of.items()
+        for event_id, lot in lot_of.items()
         if kind_of[event_id] == EventType.MOVE
     }
     dated_of = {
         event_id: Dated(count=lot.delta, expires_on=lot.expires_on)
-        for event_id, lot in now_of.items()
+        for event_id, lot in lot_of.items()
         if kind_of[event_id] == EventType.SET_EXPIRY
+    }
+    weighed_of = {
+        event_id: Weighed(count=lot.delta, weight=lot.weight or None)
+        for event_id, lot in lot_of.items()
+        if kind_of[event_id] == EventType.SET_WEIGHT
+    }
+    weight_of = {
+        event_id: lot.weight or None
+        for event_id, lot in lot_of.items()
+        if kind_of[event_id] not in transfers
     }
     return [
         Event(
@@ -752,6 +805,8 @@ def find_events(
             delta=row.delta,
             moved=moved_of.get(row.id),
             dated=dated_of.get(row.id),
+            weighed=weighed_of.get(row.id),
+            weight=weight_of.get(row.id),
             user_name=row.user_name,
             created_at=row.created_at,
             undoes=row.undoes,
@@ -863,6 +918,7 @@ def resolve_inbox_item(
             product_id=request.product_id,
             location_id=request.location_id,
             expires_on=request.expires_on,
+            weight=request.weight,
             count=item.scans * items_per_scan,
         )
         marked = db.execute(

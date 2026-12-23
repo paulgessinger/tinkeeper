@@ -59,6 +59,7 @@
         <span class="secondary">
           {%- for place in stock.locations if place.id in parent.location_ids %}{{ place.name }}{{ ", " if not loop.last }}{% else %}None left{% endfor %}
           {%- if parent.product_count > 1 %}, {{ parent.product_count }} products{% endif %}
+          {%- if parent|shows_total %}, {{ parent.total|size }}{% endif %}
           {%- if parent.is_low %}, <strong class="attention">keep {{ parent.minimum|minimum }}</strong>{% endif -%}
         </span>
       </span>

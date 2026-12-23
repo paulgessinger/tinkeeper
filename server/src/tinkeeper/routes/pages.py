@@ -41,6 +41,8 @@ cast(dict[str, Any], templates.env.filters).update(
     full_date=presentation.full_date,
     local=local,
     size=presentation.size,
+    weight=presentation.weight,
+    shows_total=presentation.shows_total,
     minimum=presentation.minimum,
     describe=presentation.describe,
     shelf=presentation.shelf,

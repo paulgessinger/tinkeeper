@@ -57,8 +57,10 @@ def test_stock(client: TestClient) -> None:
     assert [item["name"] for item in stock["parents"]] == [
         "Apple juice",
         "Canned tomatoes",
+        "Cherries",
         "Chickpeas",
         "Coconut milk",
+        "Duck eggs",
         "Eggs",
         "Fish fingers",
         "Olive oil",
@@ -106,7 +108,7 @@ def test_empty_parents(client: TestClient, db: Connection) -> None:
     ]
     assert all(item["is_low"] and item["next_expiry"] is None for item in stock["parents"])
     assert stock["use_soon"] == []
-    assert names(client, "egg") == ["Eggs"]
+    assert names(client, "egg") == ["Duck eggs", "Eggs"]
 
 
 def test_number_of_queries_is_fixed(
@@ -143,7 +145,7 @@ def test_number_of_queries_is_fixed(
                 )
             )
     statements.clear()
-    assert len(client.get("/api/v1/stock").json()["parents"]) == 29
+    assert len(client.get("/api/v1/stock").json()["parents"]) == 31
     assert len(statements) == before
 
 
@@ -163,6 +165,8 @@ def test_create_parent(client: TestClient) -> None:
         "product_count": 0,
         "held": 0,
         "uncounted": 0,
+        "total": None,
+        "asks_for_weight": False,
         "is_low": True,
         "location_ids": [],
         "next_expiry": None,
@@ -188,7 +192,7 @@ def test_search(client: TestClient) -> None:
     assert names(client, "_") == ["a_b"]
     assert names(client, "/") == []
     assert names(client, " JUICE ") == ["100% juice", "Apple juice"]
-    assert len(names(client, "")) == 13
+    assert len(names(client, "")) == 15
     assert names(client, "")[:4] == ["100% juice", "a_b", "Äpfel", "Apple juice"]
     assert names(client, "apfel") == ["Äpfel"]
     assert names(client, "mutti") == ["Canned tomatoes"]
@@ -293,10 +297,180 @@ def test_missing_items_keep_their_shape_when_none_is_left(
     }
 
 
-@pytest.mark.parametrize(("value", "unit"), [(1.5, "items"), (0, "g"), (20_000, "items")])
+@pytest.mark.parametrize(
+    ("value", "unit"),
+    [
+        (1.5, "items"),
+        (0, "g"),
+        (20_000, "items"),
+        (1.5, "pieces"),
+        (0.5, "pieces"),
+        (10_001, "pieces"),
+    ],
+)
 def test_invalid_minimums(client: TestClient, value: float, unit: str) -> None:
     request = parent("Rice", minimum={"value": value, "unit": unit})
     assert error(client.post("/api/v1/parents", json=request)) == "invalid_request"
+
+
+# Weights and pieces
+
+
+CHERRIES = demo_id("Bag of cherries")
+BAG_500, BAG_480, FROZEN = (demo_id(f"lot 11 {index}") for index in range(3))
+"""One bag, one bag and two bags of 450 g."""
+
+
+def put_in(client: TestClient, product_id: UUID, count: int = 1, **more: Any) -> dict[str, Any]:
+    """The parent product after that."""
+    request = {
+        "type": "add",
+        "id": str(uuid4()),
+        "product_id": str(product_id),
+        "location_id": str(PANTRY),
+        "count": count,
+    }
+    response = client.post("/api/v1/events", json=request | more)
+    assert response.status_code == 200, response.text
+    return response.json()["parent"]
+
+
+def new_product(client: TestClient, parent_id: UUID, size: dict[str, Any] | None = None) -> UUID:
+    product_id = uuid4()
+    request = {"id": str(product_id), "parent_id": str(parent_id), "edits": {"size": size}}
+    assert client.post("/api/v1/products", json=request).status_code == 200
+    return product_id
+
+
+def grams(value: float) -> dict[str, Any]:
+    return {"value": value, "unit": "g"}
+
+
+def pieces(value: float) -> dict[str, Any]:
+    return {"value": value, "unit": "pieces"}
+
+
+def total(client: TestClient, name: str) -> dict[str, Any] | None:
+    return client.get(f"/api/v1/parents/{demo_id(name)}").json()["parent"]["total"]
+
+
+def test_minimum_with_weighed_unweighed_and_sized_items(client: TestClient, db: Connection) -> None:
+    with transaction(db):  # Times are whole seconds, and the new product has to be the last
+        db.execute(update(products).values(created_at=now() - timedelta(days=1)))
+    enough = set_minimum(client, "Cherries", 1880, "g")
+    assert (enough["held"], enough["uncounted"], enough["missing"]) == (1880, 0, None)
+
+    put_in(client, CHERRIES, 3)  # not weighed
+    sized = new_product(client, demo_id("Cherries"), grams(200))
+    put_in(client, sized, 2)
+    # The weight comes before the size, also for some of the items of a product.
+    low = put_in(client, sized, 1, weight=150)
+    assert (low["count"], low["held"], low["uncounted"]) == (10, 2430, 3)
+    assert low["missing"] is None
+
+    low = set_minimum(client, "Cherries", 3000, "g")
+    # Four of the last product, whose items hold 183 g on average.
+    assert (low["is_low"], low["missing"]["product_id"]) == (True, str(sized))
+    assert low["missing"]["count"] == 4
+    volume = set_minimum(client, "Cherries", 1000, "ml")
+    assert (volume["held"], volume["uncounted"], volume["missing"]["count"]) == (0, 10, 1)
+    count = set_minimum(client, "Cherries", 12, "items")
+    assert (count["held"], count["uncounted"], count["missing"]["count"]) == (10, 0, 2)
+
+
+def test_missing_weighed_items(client: TestClient, db: Connection) -> None:
+    """The bags weigh 470 g on average."""
+    assert set_minimum(client, "Cherries", 1880 + 471, "g")["missing"]["count"] == 2
+    with transaction(db):
+        db.execute(update(lots).values(count=0))
+    # Nobody can say how many, because none is left.
+    low = set_minimum(client, "Cherries", 1000, "g")
+    assert (low["held"], low["missing"]["count"]) == (0, 1)
+
+
+def test_a_weight_does_not_count_as_another_unit(client: TestClient) -> None:
+    summary = put_in(client, demo_id("Rauch Apple juice"), 1, weight=1040)
+    assert summary["total"] is None  # g and ml
+    volume = set_minimum(client, "Apple juice", 7000, "ml")
+    assert (volume["held"], volume["uncounted"], volume["is_low"]) == (7000, 0, False)
+    weight = set_minimum(client, "Apple juice", 1000, "g")
+    assert (weight["held"], weight["uncounted"]) == (1040, 6)
+
+
+def test_minimum_in_pieces(client: TestClient) -> None:
+    low = set_minimum(client, "Duck eggs", 18, "pieces")
+    assert (low["minimum"], low["held"], low["is_low"]) == (pieces(18), 6, True)
+    assert low["missing"] == {
+        "product_id": str(demo_id("Coop Duck eggs")),
+        "shape": "tray",
+        "count": 2,
+    }
+    ten = new_product(client, demo_id("Duck eggs"), pieces(10))
+    enough = put_in(client, ten, 2)
+    assert (enough["held"], enough["is_low"], enough["total"]) == (26, False, pieces(26))
+    unknown = new_product(client, demo_id("Duck eggs"))
+    enough = put_in(client, unknown, 4)
+    assert (enough["held"], enough["uncounted"], enough["total"]) == (26, 4, None)
+    # Pieces of a box that was weighed still count.
+    weighed = put_in(client, ten, 1, weight=700)
+    assert (weighed["held"], weighed["uncounted"]) == (36, 4)
+
+
+def test_total(client: TestClient, db: Connection) -> None:
+    assert total(client, "Cherries") == grams(1880)
+    assert total(client, "Canned tomatoes") == grams(2800)
+    assert total(client, "Apple juice") == {"value": 6000, "unit": "ml"}
+    assert total(client, "Duck eggs") == pieces(6)
+    # A weight and sizes in grams
+    tomatoes = demo_id("Mutti Peeled tomatoes")
+    assert put_in(client, tomatoes, 1, weight=250)["total"] == grams(3050)
+    # One item that is not known
+    assert put_in(client, CHERRIES)["total"] is None
+    # Different units
+    drink = new_product(client, demo_id("Canned tomatoes"), {"value": 200, "unit": "ml"})
+    assert total(client, "Canned tomatoes") == grams(3050)  # not at home yet
+    assert put_in(client, drink)["total"] is None
+    # Nothing at home
+    with transaction(db):
+        db.execute(update(lots).values(count=0))
+    assert total(client, "Cherries") is None
+    assert total(client, "Duck eggs") is None
+
+
+def test_large_totals(client: TestClient) -> None:
+    """More than one product can have."""
+    sack = new_product(client, demo_id("Duck eggs"), pieces(10_000))
+    assert put_in(client, sack, 10_000)["total"] == pieces(100_000_006)
+    absurd = new_product(client, demo_id("Cherries"), grams(1e308))
+    assert put_in(client, absurd, 10_000)["total"] is None
+
+
+def test_asks_for_weight(client: TestClient) -> None:
+    request = parent("Grapes", asks_for_weight=True)
+    assert client.post("/api/v1/parents", json=request).json()["asks_for_weight"] is True
+    assert client.post("/api/v1/parents", json=parent("Rice")).json()["asks_for_weight"] is False
+
+    change = {key: request[key] for key in ("name", "default_location_id")}
+    change |= {"minimum": None, "asks_for_expiry": False}
+    url = f"/api/v1/parents/{request['id']}"
+    for more, expected in (
+        ({}, True),  # An older app does not know it
+        ({"asks_for_weight": None}, True),
+        ({"asks_for_weight": False}, False),
+        ({}, False),
+        ({"asks_for_weight": True}, True),
+    ):
+        assert client.put(url, json=change | more).json()["asks_for_weight"] is expected
+
+
+def test_merge_keeps_weights_and_the_setting(client: TestClient) -> None:
+    merged = merge(client, "Cherries", "Canned tomatoes").json()
+    assert (merged["asks_for_weight"], merged["count"]) == (False, 11)
+    assert merged["total"] == grams(2800 + 1880)
+    detail = client.get(f"/api/v1/parents/{demo_id('Canned tomatoes')}").json()
+    found = {lot["id"]: lot["weight"] for product in detail["products"] for lot in product["lots"]}
+    assert (found[str(BAG_500)], found[str(BAG_480)], found[str(FROZEN)]) == (500, 480, 450)
+    assert merge(client, "Chickpeas", "Canned tomatoes").json()["asks_for_weight"] is False
 
 
 # Merging
