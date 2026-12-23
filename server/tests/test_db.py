@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Connection, insert, select, text
+from sqlalchemy import Connection, create_engine, insert, inspect, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from tinkeeper import demo
@@ -18,6 +18,23 @@ from tinkeeper.schema import lots, metadata, users
 def test_migrations_match_the_schema(db: Connection) -> None:
     difference = compare_metadata(MigrationContext.configure(db), metadata)
     assert difference == [], "Run `just migration`"
+
+
+def test_migrations_have_the_same_checks(db: Connection) -> None:
+    """Alembic does not compare them."""
+
+    def checks(connection: Connection) -> dict[str, set[tuple[str | None, str]]]:
+        found = inspect(connection)
+        return {
+            table: {(c["name"], c["sqltext"]) for c in found.get_check_constraints(table)}
+            for table in metadata.tables
+        }
+
+    fresh = create_engine("sqlite://")
+    with fresh.connect() as other:
+        metadata.create_all(other)
+        assert checks(db) == checks(other)
+    fresh.dispose()
 
 
 def test_migrating_again_changes_nothing(db: Connection, settings: Settings) -> None:

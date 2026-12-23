@@ -157,6 +157,7 @@ def upgrade() -> None:
         sa.Column("created_at", schema.UtcDateTime(timezone=True), nullable=False),
         sa.Column("expires_at", schema.UtcDateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_sessions_user_id")),
+        sa.CheckConstraint("kind IN ('web', 'app')", name=op.f("ck_sessions_kind")),
         sa.PrimaryKeyConstraint("token_hash", name=op.f("pk_sessions")),
         sa.UniqueConstraint("id", name=op.f("uq_sessions_id")),
     )

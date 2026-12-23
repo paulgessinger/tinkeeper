@@ -105,6 +105,7 @@ A product without a name of its own is shown with its parent's name. Such a prod
 | Server administrator | Stored with the user. Whoever uses the setup link is the first one. Others only with a command on the server | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
 
 - Server administrator rights only work on the web, and only for 10 minutes after using a passkey. After that the server page asks for it again, and a new session replaces the old one, so a stolen session is not enough.
+- Whoever becomes a server administrator later loses all passkeys and gets a link for a new one, because an administrator of their household could have one of the old ones.
 - Nobody can take over a server administrator: other administrators can neither make a recovery link for them nor remove them or delete their household. All of that needs a command on the server.
 - App sessions never have administrator rights of either kind.
 - The web interface shows server administrators no stock of other households. Whoever runs the server can still read the database, and people should be told so.
@@ -236,7 +237,7 @@ The login page has a button for passkeys and nothing else.
 - A user can have several. A passkey in iCloud Keychain does not reach an Android phone.
 - User verification (Face ID or similar) is required and checked by the server.
 - Challenges are signed by the server and expire after 10 minutes, so handing them out takes no memory. Only the used ones are remembered, because each works once.
-- Adding one needs a passkey used in the last 10 minutes, so that a stolen session cannot make itself a passkey.
+- Whatever decides who has access needs a passkey used in the last 10 minutes: adding or removing passkeys, links, roles and removing members. A stolen session alone is then not enough to get in for good or to lock people out. One that is stolen within these minutes is.
 - They are bound to the server's domain and do not survive a change of it. The domain has to be final before anyone is invited.
 - The public address is a setting. Passkeys, invite links and secure cookies use it, not what the request says.
 
@@ -272,9 +273,9 @@ Plain HTML from the server, no JavaScript build. Only the pages that use passkey
 
 - An HTTPS proxy is in front, and the server cannot be reached around it.
 - Signing in, invites and the code exchange are limited to 30 attempts a minute for one address.
-- Requests are limited to 32 kB, 15 seconds, and 100 at the same time, because the memory is limited.
+- Requests are limited to 32 kB, 15 seconds, and 100 at the same time, because the memory is limited. One customer can have 10 unfinished ones.
 - Requests for other host names are refused, and the server does not describe its API.
-- The server can only reach Open Food Facts, not the home network or the tailnet, so that a break-in stays there.
+- The server cannot reach the home network or the tailnet, so that a break-in does not spread. A proxy lets it reach Open Food Facts, which includes a region of Amazon S3, so this does not keep data in.
 - `deploy/tailscale` runs it with its own Tailscale node, at first only for the tailnet. It can be opened with Tailscale Funnel. That is for trying it out: passkeys are bound to that address and do not move to a domain of its own.
 - The database is backed up every night to another machine. Restoring is tried before anyone is invited.
 - Deleting a household removes all its data. Backups expire after 14 days.

@@ -178,7 +178,7 @@ def check_new(settings: Settings, challenges: Challenges, answer: str, name: str
         credential_id=verified.credential_id,
         public_key=verified.credential_public_key,
         sign_count=verified.sign_count,
-        name=name.strip()[:200] or "Passkey",
+        name=name,
     )
 
 

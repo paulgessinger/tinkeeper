@@ -58,6 +58,11 @@ class SignedIn:
 class ConfirmNeeded(Exception):
     """The right person, who has to use their passkey again first."""
 
+    def __init__(self, then: str) -> None:
+        super().__init__(then)
+        self.then = then
+        """Where to go afterwards, see ``AFTER_CONFIRMING``."""
+
 
 def hash_secret(secret: str) -> str:
     """Tokens and codes are long and random, so a plain hash is enough to store them."""
@@ -117,15 +122,31 @@ def server_admin(session: Annotated[SignedIn, Depends(web_session)]) -> SignedIn
     if not session.is_server_admin:
         message = "Only the administrator of the server can do this"
         raise TinkeeperError(ErrorCode.NOT_ADMIN, message)
+    return _recent(session, "server")
+
+
+def _recent(session: SignedIn, then: str) -> SignedIn:
+    """Whoever has a stolen session must not be able to make their access last."""
     if not session.is_recent:
-        raise ConfirmNeeded
+        raise ConfirmNeeded(then)
     return session
+
+
+def recent_session(session: Annotated[SignedIn, Depends(web_session)]) -> SignedIn:
+    return _recent(session, "account")
+
+
+def recent_admin(session: Annotated[SignedIn, Depends(web_admin)]) -> SignedIn:
+    return _recent(session, "settings")
 
 
 type ApiSession = Annotated[SignedIn, Depends(api_session)]
 type WebSession = Annotated[SignedIn, Depends(web_session)]
 type WebAdmin = Annotated[SignedIn, Depends(web_admin)]
 """An administrator of the household."""
+type RecentSession = Annotated[SignedIn, Depends(recent_session)]
+type RecentAdmin = Annotated[SignedIn, Depends(recent_admin)]
+"""For whatever decides who has access."""
 type ServerAdmin = Annotated[SignedIn, Depends(server_admin)]
 """The only one who may name another household in a request."""
 

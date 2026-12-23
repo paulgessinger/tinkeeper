@@ -11,7 +11,7 @@ import typer
 import uvicorn
 from sqlalchemy import Connection, select
 
-from tinkeeper import admin, auth, demo, invites, offcopy, passkeys
+from tinkeeper import admin, auth, demo, invites, offcopy
 from tinkeeper.app import build_app, create_app
 from tinkeeper.config import Settings
 from tinkeeper.db import back_up_daily, draft_migration, migrate, open_database, transaction
@@ -115,8 +115,11 @@ def server_admin(
     household: Annotated[str, typer.Option(help="Name or id of their household")],
     remove: Annotated[bool, typer.Option("--remove", help="Take the rights away")] = False,
 ) -> None:
-    """Make someone an administrator of the server. They have to sign in again."""
+    """Make someone an administrator of the server. Their passkeys are replaced by a new one."""
     settings = Settings()
+    if not remove and settings.public_url is None:
+        typer.echo("Links need the public address (TINKEEPER_PUBLIC_URL)", err=True)
+        raise typer.Exit(1)
     with _database(settings) as db, _explained():
         household_id = _pick("household", household, admin.household_choices(db))
         user_id = _pick_user(db, household_id, person)
@@ -124,10 +127,11 @@ def server_admin(
         if remove:
             typer.echo(f"{person} is no longer an administrator of the server")
             return
-        typer.echo(f"{person} is an administrator of the server now, with any of these passkeys:")
-        for passkey in passkeys.list_passkeys(db, user_id):
-            typer.echo(f"  {passkey.name}, created {passkey.created_at:%Y-%m-%d %H:%M} UTC")
-        typer.echo("Ask them to remove those that they do not know, on their account page")
+        typer.echo(
+            f"{person} is an administrator of the server now. Their passkeys were removed, because "
+            "others could have one of them. They get a new one with this link, within 24 hours:"
+        )
+        typer.echo(invites.recover(db, settings, household_id, user_id, None))
 
 
 @app.command()

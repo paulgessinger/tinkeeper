@@ -210,7 +210,7 @@ def _login_page(
 
 # Using the passkey again
 
-AFTER_CONFIRMING = {"server": "/server", "account": "/account"}
+AFTER_CONFIRMING = {"server": "/server", "settings": "/settings", "account": "/account"}
 
 
 @router.get("/confirm")

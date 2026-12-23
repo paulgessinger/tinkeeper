@@ -688,7 +688,7 @@ def test_others_cannot_become_the_administrator_of_the_server(
 
     home = db.scalars(select(households.c.id)).one()
     admin.set_server_admin(db, home, bob.id, True)
-    bob.sign_in()
+    bob.accept(invites.recover(db, settings, home, bob.id, None))
     path = f"/server/households/{home}"
     assert "/recover" not in bob.get(path).text
     assert bob.post(f"{path}/users/{owner.id}/recover").status_code == 422
@@ -706,6 +706,100 @@ def test_link_from_before_the_rights(ada: Person, bob: Person, meet: Meet, db: C
     dead(open_link(meet("x").browser, link))
     # And has to sign in again.
     assert bob.get("/").headers["location"] == "/login"
+
+
+def test_passkey_from_before_the_rights(
+    ada: Person, bob: Person, meet: Meet, db: Connection
+) -> None:
+    """Ada could use a link to Bob's account herself, and remove its traces."""
+    ada_as_bob = meet("Bob")
+    ada_as_bob.accept(link_in(ada.post(f"/settings/users/{bob.id}/recover")))
+    code = auth.start_app_login(db, bob.id, "x" * 43)
+    home = db.scalars(select(households.c.id)).one()
+    admin.set_server_admin(db, home, bob.id, True)
+    refused(ada_as_bob, ada_as_bob.device.get(options_in(meet("x").get("/login"))), "not known")
+    assert passkeys.list_passkeys(db, bob.id) == []
+    assert not db.execute(select(login_codes)).first(), code
+
+
+def test_links_of_a_former_administrator(
+    owner: Person, eve: Person, meet: Meet, db: Connection
+) -> None:
+    home = select(users.c.household_id)
+    theirs = db.scalars(home.where(users.c.id == eve.id)).one()
+    link = link_in(owner.post(f"/server/households/{theirs}/users/{eve.id}/recover"))
+    db.rollback()
+    ours = db.scalars(home.where(users.c.id == owner.id)).one()
+    admin.set_server_admin(db, ours, owner.id, False)
+    dead(open_link(meet("x").browser, link))
+
+
+def test_changing_who_has_access_needs_a_recent_passkey(
+    ada: Person, bob: Person, db: Connection
+) -> None:
+    """Or a stolen session would be enough to get in for good, or to lock people out."""
+    assert add_passkey(ada).status_code == 303
+    (first, _) = passkey_paths(ada)
+    members = "/settings/users"
+    changes = {
+        first: "account",
+        "/settings/invites": "settings",
+        f"{members}/{ada.id}/recover": "settings",
+        f"{members}/{bob.id}/role": "settings",
+        f"{members}/{bob.id}/remove": "settings",
+    }
+    later(db, ada)
+    before = [count(db, table) for table in (invites.invites, users, passkeys.passkeys)]
+    for path, then in changes.items():
+        response = ada.post(path, is_admin="true")
+        assert response.headers["location"] == f"/confirm?then={then}"
+    assert [count(db, table) for table in (invites.invites, users, passkeys.passkeys)] == before
+    assert bob.get("/settings").status_code == 403
+    # The rest does not need it.
+    assert ada.post("/settings/locations", name="Attic").status_code == 303
+    assert confirm(ada, ada.device, "settings").headers["location"] == "/settings"
+    assert ada.post("/settings/invites").status_code == 200
+
+
+def test_passkey_names_are_cleaned(ada: Person, db: Connection) -> None:
+    options = options_in(ada.get("/account"))
+    data = {"name": "x\x1b[2K\r\n iPhone", "passkey": Authenticator().create(options)}
+    ada.post("/account/passkeys", **data)
+    assert passkeys.list_passkeys(db, ada.id)[-1].name == "x[2K iPhone"
+
+
+def test_challenge_for_a_new_passkey_works_once(ada: Person) -> None:
+    options = options_in(ada.get("/account"))
+    for status in (303, 400):
+        answer = Authenticator().create(options)
+        assert ada.post("/account/passkeys", passkey=answer).status_code == status
+
+
+def test_someone_removed_has_no_session(bob: Person, db: Connection) -> None:
+    """Even if one was left."""
+    with transaction(db):
+        db.execute(update(users).where(users.c.id == bob.id).values(removed_at=now()))
+    assert bob.get("/").headers["location"] == "/login"
+
+
+def test_development_login_is_off_in_public(owner: Person, meet: Meet, db: Connection) -> None:
+    before = count(db, users)
+    data = {"name": "Olga", "household": "Number 5", "is_admin": "true", "is_server_admin": "true"}
+    for person in (meet("Stranger"), owner):
+        response = person.post("/login", **data)
+        assert response.status_code == 405
+        assert "set-cookie" not in response.headers
+    assert "Development login" not in meet("Stranger").get("/login").text
+    assert count(db, users) == before
+
+
+def test_setup_link_expires(meet: Meet, db: Connection, settings: Settings) -> None:
+    link = invites.set_up(db, settings)
+    row = db.execute(select(invites.invites)).one()
+    assert row.expires_at - row.created_at == timedelta(hours=24)
+    with transaction(db):
+        db.execute(update(invites.invites).values(expires_at=now()))
+    dead(open_link(meet("Late").browser, link))
 
 
 def test_the_app_has_no_rights_on_the_server(owner: Person, db: Connection) -> None:
@@ -781,8 +875,10 @@ def test_server_admin_commands(settings: Settings, meet: Meet) -> None:
     bob = meet("Bob")
     bob.accept(link_in(olga.post("/settings/invites")))
     code, output, _ = run(settings, "server-admin", "bob", "--household", "Home")
-    assert code == 0 and "Passkey, created" in output
-    bob.sign_in()
+    assert code == 0 and "passkeys were removed" in output
+    assert run(settings, "server-admin", "bob", "--household", "Home")[0] == 1
+    refused(bob, bob.device.get(options_in(bob.get("/login"))), "not known here")
+    bob.accept(output.splitlines()[-1])
     assert bob.get("/server").status_code == 200
     unused = link_in(bob.post("/server/invites"))
     assert run(settings, "server-admin", "bob", "--household", "Home", "--remove")[0] == 0

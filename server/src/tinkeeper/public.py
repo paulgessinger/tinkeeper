@@ -82,7 +82,7 @@ class Attempts:
             if current - self._started >= WINDOW:
                 self._started = current
                 self._counts = {}
-            return all(self._count(key, limit) for key, limit in _networks(address))
+            return all(self._count(key, limit) for key, limit in networks(address))
 
     def _count(self, key: str, limit: int) -> bool:
         count = self._counts.get(key)
@@ -93,8 +93,8 @@ class Attempts:
         return (count or 0) < limit
 
 
-def _networks(address: str) -> list[tuple[str, int]]:
-    """With their limits, the largest one first.
+def networks(address: str) -> list[tuple[str, int]]:
+    """With their limits, the largest one first. The last one is for a single customer.
 
     With IPv6 a customer has at least a /64 of addresses, and often up to a /48.
     """

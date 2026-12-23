@@ -75,7 +75,7 @@ def build_app() -> FastAPI:
 
     @app.exception_handler(auth.ConfirmNeeded)
     def confirm_needed(request: Request, error: auth.ConfirmNeeded) -> Response:
-        return pages.go("/confirm?then=server")
+        return pages.go(f"/confirm?then={error.then}")
 
     @app.exception_handler(RequestValidationError)
     def validation_error(request: Request, error: RequestValidationError) -> Response:

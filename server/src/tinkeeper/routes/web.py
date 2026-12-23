@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import Connection
 
 from tinkeeper import admin, households, invites, presentation, stock
-from tinkeeper.auth import SignedIn, WebAdmin, WebSession
+from tinkeeper.auth import RecentAdmin, SignedIn, WebAdmin, WebSession
 from tinkeeper.clock import today
 from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
@@ -207,7 +207,7 @@ def change_role(
     request: Request,
     db: Db,
     settings: AppSettings,
-    session: WebAdmin,
+    session: RecentAdmin,
     user_id: UUID,
     is_admin: Annotated[bool, Form()] = False,
 ) -> Response:
@@ -221,7 +221,7 @@ def change_role(
 
 
 @router.get("/settings/users/{user_id}/remove")
-def confirm_removal(request: Request, db: Db, session: WebAdmin, user_id: UUID) -> Response:
+def confirm_removal(request: Request, db: Db, session: RecentAdmin, user_id: UUID) -> Response:
     users = admin.list_users(db, session.household_id)
     access = next((access for access in users if access.user.id == user_id), None)
     if access is None:
@@ -231,7 +231,7 @@ def confirm_removal(request: Request, db: Db, session: WebAdmin, user_id: UUID) 
 
 @router.post("/settings/users/{user_id}/remove", dependencies=FROM_THIS_SITE)
 def remove_user(
-    request: Request, db: Db, settings: AppSettings, session: WebAdmin, user_id: UUID
+    request: Request, db: Db, settings: AppSettings, session: RecentAdmin, user_id: UUID
 ) -> Response:
     try:
         admin.remove_user(db, session.household_id, user_id, by=session.user.id)
@@ -244,7 +244,7 @@ def remove_user(
 
 @router.post("/settings/users/{user_id}/recover", dependencies=FROM_THIS_SITE)
 def recover_user(
-    request: Request, db: Db, settings: AppSettings, session: WebAdmin, user_id: UUID
+    request: Request, db: Db, settings: AppSettings, session: RecentAdmin, user_id: UUID
 ) -> Response:
     link = invites.recover(db, settings, session.household_id, user_id, Creator(session.user))
     about = "to create a new passkey for someone who cannot sign in any more"
@@ -252,7 +252,9 @@ def recover_user(
 
 
 @router.post("/settings/invites", dependencies=FROM_THIS_SITE)
-def invite_member(request: Request, db: Db, settings: AppSettings, session: WebAdmin) -> Response:
+def invite_member(
+    request: Request, db: Db, settings: AppSettings, session: RecentAdmin
+) -> Response:
     link = invites.invite_to_join(db, settings, session.household_id, Creator(session.user))
     about = "to join this household. Whoever opens it sees everything in it"
     return link_page(request, session, link, about, "7 days", "/settings")

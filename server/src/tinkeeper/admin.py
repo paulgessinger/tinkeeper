@@ -325,27 +325,33 @@ def has_server_admin(db: Connection) -> bool:
 def set_server_admin(
     db: Connection, household_id: UUID, user_id: UUID, is_server_admin: bool
 ) -> None:
-    """Only for the command line. They have to sign in again."""
+    """Only for the command line. They have to sign in again.
+
+    A new administrator also needs a new passkey. An administrator of their household could
+    have made a link to their account at any time before, and still have a passkey for it.
+    """
     with transaction(db):
         this = in_household(dev_users, household_id) & (dev_users.c.user_id == user_id)
         if is_server_admin and db.execute(select(dev_users).where(this)).first() is not None:
             message = "This user was made by the development login, where anyone can be them."
             raise TinkeeperError(ErrorCode.INVALID_REQUEST, message)
-        who = update(users).where(_member(household_id, user_id))
-        if db.execute(who.values(is_server_admin=is_server_admin)).rowcount != 1:
+        user = db.execute(select(users).where(_member(household_id, user_id))).first()
+        if user is None:
             raise _no_user()
-        for table in (sessions, login_codes):
+        if user.is_server_admin == is_server_admin:
+            state = "already" if is_server_admin else "not"
+            message = f"This person is {state} an administrator of the server."
+            raise TinkeeperError(ErrorCode.INVALID_REQUEST, message)
+        who = one(users, household_id, user_id)
+        db.execute(update(users).where(who).values(is_server_admin=is_server_admin))
+        for table in (sessions, login_codes, *((passkeys,) if is_server_admin else ())):
             db.execute(delete(table).where(table.c.user_id == user_id))
-        # An administrator of the household may have made one before, to get in as this person.
-        db.execute(
-            delete(invites).where(in_household(invites, household_id), invites.c.user_id == user_id)
-        )
+        # Links for them, and all that they made, which can be to any household. The setup
+        # link is only for a server without an administrator.
+        links = or_(invites.c.user_id == user_id, invites.c.created_by == user_id)
         if is_server_admin:
-            # The setup link is only for a server without an administrator.
-            others = invites.c.kind == "setup"
-        else:
-            others = (invites.c.kind == "household") & (invites.c.created_by == user_id)
-        db.execute(delete(invites).where(others).execution_options(**ALL_HOUSEHOLDS))
+            links = or_(links, invites.c.kind == "setup")
+        db.execute(delete(invites).where(links).execution_options(**ALL_HOUSEHOLDS))
 
 
 def household_choices(db: Connection) -> list[tuple[UUID, str]]:

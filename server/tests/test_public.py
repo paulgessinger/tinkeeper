@@ -196,11 +196,58 @@ def test_body_that_never_ends() -> None:
         async def send(message: Message) -> None:
             sent.append(message)
 
-        await LimitBody(app, limit=100, seconds=0.05)({"type": "http"}, receive, send)
+        await LimitBody(app, limit=100, seconds=0.05)(
+            {"type": "http", "headers": []}, receive, send
+        )
         return sent
 
     start, _ = asyncio.run(run())
     assert start["status"] == 408
+
+
+def test_bodies_that_are_not_finished() -> None:
+    """One customer cannot use up all requests that the server takes at the same time."""
+    served = 0
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:
+        nonlocal served
+        while (await receive()).get("more_body"):
+            pass
+        served += 1
+
+    async def run() -> None:
+        limited = LimitBody(app, limit=100, seconds=60)
+        release = asyncio.Event()
+
+        async def ask(address: str, has_body: bool = True) -> list[Message]:
+            sent: list[Message] = []
+
+            async def receive() -> Message:
+                if has_body:
+                    await release.wait()
+                return {"type": "http.request", "body": b""}
+
+            async def send(message: Message) -> None:
+                sent.append(message)
+
+            headers = [(b"content-length", b"5")] if has_body else []
+            scope = {"type": "http", "headers": headers, "client": (address, 1)}
+            await limited(scope, receive, send)
+            return sent
+
+        # Of the same customer, who has a whole network of addresses
+        held = [asyncio.create_task(ask(f"2001:db8::{number}")) for number in range(10)]
+        await asyncio.sleep(0)
+        refused, _ = await ask("2001:db8::ffff")
+        assert refused["status"] == 429
+        assert await ask("2001:db8::ffff", has_body=False) == []
+        other = asyncio.create_task(ask("192.0.2.1"))
+        release.set()
+        await asyncio.gather(*held, other)
+        assert await ask("2001:db8::ffff") == []
+
+    asyncio.run(run())
+    assert served == 13
 
 
 def test_development_login_is_not_for_the_network() -> None:

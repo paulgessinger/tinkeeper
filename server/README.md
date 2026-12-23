@@ -12,7 +12,7 @@ Settings are environment variables:
 | `TINKEEPER_PUBLIC_URL` | Where people reach the server, such as `https://tinkeeper.example.org`. Needed unless the development login is on. Passkeys are bound to this name: **if it changes, everybody needs a new passkey** |
 | `TINKEEPER_IOS_APP_URL`, `_ANDROID_APP_URL` | Where to get the apps, shown to people who have just joined |
 | `TINKEEPER_OPENFOODFACTS_COPY` | `false` to only use the API of Open Food Facts. By default the server keeps a local copy in the data folder and updates it every day. The first import downloads 1.6 GB. The server page shows its state, and `tinkeeper update-openfoodfacts` updates it by hand |
-| `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach, and never with real data. It is refused together with a public HTTPS address, or if the server does not listen on this machine only. Its sessions end when the server starts without it |
+| `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach, and never with real data. It is refused together with a public HTTPS address, or if the server does not listen on this machine only. Its sessions end when the server starts without it, but not those of people who were invited during it: start a public server with an empty database |
 | `TZ` | Time zone for dates on the web pages and for what expires soon |
 | `FORWARDED_ALLOW_IPS` | Read by uvicorn: address of the HTTPS proxy in front of the server, needed for secure cookies unless it is 127.0.0.1 |
 
@@ -27,10 +27,10 @@ It works for 24 hours, and only while the server has no administrator. Add a sec
     uv run tinkeeper invite                                     # to a new household
     uv run tinkeeper invite --household Home                    # to join one
     uv run tinkeeper invite --household Home --recover Ada      # a new passkey for someone
-    uv run tinkeeper server-admin Ada --household Home          # make someone administrator of the server
+    uv run tinkeeper server-admin Ada --household Home          # make someone administrator of the server, with a new passkey
     uv run tinkeeper server-admin Ada --household Home --remove
 
-Administrators of a household make the links to it on its settings page, administrators of the server all links on the server page. The first person in a household is its administrator. The server page asks for a passkey again if the last time was more than 10 minutes ago.
+Administrators of a household make the links to it on its settings page, administrators of the server all links on the server page. The first person in a household is its administrator. The server page asks for a passkey again if the last time was more than 10 minutes ago. So does everything that decides who has access: links, roles, members and passkeys.
 
 Some things only work with these commands: making someone administrator of the server, and removing one or giving them a new passkey. An administrator who lost all passkeys gets back in with `--recover`.
 
@@ -80,4 +80,4 @@ The commands run in the container, such as `docker compose exec tinkeeper tinkee
 
 `tinkeeper backup` writes a copy of the household database to `backups` in the data folder, or to `--folder`. It works while the server runs. Run it every night with cron or a systemd timer, and copy the result to another machine, where old copies have to be deleted as well. Backups older than 14 days (`--keep`) are deleted, also those that the server makes before it changes the layout of the database. The other files in the data folder are fetched again when they are missing.
 
-To restore one, stop the server, delete `tinkeeper.sqlite3-wal` and `tinkeeper.sqlite3-shm`, put the backup in place of `tinkeeper.sqlite3`, and start it again. The file has to belong to the user of the server (uid 10001 in the container). Links and sessions that were made invalid since the backup work again until they expire, so check the members and withdraw links that are still open.
+To restore one, stop the server, delete `tinkeeper.sqlite3-wal` and `tinkeeper.sqlite3-shm`, put the backup in place of `tinkeeper.sqlite3`, and start it again. The file has to belong to the user of the server (uid 10001 in the container). Links and sessions that were made invalid since the backup work again until they expire, so check the members and withdraw links that are still open. People are also administrators again, of the server too, if they were at that time.

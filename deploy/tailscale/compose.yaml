@@ -48,7 +48,8 @@ services:
     volumes:
       - tailscale:/var/lib/tailscale
       - ./serve:/serve:ro
-    tmpfs: [/tmp]
+    # /run is for the commands in README.md.
+    tmpfs: [/tmp, /run]
     networks:
       inside: {ipv4_address: 172.30.77.2}
       outside:

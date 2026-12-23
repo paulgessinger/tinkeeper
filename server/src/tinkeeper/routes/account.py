@@ -7,7 +7,7 @@ from fastapi import APIRouter, Form, Request, Response
 from sqlalchemy import Connection
 
 from tinkeeper import auth, passkeys
-from tinkeeper.auth import SignedIn, WebSession
+from tinkeeper.auth import RecentSession, SignedIn, WebSession
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.deps import AppSettings, Db
@@ -58,7 +58,8 @@ def add_passkey(
     passkey: Annotated[str, Form()] = "",
 ) -> Response:
     try:
-        new = passkeys.check_new(settings, challenges, passkey, name or device(request))
+        label = clean_name(name) if name else device(request)
+        new = passkeys.check_new(settings, challenges, passkey, label)
         if new.user_id != session.user.id:
             raise TinkeeperError(ErrorCode.LOGIN_FAILED, "This passkey is for someone else")
         with transaction(db):
@@ -74,7 +75,7 @@ def remove_passkey(
     db: Db,
     settings: AppSettings,
     challenges: PasskeyChallenges,
-    session: WebSession,
+    session: RecentSession,
     passkey_id: UUID,
 ) -> Response:
     try:
