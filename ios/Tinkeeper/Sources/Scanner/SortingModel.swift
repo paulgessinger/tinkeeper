@@ -245,7 +245,7 @@ final class SortingModel {
         guard let location = form.defaultLocationId else { throw Stop(reason: entry.problem) }
         let request = entry.parentRequest ?? ParentCreate(
             id: UUID(), name: form.name.trimmed, defaultLocationId: location, minimum: form.minimum?.minimum,
-            asksForExpiry: form.asksForExpiry)
+            asksForExpiry: form.asksForExpiry, asksForWeight: form.asksForWeight)
         entry.parentRequest = request
         do {
             let parent = try await api.createParent(request)
@@ -321,7 +321,8 @@ final class SortingModel {
         guard let product = entry.product, let location = entry.locationId else { return }
         for item in entry.items where !entry.resolved.contains(item.id) {
             let request = entry.resolveRequests[item.id] ?? InboxResolve(
-                eventId: UUID(), productId: product.id, locationId: location, expiresOn: entry.expiry(of: item))
+                eventId: UUID(), productId: product.id, locationId: location, expiresOn: entry.expiry(of: item),
+                weight: entry.itemWeight)
             entry.resolveRequests[item.id] = request
             do {
                 entry.lotId = try await api.resolveInboxItem(item.id, request).lots.first?.id ?? entry.lotId
@@ -342,7 +343,8 @@ final class SortingModel {
             request = kept
         } else if difference > 0 {
             request = .add(
-                id: UUID(), productId: product.id, locationId: location, expiresOn: entry.expiresOn, count: difference)
+                id: UUID(), productId: product.id, locationId: location, expiresOn: entry.expiresOn,
+                weight: entry.itemWeight, count: difference)
         } else if let lotId = entry.lotId {
             request = .correct(id: UUID(), lotId: lotId, delta: difference)
         } else {

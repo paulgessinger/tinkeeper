@@ -1,10 +1,28 @@
 import Foundation
 
 nonisolated enum SizeUnit: String, CaseIterable {
-    case gram = "g", kilogram = "kg", millilitre = "ml", litre = "l"
+    case gram = "g", kilogram = "kg", millilitre = "ml", litre = "l", pieces
 
+    /// The one to show an amount in, which is in the base unit.
+    init(for value: Double, in base: Size.Unit) {
+        let isLarge = value >= 1000
+        self = switch base {
+        case .gram: isLarge ? .kilogram : .gram
+        case .millilitre: isLarge ? .litre : .millilitre
+        case .pieces: .pieces
+        }
+    }
+
+    var title: String { self == .pieces ? String(localized: .unitPieces) : rawValue }
     var factor: Double { self == .kilogram || self == .litre ? 1000 : 1 }
-    var base: Size.Unit { self == .gram || self == .kilogram ? .gram : .millilitre }
+
+    var base: Size.Unit {
+        switch self {
+        case .gram, .kilogram: .gram
+        case .millilitre, .litre: .millilitre
+        case .pieces: .pieces
+        }
+    }
 }
 
 nonisolated extension ProductField {
@@ -33,13 +51,16 @@ nonisolated struct ProductDetails: Equatable {
         brand = info?.brand ?? ""
         shape = info?.shape
         guard let known = info?.size else { return }
-        let isLarge = known.value >= 1000
-        unit = known.unit == .gram ? (isLarge ? .kilogram : .gram) : (isLarge ? .litre : .millilitre)
+        unit = SizeUnit(for: known.value, in: known.unit)
         size = AmountField.format(known.value / unit.factor)
     }
 
+    /// Only whole numbers.
+    static let pieces = 1.0...10_000
+
     var parsedSize: Size? {
         guard let value = AmountField.parse(size), value > 0 else { return nil }
+        if unit == .pieces, !Self.pieces.contains(value) || value != value.rounded() { return nil }
         return Size(value: value * unit.factor, unit: unit.base)
     }
 
@@ -81,5 +102,6 @@ nonisolated struct ParentDraft: Equatable {
     /// Nil means no minimum.
     var minimum: MinimumDraft?
     var asksForExpiry = false
+    var asksForWeight = false
     var defaultLocationId: UUID?
 }

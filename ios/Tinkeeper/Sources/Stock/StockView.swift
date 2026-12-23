@@ -433,7 +433,8 @@ struct StockRow: View {
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(isStacked ? 4 : 2)
-                    subtitle.contentTransition(.opacity).font(.subheadline).lineLimit(isStacked ? 4 : 2)
+                    // The minimum stands last, and has to stay visible after two places and a total.
+                    subtitle.contentTransition(.opacity).font(.subheadline).lineLimit(isStacked ? 5 : 3)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -475,7 +476,7 @@ struct StockRow: View {
 
     private var subtitle: Text {
         let known = (StockText.names(of: StockList.locations(of: parent), in: locations)
-            + [StockText.productCount(of: parent)].compactMap(\.self)).joined(separator: ", ")
+            + [StockText.productCount(of: parent), StockText.total(of: parent)].compactMap(\.self)).joined(separator: ", ")
         let start = Text(known).foregroundStyle(Theme.secondary)
         guard parent.isLow, let minimum = parent.minimum else { return start }
         let keep = Text(.stockKeep(minimum: StockText.minimum(minimum))).foregroundStyle(Theme.attention).fontWeight(.semibold)

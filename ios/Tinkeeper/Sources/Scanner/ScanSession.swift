@@ -151,6 +151,7 @@ final class ScanSession {
     func setPlace(of row: ScanRow, to place: ScanRow.Place) {
         guard row.phase == .counting, row.target.place != nil else { return }
         if place.expiresOn != nil { row.asksForExpiry = false }
+        if place.weight != nil { row.asksForWeight = false }
         guard row.target.place != place else { return }
         change(row) { $0.place = place }
         enqueue(row)
@@ -161,12 +162,21 @@ final class ScanSession {
         if datedNext === row { datedNext = nil }
         guard row.phase == .counting, row.direction == .putIn else { return }
         if date == nil { row.asksForExpiry = false }
-        if let place = row.target.place {
-            setPlace(of: row, to: .init(locationId: place.locationId, expiresOn: date))
+        if var place = row.target.place {
+            place.expiresOn = date
+            setPlace(of: row, to: place)
         } else if row.isUnknown, row.target.waitingExpiry != date {
             change(row) { $0.waitingExpiry = date }
             enqueue(row)
         }
+    }
+
+    /// Nil if the user does not want to give a weight. All items of the row get it.
+    func setWeight(of row: ScanRow, to grams: Int?) {
+        guard row.phase == .counting, row.direction == .putIn, var place = row.target.place else { return }
+        if grams == nil { row.asksForWeight = false }
+        place.weight = grams
+        setPlace(of: row, to: place)
     }
 
     func sendAgain(_ row: ScanRow) {
@@ -210,21 +220,28 @@ final class ScanSession {
     /// An unknown product has been sorted out, or a shop's own barcode has been added by hand.
     /// `count` is what went into the stock, and `productId` the product it went to. Rows with the same
     /// barcode, which have other dates, were sorted out together with it.
-    func markSorted(_ row: ScanRow, as text: String, count: Int = 0, productId: UUID? = nil, parent: ParentRef? = nil) {
+    func markSorted(
+        _ row: ScanRow, as text: String, count: Int = 0, weight: Int? = nil, productId: UUID? = nil,
+        parent: ParentRef? = nil
+    ) {
         for other in rows where other !== row && !row.inboxItems.isEmpty && isWaiting(other, code: row.code) {
             finish(other, as: text, count: 0, productId: productId, parent: parent)
         }
+        row.sortedWeight = weight
         finish(row, as: text, count: count, productId: productId, parent: parent)
     }
 
     /// Put in without a barcode: for the row with a shop's own barcode, or for a new one.
-    func markAdded(_ product: Product, count: Int, for scanned: ScanRow?) {
+    func markAdded(_ added: AddedItems, for scanned: ScanRow?) {
+        let product = added.product
         let row = scanned ?? ScanRow(code: "", mode: .putIn)
         if scanned == nil {
             row.product = product
             rows.insert(row, at: 0)
         }
-        markSorted(row, as: product.parent.name, count: count, productId: product.id, parent: product.parent)
+        markSorted(
+            row, as: product.parent.name, count: added.count, weight: added.weight, productId: product.id,
+            parent: product.parent)
     }
 
     private func isWaiting(_ row: ScanRow, code: String) -> Bool {
@@ -255,6 +272,9 @@ final class ScanSession {
         for row in rows where row.parent?.id == parentId {
             guard let product = products[row.code] else { continue }
             if row.product != nil { row.product = product }
+            if let parent = parents[product.parent.id] {
+                row.canBeWeighed = parent.asksForWeight(ofSize: product.info.size)
+            }
             if row.sortedParent != nil { row.sortedParent = product.parent }
             if let lot = row.lot {
                 row.lot = product.lots.first { $0.id == lot.id } ?? row.lot
@@ -338,9 +358,11 @@ final class ScanSession {
             let parent = try await parent(product.parent.id)
             place = .init(locationId: parent.defaultLocationId, expiresOn: row.readDate)
             row.asksForExpiry = parent.asksForExpiry && row.readDate == nil
+            row.canBeWeighed = parent.asksForWeight(ofSize: product.info.size)
+            row.asksForWeight = row.canBeWeighed
         }
         let waitingExpiry = row.product == nil ? row.readDate : nil
-        // A row whose location or date was changed is about other items than this one.
+        // A row whose location, date or weight was changed is about other items than this one.
         let same = rows.first {
             $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id
                 && (row.product != nil || $0.code == row.code) && $0.target.place == place
@@ -459,8 +481,8 @@ final class ScanSession {
         case let .event(.undo(_, eventId), _):
             row.stored.removeAll { $0.id == eventId }
         case let .event(request, delta):
-            if case let .add(_, _, locationId, expiresOn, _) = request, row.direction == .putIn {
-                row.storedPlace = .init(locationId: locationId, expiresOn: expiresOn)
+            if case let .add(_, _, locationId, expiresOn, weight, _) = request, row.direction == .putIn {
+                row.storedPlace = .init(locationId: locationId, expiresOn: expiresOn, weight: weight)
             }
             row.stored.append(.init(id: request.id, delta: delta, lotId: lotId))
         case let .enterInbox(request):

@@ -63,7 +63,7 @@ struct LotChooser: View {
                 Text(StockText.name(of: choice.product))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.ink)
-                Text(place(of: choice.lot))
+                place(of: choice)
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondary)
             }
@@ -90,9 +90,12 @@ struct LotChooser: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    private func place(of lot: Lot) -> String {
-        let name = StockText.names(of: [lot.locationId], in: locations).first
-        return [name, String(localized: .lotCountThere(count: lot.count))].compactMap(\.self).joined(separator: ", ")
+    /// The weight stands out, as it may be all that is different.
+    private func place(of choice: LotChoice) -> Text {
+        let lot = choice.lot, name = StockText.names(of: [lot.locationId], in: locations).first
+        let place = [name, String(localized: .lotCountThere(count: lot.count))].compactMap(\.self).joined(separator: ", ")
+        guard let weight = StockText.weight(of: lot, in: choice.product) else { return Text(place) }
+        return Text("\(place), \(Text(weight).foregroundStyle(Theme.ink).fontWeight(.semibold))")
     }
 }
 

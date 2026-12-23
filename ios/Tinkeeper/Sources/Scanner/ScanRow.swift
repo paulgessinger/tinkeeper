@@ -25,6 +25,8 @@ final class ScanRow: Identifiable {
     struct Place: Equatable {
         var locationId: UUID
         var expiresOn: LocalDate?
+        /// Of one item, in grams.
+        var weight: Int?
     }
 
     /// What the user wants. The server's state follows it step by step.
@@ -71,6 +73,10 @@ final class ScanRow: Identifiable {
     /// The one being taken from.
     var lot: Lot?
     var asksForExpiry = false
+    /// Whether its items can have a weight, which depends on the parent product and the size.
+    var canBeWeighed = false
+    /// Until there is a weight, or the user does not want to give one.
+    var asksForWeight = false
     /// Read from the package before it was put in.
     var readDate: LocalDate?
     /// The parent product's total, as of the last answer.
@@ -83,6 +89,7 @@ final class ScanRow: Identifiable {
     /// Where it went once it was sorted out.
     var sortedProductId: UUID?
     var sortedParent: ParentRef?
+    var sortedWeight: Int?
     /// Being sent, or failed. Sent again unchanged, because it may have arrived.
     var pending: Step?
     /// The server refused `pending`, so it certainly has no effect.
@@ -174,6 +181,9 @@ final class ScanRow: Identifiable {
     var canTakeAway: Bool { phase == .counting && failure == nil && target.count > 0 }
     var expiresOn: LocalDate? { target.place?.expiresOn ?? target.waitingExpiry ?? lot?.expiresOn ?? readDate }
 
+    /// Of one of them, in grams.
+    var weight: Int? { target.place?.weight ?? lot?.weight ?? sortedWeight }
+
     /// Whether a date the camera sees next is meant for it.
     var canGetDate: Bool {
         switch phase {
@@ -186,6 +196,9 @@ final class ScanRow: Identifiable {
     }
 
     var wantsExpiry: Bool { phase == .counting && direction == .putIn && asksForExpiry && target.count > 0 }
+    var wantsWeight: Bool {
+        phase == .counting && direction == .putIn && canBeWeighed && asksForWeight && target.count > 0
+    }
 
     /// The next thing to send, or nil if the server has what the user wants.
     ///
@@ -210,13 +223,19 @@ final class ScanRow: Identifiable {
         let isAdding = (difference > 0) == (direction == .putIn)
         let count = abs(difference)
         if isAdding {
-            let place = direction == .putIn ? target.place : lot.map { Place(locationId: $0.locationId, expiresOn: $0.expiresOn) }
+            let place = direction == .putIn ? target.place : lot.map { Place($0) }
             guard let place else { return nil }
             return .event(
-                .add(id: UUID(), productId: product.id, locationId: place.locationId, expiresOn: place.expiresOn, count: count),
+                .add(
+                    id: UUID(), productId: product.id, locationId: place.locationId, expiresOn: place.expiresOn,
+                    weight: place.weight, count: count),
                 delta: difference)
         }
         let lotId = direction == .takeOut ? lot?.id : stored.last?.lotId
         return lotId.map { .event(.use(id: UUID(), lotId: $0, count: count), delta: difference) }
     }
+}
+
+extension ScanRow.Place {
+    init(_ lot: Lot) { self.init(locationId: lot.locationId, expiresOn: lot.expiresOn, weight: lot.weight) }
 }

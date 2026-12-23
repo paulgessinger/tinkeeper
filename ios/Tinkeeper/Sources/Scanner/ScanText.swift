@@ -6,7 +6,7 @@ enum ScanText {
     static func title(_ info: ProductInfo?, fallback: String) -> String {
         let name = info?.name ?? fallback
         let brand = info?.brand.flatMap { name.localizedCaseInsensitiveContains($0) ? nil : $0 }
-        return [[brand, name].compactMap(\.self).joined(separator: " "), info?.size.map(size)]
+        return [[brand, name].compactMap(\.self).joined(separator: " "), info?.size.map(StockText.size)]
             .compactMap(\.self).joined(separator: ", ")
     }
 
@@ -14,14 +14,9 @@ enum ScanText {
         title(row.info, fallback: row.product?.displayName ?? barcode(row.code))
     }
 
-    static func size(_ size: Size) -> String {
-        let isLarge = size.value >= 1000
-        let unit = switch size.unit {
-        case .gram: isLarge ? "kg" : "g"
-        case .millilitre: isLarge ? "l" : "ml"
-        }
-        let value = isLarge ? size.value / 1000 : size.value
-        return "\(value.formatted(.number.precision(.fractionLength(0...3)).grouping(.never))) \(unit)"
+    /// What one of its items weighs.
+    static func weight(of row: ScanRow) -> String? {
+        row.weight.map { StockText.weight($0, count: row.target.count) }
     }
 
     /// "4 000000 002741", as printed.
@@ -38,7 +33,8 @@ enum ScanText {
         let total = row.total.map {
             LocalizedStringResource.scanAnnounceTotal(count: $0, parent: row.product?.parent.name ?? "")
         }
-        return ([title(of: row)] + [done, total].compactMap(\.self).map { String(localized: $0) }).joined(separator: ", ")
+        return [title(of: row), String(localized: done), weight(of: row), total.map { String(localized: $0) }]
+            .compactMap(\.self).joined(separator: ", ")
     }
 
     nonisolated static func date(_ date: LocalDate) -> String {

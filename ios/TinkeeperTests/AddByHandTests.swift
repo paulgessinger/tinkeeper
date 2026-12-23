@@ -142,6 +142,22 @@ import Testing
         #expect(entry.event?.id == api.sent.first?.id)
     }
 
+    @Test func newProductWithAWeight() async throws {
+        let model = opened(count: 2)
+        model.addNewProduct(named: "Cherries")
+        let form = try #require(model.form), entry = try entry(model)
+        entry.weight.text = "500"
+        #expect(!entry.asksForWeight)
+        entry.newParent.asksForWeight = true
+        #expect(entry.asksForWeight)
+        #expect(await form.save(entry))
+        #expect(api.parentRequests[0].asksForWeight)
+        let made = try #require(entry.product)
+        #expect(api.sent == [.add(
+            id: api.sent[0].id, productId: made.id, locationId: api.pantry.id, expiresOn: nil, weight: 500, count: 2)])
+        #expect(entry.itemWeight == 500, "Still known afterwards, for the list of the scanner")
+    }
+
     @Test func confirmedWithUndo() async throws {
         let model = opened()
         model.addNewProduct(named: "Cherries")
@@ -165,17 +181,18 @@ import Testing
         session.dateRead(date)
         let row = try #require(session.rows.first)
         #expect(row.readDate == date)
-        session.markAdded(bag, count: 2, for: row)
+        session.markAdded(AddedItems(product: bag, count: 2, weight: 500), for: row)
         #expect(session.rows.count == 1)
         #expect(row.phase == .sorted("Cherries"))
         #expect(row.parent == bag.parent)
         #expect(session.itemCount == 2)
+        #expect(ScanText.weight(of: row) == "500 g each")
     }
 
     @Test func withoutAScanItGetsARow() async throws {
         let bag = api.addProduct("Bag", code: "1", parent: "Cherries")
         let session = ScanSession(api: api)
-        session.markAdded(bag, count: 2, for: nil)
+        session.markAdded(AddedItems(product: bag, count: 2), for: nil)
         #expect(session.rows.map(\.phase) == [.sorted("Cherries")])
         #expect(ScanText.title(of: session.rows[0]) == "Bag")
         #expect(session.itemCount == 2)

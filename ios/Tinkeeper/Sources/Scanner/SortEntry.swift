@@ -37,6 +37,8 @@ final class SortEntry: Identifiable {
     var itemsPerScan = 1
     var locationId: UUID?
     var hasChosenLocation = false
+    /// Of one item. Kept while the field for it is hidden, see ``asksForWeight``.
+    var weight = WeightDraft()
     /// For all items, once the user has chosen one. Until then each keeps the date it was scanned with.
     private(set) var expiresOn: LocalDate?
     private var hasChosenExpiry = false
@@ -127,6 +129,20 @@ final class SortEntry: Identifiable {
         return fields
     }
 
+    /// Follows the parent product and the size, both of which may be chosen in the same form.
+    var asksForWeight: Bool {
+        let asks = switch parent {
+        case let .existing(parent): parent.asksForWeight
+        case .new: newParent.asksForWeight
+        case nil: false
+        }
+        let hasSize = attachTo.map { $0.info.size != nil } ?? !details.size.trimmed.isEmpty
+        return asks && !hasSize
+    }
+
+    /// For each of the items, in grams.
+    var itemWeight: Int? { asksForWeight ? weight.grams : nil }
+
     /// What is missing before it can be saved.
     var problem: LocalizedStringResource? {
         switch parent {
@@ -136,9 +152,12 @@ final class SortEntry: Identifiable {
             if newParent.defaultLocationId == nil { return .sortProblemUsualLocation }
         default: break
         }
-        if product == nil, attachTo == nil, details.hasInvalidSize { return .sortProblemSize }
+        if product == nil, attachTo == nil, details.hasInvalidSize {
+            return details.unit == .pieces ? .sortProblemPieces : .sortProblemSize
+        }
         if parent == .new, let minimum = newParent.minimum, minimum.minimum == nil { return .sortProblemMinimum }
-        return locationId == nil ? .sortProblemLocation : nil
+        if locationId == nil { return .sortProblemLocation }
+        return asksForWeight && weight.isInvalid ? .weightInvalid : nil
     }
 
     /// Set if a new product would not count towards the minimum of its parent.
@@ -149,7 +168,7 @@ final class SortEntry: Identifiable {
         case .new: newParent.minimum?.minimum
         case nil: nil
         }
-        return minimum.flatMap { $0.counts(details.parsedSize) ? nil : $0 }
+        return minimum.flatMap { $0.counts(details.parsedSize, weight: itemWeight) ? nil : $0 }
     }
 
     /// Without a name of its own it has that of its parent product. That goes without saying where there is no barcode.

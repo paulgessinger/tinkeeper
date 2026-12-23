@@ -439,6 +439,96 @@ import Testing
         #expect(api.count(of: tin) == 0)
     }
 
+    // MARK: Weights
+
+    private var bagOfCherries: Product {
+        api.addProduct("Bag", code: "1", parent: "Cherries", asksForExpiry: true, asksForWeight: true)
+    }
+
+    @Test func weightIsOffered() async throws {
+        let bag = bagOfCherries
+        api.addProduct("Box", code: "2", parent: "Cherries", size: Size(value: 500, unit: .gram))
+        api.addProduct("Tin", code: "3", parent: "Other")
+        await scan("3", "2", "1", mode: .putIn)
+        #expect(session.rows.map(\.wantsWeight) == [true, false, false])
+        #expect(api.stockLots(of: bag).map(\.weight) == [nil], "It is put in at once")
+
+        let row = session.rows[0]
+        session.setWeight(of: row, to: nil)
+        #expect(!row.wantsWeight)
+        #expect(row.canBeWeighed, "It can still be added")
+        #expect(api.sent.count == 3)
+    }
+
+    @Test func noWeightWhenTakingOut() async {
+        api.addProduct("Bag", code: "1", asksForWeight: true, lots: [(api.pantry, nil, 1)])
+        await scan("1", mode: .takeOut)
+        #expect(!session.rows[0].wantsWeight)
+    }
+
+    @Test func weightIsUndoAndAdd() async throws {
+        let bag = bagOfCherries
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        session.setWeight(of: row, to: 500)
+        await session.idle()
+        #expect(api.sent.count == 3)
+        #expect(api.sent[1] == .undo(id: api.sent[1].id, eventId: api.sent[0].id))
+        #expect(api.sent[2] == .add(
+            id: api.sent[2].id, productId: bag.id, locationId: api.pantry.id, expiresOn: nil, weight: 500, count: 1))
+        #expect(api.stockLots(of: bag).map(\.weight) == [500])
+        #expect(!row.wantsWeight)
+        #expect(row.wantsExpiry, "The date is another question")
+        #expect(ScanText.weight(of: row) == "500 g")
+
+        session.undoLast()
+        await session.idle()
+        #expect(api.stockLots(of: bag).map(\.weight) == [nil])
+        #expect(ScanText.weight(of: row) == nil)
+    }
+
+    @Test func differentWeightsAreTwoRows() async {
+        let bag = bagOfCherries
+        for weight in [500, 480] {
+            await scan("1", mode: .putIn)
+            session.setWeight(of: session.rows[0], to: weight)
+            await session.idle()
+        }
+        #expect(session.rows.map(\.weight) == [480, 500])
+        #expect(api.stockLots(of: bag).map(\.weight) == [500, 480])
+        #expect(api.count(of: bag) == 2)
+        #expect(ScanText.outcome(of: session.rows[0]) != ScanText.outcome(of: session.rows[1]))
+    }
+
+    @Test func dateAndWeightKeepEachOther() async {
+        let bag = bagOfCherries
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        session.setWeight(of: row, to: 500)
+        session.setExpiry(of: row, to: date)
+        await session.idle()
+        #expect(row.target.place == .init(locationId: api.pantry.id, expiresOn: date, weight: 500))
+        session.setWeight(of: row, to: 480)
+        await session.idle()
+        #expect(api.stockLots(of: bag).map(\.expiresOn) == [date])
+        #expect(api.stockLots(of: bag).map(\.weight) == [480])
+        session.changeCount(of: row, by: 1)
+        await session.idle()
+        #expect(api.stockLots(of: bag).map(\.count) == [2])
+        #expect(ScanText.weight(of: row) == "480 g each")
+    }
+
+    @Test func settingChangedMeanwhile() async throws {
+        let bag = api.addProduct("Bag", code: "1", parent: "Cherries")
+        await scan("1", mode: .putIn)
+        let row = session.rows[0]
+        #expect(!row.canBeWeighed)
+        api.ask(forWeightOf: bag.parent.id)
+        await session.refresh(bag.parent.id)
+        #expect(row.canBeWeighed)
+        #expect(!row.wantsWeight, "It is only offered, as it was not asked for when scanned")
+    }
+
     // MARK: Dates read by the camera
 
     private var date: LocalDate { LocalDate("2027-03-12")! }
