@@ -7,6 +7,7 @@ import Testing
     @Test func responses() throws {
         try roundTrip("stock", Stock.self)
         try roundTrip("parent", ParentDetail.self)
+        try roundTrip("products", ProductList.self)
         try roundTrip("history", History.self)
         try roundTrip("inbox", [InboxItem].self)
         try roundTrip("lookup-known", BarcodeLookup.self)

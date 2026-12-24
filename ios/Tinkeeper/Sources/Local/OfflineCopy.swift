@@ -28,6 +28,9 @@ actor OfflineCopy {
     private let file: URL
     private let isClosed = Mutex(false)
     private lazy var content = read()
+    /// So that an answer from before does not bring them back. Ids are never used again.
+    private var removedParents: Set<UUID> = []
+    private var removedProducts: Set<UUID> = []
 
     init(file: URL) {
         self.file = file
@@ -46,6 +49,15 @@ actor OfflineCopy {
         let found = content.parents.values.filter { $0.value.parent.name.localizedStandardContains(query) }
         let date = content.parents.values.map(\.date).min() ?? .distantPast
         return Saved(value: found.map(\.value.parent), date: date)
+    }
+
+    /// Everything there is, as old as the oldest page. Nil if they were never all loaded.
+    var products: Saved<ProductList>? {
+        guard content.isFilled else { return nil }
+        let pages = content.parents.values
+        let parents = pages.map { ParentProducts(parent: $0.value.parent, products: $0.value.products) }
+            .sorted { $0.parent.name.localizedStandardCompare($1.parent.name) == .orderedAscending }
+        return Saved(value: ProductList(parents: parents), date: pages.map(\.date).min() ?? .distantPast)
     }
 
     /// Only products of this household are known here.
@@ -67,11 +79,13 @@ actor OfflineCopy {
 
     func save(_ stock: Stock, now: Date = .now) {
         content.stock = Saved(value: stock, date: now)
+        removeDeleted()
         write()
     }
 
     func save(_ history: History, now: Date = .now) {
         content.history = Saved(value: history, date: now)
+        removeDeleted()
         write()
     }
 
@@ -82,7 +96,40 @@ actor OfflineCopy {
 
     func save(_ parent: ParentDetail, now: Date = .now) {
         content.parents[parent.parent.id] = Saved(value: parent, date: now)
+        removeDeleted()
         write()
+    }
+
+    /// They were deleted, or are gone for another reason.
+    func remove(parents: Set<UUID> = [], products: Set<UUID> = []) {
+        removedParents.formUnion(parents)
+        removedProducts.formUnion(products)
+        removeDeleted()
+        write()
+    }
+
+    private func removeDeleted() {
+        guard !removedParents.isEmpty || !removedProducts.isEmpty else { return }
+        for id in removedParents { content.parents[id] = nil }
+        for (id, page) in content.parents where page.value.products.contains(where: { removedProducts.contains($0.id) }) {
+            var detail = page.value
+            detail.products.removeAll { removedProducts.contains($0.id) }
+            detail.parent.productCount = detail.products.count
+            content.parents[id] = Saved(value: detail, date: page.date)
+        }
+        if let saved = content.stock {
+            var stock = saved.value
+            stock.parents.removeAll { removedParents.contains($0.id) }
+            content.stock = Saved(value: stock, date: saved.date)
+        }
+        // It stays, but leads nowhere.
+        if let saved = content.history {
+            var history = saved.value
+            for index in history.events.indices where removedParents.contains(history.events[index].parent.id) {
+                history.events[index].parentDeleted = true
+            }
+            content.history = Saved(value: history, date: saved.date)
+        }
     }
 
     /// Loads the pages of all parent products that may have changed, so that they can be opened without a
@@ -103,7 +150,10 @@ actor OfflineCopy {
             guard isGapless, !touched.contains(parent.id), let saved = content.parents[parent.id] else { return true }
             return saved.value.parent != parent || now.timeIntervalSince(saved.date) > Self.lifetime
         }.map(\.id)[...]
-        defer { write() }
+        defer {
+            removeDeleted()
+            write()
+        }
         try await withThrowingTaskGroup(of: ParentDetail?.self) { group in
             func next() {
                 guard let id = open.popFirst() else { return }
@@ -111,7 +161,7 @@ actor OfflineCopy {
                     do {
                         return try await api.parent(id)
                     } catch APIError.rejected(code: "not_found", _) {
-                        return nil // Merged into another one meanwhile.
+                        return nil // Deleted or merged into another one meanwhile.
                     }
                 }
             }

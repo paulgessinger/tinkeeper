@@ -272,7 +272,7 @@ private struct ScanRowView: View {
             ) { session.changeCount(of: row, by: $0) }
         case .lookingUp, .choosingLot:
             EmptyView()
-        case .failed, .asking, .notInStock, .shopInternal, .sorted:
+        case .failed, .asking, .notInStock, .shopInternal, .sorted, .deleted:
             Button(.scanRemoveFromList, systemImage: "xmark") { session.remove(row) }
                 .labelStyle(.iconOnly)
                 .font(.footnote.weight(.bold))
@@ -304,6 +304,7 @@ private struct ScanRowView: View {
             if row.scannedItems > 1 { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
             if let date = row.readDate { parts.append(ScanText.date(date)) }
             return parts.joined(separator: ", ")
+        case .deleted: return String(localized: .scanDeleted)
         case .choosingLot: return String(localized: .lotWhich)
         case .notInStock: return String(localized: .scanNotInStockHint)
         case .shopInternal:
@@ -337,7 +338,7 @@ private struct ScanRowView: View {
 
     private var isMissing: Bool {
         switch row.phase {
-        case .failed, .notInStock: true
+        case .failed, .notInStock, .deleted: true
         case .counting: row.failure != nil || row.target.count == 0
         default: false
         }

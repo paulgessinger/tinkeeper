@@ -29,6 +29,9 @@ final class StockChanges {
     var confirmation: Confirmation?
     /// Of a change made with ``perform(_:)``.
     var problem: Problem?
+    /// From here, since the app was opened. Their pages close.
+    private(set) var deletedParents: Set<UUID> = []
+    private(set) var deletedProducts: Set<UUID> = []
 
     private let api: any TinkeeperAPI
     private let model: AppModel
@@ -71,6 +74,70 @@ final class StockChanges {
             return .refused(message)
         }
     }
+
+    /// One after the other, and all of them even if some are refused. Returns what may still be there, or nil if
+    /// that does not matter any more.
+    func delete(_ items: [Deletable]) async -> [DeletionFailure]? {
+        guard !isSending else { return nil }
+        isSending = true
+        defer { isSending = false }
+        var deleted: [Deletable] = [], failures: [DeletionFailure] = []
+        for (index, item) in items.enumerated() {
+            do {
+                try await delete(item)
+                deleted.append(item)
+            } catch {
+                let isUnreachable = (error as? APIError)?.isUnreachable == true
+                guard let reason = model.report(error) else { return nil }
+                failures.append(DeletionFailure(item: item, reason: reason, isUnsure: isUnreachable))
+                guard isUnreachable else { continue }
+                // Each of the others would only take as long to fail.
+                failures += items[(index + 1)...].map { DeletionFailure(item: $0, reason: reason) }
+                break
+            }
+        }
+        if !deleted.isEmpty { await forget(deleted) }
+        // Also if something was refused, as then the page is out of date.
+        model.stockChanged()
+        return failures
+    }
+
+    private func delete(_ item: Deletable) async throws {
+        func send() async throws {
+            do {
+                if item.isParent { try await api.deleteParent(item.id) } else { try await api.deleteProduct(item.id) }
+            } catch APIError.rejected(code: "not_found", message: _) {
+                // Merged into another one meanwhile, for example. There is nothing left to delete.
+            }
+        }
+        do {
+            try await send()
+        } catch APIError.unreachable {
+            // It may have arrived. Sending it again does no harm.
+            try await send()
+        }
+    }
+
+    private func forget(_ items: [Deletable]) async {
+        let parents = Set(items.filter(\.isParent).map(\.id)), products = Set(items.filter { !$0.isParent }.map(\.id))
+        await model.local?.copy.remove(parents: parents, products: products)
+        deletedParents.formUnion(parents)
+        deletedProducts.formUnion(products)
+        // Instead of an offer to undo a change of what is gone.
+        confirmation = Confirmation(
+            id: UUID(),
+            text: String(localized: items.count == 1
+                ? .deleteDone(name: items[0].name) : .deleteDoneSeveral(count: Deletable.total(of: items))),
+            undoes: nil)
+    }
+
+    /// Whether to offer it. The history does not say if only a product was deleted, but what was deleted here is known.
+    func canUndo(_ event: StockEvent) -> Bool {
+        event.canBeUndone && hasPage(event) && !deletedProducts.contains(event.productId)
+    }
+
+    /// Whether the parent product of this change can be opened.
+    func hasPage(_ event: StockEvent) -> Bool { !event.parentDeleted && !deletedParents.contains(event.parent.id) }
 
     /// The server has stored it, also if it was not sent from here.
     func confirm(_ event: StockEvent) {

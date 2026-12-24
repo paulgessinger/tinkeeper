@@ -386,6 +386,9 @@ private func event(
         #expect(event(.use, delta: -1).canBeUndone)
         #expect(!event(.undo, delta: 1).canBeUndone)
         #expect(!event(.use, delta: -1, undoneBy: UUID()).canBeUndone)
+        var deleted = event(.use, delta: -1)
+        deleted.parentDeleted = true
+        #expect(!deleted.canBeUndone)
     }
 }
 

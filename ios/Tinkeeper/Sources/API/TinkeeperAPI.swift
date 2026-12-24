@@ -18,6 +18,12 @@ nonisolated protocol TinkeeperAPI: Sendable {
     /// Moves all products to another parent and removes this one. Returns the other one.
     func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary
 
+    /// Everything, also what Home hides.
+    func products() async throws -> ProductList
+    /// With its products. Deleting something again does no harm.
+    func deleteParent(_ id: UUID) async throws
+    func deleteProduct(_ id: UUID) async throws
+
     func createProduct(_ request: ProductCreate) async throws -> Product
     func updateProduct(_ id: UUID, _ request: ProductUpdate) async throws -> Product
     func addBarcode(_ barcode: Barcode, to productId: UUID) async throws -> Product
