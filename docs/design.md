@@ -341,6 +341,7 @@ Decided by the owner on 23 December 2026:
 - The phone recognizes the text with `RecognizeDocumentsRequest`, which keeps rows and columns, so the price column can be told apart from the names.
 - A parser per chain (REWE, Lidl, Aldi, Edeka, Migros, Coop, Carrefour…) and a general fallback turn it into the shop, date and time, the receipt number, the lines and the total. A line is an item when it ends in a price and a tax letter (`6,39 A`). Lines for deposit, bags, discounts and payment are left out; a discount is taken off the line above it.
 - Counts come from lines such as `2 Stk x 1,29`. A deposit line is a hint as well: `PFAND 0,48` after a drink is most likely six bottles at 0,08.
+- Weighed food has a line such as `1,236 kg x 1,99 EUR/kg` above its price. That is one item with its own weight, see "Weight of single items". The weight is only used if weight × price per kilo = price, the same check as for labels of weighed food, and is rounded to whole grams (1236 g). It is shown even if the parent product does not ask for weights, except for products with a size. For a new parent product, "Ask for weight" is then switched on.
 - If the lines do not add up to the total, the list says so, as a line was probably missed.
 - The same receipt again (same shop, date, time and receipt number) opens the one already read.
 
@@ -350,7 +351,9 @@ Each line is matched in this order, and the first that finds something wins:
 
 1. **Remembered links**: chain and line text, after folding, lead to a child product. They belong to the household and are made whenever a line is confirmed or corrected. After a few receipts most lines should be found here.
 2. **The household's own products**, by brand and name. There are only a few hundred, so this is done in Python, like `search_parents`, and needs no SQL of SQLite's own.
-3. **Open Food Facts**, with a full-text index (FTS5) in the copy's own file, built during the daily import. SQLite's own SQL is acceptable there, as the copy can be rebuilt at any time. Choosing a suggestion brings its barcode, picture and size, as if it had been scanned.
+3. **Open Food Facts**, with a full-text index (FTS5) in the copy's own file. SQLite's own SQL is acceptable there, as the copy can be rebuilt at any time, and `offcopy.py` already reads it with plain `sqlite3`. Choosing a suggestion brings its barcode, picture and size, as if it had been scanned.
+
+The index belongs to the importer (`server/importer`), like the copy's other tables: `copy.rs` gets the table, and its `VERSION` goes up, so every server imports everything again once. A first import builds the index at the end, like the index of the barcodes; the change files update it in their batches. How much time and space it adds has to be measured. Today the import takes about 40 s and 11 MB of memory; an index of only the German barcodes (386,000 products) was 38 MB on disk.
 
 Receipts shorten words anywhere and write umlauts out, so both the line and the names are folded the same way (ö → oe, ä → ae, ü → ue, ß → ss, case) and every word of the line is matched as the start of a word. A test on the copy's German barcodes found "REWE Bio passierte Tomaten" from `REWE BIO TOM.PASS.`, but not Barilla's spaghetti, whose barcodes are Italian: filtering the copy by barcode country is wrong. It would need the countries where a product is sold, which the copy does not keep yet.
 
@@ -367,6 +370,8 @@ Each line shows one of four levels, not a percentage, as the scores of a full-te
 | Guess | Several candidates, or only Open Food Facts | Not ticked |
 | Unknown | Nothing found | Not ticked |
 
+Weighed food without a remembered link is usually Unknown, as it has no brand and receipts name it in a few letters (`BANANE`).
+
 ### The list
 
 Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), also as `mockups/7-receipt.png` and `mockups/8-receipt-line.png`.
@@ -380,7 +385,8 @@ Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), al
   - The best three candidates, each saying where it comes from: "Yours" with its parent product and stock, or "Open Food Facts, new for you". One is chosen with a tap.
   - A search field, already filled in with the line.
   - The count, with where it came from ("6 bottles, from the deposit of 0,48 €") and the price per item; the location, from the parent product's default.
-  - **Scan the package**, "Not food" and "Later". Scanning settles the line for certain and brings the barcode. "Later" moves the line to the inbox, as text without a barcode.
+  - **Scan the package**, "Not food" and "Later". Scanning settles the line for certain and brings the barcode. "Later" leaves the line open on the receipt.
+  - A line that is not found, and food that has no barcode, use "Adding without a barcode": the name field is filled in with the line, written normally (`BANANE CHIQUITA` becomes "Banane Chiquita") to be corrected, and lists the parent products that match, with "New product: …" below them. The form gets the count, price and weight from the line.
 - The choice is remembered for this chain, so that the line is Sure next time.
 - Scanning normally while a receipt is open ticks off the line it belongs to and remembers the link. For a large shop this is probably the fastest way: the receipt then mostly makes sure nothing is missing.
 - Each line put in is one "add" event, with an id from the phone, at the parent's default location, and can be undone. Receipts have no expiry dates; they can be added in the list afterwards, by typing or with the camera.
