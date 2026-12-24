@@ -22,6 +22,10 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
     # The rules are not built for simulators on Intel.
     "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    exactVersion: 7.12.1
 targets:
   Tinkeeper:
     type: application
@@ -41,6 +45,7 @@ targets:
         buildPhase: resources
     dependencies:
       - target: TinkeeperRules
+      - package: GRDB
     info:
       path: Tinkeeper/Info.plist
       properties:

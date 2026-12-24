@@ -184,11 +184,14 @@ NOT_SHOWN = re.compile(
     r"\b(verbatim|debugDescription|forHTTPHeaderField|service|DispatchSerialQueue\(label|Guide\(description): $"
     r"|\b(Instructions|Prompt|fatalError|setValue)\($|\binfo\?\[$"
 )
+SQL = re.compile(r"\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ORDER BY) ")
 
 
 def code_problems(name: str, code: str) -> Iterator[str]:
     for literal in literals(code):
         if NOT_SHOWN.search(literal.before) or not re.search(r"[^\W\d_]", literal.value):
+            continue
+        if SQL.match(literal.value):
             continue
         if SHOWN.search(literal.before) or LIKE_A_TEXT.search(literal.value):
             yield f"{name}:{literal.line}: “{literal.value}” is not in the catalog"

@@ -11,6 +11,7 @@ members = ["apps", "python"]
 [dependencies]
 caseless = "0.2"
 chrono = { version = "0.4", default-features = false, features = ["serde"] }
+htmlize = { version = "1.1", default-features = false, features = ["unescape"] }
 serde = { version = "1", features = ["derive"] }
 # Without this feature the last digit of some numbers is wrong.
 serde_json = { version = "1", features = ["float_roundtrip"] }

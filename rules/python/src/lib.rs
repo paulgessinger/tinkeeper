@@ -10,10 +10,12 @@ use pyo3::prelude::*;
 use rules::apply::Sender;
 use rules::command::{Command, Content};
 use rules::household::{Answered, Household as Rows};
+use rules::openfoodfacts;
 use rules::refusal::Refusal;
 use rules::rows::{Row, Thing};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 create_exception!(tinkeeper_rules, Refused, PyException);
@@ -185,8 +187,26 @@ impl Household {
     }
 }
 
+/// What cannot be read at all is a record without any fields.
+fn record(product: &str) -> Value {
+    serde_json::from_str(product).unwrap_or_default()
+}
+
+#[pyfunction]
+fn product_info(code: &str, product: &str) -> PyResult<String> {
+    write(&openfoodfacts::product_info(code, &record(product)))
+}
+
+#[pyfunction]
+fn picture_url(product: &str) -> Option<String> {
+    openfoodfacts::picture_url(&record(product)).map(str::to_owned)
+}
+
 #[pymodule]
 fn tinkeeper_rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Household>()?;
+    module.add("OPEN_FOOD_FACTS_FIELDS", openfoodfacts::FIELDS.to_vec())?;
+    module.add_function(wrap_pyfunction!(product_info, module)?)?;
+    module.add_function(wrap_pyfunction!(picture_url, module)?)?;
     module.add("Refused", module.py().get_type::<Refused>())
 }

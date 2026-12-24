@@ -2,8 +2,17 @@
 
 from typing import final
 
+OPEN_FOOD_FACTS_FIELDS: list[str]
+"""What ``product_info`` reads, to ask the API for."""
+
 class Refused(Exception):
     """``args`` are the index of the command, the code and the message."""
+
+def product_info(code: str, product: str) -> str:
+    """A record of Open Food Facts as ``ProductInfo``. Never fails."""
+
+def picture_url(product: str) -> str | None:
+    """Only if it is where Open Food Facts keeps its pictures."""
 
 @final
 class Household:

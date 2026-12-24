@@ -232,7 +232,7 @@ final class HistoryPages {
         latest += 1
         let current = latest
         let count = events.count
-        let copy = model.local?.copy
+        let copy = model.copy
         await Task {
             let standIn = Task {
                 try await Task.sleep(for: .milliseconds(500))
