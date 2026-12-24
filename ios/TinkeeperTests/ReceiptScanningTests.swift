@@ -172,6 +172,33 @@ import Testing
         #expect(session.rows[0].phase == .fromReceipt)
     }
 
+    /// Somebody else put the line in while the scanner was open. Sent again, the package is not on the receipt.
+    @Test func aLineDoneElsewhereIsSentAgainWithoutIt() async throws {
+        let radler = api.addProduct("Radler", code: "1")
+        let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        let session = session(beer)
+        api.failures[.send] = [.rejected("line_done")]
+        await scan("1", in: session)
+        session.sendAgain(session.rows[0])
+        await session.idle()
+        #expect(adds.last?.receipt == nil)
+        #expect(api.count(of: radler) == 1)
+        #expect(session.rows[0].hasFailed == false)
+    }
+
+    @Test func aLineDoneElsewhereGivesWayToTheNextWithTheSameText() async throws {
+        let milk = api.addProduct("Milch", code: "1")
+        let first = line("VOLLMILCH", amount: 109, level: .sure, milk)
+        let second = line("VOLLMILCH", amount: 109, level: .sure, milk)
+        let session = session(first, second)
+        api.failures[.send] = [.rejected("line_done")]
+        await scan("1", in: session)
+        session.sendAgain(session.rows[0])
+        await session.idle()
+        #expect(adds.last?.receipt?.lineId == second.id)
+        #expect(session.receipt?.openLines.isEmpty == true)
+    }
+
     @Test func undoingARemovalTicksTheLineAgain() async {
         let radler = api.addProduct("Radler", code: "1")
         let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)

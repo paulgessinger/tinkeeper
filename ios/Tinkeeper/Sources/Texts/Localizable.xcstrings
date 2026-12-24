@@ -6511,6 +6511,23 @@
         }
       }
     },
+    "scan_line_done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somebody put this line in or left it out already. Send again to put the package in anyway."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jemand hat diese Zeile schon eingeräumt oder weggelassen. Sende erneut, um die Packung trotzdem einzuräumen."
+          }
+        }
+      }
+    },
     "scan_looking_up" : {
       "extractionState" : "manual",
       "localizations" : {
