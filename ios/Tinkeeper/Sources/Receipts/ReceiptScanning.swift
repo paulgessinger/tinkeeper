@@ -103,9 +103,12 @@ final class ReceiptScanning: Identifiable {
 
     func countBesides(code: String) { codesBesides.insert(code) }
 
-    /// The open line one of whose candidates from Open Food Facts has this barcode.
+    /// The open line a new barcode goes to by itself: one of whose candidates from Open Food Facts has it. Once it has
+    /// a line, only another one with the same text, as for the household's products.
     func line(forNew code: String) -> ReceiptLineDetail? {
-        openLines.first { line in line.candidates.contains { $0.found?.code == code } }
+        let taken = Set(lines.filter { found[$0.id]?.code == code }.map(\.text))
+        guard taken.isEmpty else { return openLines.first { taken.contains($0.text) } }
+        return openLines.first { line in line.candidates.contains { $0.found?.code == code } }
     }
 
     /// The line a new barcode was scanned for before.

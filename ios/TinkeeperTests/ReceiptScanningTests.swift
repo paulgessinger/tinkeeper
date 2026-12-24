@@ -345,4 +345,20 @@ import Testing
         session.remove(session.rows[0])
         #expect(session.receipt?.found[banana.id] == found, "Only what this scanner gave is taken back")
     }
+
+    @Test func aNewBarcodeTakesTheNextLineWithTheSameText() async throws {
+        api.unknown("9", .notFound)
+        let first = line("VOLLMILCH 3,5%", amount: 109, level: .unknown)
+        let other = line("ROTKOHL GLAS", amount: 129, level: .unknown)
+        let second = line("VOLLMILCH 3,5%", amount: 109, level: .unknown)
+        let session = session(first, other, second)
+        await scan("9", in: session)
+        session.choose(first, for: session.rows[0])
+        await scan("9", in: session)
+        #expect(session.rows[0].phase == .forLine)
+        #expect(session.rows[0].newLine?.id == second.id)
+        await scan("9", in: session)
+        #expect(session.rows.count == 2, "Once no such line is left, further scans join a row")
+        #expect(session.receipt?.openLines.map(\.id) == [other.id])
+    }
 }

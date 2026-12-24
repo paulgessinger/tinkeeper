@@ -688,6 +688,8 @@ final class ScanSession {
             // New for the household: sorted out on the receipt's line, unless it is not on it.
             if receipt.codesBesides.contains(row.code) {
                 row.isBesidesReceipt = true
+            } else if let line = receipt.line(forNew: row.code) {
+                return give(row, to: line, of: receipt)
             } else if let same = rows.first(where: { $0 !== row && $0.phase == .forLine && $0.code == row.code }) {
                 replace(row, with: same)
                 return announce(.scanForLine(line: same.newLine?.text ?? ""))
@@ -695,8 +697,6 @@ final class ScanSession {
                 row.newLine = (line.id, line.text)
                 row.phase = .forLine
                 return announce(.scanForLine(line: line.text))
-            } else if let line = receipt.line(forNew: row.code) {
-                return give(row, to: line, of: receipt)
             } else {
                 if let same = rows.first(where: { $0 !== row && $0.phase == .whichLine && $0.isUnknown && $0.code == row.code }) {
                     same.scans += row.scans
