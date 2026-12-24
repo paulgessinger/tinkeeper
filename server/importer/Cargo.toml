@@ -1,0 +1,27 @@
+[package]
+name = "tinkeeper-offimport"
+version = "0.1.0"
+edition = "2024"
+description = "Fills Tinkeeper's local copy of Open Food Facts"
+publish = false
+
+[dependencies]
+ctrlc = { version = "3", features = ["termination"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+fs4 = "0.13"
+httpdate = "1"
+memchr = "2"
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = "1"
+# Without this feature the last digit of some numbers is wrong.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.clippy]
+all = "warn"

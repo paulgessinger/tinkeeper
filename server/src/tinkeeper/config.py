@@ -19,6 +19,8 @@ class Settings(BaseSettings):
 
     # Keep a local copy of Open Food Facts (about 2 GB) and update it every day.
     openfoodfacts_copy: bool = True
+    # The program that fills it: a path, or a name to look for in PATH.
+    openfoodfacts_importer: str = "tinkeeper-offimport"
 
     # Where people reach this server, such as https://tinkeeper.example.org. Passkeys are bound
     # to its name and stop working if it changes.
