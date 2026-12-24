@@ -5,6 +5,7 @@ struct FieldRow<Content: View>: View {
     let title: LocalizedStringResource
     @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.fieldHeight) private var height
 
     var body: some View {
         let layout = typeSize.isAccessibilitySize
@@ -17,7 +18,13 @@ struct FieldRow<Content: View>: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Theme.ink)
         }
+        .frame(minHeight: height)
     }
+}
+
+extension EnvironmentValues {
+    /// Of a ``FieldRow`` in a ``FieldList``, also with something below it. A `Form` has its own margins.
+    @Entry fileprivate var fieldHeight: CGFloat?
 }
 
 /// Lines of a form outside of a `Form`.
@@ -31,6 +38,7 @@ struct FieldList<Content: View>: View {
                 Theme.hairline.frame(height: 1)
             }
         }
+        .environment(\.fieldHeight, 48)
     }
 }
 
@@ -46,6 +54,7 @@ struct ProductFields: View {
     /// Not where the name is a ``NameField`` above.
     var showsName = true
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.fieldHeight) private var height
 
     var body: some View {
         if showsName {
@@ -81,6 +90,8 @@ struct ProductFields: View {
             LookedUpValue(field: field, details: $details, lookedUp: lookedUp, source: source)
                 // Below the value
                 .padding(.leading, typeSize.isAccessibilitySize ? 0 : 82)
+                // Closer to it than the height of the line would leave
+                .padding(.top, height == nil ? 0 : -8)
         }
     }
 }
@@ -267,32 +278,36 @@ struct LookField: View {
     let productId: UUID
 
     var body: some View {
-        let looks = shape.looks
-        VStack(alignment: .leading, spacing: 4) {
-            choice(nil, label: .fieldLookAuto) {
-                HStack(spacing: 6) {
-                    drawing(nil)
-                    Text(.fieldLookAuto).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                }
-                .padding(.leading, 6)
-                .padding(.trailing, 12)
-            }
-            // Four, as most shapes have that many colours. The two kinds of boxes get a line each.
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44, maximum: 56), spacing: 4), count: 4), spacing: 4) {
-                ForEach(Array(looks.enumerated()), id: \.element) { index, look in
-                    choice(look, label: .fieldLookNumber(number: index + 1, count: looks.count)) {
-                        drawing(look).frame(maxWidth: .infinity)
-                    }
-                }
-            }
+        // Side by side unless the word is too long, as in German or in large print.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 4) { choices }
+            VStack(alignment: .leading, spacing: 4) { choices }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The title of the row stands next to the first line: half of the height of a choice
+        .alignmentGuide(VerticalAlignment.center) { $0[.top] + 24 }
         .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(.fieldLook)
     }
 
-    private func drawing(_ look: PackageLook?) -> some View {
+    @ViewBuilder private var choices: some View {
+        let looks = shape.looks
+        choice(nil, label: .fieldLookAuto) {
+            Text(.fieldLookAuto).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                .fixedSize()
+                .padding(.horizontal, 10)
+        }
+        // Four, as most shapes have that many colours. The two kinds of boxes get a line each.
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 4), count: 4), spacing: 4) {
+            ForEach(Array(looks.enumerated()), id: \.element) { index, look in
+                choice(look, label: .fieldLookNumber(number: index + 1, count: looks.count)) { drawing(look) }
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func drawing(_ look: PackageLook) -> some View {
         ShapeDrawing(shape: shape, look: look, productId: productId, size: CGSize(width: 34, height: 34))
     }
 
