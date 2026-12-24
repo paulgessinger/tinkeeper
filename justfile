@@ -80,8 +80,12 @@ check-rules:
   cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
   cargo test --quiet --locked
 
+# Build the rules as a Swift module, if they have changed. Needs Rust from rustup, and says so.
+rules-ios:
+  rules/apps/build-ios.sh
+
 [working-directory: 'ios']
-generate:
+generate: rules-ios
   xcodegen generate --quiet
 
 [working-directory: 'ios']

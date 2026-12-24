@@ -1,6 +1,6 @@
 # Plan: using the app without a server, and syncing
 
-Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The apps do not yet. The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
+Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The iPhone app contains them, but does not use them yet. The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
 
 ## Goal
 
@@ -237,9 +237,9 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 4. The iPhone app with a server | Uses the same database, connects and uploads, lists refused changes. `OfflineCopy` goes away |
 | 5. Android | The same with the same rules, when it is taken up again |
 
-- Step 1 is done.
+- Step 1 is done. Of step 2, the rules are in the iPhone app as a Swift module.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
-- Step 2 needs Rust from rustup. The least that is enough for the iPhone takes about 700 MB on disk (150 MB to download), without what a build needs.
+- Step 2 needs Rust from rustup, about 700 MB on disk. In the app, the rules take 1.5 MB.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.
 - Step 3 also needs tests that run random commands on several phones in random order, with lost answers, and check that all of them end up with the same rows and that each lot is the sum of its changes. For the rules this is done, `rules/tests/phones.rs`. The database and the requests are missing.
 - The other routes of the API stay for the web and Android.

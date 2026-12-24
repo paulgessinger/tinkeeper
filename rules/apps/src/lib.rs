@@ -1,0 +1,193 @@
+//! The rules for the apps in Swift and Kotlin. Texts are JSON unless they say something else: rows
+//! as in `rows.rs`, commands as in `api/commands.md`, and pages like the answers of the API.
+//!
+//! A `Household` never changes, so any thread can use it.
+
+use std::fmt::Display;
+use std::sync::Arc;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use tinkeeper_rules::apply::Sender;
+use tinkeeper_rules::command::{Command, Content};
+use tinkeeper_rules::household::{Answered, Household as Rows};
+use tinkeeper_rules::refusal::Refusal;
+use tinkeeper_rules::rows::Thing;
+use uuid::Uuid;
+
+uniffi::setup_scaffolding!();
+
+uniffi::custom_type!(Uuid, String, {
+    remote,
+    lower: |id| id.to_string(),
+    try_lift: |text| Ok(text.parse()?),
+});
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum RulesError {
+    /// The rules say no. `index` is that of the command, `code` is an `ErrorCode` of the API.
+    #[error("{explanation}")]
+    Refused { index: u32, code: String, explanation: String },
+    /// Something was not in the right format. That is a mistake in the app.
+    #[error("{explanation}")]
+    NotUnderstood { explanation: String },
+}
+
+type Result<T> = std::result::Result<T, RulesError>;
+
+/// All rows of one household. A change makes another one.
+#[derive(uniffi::Object)]
+pub struct Household(Rows);
+
+#[derive(uniffi::Record)]
+pub struct Applied {
+    pub household: Arc<Household>,
+    /// For each command, whether it had been done before
+    pub repeated: Vec<bool>,
+    /// To store, one text for each row
+    pub rows: Vec<String>,
+}
+
+/// A command that was done before.
+#[derive(Deserialize)]
+struct Known {
+    id: Uuid,
+    content: Content,
+}
+
+fn wrong(error: impl Display) -> RulesError {
+    RulesError::NotUnderstood { explanation: error.to_string() }
+}
+
+fn refused(index: usize, refusal: Refusal) -> RulesError {
+    let code = serde_json::to_value(refusal.code).expect("a code is a text");
+    RulesError::Refused {
+        index: index as u32,
+        code: code.as_str().unwrap_or_default().to_owned(),
+        explanation: refusal.message,
+    }
+}
+
+fn read<T: DeserializeOwned>(text: &str) -> Result<T> {
+    serde_json::from_str(text).map_err(wrong)
+}
+
+fn write(value: &impl Serialize) -> String {
+    serde_json::to_string(value).expect("everything here can be written as JSON")
+}
+
+fn load(mut home: Rows, rows: Vec<String>) -> Result<Arc<Household>> {
+    for row in rows {
+        home.load(read(&row)?);
+    }
+    Ok(Arc::new(Household(home)))
+}
+
+#[uniffi::export]
+impl Household {
+    /// `rows` has one text for each row, `change` is the number of the household.
+    #[uniffi::constructor]
+    pub fn new(rows: Vec<String>, change: i64) -> Result<Arc<Self>> {
+        load(Rows { change, ..Rows::default() }, rows)
+    }
+
+    pub fn change(&self) -> i64 {
+        self.0.change
+    }
+
+    /// Also has these rows, such as a part of the history.
+    pub fn adding(&self, rows: Vec<String>) -> Result<Arc<Self>> {
+        load(self.0.clone(), rows)
+    }
+
+    pub fn without_history(&self) -> Arc<Self> {
+        let mut home = self.0.clone();
+        home.forget_history();
+        Arc::new(Self(home))
+    }
+
+    /// All commands or none. `known` are those with the same ids that were done before, and `now`
+    /// is a time such as `2026-12-24T10:00:00Z`.
+    pub fn apply(
+        &self,
+        commands: Vec<String>,
+        known: Vec<String>,
+        user_id: Uuid,
+        now: &str,
+    ) -> Result<Applied> {
+        let sender = Sender { user_id, device_id: None, now: now.parse().map_err(wrong)? };
+        let mut home = self.0.clone();
+        for command in known {
+            let Known { id, content } = read(&command)?;
+            home.answered.insert(id, Answered { content, refusal: None });
+        }
+        let commands: Vec<Command> = commands
+            .iter()
+            .map(|command| Command::read(command).map_err(|error| wrong(error.0)))
+            .collect::<Result<_>>()?;
+        let done = home.apply(&commands, &sender);
+        let done = done.map_err(|(index, refusal)| refused(index, refusal))?;
+        Ok(Applied {
+            household: Arc::new(Self(home)),
+            repeated: done.repeated,
+            rows: done.rows.iter().map(write).collect(),
+        })
+    }
+
+    pub fn location(&self, id: Uuid) -> Option<String> {
+        self.0.locations.get(&id).map(write)
+    }
+
+    /// Also if it is empty by now.
+    pub fn lot(&self, id: Uuid) -> Option<String> {
+        self.0.lots.get(&id).map(write)
+    }
+
+    /// What the parent product was merged into, or itself.
+    pub fn current_parent(&self, id: Uuid) -> Uuid {
+        self.0.current(Thing::Parent, id)
+    }
+
+    /// `today` is a date such as `2026-12-24`.
+    pub fn stock(&self, today: &str) -> Result<String> {
+        Ok(write(&self.0.stock(today.parse().map_err(wrong)?)))
+    }
+
+    pub fn products(&self) -> String {
+        write(&self.0.list_products())
+    }
+
+    pub fn parents(&self, query: &str) -> String {
+        write(&self.0.search_parents(query))
+    }
+
+    pub fn parent(&self, id: Uuid) -> Result<String> {
+        self.0.parent_detail(id).map(|parent| write(&parent)).map_err(|no| refused(0, no))
+    }
+
+    pub fn product(&self, id: Uuid) -> Option<String> {
+        self.0.product(id).as_ref().map(write)
+    }
+
+    pub fn inbox(&self) -> String {
+        write(&self.0.list_inbox())
+    }
+
+    pub fn inbox_item(&self, id: Uuid) -> Option<String> {
+        self.0.inbox_item(id).as_ref().map(write)
+    }
+
+    pub fn look_up(&self, code: &str) -> Result<String> {
+        self.0.look_up(code).map(|found| write(&found)).map_err(|no| refused(0, no))
+    }
+
+    /// One of the events that were added or have just been made.
+    pub fn event(&self, id: Uuid) -> Option<String> {
+        self.0.event(id).as_ref().map(write)
+    }
+
+    /// The same with what the app needs after sending it.
+    pub fn event_result(&self, id: Uuid, replayed: bool) -> Option<String> {
+        self.0.event_result(id, replayed).as_ref().map(write)
+    }
+}
