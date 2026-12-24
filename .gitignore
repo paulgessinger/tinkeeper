@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 server/data/
+server/importer/target/
 ios/*.xcodeproj/
 ios/Tinkeeper/Info.plist
 ios/build/

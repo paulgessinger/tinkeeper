@@ -16,12 +16,12 @@ from uuid import UUID
 
 import httpx2
 
-from tinkeeper import USER_AGENT
 from tinkeeper.models import PackageShape, ProductInfo, Size, SizeUnit
 
 SOURCE = "openfoodfacts"
 
 API = "https://world.openfoodfacts.org/api/v2/product"
+USER_AGENT = "Tinkeeper/0.1"
 FIELDS = (
     "code",
     "lang",

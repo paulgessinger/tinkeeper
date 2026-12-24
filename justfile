@@ -12,8 +12,8 @@ serve *args:
 
 # Run the server with the settings in server/.env, such as its public address.
 [working-directory: 'server']
-serve-env *args:
-  uv run --env-file .env tinkeeper serve {{args}}
+serve-env *args: importer
+  TINKEEPER_OPENFOODFACTS_IMPORTER="$PWD/importer/target/release/tinkeeper-offimport" uv run --env-file .env tinkeeper serve {{args}}
 
 # Build and start the server in Docker with the settings in server/.env. It stays up until `docker compose down`.
 [working-directory: 'server']
@@ -51,13 +51,27 @@ drawings:
 migration message:
   uv run tinkeeper migration {{quote(message)}}
 
-# Format, lint, type-check and test the server.
+# Build the program that fills the copy of Open Food Facts.
+[working-directory: 'server/importer']
+importer:
+  cargo build --release --locked
+  cargo build --locked
+
+# Format, lint, type-check and test the server, and the program that fills the copy of Open Food Facts.
 [working-directory: 'server']
-check-server:
+check-server: check-importer
   uv run ruff format
   uv run ruff check
   uv run pyright
   uv run pytest -q
+
+# Also builds the program that the tests of the server use.
+[working-directory: 'server/importer']
+check-importer:
+  cargo fmt
+  cargo clippy --quiet --locked --all-targets -- -D warnings
+  cargo test --quiet --locked
+  cargo build --quiet --locked
 
 [working-directory: 'ios']
 generate:

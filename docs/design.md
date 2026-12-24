@@ -113,16 +113,16 @@ A product without a name of its own is shown with its parent's name. Such a prod
 
 ## Layout (proposed)
 
-    server/   Python server, SQLite, Dockerfile, simple web pages
+    server/   Python server, SQLite, Dockerfile, simple web pages, and the import in Rust
     ios/      SwiftUI app, generated with XcodeGen
     android/  Kotlin app with Jetpack Compose
     api/      API description generated from the server, and example responses
     brand/    icon, web icons and package drawings
     docs/     design notes, plans and mockups
 
-FastAPI with Pydantic, and SQLite through SQLAlchemy Core, without its ORM. Alembic handles changes to the database layout: they are applied when the server starts, after a backup, and a server refuses a database made by a newer version. PostgreSQL is not supported, but may be later, so nothing should depend on SQLite where it can be avoided. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import runs as a separate process that ends when it is done.
+FastAPI with Pydantic, and SQLite through SQLAlchemy Core, without its ORM. Alembic handles changes to the database layout: they are applied when the server starts, after a backup, and a server refuses a database made by a newer version. PostgreSQL is not supported, but may be later, so nothing should depend on SQLite where it can be avoided. Web pages are Jinja templates. The server runs as a single process to keep memory low; the Open Food Facts import is a small Rust program of its own, which runs as a separate process and ends when it is done.
 
-A minimal test server used about 80 MB of memory in Python (FastAPI) and about 5 MB in Rust, measured on a Mac after 300 requests. Python was chosen because it fits the 256 MB target, is quicker to change, and generates the API description from the code. Measurements of the real server with an import are below, under "Local copy of Open Food Facts".
+A minimal test server used about 80 MB of memory in Python (FastAPI) and about 5 MB in Rust, measured on a Mac after 300 requests. Python was chosen for the server because it fits the 256 MB target, is quicker to change, and generates the API description from the code. Measurements of the real server with an import are below, under "Local copy of Open Food Facts".
 
 ## Product data (proposed)
 
@@ -149,12 +149,22 @@ The server keeps its own copy of all products worldwide, in a separate SQLite fi
 
 Besides the fields for `ProductInfo`, it keeps ingredients, allergens, traces, additives, labels, serving size, Nutri-Score, NOVA group and the eight main nutrition values per 100 g. These are not used yet. The remaining columns of the export (mostly rare nutrients) are dropped; the complete file would be about 14 GB uncompressed.
 
-Measured on 22 December 2026 on a Mac: 1.7 GB for 4.8 million products, without pictures. The first import took 12 minutes, most of it for the download. Reading one product takes about 1 ms.
+Measured on 22 December 2026 on a Mac: 1.7 GB for 4.8 million products, without pictures. Reading one product takes about 1 ms.
 
-Memory, measured on 23 December 2026 in Docker on a Mac (arm64) with the limit of 512 MB, during a full import: the import process needs up to 44 MB, the server 120 MB, and both together 131 MB without page cache. With page cache, the container uses everything up to its limit, but gives it back when it is needed. Most of what the import needs are loaded modules, which is why it has an entry point of its own, `offimport.py`: through the command line of the server it needed 129 MB. It uses plain `sqlite3`, because SQLAlchemy needs another 20 MB. A line of a change file may have up to 64 MB, though, and a malicious one could need far more memory than there is; real ones have less than 0.3 MB.
+**The import is a program of its own, in Rust** (`server/importer`; decided on 23 December 2026). It needs nothing from the server, only the export and the file, and is much faster and smaller than the same import in Python. Measured on that day in Docker on a Mac (arm64), with the limit of 512 MB and the export served from the same machine. Over the internet, the download decides how long it takes.
+
+| | Python | Rust |
+|---|---|---|
+| First import | 280–297 s | 38–39 s |
+| Full import into an existing copy | not measured | about 40 s |
+| Two days of changes | 4 s | 2 s |
+| Memory of the import | 44 MB | 11 MB |
+| Server and import together, without page cache | 131 MB | not measured |
+
+With page cache, the container uses everything up to its limit, but gives it back when it is needed. A line of a change file may have up to 4 MB; real ones have less than 0.3 MB.
 
 - **Records in use** are also kept in the main database, shared by all households, so that the stock keeps its names and sizes while the copy is missing or being rebuilt. They are refreshed from the copy after each update. The copy has fewer fields than the API, so what only the API said is kept. Local edits still take priority.
-- **First import**: starts by itself when the server first runs, in the background. It reads the daily CSV export (1.6 GB compressed) as a stream so that memory use stays low. Until it finishes, lookups go to the API. If the connection breaks, the download goes on where it stopped. If the server stops, the import starts from the beginning. A repeated full import updates the existing file in batches, so it does not need space for a second copy.
+- **First import**: starts by itself when the server first runs, in the background. It reads the daily CSV export (1.6 GB compressed) as a stream so that memory use stays low. Until it finishes, lookups go to the API. If the connection breaks, the download goes on where it stopped. If the server stops, the import starts from the beginning. The index of the barcodes is built at the end, because keeping it up to date takes most of the time: only the first tenth of the export is sorted by barcode. A copy is therefore not used before its first import is complete. A repeated full import updates the existing file in batches, so it does not need space for a second copy, and the server can read it meanwhile.
 - **Names**: the export gives the English name where there is one, not the one in the package's own language. The API and the change files have both. The original is preferred as soon as it is known, so a product from the export can have an English name until it is changed upstream.
 - **Updates**: the daily change files (20 to 50 MB each, kept for about two weeks). If the server was off for longer than that, it imports the full export again.
 - **Running it**: the server starts an update every day, as a separate process. Only one runs at a time. After a failure it tries again after 10 minutes, then with growing delays up to a day. `TINKEEPER_OPENFOODFACTS_COPY=false` switches the copy off; `just serve` does that.

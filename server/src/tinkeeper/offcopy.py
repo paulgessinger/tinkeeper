@@ -1,7 +1,9 @@
 """The local copy of Open Food Facts: a disposable SQLite file, filled from its exports.
 
-Filling it is a process of its own (``offimport.py``), so that its memory is given back at the
-end. The server only reads the file, and starts that process when an update is due.
+A program of its own fills it, in ``server/importer``, which needs far less memory and time than
+Python would. The server only reads the file, and starts that program when an update is due.
+
+This uses plain ``sqlite3``, because the tables belong to that program: ``copy.rs`` has them.
 """
 
 import json
@@ -19,7 +21,11 @@ from typing import Any
 
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
-from tinkeeper.offimport import is_running, open_copy
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 log = logging.getLogger("uvicorn.error")
 
@@ -43,7 +49,7 @@ class Status:
 
 
 def read_status(settings: Settings) -> Status:
-    running = is_running(settings.openfoodfacts_path)
+    running = _is_running(settings)
     with _reading(settings) as db:
         statement = "SELECT *, (SELECT max(id) FROM products) AS count FROM state"
         row = db.execute(statement).fetchone() if db else None
@@ -64,15 +70,31 @@ def read_status(settings: Settings) -> Status:
     return Status(running)
 
 
+def _is_running(settings: Settings) -> bool:
+    """The program holds this lock as long as it runs."""
+    try:
+        with settings.openfoodfacts_path.with_suffix(".lock").open("a") as file:
+            if sys.platform == "win32":
+                # Only used for development. There are no shared locks here.
+                file.seek(0)
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError, PermissionError:
+        return True
+    return False
+
+
 def _time(seconds: int | None) -> datetime | None:
     return None if seconds is None else datetime.fromtimestamp(seconds, UTC)
 
 
 def find(settings: Settings, codes: Iterable[str]) -> dict[str, dict[str, Any]]:
-    """Records in the form of the API, by normalised barcode. Also while an import runs."""
+    """Records in the form of the API, by normalised barcode. Also while an import runs, but not
+    during the first one: until its end, the copy has no index and is not complete."""
     found: dict[str, dict[str, Any]] = {}
     with _reading(settings) as db:
-        if db is not None:
+        if db and db.execute("SELECT 1 FROM state WHERE covered_until IS NOT NULL").fetchone():
             for some in batched(codes, 500, strict=False):
                 marks = ", ".join("?" * len(some))
                 for row in db.execute(f"SELECT * FROM products WHERE code IN ({marks})", some):
@@ -106,7 +128,8 @@ def _reading(settings: Settings) -> Generator[sqlite3.Connection | None]:
         yield None
         return
     try:
-        with closing(open_copy(path)) as db:
+        with closing(sqlite3.connect(path, timeout=10)) as db:
+            db.row_factory = sqlite3.Row
             yield db
     except sqlite3.DatabaseError as error:
         log.warning("The copy of Open Food Facts cannot be read: %s", error)
@@ -176,12 +199,7 @@ class Updater:
             if self._is_stopping:
                 return False
             self._process = subprocess.Popen(
-                [
-                    sys.executable,
-                    "-m",
-                    "tinkeeper.offimport",
-                    str(self._settings.openfoodfacts_path.resolve()),
-                ]
+                [self._settings.openfoodfacts_importer, self._settings.openfoodfacts_path]
             )
         result = self._process.wait()
         with self._lock:

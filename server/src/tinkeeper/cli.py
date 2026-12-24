@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date, timedelta
@@ -10,7 +12,7 @@ import typer
 import uvicorn
 from sqlalchemy import Connection, select
 
-from tinkeeper import admin, auth, demo, invites, offimport
+from tinkeeper import admin, auth, demo, invites
 from tinkeeper.app import build_app, create_app
 from tinkeeper.config import Settings
 from tinkeeper.db import back_up_daily, draft_migration, migrate, open_database, transaction
@@ -57,7 +59,13 @@ def migration(message: Annotated[str, typer.Argument(help="What changed")]) -> N
 @app.command()
 def update_openfoodfacts() -> None:
     """Update the local copy of Open Food Facts, or make it. The server does this by itself."""
-    raise typer.Exit(offimport.main(Settings().openfoodfacts_path))
+    settings = Settings()
+    importer = shutil.which(settings.openfoodfacts_importer)
+    if importer is None:
+        typer.echo(f"There is no {settings.openfoodfacts_importer}, see server/README.md", err=True)
+        raise typer.Exit(1)
+    # Takes the place of this process, which needs more memory than the import.
+    os.execv(importer, [importer, str(settings.openfoodfacts_path)])
 
 
 @app.command(name="demo")
