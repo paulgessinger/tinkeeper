@@ -8,6 +8,7 @@ struct ScanList: View {
     let onWeight: (ScanRow) -> Void
     let onSort: (ScanRow) -> Void
     let onParent: (ParentRef) -> Void
+    let onContribute: (Contribution) -> Void
     let onDone: () -> Void
     /// Shows its location and date for changing. The newest one unless another was tapped.
     @State private var opened: UUID?
@@ -57,7 +58,7 @@ struct ScanList: View {
                             ScanRowView(
                                 row: row, session: session, isOpen: row.id == openRow,
                                 onExpiry: { onExpiry(row) }, onWeight: { onWeight(row) }, onSort: { onSort(row) },
-                                onParent: onParent,
+                                onParent: onParent, onContribute: onContribute,
                                 onOpen: { opened = openRow == row.id ? nil : row.id })
                                 .background(Theme.background)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -170,6 +171,7 @@ private struct ScanRowView: View {
     let onWeight: () -> Void
     let onSort: () -> Void
     let onParent: (ParentRef) -> Void
+    let onContribute: (Contribution) -> Void
     let onOpen: () -> Void
     @State private var showsBusy = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -363,6 +365,11 @@ private struct ScanRowView: View {
             Button(.scanAddByHand, systemImage: "square.and.pencil", action: onSort).buttonStyle(PillStyle(kind: .attention))
         case .shopInternal:
             Text(.scanShopOnlyHint).font(.subheadline).foregroundStyle(Theme.secondary)
+        case .sorted:
+            if let contribution = row.contribution {
+                Button(.contributeAdd, systemImage: "square.and.arrow.up") { onContribute(contribution) }
+                    .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet))
+            }
         default:
             EmptyView()
         }

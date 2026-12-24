@@ -101,6 +101,8 @@ final class ScanRow: Identifiable {
     var sortedProductId: UUID?
     var sortedParent: ParentRef?
     var sortedWeight: Int?
+    /// What is known of an unknown product since.
+    var sortedInfo: ProductInfo?
     /// Being sent, or failed. Sent again unchanged, because it may have arrived.
     var pending: Step?
     /// The server refused `pending`, so it certainly has no effect.
@@ -134,6 +136,11 @@ final class ScanRow: Identifiable {
 
     var isUnknown: Bool { lookup != nil && product == nil }
     var info: ProductInfo? { product?.info ?? lookup?.info }
+    /// Sorted out, but Open Food Facts does not have it.
+    var contribution: Contribution? {
+        guard case .sorted = phase, lookup?.status == .notFound, let sortedInfo else { return nil }
+        return Contribution(code: code, info: sortedInfo, fallback: sortedParent?.name)
+    }
     /// How many items the scans so far stand for.
     var scannedItems: Int { leftover ?? scans * (product == nil ? 1 : max(1, lookup?.itemsPerScan ?? 1)) }
 

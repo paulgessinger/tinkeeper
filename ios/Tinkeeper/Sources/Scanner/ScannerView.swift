@@ -11,6 +11,7 @@ struct ScannerView: View {
     @State private var sorting: Sorting?
     @State private var adding: Adding?
     @State private var openedParent: ParentRoute?
+    @State private var contribution: Contribution?
     @State private var isFinishing = false
     @State private var asksToLeave = false
     @State private var sortsBeforeLeaving = false
@@ -43,7 +44,7 @@ struct ScannerView: View {
 
     private var isCovered: Bool {
         session.rowChoosingLot != nil || editsExpiryOf != nil || editsWeightOf != nil || sorting != nil || adding != nil
-            || openedParent != nil || asksToLeave
+            || openedParent != nil || contribution != nil || asksToLeave
     }
 
     private var runsCamera: Bool { scenePhase == .active && !isCovered }
@@ -59,7 +60,7 @@ struct ScannerView: View {
                 ScanList(
                     session: session, isFinishing: isFinishing,
                     onExpiry: { editsExpiryOf = $0 }, onWeight: { editsWeightOf = $0 }, onSort: sort,
-                    onParent: { openedParent = ParentRoute($0) }, onDone: done)
+                    onParent: { openedParent = ParentRoute($0) }, onContribute: { contribution = $0 }, onDone: done)
             }
             .ignoresSafeArea(edges: .top)
         }
@@ -100,6 +101,7 @@ struct ScannerView: View {
             SortingFlow(model: sorting.model) { closed(sorting) }
         }
         .sheet(item: $adding) { addSheet($0) }
+        .sheet(item: $contribution) { ContributionSheet(contribution: $0) }
         .sheet(item: $openedParent) { route in
             ParentSheet(api: api, route: route, locations: session.locations) {
                 session.parentOfNext = $0
@@ -393,7 +395,7 @@ struct ScannerView: View {
             session.parentOfNext = nil
             session.markSorted(
                 row, as: entry.parentName ?? "", count: entry.itemCount, weight: entry.itemWeight,
-                productId: entry.finalProductId, parent: entry.product?.parent)
+                productId: entry.finalProductId, parent: entry.product?.parent, info: entry.product?.info)
         case .discarded: session.markSorted(row, as: "")
         case .waiting, .skipped: break
         }

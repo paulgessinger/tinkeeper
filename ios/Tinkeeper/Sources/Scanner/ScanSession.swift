@@ -343,12 +343,13 @@ final class ScanSession {
     /// barcode, which have other dates, were sorted out together with it.
     func markSorted(
         _ row: ScanRow, as text: String, count: Int = 0, weight: Int? = nil, productId: UUID? = nil,
-        parent: ParentRef? = nil
+        parent: ParentRef? = nil, info: ProductInfo? = nil
     ) {
         for other in rows where other !== row && !row.inboxItems.isEmpty && isWaiting(other, code: row.code) {
             finish(other, as: text, count: 0, productId: productId, parent: parent)
         }
         row.sortedWeight = weight
+        row.sortedInfo = info
         finish(row, as: text, count: count, productId: productId, parent: parent)
     }
 

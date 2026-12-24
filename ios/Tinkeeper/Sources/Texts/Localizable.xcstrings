@@ -487,6 +487,196 @@
         }
       }
     },
+    "contribute_add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Open Food Facts hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Open Food Facts"
+          }
+        }
+      }
+    },
+    "contribute_app_missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die App von Open Food Facts hat sich nicht geöffnet. Ist sie installiert?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Open Food Facts app did not open. Is it installed?"
+          }
+        }
+      }
+    },
+    "contribute_app_store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im App Store zeigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in the App Store"
+          }
+        }
+      }
+    },
+    "contribute_barcode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcode"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcode"
+          }
+        }
+      }
+    },
+    "contribute_copied" : {
+      "comment" : "Read out by VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "contribute_copy_hint" : {
+      "comment" : "What tapping a value does, read out by VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiert es"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies it"
+          }
+        }
+      }
+    },
+    "contribute_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf eine Zeile, um sie zu kopieren. Die App von Open Food Facts öffnet sich mit dem Barcode, den Rest musst du dort eingeben. Wenn du sie noch nie benutzt hast, öffne sie vorher einmal und geh durch die Einführung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a line to copy it. Their app opens with the barcode, and the rest has to be entered there. If you have never used it, open it once first and go through its introduction."
+          }
+        }
+      }
+    },
+    "contribute_missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Food Facts hat dieses Produkt noch nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Food Facts does not have this product yet."
+          }
+        }
+      }
+    },
+    "contribute_open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open their app"
+          }
+        }
+      }
+    },
+    "contribute_public" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was du dort hinzufügst, ist öffentlich und darf von allen genutzt werden. Tinkeeper selbst sendet nichts."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you add there is public, for everyone to use. Tinkeeper itself sends nothing."
+          }
+        }
+      }
+    },
+    "contribute_title" : {
+      "comment" : "Title of the page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Open Food Facts hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Open Food Facts"
+          }
+        }
+      }
+    },
     "correct_hint" : {
       "extractionState" : "manual",
       "localizations" : {
