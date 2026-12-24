@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -13,13 +13,6 @@ from tinkeeper.clock import now
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, demo_id
 from tinkeeper.schema import lots, parents, product_edits, products
-
-
-@pytest.fixture(autouse=True)
-def today(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "tinkeeper.stock.now", lambda: datetime(TODAY.year, TODAY.month, TODAY.day, 12, tzinfo=UTC)
-    )
 
 
 @pytest.fixture

@@ -20,6 +20,7 @@ from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.households import check_admin, create_household
 from tinkeeper.models import User
 from tinkeeper.passkeys import NewPasskey
+from tinkeeper.rules import touch
 from tinkeeper.schema import ALL_HOUSEHOLDS, households, in_household, invites, one, users
 
 
@@ -267,6 +268,7 @@ def accept(
                     is_admin=invite.starts_household,
                     is_server_admin=invite.kind == InviteKind.SETUP,
                     created_at=now(),
+                    changed=touch(db, household_id),
                 )
             )
         passkeys.add(db, passkey)

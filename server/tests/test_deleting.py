@@ -16,7 +16,7 @@ from test_events import add, assert_counts_add_up, correct, fail, move, send, ta
 from test_inbox import item, put_in, resolution, resolve
 from test_stock import error, items, merge, names, parent
 
-from tinkeeper import admin
+from tinkeeper import admin, kept
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, FREEZER, FRIDGE, HOUSEHOLD_ID, PANTRY, demo_id
@@ -125,11 +125,15 @@ def test_number_of_queries_is_fixed(app: FastAPI, client: TestClient) -> None:
         statements.append(statement)
 
     sqlalchemy_event.listen(app.state.engine, "before_cursor_execute", record)
+    kept.clear()
     client.get("/api/v1/products")
     before = len(statements)
+    client.get("/api/v1/products")
+    assert len(statements) - before < 5, "It is kept in memory"
     for number in range(10):
         new_product(client, new_parent(client, f"parent {number}"))
     statements.clear()
+    kept.clear()
     assert len(everything(client)) == 21
     assert len(statements) == before
     sqlalchemy_event.remove(app.state.engine, "before_cursor_execute", record)

@@ -14,7 +14,7 @@ from tinkeeper import auth, demo
 from tinkeeper.app import create_app
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
-from tinkeeper.db import transaction
+from tinkeeper.db import copy_database, migrate, transaction
 from tinkeeper.schema import sessions
 
 TODAY = date(2026, 12, 22)
@@ -43,9 +43,19 @@ def fixed_today(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(f"tinkeeper.{module}.today", lambda: TODAY)
 
 
+@pytest.fixture(scope="session")
+def migrated(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """An empty database. Copying it is much faster than running all migrations for each test."""
+    path = tmp_path_factory.mktemp("migrated") / "empty.sqlite3"
+    migrate(path)
+    return path
+
+
 @pytest.fixture
-def settings(tmp_path: Path) -> Settings:
-    return Settings(data_dir=tmp_path, dev_login=True)
+def settings(tmp_path: Path, migrated: Path) -> Settings:
+    settings = Settings(data_dir=tmp_path, dev_login=True)
+    copy_database(migrated, settings.database_path)
+    return settings
 
 
 @pytest.fixture

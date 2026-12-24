@@ -1,16 +1,16 @@
-from collections.abc import Collection
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, select, update
+from sqlalchemy import Connection, insert, select, update
 from test_events import add, assert_counts_add_up, fail, send, undo
 
+from tinkeeper.clock import now
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, PANTRY, demo_id
-from tinkeeper.models import ProductInfo
-from tinkeeper.schema import barcodes, events
+from tinkeeper.openfoodfacts import SOURCE
+from tinkeeper.schema import barcodes, events, source_records
 
 OIL = demo_id("Monini Classico")
 UPC = "012345678905"
@@ -52,11 +52,11 @@ def error(response: Any) -> str:
     return response.json()["error"]["code"]
 
 
-def test_add_and_list(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    def info(db: Connection, codes: Collection[str]) -> dict[str, ProductInfo]:
-        return {code: ProductInfo(name="Oat drink") for code in codes if code == "0" + UPC}
-
-    monkeypatch.setattr("tinkeeper.stock.stored_info", info)
+def test_add_and_list(client: TestClient, db: Connection) -> None:
+    with transaction(db):
+        payload = {"product_name": "Oat drink"}
+        record = {"source": SOURCE, "code": "0" + UPC, "payload": payload, "fetched_at": now()}
+        db.execute(insert(source_records).values(record))
     request = item(UPC, location_id=str(CELLAR), expires_on="2027-02-01")
     created = put_in(client, request)
     assert created["code"] == "0" + UPC

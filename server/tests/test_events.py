@@ -8,7 +8,7 @@ import pytest
 from conftest import lot_of
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import Connection, func, insert, select, update
+from sqlalchemy import Connection, func, insert, select
 
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
@@ -450,22 +450,6 @@ def test_undoing_a_weight_of_items_that_are_gone(client: TestClient, db: Connect
     send(client, take(target))
     fail(client, undo(weighed["event"]), "cannot_undo")
     assert count_of(db, FROZEN) == 1
-
-
-def test_resending_what_was_stored_before_there_were_weights(
-    client: TestClient, db: Connection
-) -> None:
-    request = add(count=2)
-    send(client, request)
-    this = events.c.id == UUID(request["id"])
-    stored = db.execute(select(events.c.request).where(this)).scalar_one()
-    del stored["weight"]
-    with transaction(db):
-        db.execute(update(events).where(this).values(request=stored))
-    for again in (request, request | {"weight": None}):
-        result = send(client, again)
-        assert (result["replayed"], result["lots"][0]["count"]) == (True, 2)
-    fail(client, request | {"weight": 500}, "id_reused")
 
 
 def test_simultaneous_adds_of_one_weight(client: TestClient, db: Connection) -> None:

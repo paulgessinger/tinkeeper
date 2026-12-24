@@ -15,7 +15,7 @@ from household_guard import FindsDeleted, Unscoped, check
 from sqlalchemy import Connection, delete, func, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
-from tinkeeper import auth, demo, schema, stock
+from tinkeeper import auth, demo, kept, rules, schema, stock
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
@@ -653,6 +653,7 @@ def test_guard_watches_the_server(db: Connection, monkeypatch: pytest.MonkeyPatc
     def forgotten(*_: object) -> object:
         return parents.c.id.is_not(None)
 
-    monkeypatch.setattr(stock, "in_household", forgotten)
+    monkeypatch.setattr(rules, "ever_in_household", forgotten)
+    kept.clear()
     with pytest.raises(Unscoped):
         stock.get_stock(db, HOUSEHOLD_ID)

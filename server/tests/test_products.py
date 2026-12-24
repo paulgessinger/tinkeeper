@@ -19,21 +19,10 @@ from tinkeeper.models import (
     ProductField,
     ProductInfo,
     ProductUpdate,
-    Size,
-    SizeUnit,
 )
 from tinkeeper.openfoodfacts import SOURCE
-from tinkeeper.products import add_barcode, create_product, get_products, merge, update_product
+from tinkeeper.products import add_barcode, create_product, get_products, update_product
 from tinkeeper.schema import product_edits, products, source_records
-
-
-def test_merge() -> None:
-    size = Size(value=400, unit=SizeUnit.GRAM)
-    merged = merge(
-        {"name": "Mine", "brand": None},
-        [ProductInfo(name="Theirs", brand="Wrong"), ProductInfo(name="Last", size=size)],
-    )
-    assert merged == ProductInfo(name="Mine", brand=None, size=size)
 
 
 def test_get_products(db: Connection) -> None:

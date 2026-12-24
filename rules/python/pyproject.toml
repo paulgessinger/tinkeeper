@@ -1,0 +1,20 @@
+[project]
+name = "tinkeeper-rules"
+version = "0.1.0"
+description = "The rules of Tinkeeper, for the server"
+requires-python = ">=3.14"
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "tinkeeper_rules.pyi" },
+    { file = "src/**/*.rs" },
+    { file = "../Cargo.toml" },
+    { file = "../Cargo.lock" },
+    { file = "../src/**/*.rs" },
+]

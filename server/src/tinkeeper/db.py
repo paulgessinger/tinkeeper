@@ -5,15 +5,20 @@ from contextlib import contextmanager
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import UUID
 
 from alembic import command
 from alembic.config import Config
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, create_engine, event
+from tinkeeper_rules import Household
+
+from tinkeeper import kept
 
 _WRITING = "tinkeeper_writing"
 _JOINING = "tinkeeper_joining"
+_CHANGED = "tinkeeper_changed"
 
 
 def open_database(path: Path, *, foreign_keys: bool = True) -> Engine:
@@ -50,18 +55,35 @@ def transaction(db: Connection) -> Generator[None]:
     the end of the request, so read again inside what a change depends on.
     """
     if db.info.get(_JOINING):
-        with db.begin_nested():
-            yield
+        before = dict(changed_households(db))
+        try:
+            with db.begin_nested():
+                yield
+        except BaseException:
+            db.info[_CHANGED] = before
+            raise
         return
     if db.info.get(_WRITING):
         raise RuntimeError("Transactions cannot be nested")
     db.rollback()
     db.info[_WRITING] = True
+    db.info[_CHANGED] = {}
     try:
         with db.begin():
             yield
+        kept.put(db.engine, changed_households(db))
     finally:
         db.info[_WRITING] = False
+        db.info[_CHANGED] = {}
+
+
+def changed_households(db: Connection) -> dict[UUID, Household]:
+    """As this transaction has left them so far. Others get them when it is committed."""
+    return db.info.setdefault(_CHANGED, {})
+
+
+def is_writing(db: Connection) -> bool:
+    return db.info.get(_WRITING, False)
 
 
 @contextmanager

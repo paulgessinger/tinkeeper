@@ -814,6 +814,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "python-multipart" },
     { name = "sqlalchemy" },
+    { name = "tinkeeper-rules" },
     { name = "typer" },
     { name = "uvicorn" },
     { name = "webauthn" },
@@ -837,6 +838,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "python-multipart", specifier = ">=0.0.37" },
     { name = "sqlalchemy", specifier = ">=2.1.10" },
+    { name = "tinkeeper-rules", directory = "../rules/python" },
     { name = "typer", specifier = ">=0.29.5" },
     { name = "uvicorn", specifier = ">=0.58.0" },
     { name = "webauthn", specifier = ">=3.1.0" },
@@ -849,6 +851,11 @@ dev = [
     { name = "ruff", specifier = ">=0.17.8" },
     { name = "svgelements", specifier = ">=1.9.6" },
 ]
+
+[[package]]
+name = "tinkeeper-rules"
+version = "0.1.0"
+source = { directory = "../rules/python" }
 
 [[package]]
 name = "truststore"

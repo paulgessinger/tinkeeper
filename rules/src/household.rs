@@ -95,6 +95,12 @@ impl Household {
             .chain(self.gone.values().cloned().map(Row::Gone))
     }
 
+    /// Without what does not have to be loaded: the history and the commands.
+    pub fn forget_history(&mut self) {
+        self.events.clear();
+        self.answered.clear();
+    }
+
     /// What this id stands for by now.
     pub fn current(&self, thing: Thing, id: Uuid) -> Uuid {
         let mut id = id;

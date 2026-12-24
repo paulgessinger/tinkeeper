@@ -9,7 +9,6 @@ from sqlalchemy import Connection, insert
 from tinkeeper import schema
 from tinkeeper.clock import now
 from tinkeeper.households import DEFAULT_LOCATIONS
-from tinkeeper.models import AddRequest
 
 
 def demo_id(name: str) -> UUID:
@@ -156,15 +155,7 @@ def fill(
             expires_on = None if days is None else today + timedelta(days=days)
             weight = product.weights[index] if product.weights else None
             lot_id = demo_lot(number, index, today)
-            request = AddRequest(
-                type="add",
-                id=demo_id(f"event {number} {index}"),
-                product_id=product_id,
-                location_id=location_id,
-                expires_on=expires_on,
-                weight=weight,
-                count=count,
-            )
+            event_id = demo_id(f"event {number} {index}")
             db.execute(
                 insert(schema.lots).values(
                     **here,
@@ -179,17 +170,17 @@ def fill(
             db.execute(
                 insert(schema.events).values(
                     **here,
-                    id=request.id,
+                    id=event_id,
                     type="add",
                     product_id=product_id,
                     user_id=user_id,
-                    request=request.model_dump(mode="json"),
+                    made_at=created_at,
                     created_at=created_at,
                 )
             )
             db.execute(
                 insert(schema.event_changes).values(
-                    **here, event_id=request.id, lot_id=lot_id, delta=count
+                    **here, event_id=event_id, lot_id=lot_id, delta=count
                 )
             )
 

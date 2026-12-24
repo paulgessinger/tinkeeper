@@ -1,0 +1,25 @@
+[package]
+name = "tinkeeper-rules-python"
+version = "0.1.0"
+edition = "2024"
+description = "The rules for the server, see rules/README.md"
+publish = false
+
+[lib]
+name = "tinkeeper_rules"
+crate-type = ["cdylib"]
+# There is nothing to test here that the tests of the server do not.
+test = false
+doctest = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["serde"] }
+pyo3 = { version = "0.30", features = ["extension-module"] }
+serde = "1"
+serde_json = "1"
+# Another name, because the Python module has to be called like it.
+rules = { package = "tinkeeper-rules", path = ".." }
+uuid = "1"
+
+[lints.clippy]
+all = "warn"

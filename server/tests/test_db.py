@@ -13,6 +13,7 @@ from sqlalchemy import (
     Column,
     Connection,
     MetaData,
+    String,
     Table,
     create_engine,
     insert,
@@ -128,7 +129,10 @@ def old_database(db: Connection, path: Path, revision: str) -> None:
                 "event_changes": event_changes.c.lot_id.in_(weighed),
             }
             random_ids = {lot_id: uuid4() for lot_id in db.scalars(select(lots.c.id))}
+            tables = set(inspect(old).get_table_names())
             for table in metadata.sorted_tables:
+                if table.name not in tables:
+                    continue
                 known = {column["name"] for column in inspect(old).get_columns(table.name)}
                 query = select(*(column for column in table.c if column.name in known))
                 if table.name in left_out:
@@ -138,8 +142,12 @@ def old_database(db: Connection, path: Path, revision: str) -> None:
                     for column in ("id", "lot_id"):
                         if row.get(column) in random_ids:
                             row[column] = random_ids[row[column]]
+                    if table is events:
+                        row["request"] = "{}"
                 if rows:
-                    names = [column for column in table.c if column.name in known]
+                    names = [column for column in table.c if column.name in rows[0]]
+                    if table is events:
+                        names.append(Column("request", String))
                     old.execute(insert(Table(table.name, MetaData(), *map(_plain, names))), rows)
     engine.dispose()
     db.rollback()
