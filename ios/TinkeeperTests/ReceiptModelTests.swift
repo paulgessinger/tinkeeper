@@ -86,6 +86,8 @@ import Testing
 
     @Test func textsForTheForm() {
         #expect(ReceiptText.name(of: "BANANE CHIQUITA") == "Banane Chiquita")
+        #expect(ReceiptText.name(of: "GOESS.RADL. 0,00") == "Goess Radl")
+        #expect(ReceiptText.name(of: "RAUCH APPLE JUICE 1L") == "Rauch Apple Juice 1l")
         #expect(ReceiptText.query(of: "GOESS.RADL.0,00") == "goess radl")
         #expect(ReceiptText.each(639, count: 6) == 107)
     }

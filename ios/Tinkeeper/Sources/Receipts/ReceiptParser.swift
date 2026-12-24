@@ -73,10 +73,15 @@ nonisolated enum ReceiptParser {
     // MARK: Lines
 
     /// One space between words, and characters of full width as ordinary ones: recognition
-    /// sometimes reads a colon as "：".
+    /// sometimes reads a colon as "：". It also reads a tax letter as the Cyrillic "А", which
+    /// looks the same, so capitals that look Latin are made Latin.
     private static func normalized(_ line: String) -> String {
-        line.precomposedStringWithCompatibilityMapping.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        String(line.precomposedStringWithCompatibilityMapping.map { lookalikes[$0] ?? $0 })
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
+
+    private static let lookalikes: [Character: Character] = Dictionary(uniqueKeysWithValues: zip(
+        "АВСЕНКМОРТХΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "ABCEHKMOPTXABEZHIKMNOPTYX"))
 
     /// The text and the amount of a line that ends in a price, maybe followed by a tax letter
     /// and a star: `GOESS.RADL.0,00 6,39 A`, `PFAND 0,48 EUR 0,48 A *`, `Rabatt -0,50 B`.

@@ -210,9 +210,10 @@ nonisolated enum ReceiptText {
         (Decimal(cents) / 100).formatted(.currency(code: currency.rawValue))
     }
 
-    /// "Banane Chiquita" for `BANANE CHIQUITA`, to be corrected in the name field.
+    /// "Banane Chiquita" for `BANANE CHIQUITA`, to be corrected in the name field. Dots of
+    /// abbreviations part words, and numbers alone are left out: `GOESS.RADL. 0,00` is "Goess Radl".
     static func name(of text: String) -> String {
-        text.split(separator: " ").map { word in
+        text.replacingOccurrences(of: ".", with: " ").split(separator: " ").filter { $0.contains(where: \.isLetter) }.map { word in
             word.count <= 2 && word.allSatisfy(\.isLetter) ? String(word) : word.prefix(1).uppercased() + word.dropFirst().lowercased()
         }
         .joined(separator: " ")
