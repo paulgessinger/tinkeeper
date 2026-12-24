@@ -128,8 +128,9 @@ What is stored about food stays as it is: parent products, products, lots, event
 | `households` | `change`, the number that goes up | The position for syncing |
 | `locations`, `parents`, `products`, `lots`, `events`, `inbox`, `users` | `changed`, the number when the row last changed, with an index by household | "What changed since 812" |
 | `products` | Also gets a new number when its barcodes or local edits change | They are sent as one row |
-| Open Food Facts records | Also have `changed`, for each household that has the barcode | They are rows of their own, as the inbox needs them too |
+| Open Food Facts records | A new one changes the number of the products and inbox items with the barcode | They are rows of their own, as the inbox needs them too |
 | `commands`, new | Id, user, content, result, when made and when arrived | Sending any command again. Takes over `request` from `events`, whose ids are those of their commands |
+| `positions`, new | A random id for each number | To notice that a backup was restored |
 | `gone`, new | Kind, id, and optionally what it became | Duplicates and merged parent products became another one, deleted locations nothing. Deleted products keep `deleted_at` as today |
 | `lots` | The id is computed from product, location, date and weight | All phones and the server get the same id for the same lot, also without a connection. None of the four ever changes in a lot |
 | `events` | `made_at` next to `created_at`. The history is sorted and paged by it | Changes can arrive days later |
@@ -142,7 +143,11 @@ What is stored about food stays as it is: parent products, products, lots, event
 - Names and barcodes stay unique in the database, and counts cannot become negative. A phone may believe otherwise for a while, the server never does.
 - **On the phone**: the confirmed rows, the shown rows, the queue, the refused changes and the position. Rows are stored as JSON.
 
-Done, in migrations 5 and 7: everything except what only syncing needs. That is `device_id` and `short` of the events, the results and the time of making in `commands` (only accepted commands are stored so far, and `apply` stores no refusals), and `changed` for Open Food Facts records. They come with step 3.
+Done, in migrations 5, 7 and 8. Three things are different from the first plan:
+
+- **Open Food Facts records** have no `changed` of their own. When one changes, the products and inbox items with its barcode get the new number, and a phone gets the records of all barcodes in the rows that it gets. Otherwise there would be one more table that has to follow every change of a barcode.
+- **`positions`** is new: a random id for each number of a household. Only with it can the server tell that a phone has number 812 from a database that was replaced by a backup since.
+- **`device_id`** is the id of the app session, not one that the phone makes up.
 
 ### Changes that overlap
 
@@ -237,7 +242,8 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 4. The iPhone app with a server | Uses the same database, connects and uploads, lists refused changes. `OfflineCopy` goes away |
 | 5. Android | The same with the same rules, when it is taken up again |
 
-- Steps 1 and 2 are done. It was used by hand in the simulator only, not on an iPhone. The tables for confirmed rows come with step 4.
+- Steps 1 and 2 are done. It was used by hand in the simulator only, not on an iPhone. The tables for confirmed rows come with step 4. The owner has seen the first page, the settings, "Delete all data…", "Use without a server" and the page for locations, and accepted them for now. They are not decided for good.
+- Of step 3, the storing is done: `rules.answer` runs a command of a phone and remembers what came out. The request is missing.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup, about 700 MB on disk. In the app, the rules take 1.5 MB.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.

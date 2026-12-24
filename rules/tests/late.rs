@@ -616,16 +616,37 @@ fn answers_stay_the_same() {
 }
 
 #[test]
-fn a_clock_that_is_ahead() {
+fn clocks_that_are_wrong() {
     let mut server = Server::new();
-    let command = json!({
-        "id": Uuid::from_u128(92), "made_at": "2099-01-01T00:00:00Z", "seen": 0,
-        "content": add(penne(PANTRY), 1),
-    });
-    let command = Command::read(&command.to_string()).unwrap();
-    let sender = Sender { user_id: BEN, device_id: Some(BEN), now: time(5000) };
-    server.home.answer(&command, &sender);
-    assert_eq!(server.event(command.id).made_at, time(5000));
+    let now = time(5000);
+    let mut made_at = |clock: &str| {
+        server.last += 1;
+        let command = json!({
+            "id": Uuid::from_u128(server.last), "made_at": clock, "seen": 0,
+            "content": add(penne(PANTRY), 1),
+        });
+        let command = Command::read(&command.to_string()).unwrap();
+        server.home.answer(&command, &Sender { user_id: BEN, device_id: Some(BEN), now });
+        server.event(command.id).made_at
+    };
+    assert_eq!(made_at("2099-01-01T00:00:00Z"), now);
+    assert_eq!(made_at("+200000-01-01T00:00:00Z"), now);
+    // Python and the database could not read these.
+    let start: Time = "2000-01-01T00:00:00Z".parse().unwrap();
+    assert_eq!([made_at("1970-01-01T00:00:00Z"), made_at("-0044-03-15T00:00:00Z")], [start; 2]);
+    assert_eq!(json!(made_at("2016-12-31T23:59:60Z")), "2017-01-01T00:00:00Z");
+    assert_eq!(json!(made_at("2026-01-01T10:00:00.123456789Z")), "2026-01-01T10:00:00.123456Z");
+}
+
+#[test]
+fn numbers_that_nobody_can_mean() {
+    let mut server = Server::new();
+    let anna = server.phone(ANNA);
+    server.done(anna, add(penne(PANTRY), 3));
+    for delta in [0, 10_001, i64::MIN, i64::MAX] {
+        let correct = json!({"type": "correct", "lot": penne(PANTRY), "delta": delta});
+        server.refused(anna, correct, Code::InvalidRequest);
+    }
 }
 
 #[test]

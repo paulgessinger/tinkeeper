@@ -7,7 +7,9 @@ not checked, because the column cannot be empty.
 Every table with ``deleted_at`` has to be limited to what is not deleted.
 
 Also refuses to commit a change of what the rules know of a household without a new number for
-the household, or other requests would go on with what they have in memory.
+the household, or other requests would go on with what they have in memory. Rows that have a
+``changed`` need that number too, and the number an entry in ``positions``, or phones would not
+get what has changed.
 """
 
 import sys
@@ -36,6 +38,7 @@ from tinkeeper.schema import (
     barcodes,
     households,
     metadata,
+    positions,
     product_edits,
     source_records,
     users,
@@ -64,17 +67,25 @@ NUMBERED = {
 }
 
 
+KEPT = ("numbered", "not_numbered")
+"""What is remembered with the connection, until the end of the transaction."""
+
+
 def _check_numbered(db: Connection, statement: Any) -> None:
     """Remembers what was changed, until the end of the transaction."""
     if not isinstance(statement, UpdateBase):
         return
     table = cast(Any, statement).table
     columns = set(statement.compile().params)
-    if table is households and (not statement.is_update or columns & {"change", "change_1"}):
+    # `touch_all_with` may find that no household has the barcode.
+    for_all = ALL_HOUSEHOLDS.items() <= _options(statement)
+    if table is positions or (table is households and (for_all or not statement.is_update)):
         db.info["numbered"] = True
     # Of members, the rules only know the name.
     elif table in NUMBERED and (table is not users or "name" in columns):
         db.info.setdefault("not_numbered", str(statement))
+        if statement.is_update and "changed" in table.c and "changed" not in columns:
+            raise NotNumbered(f"This row needs the number in `changed`\n{statement}")
 
 
 def check(statement: Any) -> None:
@@ -205,10 +216,29 @@ def refuse_unscoped_statements() -> Generator[None]:
             raise NotNumbered(f"The household needs a new number, see rules.py\n{statement}")
 
     def rollback(db: Connection) -> None:
-        db.info.pop("numbered", None)
-        db.info.pop("not_numbered", None)
+        for key in KEPT:
+            db.info.pop(key, None)
 
-    listeners = {"before_execute": before_execute, "commit": commit, "rollback": rollback}
+    # What was undone to a savepoint is as if it had never happened.
+    def savepoint(db: Connection, _: object) -> None:
+        now = {key: db.info[key] for key in KEPT if key in db.info}
+        db.info.setdefault("savepoints", []).append(now)
+
+    def release_savepoint(db: Connection, *_: object) -> None:
+        db.info["savepoints"].pop()
+
+    def rollback_savepoint(db: Connection, *_: object) -> None:
+        rollback(db)
+        db.info.update(db.info["savepoints"].pop())
+
+    listeners = {
+        "before_execute": before_execute,
+        "commit": commit,
+        "rollback": rollback,
+        "savepoint": savepoint,
+        "release_savepoint": release_savepoint,
+        "rollback_savepoint": rollback_savepoint,
+    }
     for name, listener in listeners.items():
         event.listen(Engine, name, listener)
     try:

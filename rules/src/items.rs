@@ -246,6 +246,7 @@ impl Run<'_, '_> {
         let seen = self.command.seen.unwrap_or(0);
         let home = self.home();
         let mut moved = BTreeMap::new();
+        let undone: BTreeSet<_> = home.events.values().filter_map(|event| event.undoes).collect();
         let unknown_transfers = home.events.values().filter(|event| {
             event.kind.is_transfer()
                 && event.product_id == lot.product_id
@@ -255,7 +256,7 @@ impl Run<'_, '_> {
         for event in unknown_transfers {
             let left = event.changes.iter().find(|change| change.lot_id == id && change.delta < 0);
             let Some(left) = left else { continue };
-            if home.events.values().any(|other| other.undoes == Some(event.id)) {
+            if undone.contains(&event.id) {
                 continue;
             }
             for change in event.changes.iter().filter(|change| change.delta > 0) {

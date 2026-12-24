@@ -43,7 +43,7 @@ from tinkeeper.models import (
 )
 from tinkeeper.products import get_products
 from tinkeeper.rules import change, household, with_events
-from tinkeeper.schema import events, in_household, one, products
+from tinkeeper.schema import event_changes, events, in_household, one, products
 
 _SUMMARIES = TypeAdapter(list[ParentSummary])
 _INBOX = TypeAdapter(list[InboxItem])
@@ -164,7 +164,9 @@ def _record(
 ) -> EventResult:
     changed, replayed = change(db, household_id, content, user_id=user.id, command_id=event_id)
     result = changed.event_result(str(event_id), replayed)
-    assert result is not None, "Without a phone that is late, each of these makes an event"
+    if result is None:
+        # A phone sent the same before, too late to change anything, see `rules.answer`.
+        raise TinkeeperError(ErrorCode.NOT_FOUND, "This change does not exist")
     return EventResult.model_validate_json(result)
 
 
@@ -184,17 +186,24 @@ def get_lot(db: Connection, household_id: UUID, lot_id: UUID) -> tuple[Lot, Prod
 def find_events(
     db: Connection, household_id: UUID, condition: ColumnElement[bool] | None, limit: int
 ) -> list[Event]:
-    """Newest first. Also those of deleted products, which nothing else shows."""
+    """Newest first. Also those of deleted products, which nothing else shows.
+
+    Without those that changed nothing, because somebody else had taken it all before.
+    """
+    changes = select(event_changes.c.event_id).where(
+        event_changes.c.household_id == events.c.household_id,
+        event_changes.c.event_id == events.c.id,
+    )
     query = (
         select(events.c.id)
-        .where(in_household(events, household_id))
+        .where(in_household(events, household_id), changes.exists())
         .order_by(events.c.made_at.desc(), events.c.changed.desc(), events.c.id.desc())
         .limit(limit)
     )
     if condition is not None:
         query = query.where(condition)
     ids = db.scalars(query).all()
-    home = with_events(db, household_id, household(db, household_id), ids)
+    home = with_events(db, household_id, household(db, household_id), events.c.id.in_(ids))
     found = [home.event(str(event_id)) for event_id in ids]
     return [Event.model_validate_json(event) for event in found if event is not None]
 

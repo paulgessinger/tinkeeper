@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use tinkeeper_rules::apply::{Answer, Sender};
 use tinkeeper_rules::command::Command;
 use tinkeeper_rules::household::Household;
-use tinkeeper_rules::rows::{Lot, LotRef, Row, Time, User};
+use tinkeeper_rules::rows::{Event, Lot, LotRef, Row, Time, User};
 use uuid::Uuid;
 
 const BARCODES: [&str; 5] =
@@ -40,6 +40,38 @@ struct Server {
 }
 
 impl Server {
+    /// With only that part of the history that `needed` asks for, as a database loads it.
+    fn lean(&self, command: &Command) -> Household {
+        let mut lean = self.home.clone();
+        lean.forget_history();
+        let ids = lean.needed(command).ids;
+        for id in &ids {
+            if let Some(answered) = self.home.answered.get(id) {
+                lean.answered.insert(*id, answered.clone());
+            }
+        }
+        self.load_events(&mut lean, |event| ids.contains(&event.id));
+        let needed = lean.needed(command);
+        assert_eq!(needed.ids, ids);
+        self.load_events(&mut lean, |event| {
+            Some(event.product_id) == needed.transfers_of
+                && event.kind.is_transfer()
+                && event.change > command.seen.unwrap_or(0)
+        });
+        lean
+    }
+
+    /// Also those that undid them
+    fn load_events(&self, lean: &mut Household, is_wanted: impl Fn(&Event) -> bool) {
+        let events = &self.home.events;
+        for event in events.values() {
+            let undone = event.undoes.and_then(|id| events.get(&id));
+            if is_wanted(event) || undone.is_some_and(&is_wanted) {
+                lean.load(Row::Event(event.clone()));
+            }
+        }
+    }
+
     /// One request: commands up, answers and all rows that changed since `seen` down.
     fn sync(
         &mut self,
@@ -51,7 +83,9 @@ impl Server {
         for command in commands {
             let command = Command::read(&command.write()).unwrap();
             let before = self.home.change;
+            let mut lean = self.lean(&command);
             let answer = self.home.answer(&command, sender);
+            assert_eq!(lean.answer(&command, sender), answer, "`needed` lacks something");
             assert_eq!(self.home.change, before + i64::from(!answer.rows.is_empty()));
             for row in &answer.rows {
                 self.changed.insert(key(row), self.home.change);

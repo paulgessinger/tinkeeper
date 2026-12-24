@@ -120,6 +120,19 @@ def _changed() -> Column[int]:
     return Column("changed", BigInteger, nullable=False, default=0)
 
 
+# What a phone can have as the last thing it knows. A phone with a number and id that are not here
+# got them from a server whose database was replaced by a backup since, and starts again.
+# Number 0 has none.
+positions = Table(
+    "positions",
+    metadata,
+    Column("household_id", Uuid, ForeignKey("households.id"), nullable=False),
+    Column("change", BigInteger, nullable=False),
+    Column("id", Uuid, nullable=False),
+    PrimaryKeyConstraint("household_id", "change"),
+)
+
+
 def _refers_to(table: str, column: str, target: str = "id") -> ForeignKeyConstraint:
     """To something in the same household."""
     return ForeignKeyConstraint(
@@ -271,7 +284,7 @@ products = Table(
     Column("created_at", UtcDateTime, nullable=False),
     # Always set if its parent product is deleted
     Column("deleted_at", UtcDateTime),
-    # Also when its barcodes or edits change
+    # Also when its barcodes or edits change, or what Open Food Facts says about one of them
     _changed(),
     PrimaryKeyConstraint("household_id", "id"),
     Index("ix_products_changed", "household_id", "changed"),
@@ -364,8 +377,8 @@ def id_of_lot(
     return uuid5(_LOTS, f"{product_id}/{location_id}/{expires_on or ''}/{weight or 0}")
 
 
-# Those that came with an id, to tell one that is sent again from a reused id. `content` is in the
-# format of `api/commands.md`.
+# Those that came with an id, to answer the same when one is sent again. `content` is in the
+# format of `api/commands.md`. Refusals are only stored for phones that sync.
 commands = Table(
     "commands",
     metadata,
@@ -373,9 +386,15 @@ commands = Table(
     Column("id", Uuid, nullable=False),
     Column("user_id", Uuid, nullable=False),
     Column("content", JSON, nullable=False),
+    # Both empty if it was done
+    Column("refusal_code", String),
+    Column("refusal_message", String),
+    # When somebody made it, and when it arrived
+    Column("made_at", UtcDateTime, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
     PrimaryKeyConstraint("household_id", "id"),
     _refers_to("users", "user_id"),
+    CheckConstraint("(refusal_code IS NULL) = (refusal_message IS NULL)", name="refusal"),
 )
 
 # What was removed, and what it became: the parent product it was merged into. Nothing for a
@@ -403,7 +422,11 @@ events = Table(
     Column("type", String, nullable=False),
     Column("product_id", Uuid, nullable=False),
     Column("user_id", Uuid, nullable=False),
+    # The app session that sent it, which can be over by now. Nothing for the web
+    Column("device_id", Uuid),
     Column("undoes", Uuid),
+    # How many items were gone already when it arrived. If all were, it has no changes.
+    Column("short", Integer, nullable=False, default=0),
     # What one item cost. Here and not in the lot, where purchases at several prices can end up.
     Column("price", Float),
     Column("currency", String),
@@ -422,6 +445,7 @@ events = Table(
         name="type",
     ),
     CheckConstraint("(type = 'undo') = (undoes IS NOT NULL)", name="undo"),
+    CheckConstraint("short >= 0", name="short"),
     CheckConstraint("price >= 0", name="price_value"),
     CheckConstraint("(price IS NULL) = (currency IS NULL)", name="price"),
     Index("ix_events_household", "household_id", "made_at", "changed", "id"),
@@ -459,6 +483,7 @@ inbox = Table(
     Column("created_at", UtcDateTime, nullable=False),
     Column("event_id", Uuid),
     Column("discarded_at", UtcDateTime),
+    # Also when Open Food Facts says something else about the code
     _changed(),
     PrimaryKeyConstraint("household_id", "id"),
     UniqueConstraint("household_id", "event_id"),
