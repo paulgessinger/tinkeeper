@@ -213,7 +213,7 @@ Signing out deletes the data on the phone as today, after asking if there is som
 
 - **Start**: "Start on this iPhone" and "Connect to a server" on the first page. The server can be connected later in the settings.
 - **Locations** can only be managed on the web today. The app needs a page to add, rename and delete them. With a server it stays as decided: nobody has administrator rights in the app.
-- **Product data**: the app asks Open Food Facts itself. Their limit of 15 products a minute then applies to each user, by their own documentation. What gets no answer goes to the inbox, as on the server. They ask for a name and contact address in the requests and for a short form about the use. The rules convert the records.
+- **Product data**: the app asks Open Food Facts itself. Their limit of 15 products a minute then applies to each user, by their own documentation. What gets no answer goes to the inbox, as on the server. Answers are used for 30 days, "not found" for 7. The rules convert the records, for the server too. They ask for a name and contact address in the requests and for a short form about the use. So far the app only sends its name and version. **Open**: which address, and who fills in the form.
 - **Privacy**: Open Food Facts then sees the address of the phone and what it scans. The privacy details in the App Store and the settings have to say so.
 - **Backup**: the database is the only copy, so it must be part of the iCloud backup. Today's local folder is excluded from it. The settings say that the data is only on this phone.
 - **Receipts** are matched on the server only, so they are left out at first.
@@ -237,7 +237,7 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 4. The iPhone app with a server | Uses the same database, connects and uploads, lists refused changes. `OfflineCopy` goes away |
 | 5. Android | The same with the same rules, when it is taken up again |
 
-- Step 1 is done. Of step 2, the rules are in the iPhone app as a Swift module, and `LocalAPI` answers from the database and writes the queue, but only debug builds can start it (`-local YES`). The tables for confirmed rows come with step 4.
+- Step 1 is done. Of step 2, the rules are in the iPhone app as a Swift module, and `LocalAPI` answers from the database, writes the queue and asks Open Food Facts, but only debug builds can start it (`-local YES`). The tables for confirmed rows come with step 4.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup, about 700 MB on disk. In the app, the rules take 1.5 MB.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.

@@ -77,6 +77,17 @@ nonisolated struct HouseholdFile: Sendable {
                 );
                 """)
         }
+        migrator.registerMigration("records") { db in
+            // As Open Food Facts has them, so that a later version can read them in another way. Without a product, it
+            // does not know the barcode.
+            try db.execute(sql: """
+                CREATE TABLE records (
+                    code TEXT PRIMARY KEY NOT NULL,
+                    product TEXT,
+                    asked_at DATETIME NOT NULL
+                )
+                """)
+        }
         return migrator
     }
 
@@ -102,6 +113,14 @@ nonisolated struct HouseholdFile: Sendable {
         let userId: UUID
         let change: Int64
         let rows: [String]
+        let records: [Record]
+    }
+
+    /// What Open Food Facts has said about a barcode.
+    struct Record {
+        let code: String
+        let product: String?
+        let askedAt: Date
     }
 
     /// Without the history. Nil if nobody has started yet.
@@ -111,7 +130,14 @@ nonisolated struct HouseholdFile: Sendable {
                   let userId = UUID(uuidString: household["user_id"]) else { return nil }
             return try Content(
                 userId: userId, change: household["change"],
-                rows: String.fetchAll(db, sql: "SELECT row FROM shown_rows"))
+                rows: String.fetchAll(db, sql: "SELECT row FROM shown_rows"),
+                records: GRDB.Row.fetchAll(db, sql: "SELECT * FROM records").map(Record.init))
+        }
+    }
+
+    func record(_ code: String) throws -> Record? {
+        try read { db in
+            try GRDB.Row.fetchOne(db, sql: "SELECT * FROM records WHERE code = ?", arguments: [code]).map(Record.init)
         }
     }
 
@@ -170,6 +196,14 @@ nonisolated struct HouseholdFile: Sendable {
 
     // MARK: Writing
 
+    func save(_ record: Record) throws {
+        try write { db in
+            try db.execute(
+                sql: "INSERT OR REPLACE INTO records (code, product, asked_at) VALUES (?, ?, ?)",
+                arguments: [record.code, record.product, record.askedAt])
+        }
+    }
+
     /// Everything that came out of commands, or nothing. The first time also says who the user is.
     func save(
         _ rows: [String], of commands: [(id: UUID, text: String)], change: Int64, startingWith userId: UUID? = nil
@@ -209,6 +243,12 @@ nonisolated struct HouseholdFile: Sendable {
         let id = [content.thing, content.id ?? content.code].compactMap(\.self).joined(separator: "/")
         try db.execute(
             sql: "INSERT OR REPLACE INTO shown_rows (kind, id, row) VALUES (?, ?, ?)", arguments: [row.table, id, text])
+    }
+}
+
+private nonisolated extension HouseholdFile.Record {
+    init(_ row: Row) {
+        self.init(code: row["code"], product: row["product"], askedAt: row["asked_at"])
     }
 }
 

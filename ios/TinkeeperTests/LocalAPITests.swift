@@ -8,8 +8,11 @@ struct LocalAPITests {
     private let start = Date(timeIntervalSince1970: 1_798_106_400)
 
     /// The same database as another start of the app sees it.
-    private func open(at time: Date? = nil) -> LocalAPI {
-        LocalAPI(url, firstLocations: ["Pantry", "Cellar"], now: { [start] in time ?? start })
+    private func open(at time: Date? = nil, asking server: FakeOpenFoodFacts = FakeOpenFoodFacts()) -> LocalAPI {
+        let now: @Sendable () -> Date = { [start] in time ?? start }
+        let pictures = url.deletingLastPathComponent().appending(path: "pictures")
+        let source = OpenFoodFacts(transport: server, pictures: pictures, now: now)
+        return LocalAPI(url, firstLocations: ["Pantry", "Cellar"], source: source, now: now)
     }
 
     private struct Stored: Decodable, Equatable {
@@ -212,6 +215,48 @@ struct LocalAPITests {
         #expect(try await open().products() == api.products())
         try await api.deleteProduct(milk.id)
         #expect(try await open().products().parents.first?.products.isEmpty == true)
+    }
+
+    @Test func asksOpenFoodFactsOnce() async throws {
+        let server = FakeOpenFoodFacts(.product(#"{"product_name": "Cola", "quantity": "330 ml"}"#), .notFound)
+        let api = open(asking: server)
+        let cola = try await api.lookUp("5449000000996")
+        #expect((cola.status, cola.info?.name, cola.info?.size?.value) == (.found, "Cola", 330))
+        #expect(try await api.lookUp("4000000002741").status == .notFound)
+        for api in [api, open()] {
+            #expect(try await api.lookUp("5449000000996") == cola)
+            #expect(try await api.lookUp("4000000002741").status == .notFound)
+        }
+        let product = try await addProduct("Soft drinks", code: "5449000000996", to: api)
+        #expect(product.info.name == "Cola")
+        #expect(try await open().products() == api.products())
+        #expect(await server.asked.count == 2)
+    }
+
+    @Test func asksAgainLater() async throws {
+        let day: TimeInterval = 24 * 60 * 60
+        let first = open(asking: FakeOpenFoodFacts(.product(#"{"product_name": "Cola"}"#), .notFound))
+        _ = try await first.lookUp("5449000000996")
+        _ = try await first.lookUp("4000000002741")
+        // Without an answer, the old record is still good, but "not found" may have changed.
+        let offline = open(at: start + 31 * day)
+        #expect(try await offline.lookUp("5449000000996").info?.name == "Cola")
+        #expect(try await offline.lookUp("4000000002741").status == .unavailable)
+        // What has disappeared there keeps its record.
+        let next = open(
+            at: start + 31 * day, asking: FakeOpenFoodFacts(.notFound, .product(#"{"product_name": "Milk"}"#)))
+        #expect(try await next.lookUp("5449000000996").info?.name == "Cola")
+        #expect(try await next.lookUp("4000000002741").info?.name == "Milk")
+    }
+
+    @Test func showsPictures() async throws {
+        let record = #"{"image_front_small_url": "https://images.openfoodfacts.org/cola.jpg"}"#
+        let picture = Data([0xFF, 0xD8, 0xFF, 1])
+        let api = open(asking: FakeOpenFoodFacts(.product(record), .body(picture)))
+        let path = try #require(await api.lookUp("5449000000996").info?.picture)
+        #expect(try await api.picture(at: path) == picture)
+        #expect(try await open().picture(at: path) == picture)
+        await #expect(throws: APIError.self) { try await api.picture(at: "/api/v1/pictures/4000000002741") }
     }
 }
 

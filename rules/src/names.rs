@@ -18,6 +18,12 @@ pub fn clean(name: &str) -> Option<String> {
     name.chars().any(|c| is_printable(c) && !is_space(c)).then_some(name)
 }
 
+/// Any text without what cannot be seen, and with single spaces.
+pub(crate) fn clean_text(text: &str) -> String {
+    let text: String = text.chars().filter(|&c| is_printable(c) || is_space(c)).collect();
+    text.split(is_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
+}
+
 /// Names with the same key are the same.
 pub fn key(name: &str) -> String {
     caseless::default_case_fold_str(name)
@@ -48,7 +54,7 @@ fn is_printable(c: char) -> bool {
 }
 
 /// Like Python's `str.isspace`.
-fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
 }
 

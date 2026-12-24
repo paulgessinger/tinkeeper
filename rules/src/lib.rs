@@ -9,6 +9,7 @@ pub mod household;
 mod items;
 pub mod looks;
 pub mod names;
+pub mod openfoodfacts;
 pub mod refusal;
 pub mod rows;
 pub mod views;

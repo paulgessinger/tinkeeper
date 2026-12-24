@@ -11,17 +11,25 @@ actor LocalAPI: TinkeeperAPI {
     }
 
     private static let page = 50
+    /// How long an answer of Open Food Facts is used before asking again.
+    private static let recordLifetime: TimeInterval = 30 * 24 * 60 * 60
+    private static let notFoundLifetime: TimeInterval = 7 * 24 * 60 * 60
 
     private let url: URL
     private let firstLocations: [String]
+    private let source: OpenFoodFacts
     private let now: @Sendable () -> Date
     /// Opened by the first page that needs it, so that starting the app does not wait for it.
     private var open: Open?
 
     /// Starts a new household with these locations if there is none.
-    init(_ url: URL = HouseholdFile.standard, firstLocations: [String], now: @escaping @Sendable () -> Date = { .now }) {
+    init(
+        _ url: URL = HouseholdFile.standard, firstLocations: [String], source: OpenFoodFacts = OpenFoodFacts(),
+        now: @escaping @Sendable () -> Date = { .now }
+    ) {
         self.url = url
         self.firstLocations = firstLocations
+        self.source = source
         self.now = now
     }
 
@@ -160,12 +168,45 @@ actor LocalAPI: TinkeeperAPI {
         return try read(change(new).product(id: productId))
     }
 
-    func lookUp(_ code: String) throws -> BarcodeLookup {
+    /// Asks Open Food Facts if the household does not have the barcode.
+    func lookUp(_ code: String) async throws -> BarcodeLookup {
+        let here = try lookUpHere(code)
+        if here.status == .known || here.status == .shopInternal { return here }
+        let record = try household().file.record(here.code)
+        if let record {
+            let lifetime = record.product == nil ? Self.notFoundLifetime : Self.recordLifetime
+            if now().timeIntervalSince(record.askedAt) < lifetime { return here }
+        }
+        do {
+            // What has disappeared there is still the same product here.
+            let product = try await source.product(here.code) ?? record?.product
+            try save(HouseholdFile.Record(code: here.code, product: product, askedAt: now()))
+        } catch is OpenFoodFacts.Unavailable {
+            // An old "not found" says too little.
+            return record?.product == nil ? here.unavailable : here
+        }
+        // Something can have changed while waiting.
+        return try lookUpHere(here.code)
+    }
+
+    private func lookUpHere(_ code: String) throws -> BarcodeLookup {
         let home = try household().home
         return try read(Self.asking { try home.lookUp(code: code) })
     }
 
-    func picture(at path: String) throws -> Data { throw Self.notFound }
+    private func save(_ record: HouseholdFile.Record) throws {
+        let new = try household()
+        try new.file.save(record)
+        open?.home = try new.home.adding(rows: [openFoodFactsRow(code: record.code, product: record.product)])
+    }
+
+    /// The path is that of a server: it ends with the barcode.
+    func picture(at path: String) async throws -> Data {
+        let code = String(path.split(separator: "/").last ?? "")
+        guard let product = try household().file.record(code)?.product,
+              let picture = await source.picture(code, of: product) else { throw Self.notFound }
+        return picture
+    }
 
     private func summary(_ id: UUID, in home: Household) throws -> ParentSummary {
         let detail: ParentDetail = try read(Self.asking { try home.parent(id: id) })
@@ -239,7 +280,10 @@ actor LocalAPI: TinkeeperAPI {
         let file = try HouseholdFile(url)
         let opened = if let content = try file.load() {
             try Open(
-                file: file, userId: content.userId, home: Household(rows: content.rows, change: content.change))
+                file: file, userId: content.userId,
+                home: Household(
+                    rows: content.rows + content.records.map { try openFoodFactsRow(code: $0.code, product: $0.product) },
+                    change: content.change))
         } else {
             try start(file)
         }
@@ -269,5 +313,11 @@ actor LocalAPI: TinkeeperAPI {
     private func read<T: Decodable>(_ text: String?) throws -> T {
         guard let text else { throw Self.notFound }
         return try JSONDecoder.tinkeeper.decode(T.self, from: Data(text.utf8))
+    }
+}
+
+private nonisolated extension BarcodeLookup {
+    var unavailable: Self {
+        Self(code: code, status: .unavailable, itemsPerScan: 1, product: nil, info: nil, suggestedParent: nil)
     }
 }

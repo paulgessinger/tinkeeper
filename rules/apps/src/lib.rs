@@ -8,11 +8,13 @@ use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tinkeeper_rules::apply::Sender;
 use tinkeeper_rules::command::{Command, Content};
 use tinkeeper_rules::household::{Answered, Household as Rows};
+use tinkeeper_rules::openfoodfacts;
 use tinkeeper_rules::refusal::Refusal;
-use tinkeeper_rules::rows::Thing;
+use tinkeeper_rules::rows::{Record, Row, Thing};
 use uuid::Uuid;
 
 uniffi::setup_scaffolding!();
@@ -81,6 +83,27 @@ fn load(mut home: Rows, rows: Vec<String>) -> Result<Arc<Household>> {
         home.load(read(&row)?);
     }
     Ok(Arc::new(Household(home)))
+}
+
+/// What to ask the API of Open Food Facts for
+#[uniffi::export]
+pub fn open_food_facts_fields() -> Vec<String> {
+    openfoodfacts::FIELDS.iter().map(|&field| field.to_owned()).collect()
+}
+
+/// The row for what Open Food Facts says about a barcode, or that it does not know it.
+#[uniffi::export]
+pub fn open_food_facts_row(code: String, product: Option<String>) -> Result<String> {
+    let product: Option<Value> = product.as_deref().map(read).transpose()?;
+    let info = product.map(|product| openfoodfacts::product_info(&code, &product));
+    Ok(write(&Row::Record(Record { code, info })))
+}
+
+/// Only if it is where Open Food Facts keeps its pictures.
+#[uniffi::export]
+pub fn open_food_facts_picture(product: &str) -> Option<String> {
+    let product: Value = read(product).ok()?;
+    openfoodfacts::picture_url(&product).map(str::to_owned)
 }
 
 #[uniffi::export]
