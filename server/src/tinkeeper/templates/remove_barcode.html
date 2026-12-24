@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Remove barcode {{ code }} – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Remove the barcode {{ code }}?</h1>
+<p>Scanning it will not find “{{ name }}” any more, and it can be used for another product. What is at home and the history stay.</p>
+{% if lost %}<p>From Open Food Facts, the product has its {{ lost|join(", ") }} for this barcode. {% if next %}It will use what is known about {{ next }} instead.{% else %}It will lose that.{% endif %}</p>{% endif %}
+<form class="actions" method="post" action="/products/{{ product.id }}/barcodes/{{ code }}/remove">
+  <button>Remove</button>
+  <a class="button soft" href="/products/{{ product.id }}/edit">Cancel</a>
+</form>
+{% endblock %}

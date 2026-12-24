@@ -15,13 +15,13 @@
   <link rel="stylesheet" href="/static/packages.css">
   {% if has_script %}<script src="/static/tinkeeper.js" defer></script>{% endif %}
 </head>
-<body>
+<body{% block body_class %}{% endblock %}>
   {% if user %}
   <a class="skip" href="#content">Skip to the content</a>
   <header class="top">
     <nav aria-label="Pages">
       <img src="/favicon.svg" alt="" width="32" height="32">
-      {% for path, label in [("/", "Stock"), ("/history", "History")] + ([("/settings", "Settings")] if user.is_admin else []) + ([("/server", "Server")] if is_server_admin else []) %}
+      {% for path, label in [("/", "Stock"), ("/products", "Products"), ("/history", "History")] + ([("/settings", "Settings")] if user.is_admin else []) + ([("/server", "Server")] if is_server_admin else []) %}
       <a href="{{ path }}"{% if request.url.path == path %} aria-current="page"{% elif path != "/" and request.url.path.startswith(path) %} aria-current="true"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>

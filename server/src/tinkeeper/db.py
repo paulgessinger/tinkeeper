@@ -13,6 +13,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, Engine, create_engine, event
 
 _WRITING = "tinkeeper_writing"
+_JOINING = "tinkeeper_joining"
 
 
 def open_database(path: Path, *, foreign_keys: bool = True) -> Engine:
@@ -48,6 +49,10 @@ def transaction(db: Connection) -> Generator[None]:
     Reading outside of one opens a snapshot that lasts until the next ``transaction`` or
     the end of the request, so read again inside what a change depends on.
     """
+    if db.info.get(_JOINING):
+        with db.begin_nested():
+            yield
+        return
     if db.info.get(_WRITING):
         raise RuntimeError("Transactions cannot be nested")
     db.rollback()
@@ -57,6 +62,17 @@ def transaction(db: Connection) -> Generator[None]:
             yield
     finally:
         db.info[_WRITING] = False
+
+
+@contextmanager
+def all_or_nothing(db: Connection) -> Generator[None]:
+    """For several changes that each have a ``transaction``. If one fails, none is stored."""
+    with transaction(db):
+        db.info[_JOINING] = True
+        try:
+            yield
+        finally:
+            db.info[_JOINING] = False
 
 
 def _alembic_config() -> Config:

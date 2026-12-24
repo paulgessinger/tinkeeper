@@ -10,7 +10,7 @@ Know what food is at home. Tinkeeper is a self-hosted food inventory for a few h
 - Totals by what something is ("Canned tomatoes"), regardless of brand
 - A history in which every change can be undone
 - Product data from Open Food Facts, which can be corrected locally
-- A simple web interface to look at the stock
+- A simple web interface to look at the stock and edit it
 - Several households on one server, which see nothing of each other
 - Sign-in with passkeys, and accounts only through invite links
 

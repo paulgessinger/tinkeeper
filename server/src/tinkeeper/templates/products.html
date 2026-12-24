@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% import "fields.html" as fields %}
+{% block title %}{% if query %}Search: {{ query }}{% elif unused %}Unused{% else %}Products{% endif %} – Tinkeeper{% endblock %}
+{% block body_class %} class="wide"{% endblock %}
+{# What is still at home cannot be selected. `with_it` is the parent product, which includes its
+   products. #}
+{% macro choose(field, id, name, count, with_it=false) %}
+<input type="checkbox" name="{{ field }}" value="{{ id }}" aria-label="Select {{ name }}"
+  {%- if count %} disabled title="Still at home" aria-describedby="select-hint"{% elif id in selected or (select_all and not with_it) %} checked{% endif %}>
+{% endmacro %}
+{% block content %}
+{{ fields.problem_note(problem) }}
+{% if stayed %}
+<div class="note" role="alert">
+  <p class="error">Not everything was deleted</p>
+  <ul>{% for name, reason in stayed %}<li><span class="name">{{ name }}</span>: {{ reason }}</li>{% endfor %}</ul>
+</div>
+{% elif done %}<p class="note" role="status">{{ done }}</p>{% endif %}
+<div class="heading">
+  <h1>Products</h1>
+  <form class="search" role="search" action="/products">
+    <label class="hidden" for="q">Search by name or brand</label>
+    <input type="search" id="q" name="q" value="{{ query }}" maxlength="200" autocomplete="off">
+    {% if unused %}<input type="hidden" name="unused" value="true">{% endif %}
+    <button class="soft">Search</button>
+  </form>
+  <a class="button" href="/put-in">Put in</a>
+</div>
+<nav aria-label="Filter">
+  <ul class="filters">
+    <li><a href="{{ everything }}"{% if not unused %} aria-current="true"{% endif %}>All</a></li>
+    <li><a href="{{ only_unused }}"{% if unused %} aria-current="true"{% endif %}>Unused {{ unused_count }}</a></li>
+  </ul>
+</nav>
+{% if query %}<h2 class="results">{{ entries|length }} found for “{{ query }}”. <a href="{{ without_search }}">Show {{ "all unused" if unused else "everything" }}</a></h2>{% endif %}
+{% if unused %}<p class="secondary">Nothing at home, and no minimum.</p>{% endif %}
+
+{% if entries %}
+<form method="post" action="/products/delete">
+  <input type="hidden" name="q" value="{{ query }}">
+  {% if unused %}<input type="hidden" name="unused" value="true">{% endif %}
+  <p class="secondary" id="select-hint">To delete several, select them. What is still at home has to be taken out first. Selecting a parent product includes its products.</p>
+  <table class="all">
+    <thead><tr>
+      <th scope="col"><span class="hidden">Select</span></th>
+      <th scope="col">Name</th>
+      <th scope="col">Brand</th>
+      <th scope="col">Size</th>
+      <th scope="col" class="number">At home</th>
+      <th scope="col">Usually kept in</th>
+      <th scope="col">Minimum</th>
+      <th scope="col">Barcodes</th>
+      <th scope="col"><span class="hidden">Edit</span></th>
+    </tr></thead>
+    {% for entry in entries %}
+    {% set parent = entry.parent %}
+    <tbody>
+      <tr class="parent">
+        <td class="select">{{ choose("parent", parent.id, "the parent product " ~ parent.name ~ " with its products", parent.count) }}</td>
+        <th scope="rowgroup" colspan="3"><a href="/parents/{{ parent.id }}">{{ parent.name }}</a></th>
+        <td class="number">{{ parent.count }}</td>
+        <td class="detail">{{ names[parent.default_location_id] }}</td>
+        <td class="detail">{% if parent.minimum %}<span class="only-narrow">keep </span><span{% if parent.is_low %} class="attention"{% endif %}>{{ parent.minimum|minimum }}</span>{% endif %}</td>
+        <td class="detail"></td>
+        <td class="edit"><a href="/parents/{{ parent.id }}/edit">Edit<span class="hidden"> the parent product {{ parent.name }}</span></a></td>
+      </tr>
+      {% for product in entry.products %}
+      <tr>
+        <td class="select">{{ choose("product", product.id, product.display_name, product.count, with_it=not parent.count) }}</td>
+        <th scope="row">{{ product.display_name }}</th>
+        <td class="detail">{{ product.info.brand or "" }}</td>
+        <td class="detail">{% if product.info.size %}{{ product.info.size|size }}{% endif %}</td>
+        <td class="number">{{ product.count }}</td>
+        <td class="detail"></td>
+        <td class="detail"></td>
+        <td class="detail">{% for barcode in product.barcodes %}<span class="code">{{ barcode.code }}{% if barcode.items_per_scan > 1 %} ({{ barcode.items_per_scan }} items){% endif %}</span>{% endfor %}</td>
+        <td class="edit"><a href="/products/{{ product.id }}/edit">Edit<span class="hidden"> {{ product.display_name }}</span></a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  <div class="selection">
+    <button class="soft">Delete selected…</button>
+    <a class="button soft" href="{{ all_selected }}">Select all</a>
+    {% if select_all or selected %}<a class="button soft" href="{{ deselected }}">Deselect all</a>{% endif %}
+  </div>
+</form>
+{% elif query %}
+<p>No {{ "unused product" if unused else "product" }} has this in its name.</p>
+{% elif unused %}
+<p>Nothing is unused. Everything is at home or has a minimum.</p>
+{% else %}
+<p>There are no products yet.</p>
+{% endif %}
+{% endblock %}

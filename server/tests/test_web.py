@@ -110,10 +110,8 @@ def test_home(browser: TestClient) -> None:
     assert "/settings" not in page.text
 
 
-def test_pages_only_read(browser: TestClient) -> None:
-    """The only form that changes something is the one to sign out."""
+def test_reading_changes_nothing(browser: TestClient) -> None:
     for path in ("/", f"/parents/{TOMATOES}", "/history"):
-        assert re.findall(r'method="post" action="(.*?)"', browser.get(path).text) == ["/logout"]
         assert browser.post(path, headers=SAME_SITE).status_code == 405
 
 
@@ -260,7 +258,8 @@ def test_parent(browser: TestClient, db: Connection, monkeypatch: pytest.MonkeyP
     assert "Products of “Canned tomatoes”" in shown
     assert "New items go to Pantry" in shown
     assert "Mutti Peeled tomatoes 400 g 4 at home" in shown
-    assert "1 Pantry by 14 Mar 2027 3 Cellar by 29 Aug 2028" in shown
+    assert "1 Pantry by 14 Mar 2027 Take one out" in shown
+    assert "3 Cellar by 29 Aug 2028 Take one out" in shown
     assert "Cirio Chopped tomatoes 400 g 2 at home" in shown
     assert "15 Jan 2027" not in shown  # the empty lot
     changes = shown.split("Latest changes")[1]

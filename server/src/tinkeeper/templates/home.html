@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "packages.html" import package, symbols %}
 {% block title %}{% if query %}Search: {{ query }}{% elif low %}Low stock{% elif location %}{{ names[location] }}{% else %}At home{% endif %} – Tinkeeper{% endblock %}
+{% block body_class %} class="wide"{% endblock %}
 {% block content %}
 {{ symbols(use_soon|map(attribute=1)|list + parents|map("shelf")|sum(start=[])) }}
 <div class="heading">
@@ -8,12 +9,13 @@
   <form class="search" role="search" action="/">
     <label class="hidden" for="q">Search by name</label>
     <input type="search" id="q" name="q" value="{{ query }}" maxlength="200" autocomplete="off">
-    <button>Search</button>
+    <button class="soft">Search</button>
   </form>
+  <a class="button" href="/put-in">Put in</a>
 </div>
 
 {% if stock.inbox_count %}
-<p class="note">{{ stock.inbox_count }} scanned {{ "item is" if stock.inbox_count == 1 else "items are" }} waiting to be sorted out in the iPhone app.</p>
+<p class="note"><a href="/inbox">{{ stock.inbox_count }} scanned {{ "item is" if stock.inbox_count == 1 else "items are" }} waiting to be sorted out</a></p>
 {% endif %}
 
 {% if use_soon and not (query or low or location) %}
@@ -75,7 +77,7 @@
   {% elif location %}
   <p>Nothing is here.</p>
   {% else %}
-  <p>Nothing is at home yet. Items are put in with the iPhone app.</p>
+  <p>Nothing is at home yet.</p>
   {% endif %}
 </section>
 {% endblock %}

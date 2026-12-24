@@ -39,7 +39,7 @@ Debug builds skip signing in with launch arguments: `-examples YES` runs without
 
 Monorepo:
 
-- `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process, apart from the daily import of Open Food Facts, a small Rust program in `server/importer/`. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone sees stock there read-only; only administrators of the household can change anything, on the settings page.
+- `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process, apart from the daily import of Open Food Facts, a small Rust program in `server/importer/`. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone in the household can change stock and products there; only its administrators can change the settings page.
 - `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later.
 - `android/`: native Kotlin app with Jetpack Compose, Android 12 or later. The scanner is still missing. Both apps are the main interface and have the same features.
 - `api/`: the contract between the server and the apps. **Read `api/README.md` before touching any side of it.**
@@ -62,7 +62,8 @@ Server:
 
 - SQLAlchemy Core, no ORM. The only exception is the copy of Open Food Facts, which `offcopy.py` reads with plain `sqlite3`, because its tables belong to the importer. Tables are in `schema.py`. Only SQLite is used and tested, but PostgreSQL may come later: avoid SQLite-only SQL.
 - A route that works without a session needs `LIMITED` from `public.py`, and every web form `FROM_THIS_SITE` from `routes/pages.py`. Tests check the first.
-- Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one.
+- A web form is read into a draft of plain text (`routes/forms.py`), so that it can be shown again with what was typed; `routes/changes.py` is the pattern. Its fields are macros in `templates/fields.html`. What does not exist is always a 404, never a message in the form.
+- Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one. Several functions that each have one are joined by `with all_or_nothing(db):`.
 - Do not rely on SQLite's single writer. Put the condition in the statement (`UPDATE lots SET count = count - 2 WHERE id = ? AND count >= 2`, then check the row count), and let unique constraints detect repeated ids.
 - Route functions stay thin; the logic is in `stock.py`, `products.py`, `auth.py`, `passkeys.py`, `invites.py` and `admin.py`. Expected failures raise `TinkeeperError`.
 - Times come from `clock.now()`. Names are compared by their casefolded `*_key` column, so that it works the same way in every database.

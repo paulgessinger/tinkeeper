@@ -20,7 +20,8 @@ from tinkeeper.models import ErrorDetail, ErrorResponse
 from tinkeeper.offcopy import Updater
 from tinkeeper.passkeys import Challenges
 from tinkeeper.public import Attempts, PublicAddress
-from tinkeeper.routes import account, api, pages, server, signin, web
+from tinkeeper.routes import account, api, changes, inbox, pages, server, signin, web
+from tinkeeper.routes import products as product_pages
 
 log = logging.getLogger("uvicorn.error")
 
@@ -63,9 +64,10 @@ def build_app() -> FastAPI:
     """The routes alone, without settings or a database, to generate the API description."""
     # The description of the API is in api/openapi.json, not on the server.
     app = FastAPI(title="Tinkeeper", version="1", lifespan=_lifespan, openapi_url=None)
-    app.add_middleware(LimitBody, limit=32_000, seconds=15)
+    larger = dict.fromkeys(product_pages.SELECTIONS, product_pages.SELECTION_LIMIT)
+    app.add_middleware(LimitBody, limit=32_000, seconds=15, larger=larger)
     app.include_router(api.router)
-    for part in (signin, web, account, server):
+    for part in (signin, web, changes, product_pages, inbox, account, server):
         app.include_router(part.router)
     app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
 

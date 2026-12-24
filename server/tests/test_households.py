@@ -21,7 +21,9 @@ from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, HOUSEHOLD_ID, PANTRY, USER_ID, demo_id
 from tinkeeper.households import create_household
-from tinkeeper.routes import account, api, server, signin, web
+from tinkeeper.routes import account, api, changes, server, signin, web
+from tinkeeper.routes import inbox as inbox_pages
+from tinkeeper.routes import products as product_pages
 from tinkeeper.schema import (
     ALL_HOUSEHOLDS,
     WITH_DELETED,
@@ -144,6 +146,19 @@ class Neighbour:
         values = {"location_id": self.location} | values if kind == "add" else values
         return {"type": kind, "id": str(uuid4())} | values
 
+    def form(self, **values: str) -> dict[str, str]:
+        """For a page that changes the stock."""
+        return {"id": str(uuid4()), "count": "1"} | values
+
+    def new_product(self, **values: str) -> dict[str, str]:
+        """For the pages that create a product and put it in."""
+        ids = {"parent_id": str(uuid4()), "product_id": str(uuid4())}
+        details = {"into": "new", "name": "Mine", "items_per_scan": "1"}
+        return self.form(default_location_id=self.location) | ids | details | values
+
+    def parent_form(self, location: str | None = None) -> dict[str, str]:
+        return {"parent_name": "Mine", "default_location_id": location or self.location}
+
     def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
         response = self.client.post(f"/api/v1/{path}", json=body)
         assert response.status_code == 200, response.text
@@ -252,6 +267,59 @@ CASES: list[Case] = [
     ),
     ("DELETE", A + "/inbox/{id}", WAITING, nothing),
     ("GET", "/parents/{id}", EGGS, nothing),
+    ("GET", "/products/{id}/add", EGGS_PRODUCT, nothing),
+    ("POST", "/products/{id}/add", EGGS_PRODUCT, lambda n, i: n.form(location_id=n.location)),
+    ("POST", "/products/{own_product}/add", PANTRY, lambda n, i: n.form(location_id=i)),
+    ("GET", "/lots/{id}", LOT, nothing),
+    ("POST", "/lots/{id}", LOT, lambda n, i: n.form(type="use")),
+    ("POST", "/lots/{id}", LOT, lambda n, i: n.form(type="move", location_id=n.location)),
+    ("POST", "/lots/{own_lot}", CELLAR, lambda n, i: n.form(type="move", location_id=i)),
+    ("POST", "/events/{id}/undo", EVENT, lambda n, i: n.form()),
+    # routes/products.py
+    ("POST", "/products/delete", EGGS, lambda n, i: {"parent": i}),
+    ("POST", "/products/delete", EGGS_PRODUCT, lambda n, i: {"product": i}),
+    ("POST", "/products/delete/confirmed", EGGS, lambda n, i: {"parent": i, "product_count": "1"}),
+    ("POST", "/products/delete/confirmed", EGGS_PRODUCT, lambda n, i: {"product": i}),
+    ("GET", "/parents/{id}/edit", EGGS, nothing),
+    ("POST", "/parents/{id}/edit", EGGS, lambda n, i: n.parent_form()),
+    ("POST", "/parents/{own_parent}/edit", PANTRY, lambda n, i: n.parent_form(i)),
+    ("GET", "/parents/{id}/merge", EGGS, nothing),
+    ("GET", "/parents/{own_parent}/merge?into={id}", EGGS, nothing),
+    ("GET", "/parents/{id}/merge?into={own_parent}", EGGS, nothing),
+    ("POST", "/parents/{id}/merge", EGGS, lambda n, i: {"into": n.parent}),
+    ("POST", "/parents/{own_parent}/merge", EGGS, lambda n, i: {"into": i}),
+    ("GET", "/parents/{id}/delete", EGGS, nothing),
+    ("POST", "/parents/{id}/delete", EGGS, lambda n, i: {"product_count": "1"}),
+    ("GET", "/products/{id}/edit", EGGS_PRODUCT, nothing),
+    ("POST", "/products/{id}/edit", EGGS_PRODUCT, lambda n, i: {"name": "Mine"}),
+    ("POST", "/products/{own_product}/edit", EGGS, lambda n, i: {"name": "Mine", "parent": i}),
+    (
+        "POST",
+        "/products/{id}/barcodes",
+        EGGS_PRODUCT,
+        lambda n, i: {"code": "96385074", "items_per_scan": "1"},
+    ),
+    ("GET", "/products/{id}/barcodes/" + EGGS_CODE + "/remove", EGGS_PRODUCT, nothing),
+    ("POST", "/products/{id}/barcodes/" + EGGS_CODE + "/remove", EGGS_PRODUCT, nothing),
+    ("GET", "/products/{id}/delete", EGGS_PRODUCT, nothing),
+    ("POST", "/products/{id}/delete", EGGS_PRODUCT, nothing),
+    # routes/inbox.py
+    ("GET", "/products/new?parent={id}", EGGS, nothing),
+    ("POST", "/products/new", EGGS, lambda n, i: n.new_product(into=i)),
+    ("POST", "/products/new", PANTRY, lambda n, i: n.new_product(location_id=i)),
+    ("POST", "/products/new", PANTRY, lambda n, i: n.new_product(default_location_id=i)),
+    ("GET", "/inbox/{id}", WAITING, nothing),
+    ("POST", "/inbox/{id}", WAITING, lambda n, i: n.new_product(into=n.product)),
+    ("POST", "/inbox/{own_waiting}", EGGS, lambda n, i: n.new_product(into=i)),
+    ("POST", "/inbox/{own_waiting}", EGGS_PRODUCT, lambda n, i: n.new_product(into=i)),
+    (
+        "POST",
+        "/inbox/{own_waiting}",
+        PANTRY,
+        lambda n, i: n.new_product(into=n.product, location_id=i),
+    ),
+    ("GET", "/inbox/{id}/discard", WAITING, nothing),
+    ("POST", "/inbox/{id}/discard", WAITING, nothing),
     ("GET", "/?location={id}", PANTRY, nothing),
     ("GET", "/history?before={id}", EVENT, nothing),
     ("POST", "/settings/locations/{id}", PANTRY, lambda n, i: {"name": "Mine"}),
@@ -276,6 +344,11 @@ WITHOUT_IDS = {
     # Barcodes and pictures are the same for everyone, see test_barcodes_of_other_households
     ("GET", A + "/barcodes/{}"),
     ("GET", A + "/pictures/{}"),
+    # Web pages: routes/products.py
+    ("GET", "/products"),
+    # Web pages: routes/inbox.py
+    ("GET", "/put-in"),
+    ("GET", "/inbox"),
     ("GET", "/login"),
     ("POST", "/login"),
     ("GET", "/confirm"),
@@ -310,13 +383,13 @@ WITHOUT_IDS = {
 
 def without_names(path: str) -> str:
     parts = path.split("?")[0].split("/")
-    return "/".join("{}" if part.startswith("{") else part for part in parts)
+    return "/".join("{}" if part.startswith("{") or part.isdigit() else part for part in parts)
 
 
 def test_every_route_is_considered() -> None:
     routes = {
         (method, without_names(route.path))
-        for part in (api, signin, web, account, server)
+        for part in (api, signin, web, changes, product_pages, inbox_pages, account, server)
         for route in part.router.routes
         if isinstance(route, APIRoute) and route.path.strip("/") not in web.ICON_TYPES
         for method in route.methods or ()
@@ -332,7 +405,7 @@ def test_things_of_others_do_not_exist(case: Case, neighbour: Neighbour, db: Con
     method, path, other_id, body_for = case
 
     def send(some_id: str) -> tuple[int, str]:
-        own = {f"own_{n}": getattr(neighbour, n) for n in ("parent", "product", "waiting")}
+        own = {f"own_{n}": getattr(neighbour, n) for n in ("parent", "product", "waiting", "lot")}
         url = path.format(id=some_id, **own)
         kind = "json" if url.startswith(A) else "data"
         response = neighbour.client.request(method, url, **{kind: body_for(neighbour, some_id)})
@@ -342,7 +415,8 @@ def test_things_of_others_do_not_exist(case: Case, neighbour: Neighbour, db: Con
     assert repr(other_id) in repr(theirs)
     answer = send(str(other_id))
     assert answer == send(str(uuid4()))
-    if "/merge" not in path or "own" in path:  # Merging what is gone already does nothing
+    # Merging what is gone already does nothing
+    if method != "POST" or not path.endswith("/{id}/merge"):
         assert answer[0] == 404
     assert contents(db, HOUSEHOLD_ID) == theirs
     assert contents(db, neighbour.household_id) == ours
@@ -452,7 +526,7 @@ def test_new_household_is_empty(app: FastAPI, db: Connection, settings: Settings
     assert client.get("/api/v1/events").json() == {"events": [], "next_before": None}
     assert client.get("/api/v1/inbox").json() == []
     names = ["Demo", *(product.parent for product in demo.PRODUCTS)]
-    for path in ("/", "/?q=e", "/?low=true", "/history", "/settings"):
+    for path in ("/", "/?q=e", "/?low=true", "/put-in?q=e", "/inbox", "/history", "/settings"):
         page = client.get(path)
         assert page.status_code == 200
         assert not [name for name in names if name in page.text], path

@@ -19,6 +19,7 @@ from tinkeeper.models import (
     Package,
     PackageShape,
     ParentSummary,
+    Product,
     Size,
     SizeUnit,
     Weighed,
@@ -29,6 +30,14 @@ PACKAGES: dict[str, Any] = json.loads(Path(__file__).with_name("packages.json").
 GAP = 3
 SHELF_WIDTH = 150
 """Seven tins, as in the mockup. Leaves room for the name on a phone."""
+
+SHAPE_NAMES = {
+    PackageShape.BABYJAR: "Baby jar",
+    PackageShape.JUICEBOX: "Juice box",
+    PackageShape.OILTIN: "Oil tin",
+    PackageShape.SODA_GLASS: "Glass soda",
+}
+"""Those that are not simply what they are called in the API. The same words as in the app."""
 
 
 @dataclass(frozen=True)
@@ -46,6 +55,22 @@ def draw(package: Package) -> Drawing:
     symbol = _symbol(package.shape, package.product_id)
     palettes = PACKAGES["shapes"][symbol]["palettes"]
     return Drawing(symbol, *_drawing_size(symbol), palettes[look % len(palettes)])
+
+
+def one(product: Product) -> Package:
+    return Package(product_id=product.id, shape=product.info.shape or PackageShape.OTHER, count=1)
+
+
+def shape_choices(product_id: UUID) -> list[tuple[PackageShape, Drawing]]:
+    """Every shape, in the colours it would have for this product."""
+    return [
+        (shape, draw(Package(product_id=product_id, shape=shape, count=1)))
+        for shape in PackageShape
+    ]
+
+
+def shape_name(shape: PackageShape) -> str:
+    return SHAPE_NAMES.get(shape) or shape.value.capitalize()
 
 
 def _symbol(shape: PackageShape, product_id: UUID) -> str:

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% set count = parents|length + products|length %}
+{% block title %}Delete products – Tinkeeper{% endblock %}
+{% block content %}
+<h1>{% if count %}Delete {{ count }} {{ "entry" if count == 1 else "entries" }}?{% else %}This cannot be deleted yet{% endif %}</h1>
+{% if at_home %}
+<div class="note">
+  <p>{{ "These stay, because something of them" if count else "Something of these" }} is still at home. Take it out first.</p>
+  <ul>{% for name, left in at_home %}<li><span class="name">{{ name }}</span>: {{ left }} at home</li>{% endfor %}</ul>
+</div>
+{% endif %}
+{% if parents %}
+<h2>Parent products, with all their products</h2>
+<ul class="rows">
+  {% for entry in parents %}
+  <li><div class="text"><span class="name">{{ entry.parent.name }}</span><br>
+    <span class="secondary">{% if entry.products %}with {% for product in entry.products %}{{ full_name(product) }}{% if product.info.size %} {{ product.info.size|size }}{% endif %}{{ ", " if not loop.last }}{% endfor %}{% else %}It has no products.{% endif %}</span></div></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if products %}
+<h2>Products</h2>
+<ul class="rows">
+  {% for product in products %}
+  <li><div class="text"><span class="name">{{ product.name }}</span>{% if product.size %} <span class="secondary">{{ product.size|size }}</span>{% endif %}<br>
+    <span class="secondary">Part of {{ product.parent.name }}, which stays</span></div></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if count %}<p>Their barcodes are free again. The history stays. This cannot be undone.</p>{% endif %}
+<form class="actions" method="post" action="/products/delete/confirmed">
+  <input type="hidden" name="q" value="{{ view.q }}">
+  {% if view.unused %}<input type="hidden" name="unused" value="true">{% endif %}
+  {% for entry in parents %}
+  <input type="hidden" name="parent" value="{{ entry.parent.id }}"><input type="hidden" name="product_count" value="{{ entry.products|length }}">
+  {% endfor %}
+  {% for product in products %}<input type="hidden" name="product" value="{{ product.id }}">{% endfor %}
+  {% if count %}<button>Delete</button>{% endif %}
+  <a class="button soft" href="{{ back }}">{{ "Cancel" if count else "Back" }}</a>
+</form>
+{% endblock %}

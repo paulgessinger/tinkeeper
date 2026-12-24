@@ -5,3 +5,22 @@
 {{- before }} {{ event.product_name }}{% if after %} {{ after }}{% endif %}
 {%- if event.undone_by %}</s> <span class="secondary">(undone)</span>{% endif %}
 {%- endmacro %}
+
+{# An undo cannot be undone, and neither can a change of something deleted. `existing` has the ids
+   of the products that are not, if there can be others. #}
+{% macro undo(event, from_history=false, existing=none) -%}
+{% if event.type != "undo" and not event.undone_by and not event.parent_deleted and (existing is none or event.product_id in existing) %}
+<form method="post" action="/events/{{ event.id }}/undo">
+  <input type="hidden" name="id" value="{{ new_id() }}">
+  {% if from_history %}<input type="hidden" name="from_history" value="true">{% endif %}
+  <button class="quiet">Undo<span class="hidden"> this change</span></button>
+</form>
+{% endif %}
+{%- endmacro %}
+
+{# After a redirect: what was just done, with a way back. #}
+{% macro confirmation(changed, done=none, problem=none, from_history=false) %}
+{% if problem %}<p class="error" role="alert">{{ problem }}</p>
+{% elif changed %}<div class="note with-action" role="status"><span>{{ change(changed) }}</span> {{ undo(changed, from_history) }}{% if changed.type == "add" and not from_history %} <a href="/put-in">Put in something else</a>{% endif %}</div>
+{% elif done %}<p class="note" role="status">{{ done }}</p>{% endif %}
+{% endmacro %}

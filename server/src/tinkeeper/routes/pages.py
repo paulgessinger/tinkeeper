@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlsplit
+from uuid import UUID, uuid4
 
 from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -30,11 +31,26 @@ DONE = {
     "passkey-added": "The passkey was added.",
     "passkey-removed": "The passkey was removed.",
     "session-ended": "The session was ended.",
+    "product-created": "The product was created.",
+    "scan-discarded": "The scan was discarded.",
+    "parent-changed": "The parent product was changed.",
+    "parents-merged": "The parent products were merged.",
+    "parent-deleted": "The parent product was deleted.",
+    "product-changed": "The product was changed.",
+    "product-deleted": "The product was deleted.",
+    "products-deleted": "What was selected was deleted.",
+    "barcode-saved": "The barcode was saved.",
+    "barcode-not-looked-up": "The barcode was saved, but Open Food Facts did not answer. "
+    "Add it again later to look it up.",
+    "barcode-removed": "The barcode was removed.",
 }
 """Messages after a redirect. The address only holds the key, so nobody can make up others."""
 
 templates = Jinja2Templates(directory=Path(__file__).parents[1] / "templates")
-cast(dict[str, Any], templates.env.globals)["shapes"] = presentation.PACKAGES["shapes"]
+cast(dict[str, Any], templates.env.globals).update(
+    shapes=presentation.PACKAGES["shapes"],
+    new_id=uuid4,
+)
 cast(dict[str, Any], templates.env.filters).update(
     day=presentation.day,
     past_day=presentation.past_day,
@@ -46,6 +62,7 @@ cast(dict[str, Any], templates.env.filters).update(
     minimum=presentation.minimum,
     describe=presentation.describe,
     shelf=presentation.shelf,
+    shape_name=presentation.shape_name,
 )
 
 
@@ -82,6 +99,11 @@ def clean_name(typed: str) -> str:
 def go(path: str, done: str | None = None) -> Response:
     """Redirect, so that reloading does not send the form again."""
     return RedirectResponse(f"{path}?done={done}" if done else path, status.HTTP_303_SEE_OTHER)
+
+
+def go_changed(path: str, event_id: UUID) -> Response:
+    """Redirect to a page that says what was changed, with a button to undo it."""
+    return RedirectResponse(f"{path}?changed={event_id}", status.HTTP_303_SEE_OTHER)
 
 
 def is_page(request: Request) -> bool:

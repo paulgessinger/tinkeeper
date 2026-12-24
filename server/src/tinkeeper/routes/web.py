@@ -1,4 +1,4 @@
-"""Web pages: the stock for everyone, and settings for administrators of the household."""
+"""Web pages that show the stock, and the settings for administrators of the household."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Form, Request, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import Connection
 
-from tinkeeper import admin, households, invites, presentation, stock
+from tinkeeper import admin, households, invites, presentation, products, stock
 from tinkeeper.auth import RecentAdmin, SignedIn, WebAdmin, WebSession
 from tinkeeper.clock import today
 from tinkeeper.config import Settings
@@ -80,7 +80,27 @@ def home(
 
 
 @router.get("/parents/{parent_id}")
-def parent_page(request: Request, db: Db, session: WebSession, parent_id: UUID) -> Response:
+def parent_page(
+    request: Request,
+    db: Db,
+    session: WebSession,
+    parent_id: UUID,
+    changed: UUID | None = None,
+    done: str = "",
+) -> Response:
+    return show_parent(request, db, session, parent_id, changed=changed, done=DONE.get(done))
+
+
+def show_parent(
+    request: Request,
+    db: Connection,
+    session: SignedIn,
+    parent_id: UUID,
+    problem: TinkeeperError | None = None,
+    changed: UUID | None = None,
+    done: str | None = None,
+) -> Response:
+    """``changed`` is the event to confirm, ``problem`` why something was not changed."""
     detail = stock.get_parent(db, session.household_id, parent_id)
     in_parent = events.c.product_id.in_([product.id for product in detail.products])
     context: dict[str, object] = {
@@ -89,21 +109,42 @@ def parent_page(request: Request, db: Db, session: WebSession, parent_id: UUID) 
         "names": {place.id: place.name for place in admin.list_locations(db, session.household_id)},
         "changes": stock.find_events(db, session.household_id, in_parent, LATEST_CHANGES),
         "today": today(),
+        "changed": stock.find_change(db, session.household_id, changed) if changed else None,
+        "problem": problem.message if problem else None,
+        "done": done,
     }
-    return page(request, "parent.html", context, session=session)
+    return page(request, "parent.html", context, problem.status if problem else 200, session)
 
 
 @router.get("/history")
 def history_page(
-    request: Request, db: Db, session: WebSession, before: UUID | None = None
+    request: Request,
+    db: Db,
+    session: WebSession,
+    before: UUID | None = None,
+    changed: UUID | None = None,
+) -> Response:
+    return show_history(request, db, session, before, changed)
+
+
+def show_history(
+    request: Request,
+    db: Connection,
+    session: SignedIn,
+    before: UUID | None = None,
+    changed: UUID | None = None,
+    problem: TinkeeperError | None = None,
 ) -> Response:
     history = stock.get_history(db, session.household_id, before, HISTORY_PAGE)
     context: dict[str, object] = {
         "days": presentation.by_day(history.events),
         "next_before": history.next_before,
         "is_newest": before is None,
+        "existing": set(products.all_product_ids(db, session.household_id)),
+        "changed": stock.find_change(db, session.household_id, changed) if changed else None,
+        "problem": problem.message if problem else None,
     }
-    return page(request, "history.html", context, session=session)
+    return page(request, "history.html", context, problem.status if problem else 200, session)
 
 
 def _one(product_id: UUID, shape: PackageShape) -> Package:
@@ -111,13 +152,13 @@ def _one(product_id: UUID, shape: PackageShape) -> Package:
 
 
 def _product_view(product: Product) -> dict[str, object]:
-    shape = product.info.shape or PackageShape.OTHER
     return {
+        "id": product.id,
         "name": stock.full_name(product),
         "size": product.info.size,
         "count": product.count,
         "lots": product.lots,
-        "drawing": presentation.draw(_one(product.id, shape)),
+        "drawing": presentation.draw(presentation.one(product)),
     }
 
 

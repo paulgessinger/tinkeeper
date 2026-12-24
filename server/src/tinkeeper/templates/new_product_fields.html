@@ -1,0 +1,66 @@
+{# The parts of the forms for something new. The style sheet hides what does not belong to the
+   choice, see "What only some choices need" there. #}
+{% import "fields.html" as fields %}
+
+{# With `products`, those that exist can be chosen as well. #}
+{% macro what(form, entries, suggested, label, products=false, full_name=none) %}
+<label for="into">{{ label }}</label>
+<select id="into" name="into" required aria-describedby="into-hint">
+  {% if not form.into %}<option value="">Choose…</option>{% endif %}
+  <option value="new"{% if form.into == "new" %} selected{% endif %}>New parent product…</option>
+  {% for entry in entries %}
+  {% set parent = entry.parent %}
+  {% if products %}<optgroup label="{{ parent.name }}">{% endif %}
+  <option value="{{ parent.id }}"{% if parent.asks_for_weight %} class="weighed"{% endif %}{% if parent.id|string == form.into %} selected{% endif %}>{{ parent.name }}{% if products %}: new product{% endif %}</option>
+  {% if products %}
+  {% for product in entry.products %}
+  <option value="{{ product.id }}" class="known{{ ' weighed' if parent.asks_for_weight and not product.info.size }}"{% if product.id|string == form.into %} selected{% endif %}>{{ full_name(product) }}{% if product.info.size %}, {{ product.info.size|size }}{% endif %}</option>
+  {% endfor %}
+  </optgroup>
+  {% endif %}
+  {% endfor %}
+</select>
+<p class="hint" id="into-hint">
+  {%- if suggested and suggested.id|string == form.into %}“{{ suggested.name }}” is a suggestion, check that it fits. {% endif -%}
+  A parent product is what it is, regardless of the brand, such as “Canned tomatoes”.</p>
+{% endmacro %}
+
+{% macro new_parent(form, locations) %}
+<fieldset class="stacked if-new-parent">
+  <legend>New parent product</legend>
+  <label for="parent_name">Name of the parent product</label>
+  <input id="parent_name" name="parent_name" value="{{ form.parent_name }}" maxlength="200" autocomplete="off" aria-describedby="parent-name-hint">
+  <p class="hint" id="parent-name-hint">If this is empty, it gets the name of the product.</p>
+  {{ fields.parent(form, locations, with_name=false) }}
+</fieldset>
+{% endmacro %}
+
+{% macro details(form, choices) %}
+<fieldset class="stacked if-new-product">
+  <legend>Product</legend>
+  {{ fields.product(form, choices, "Without a name it is shown with that of its parent product.", with_shapes=false) }}
+  <details>
+    <summary>{{ "Change the shape" if form.shape else "Choose the shape" }} of the package</summary>
+    {{ fields.shapes_of(form, choices) }}
+  </details>
+</fieldset>
+{% endmacro %}
+
+{% macro items_per_barcode(form) %}
+<label for="items_per_scan">Items per barcode</label>
+<input class="short" type="number" id="items_per_scan" name="items_per_scan" value="{{ form.items_per_scan }}" min="1" max="10000" step="1" inputmode="numeric" required aria-describedby="items-hint">
+<p class="hint" id="items-hint">More than 1 if it is on a pack, such as 6 for six cartons of milk.</p>
+{% endmacro %}
+
+{% macro ids(form) %}
+<input type="hidden" name="id" value="{{ form.id }}">
+<input type="hidden" name="parent_id" value="{{ form.parent_id }}">
+<input type="hidden" name="product_id" value="{{ form.product_id }}">
+{% if form.found %}<input type="hidden" name="found" value="true">{% endif %}
+{% endmacro %}
+
+{% macro note(status) %}
+{% if status == "found" %}<p class="note">Found in Open Food Facts. Check it, and choose where it belongs.</p>
+{% elif status == "not_found" %}<p class="note">Open Food Facts does not know this barcode. Fill in what you know.</p>
+{% elif status == "unavailable" %}<p class="note">Open Food Facts could not be asked just now. Fill in what you know, or <a href="">try again</a>.</p>{% endif %}
+{% endmacro %}

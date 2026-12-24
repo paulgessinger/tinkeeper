@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "fields.html" as fields %}
+{% block title %}Merge {{ parent.name }} – Tinkeeper{% endblock %}
+{% block content %}
+{% if into %}
+<h1>Merge into “{{ into.name }}”?</h1>
+<p>{% if products %}All products of “{{ parent.name }}” move to “{{ into.name }}”, with their stock and history.{% else %}“{{ parent.name }}” has no products.{% endif %} “{{ parent.name }}” is gone afterwards.</p>
+{% if products %}
+<ul class="rows">
+  {% for product in products %}<li><div class="text"><span class="name">{{ product.name }}</span>{% if product.size %} <span class="secondary">{{ product.size|size }}</span>{% endif %}</div></li>{% endfor %}
+</ul>
+{% endif %}
+{% if nameless %}<p>What has no name of its own is called “{{ parent.name }}” from now on.</p>{% endif %}
+<p>“{{ into.name }}” keeps its settings
+  {%- if parent.minimum and into.minimum %}, also its minimum of {{ into.minimum|minimum }}
+  {%- elif parent.minimum %} and takes over the minimum of {{ parent.minimum|minimum }}{% endif %}. This cannot be undone.</p>
+<form class="actions" method="post" action="/parents/{{ parent.id }}/merge">
+  <input type="hidden" name="into" value="{{ into.id }}">
+  <button>Merge</button>
+  <a class="button soft" href="/parents/{{ parent.id }}/merge">Choose another</a>
+  <a class="button soft" href="/parents/{{ parent.id }}">Cancel</a>
+</form>
+{% else %}
+<h1>Merge</h1>
+<p>For when the same parent product exists twice. Choose what “{{ parent.name }}” becomes part of. Nothing is changed before you confirm it.</p>
+{{ fields.problem_note(problem) }}
+{% if others %}
+<form class="stacked" action="/parents/{{ parent.id }}/merge">
+  <label for="into">Merge “{{ parent.name }}” into</label>
+  <select id="into" name="into" required>
+    <option value="">Choose…</option>
+    {% for other in others %}<option value="{{ other.id }}">{{ other.name }}</option>{% endfor %}
+  </select>
+  <div class="actions"><button>Continue</button> <a class="button soft" href="/parents/{{ parent.id }}">Cancel</a></div>
+</form>
+{% else %}
+<p>There is no other parent product.</p>
+<p><a href="/parents/{{ parent.id }}">Back</a></p>
+{% endif %}
+{% endif %}
+{% endblock %}

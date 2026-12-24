@@ -287,6 +287,19 @@ def add_barcode(db: Connection, household_id: UUID, product_id: UUID, barcode: B
         return get_products(db, household_id, [product_id])[0]
 
 
+def remove_barcode(db: Connection, household_id: UUID, product_id: UUID, code: str) -> None:
+    """Sent again, nothing changes. The next barcode becomes the first one, if this was it."""
+    with transaction(db):
+        require_product(db, household_id, product_id)
+        db.execute(
+            delete(barcodes).where(
+                in_household(barcodes, household_id),
+                barcodes.c.product_id == product_id,
+                barcodes.c.code == code,
+            )
+        )
+
+
 def hold(db: Connection, table: Table, household_id: UUID, row_id: UUID) -> bool:
     """Whether this product or parent product exists. If so, nobody can delete it before the
     transaction ends, also with a database that allows several writers. SQLite ignores FOR
@@ -319,6 +332,9 @@ def _edits(info: ProductInfo) -> dict[str, Any]:
     """The fields that are set, as they are stored."""
     if info.picture is not None:
         raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The picture cannot be edited")
+    # Not in the model, which also has to read what was stored before.
+    if info.size is not None and info.size.value < 0.001:
+        raise TinkeeperError(ErrorCode.INVALID_REQUEST, "The size has to be at least 0.001 g or ml")
     return info.model_dump(mode="json", exclude_none=True)
 
 
@@ -388,13 +404,13 @@ def look_up(db: Connection, household_id: UUID, settings: Settings, code: str) -
     code = normalise(code)
     if is_shop_internal(code):
         return _lookup(code, LookupStatus.SHOP_INTERNAL)
-    if known := _look_up_here(db, household_id, code):
+    if known := look_up_here(db, household_id, code):
         return known
 
-    if not _update_record(db, household_id, settings, code):
+    if not update_record(db, household_id, settings, code):
         return _lookup(code, LookupStatus.UNAVAILABLE)
     # Someone else may have created the product in the meantime.
-    if known := _look_up_here(db, household_id, code):
+    if known := look_up_here(db, household_id, code):
         return known
 
     info = stored_info(db, [code]).get(code)
@@ -427,7 +443,8 @@ def _lookup(
     )
 
 
-def _look_up_here(db: Connection, household_id: UUID, code: str) -> BarcodeLookup | None:
+def look_up_here(db: Connection, household_id: UUID, code: str) -> BarcodeLookup | None:
+    """The product that has this normalised barcode, without asking a source."""
     owner = _owner(db, household_id, code)
     if owner is None:
         return None
@@ -436,8 +453,11 @@ def _look_up_here(db: Connection, household_id: UUID, code: str) -> BarcodeLooku
     return _lookup(code, LookupStatus.KNOWN, items_per_scan=items, product=product)
 
 
-def _update_record(db: Connection, household_id: UUID, settings: Settings, code: str) -> bool:
-    """Look it up unless that was done lately. False if there is no answer now."""
+def update_record(db: Connection, household_id: UUID, settings: Settings, code: str) -> bool:
+    """Look up a normalised code unless that was done lately. False if there is no answer now.
+
+    Must not be called in a transaction, see ``_ask``.
+    """
     record = _record(db, code)
     if (record is None or record.payload is None) and (copied := _copied(db, settings, code)):
         _store_copied(db, {code: copied})
@@ -567,7 +587,7 @@ def picture_file(db: Connection, household_id: UUID, settings: Settings, code: s
     """
     code = normalise(code)
     if not is_shop_internal(code):
-        _update_record(db, household_id, settings, code)
+        update_record(db, household_id, settings, code)
     record = _record(db, code)
     db.rollback()  # As in _ask
     if record is not None and record.payload is not None:

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "packages.html" import package, symbols %}
+{% from "changes.html" import confirmation %}
+{% block title %}To sort out – Tinkeeper{% endblock %}
+{% block content %}
+{{ symbols(items|map(attribute=1)|list) }}
+{{ confirmation(changed, done, problem) }}
+<h1>To sort out</h1>
+{% if items %}
+<ul class="rows">
+  {% for item, drawing in items %}
+  {% set info = item.info %}
+  {% set name = info.name if info and info.name else "Unknown product" %}
+  <li>
+    <span class="stand">{{ package(drawing) }}</span>
+    <div class="text">
+      <span class="name">{{ name }}</span>
+      {% if info and (info.brand or info.size) %}<div>{{ info.brand or "" }}{% if info.brand and info.size %}, {% endif %}{% if info.size %}{{ info.size|size }}{% endif %}</div>{% endif %}
+      <div class="secondary">Barcode {{ item.code }}</div>
+      <div class="secondary">Scanned {{ "once" if item.scans == 1 else item.scans ~ " times" }} by {{ item.user_name }}, <time datetime="{{ item.created_at.isoformat() }}">{{ (item.created_at|local)|past_day }}</time></div>
+      {% if item.location_id or item.expires_on %}<div class="secondary">{% if item.location_id %}For {{ names[item.location_id] }}{% endif %}{% if item.location_id and item.expires_on %}, {% endif %}{% if item.expires_on %}<time datetime="{{ item.expires_on }}">{{ "by" if item.location_id else "By" }} {{ item.expires_on|full_date }}</time>{% endif %}</div>{% endif %}
+    </div>
+    <div class="actions">
+      <a class="button" href="/inbox/{{ item.id }}">Sort out<span class="hidden"> {{ name }}, barcode {{ item.code }}</span></a>
+      <a class="button soft" href="/inbox/{{ item.id }}/discard">Discard…<span class="hidden"> {{ name }}, barcode {{ item.code }}</span></a>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Nothing to sort out. Unknown products you scan wait here.</p>
+{% endif %}
+{% endblock %}

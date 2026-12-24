@@ -14,7 +14,7 @@ To change the contract: change the models, run `just openapi`, update the exampl
   - Merging: sending it again returns the parent that was merged into.
 - **Minimums**: `held` is what counts towards `minimum`, in its unit. `uncounted` items are not in it, because their weight or size is not known or of another kind. `missing` says what to draw as outlines, so clients do not work it out themselves.
 - **Moves** have a `delta` of 0. `moved` says how many items are where now, also for the undo of a move.
-- **Sizes** are in `g`, `ml` or `pieces`. Pieces are whole numbers from 1 to 10000, for a product and in a minimum. A `total` can be more.
+- **Sizes** are in `g`, `ml` or `pieces`. The size of a product is at least 0.001. Pieces are whole numbers from 1 to 10000, for a product and in a minimum. A `total` can be more.
 - **Weights** are whole grams of one item and belong to the lot (`weight`), for food that is weighed in the shop. In grams, an item counts with the weight of its lot, or else with the size of its product. `asks_for_weight` of a parent only says whether to show a field for it; leaving it out of an update does not change it. Any `add` can have a weight, and so can resolving an inbox item, for each of its items.
 - **New weights** (`set_weight`) work like new expiry dates. `weighed` says how many items have which weight now. Without `weight`, it is removed. The `weight` of an event is something else: what one of the items weighs that were added, taken out or corrected.
 - **`total`** of a parent is what all its items at home hold together. It is empty if there are none, if it is not known for every item, or if they are of different kinds. An item with a weight counts in grams, whatever the size of its product.

@@ -16,7 +16,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - The iPhone app requires iOS 27 and a recent iPhone.
 - The Android app is native, written in Kotlin. The apps share data, not code.
 - Package drawings have one source for the iPhone app, the Android app and the web, see "Package drawings".
-- The web interface starts out very simple.
+- The web interface is for editing at a desk, and a fallback for people without one of the apps. It is not a third main interface and does not have to do everything they do.
 - A server holds several households of people we know, each with several people. Nobody sees anything of another household.
 - A person belongs to one household, permanently. Accounts are not moved.
 - All households share one database, with a `household_id` in every household table.
@@ -42,7 +42,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - The owner is the server administrator, and signs in with a passkey like everyone else. A link made with a command on the server sets this up. There is no Pocket ID or other OIDC provider.
 - A development login is allowed. It is off by default.
 - Nobody has administrator rights in the phone apps for now.
-- The web interface shows stock read-only. Household administrators manage locations and members there.
+- Everyone in the household can change stock and products in the web interface, as in the apps. Only household administrators manage locations and members there.
 - The server is written in Python.
 - Where this document leaves an iOS question open, follow the owner's other apps, Parton and Obelisk.
 
@@ -161,7 +161,7 @@ A product without a name of its own is shown with its parent's name. Such a prod
 
 | Role | How | Can do |
 |---|---|---|
-| Member | Joined through an invite | Everything in the app, read-only web pages, own passkeys and sessions |
+| Member | Joined through an invite | Everything in the app, stock and products on the web, own passkeys and sessions |
 | Household administrator | Stored with the user. The first person in a household is one | Also: locations, invites, members and their sessions, on the web |
 | Server administrator | Stored with the user. Whoever uses the setup link is the first one. Others only with a command on the server | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
 
@@ -428,17 +428,37 @@ A page on the server that asks for a name, a household and the roles. Everything
 
 ## Web interface (proposed)
 
-- **Everyone**: login, a read-only list of stock with search, a page for each parent product, the history, and an account page for the own name, passkeys and sessions.
+Decided by the owner on 24 December 2026: everyone in the household can edit there, and it is a fallback, not a third main interface.
+
+- **Everyone**: login, the stock with search, a page for each parent product, the history, and an account page for the own name, passkeys and sessions. Also:
+  - **Stock**: putting in, taking out, throwing away, moving, changing the date or weight, correcting the count, and undoing, from the page that shows it and from the history.
+  - **Products**: a table of all of them, with a search and the filter "Unused". Creating, editing, merging and deleting, also several at once. Barcodes can be added, which looks them up, and removed.
+  - **Put in**: one field for a name or a barcode. A barcode scanner that types works with it. It searches before it creates anything, as in "Adding without a barcode".
+  - **Inbox**: sorting out what was scanned and is not known.
 - **Household administrators**: locations, members and invites.
 - **Server administrators**: households, recovery links, state of the Open Food Facts copy and the button to update it.
 
-Plain HTML from the server, no JavaScript build. Only the pages that use passkeys have a small script.
+Plain HTML from the server, no JavaScript build. Only the pages that use passkeys have a small script. All editing works without one.
+
+- Every form that changes the stock carries the id of its event, made with the page. Sending it twice, for example with a double click, counts once. Going back and sending it with something else in it is refused, and says so.
+- The corrected count is sent with the count that the page showed, so that the event stays relative and other changes made meanwhile are not lost.
+- A form with a mistake is shown again as it was typed, with what to correct. Everything in a form is stored, or nothing.
+- A form for editing only changes what was changed in it, compared with what it started with. What others changed since stays, and all other fields keep following Open Food Facts.
+- What cannot be undone (deleting, merging, discarding a scan) or can change a product's name (removing a barcode) has a page of its own that asks first.
+
+Next, each on its own:
+
+1. **On the home screen of a phone**: a layout for it, and sessions longer than 12 hours. What decides who has access needs a recent passkey anyway.
+2. **Scanning with the camera** in the browser, on one page with a script. Safari has no detector for barcodes that is switched on, so it needs one in WebAssembly from this server, and a wider content security policy for this page only.
+3. **Without a connection**: only if it is missed.
+
+Reading expiry dates and labels stays in the iPhone app.
 
 ## Hosting (proposed)
 
 - An HTTPS proxy is in front, and the server cannot be reached around it.
 - Signing in, invites and the code exchange are limited to 30 attempts a minute for one address.
-- Requests are limited to 32 kB, 15 seconds, and 100 at the same time, because the memory is limited. One customer can have 10 unfinished ones.
+- Requests are limited to 32 kB (128 kB for the forms that delete several products), 15 seconds, and 100 at the same time, because the memory is limited. One customer can have 10 unfinished ones.
 - Requests for other host names are refused, and the server does not describe its API.
 - The server should not be able to reach the home network or the tailnet, so that a break-in does not spread.
 - The database is backed up every night to another machine. Restoring is tried before anyone is invited.

@@ -27,13 +27,24 @@ from tinkeeper import demo
 from tinkeeper.config import Settings
 from tinkeeper.db import (
     _alembic_config,  # pyright: ignore[reportPrivateUsage]
+    all_or_nothing,
     migrate,
     open_database,
     transaction,
 )
+from tinkeeper.demo import HOUSEHOLD_ID
 from tinkeeper.errors import TinkeeperError
 from tinkeeper.models import AddRequest, ParentCreate, TakeRequest, User
-from tinkeeper.schema import event_changes, events, lots, metadata, parents, products, users
+from tinkeeper.schema import (
+    event_changes,
+    events,
+    locations,
+    lots,
+    metadata,
+    parents,
+    products,
+    users,
+)
 from tinkeeper.stock import create_parent, delete_parent, record_event
 
 
@@ -222,6 +233,34 @@ def test_lots_are_unique(db: Connection, expires_on: date | None) -> None:
         db.execute(insert(lots).values(id=uuid4(), **lot, weight=500))
     with pytest.raises(IntegrityError), transaction(db):
         db.execute(insert(lots).values(id=uuid4(), **lot, weight=500))
+
+
+def test_all_or_nothing(db: Connection) -> None:
+    def names() -> set[str]:
+        db.rollback()
+        return set(db.scalars(select(locations.c.name)))
+
+    def add(name: str) -> None:
+        with transaction(db):
+            db.execute(
+                insert(locations).values(
+                    household_id=HOUSEHOLD_ID, id=uuid4(), name=name, name_key=name.casefold()
+                )
+            )
+
+    before = names()
+    with pytest.raises(RuntimeError, match="stop"), all_or_nothing(db):
+        add("Attic")
+        raise RuntimeError("stop")
+    assert names() == before
+    with pytest.raises(RuntimeError, match="nested"), transaction(db):
+        add("Attic")
+    with all_or_nothing(db):
+        add("Attic")
+        with pytest.raises(IntegrityError):
+            add("attic")
+        add("Shed")
+    assert names() == before | {"Attic", "Shed"}
 
 
 def test_only_one_transaction_at_a_time(db: Connection, settings: Settings) -> None:

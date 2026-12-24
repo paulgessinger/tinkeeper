@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "fields.html" as fields %}
+{% block title %}Delete {{ name }} – Tinkeeper{% endblock %}
+{% block content %}
+{% if product.count %}
+<h1>“{{ name }}” cannot be deleted yet</h1>
+<p{% if problem %} role="alert"{% endif %}>{{ product.count }} {{ "item is" if product.count == 1 else "items are" }} still at home. Take {{ "it" if product.count == 1 else "them" }} out first.</p>
+<p><a class="button soft" href="/parents/{{ product.parent.id }}">Back to “{{ product.parent.name }}”</a></p>
+{% else %}
+<h1>Delete the product “{{ name }}”?</h1>
+{{ fields.problem_note(problem) }}
+<p>{% if product.barcodes %}Its {{ "barcode is" if product.barcodes|length == 1 else "barcodes are" }} free again. {% endif %}The parent product “{{ product.parent.name }}” and the history stay. This cannot be undone.</p>
+<form class="actions" method="post" action="/products/{{ product.id }}/delete">
+  <button>Delete</button>
+  <a class="button soft" href="/parents/{{ product.parent.id }}">Cancel</a>
+</form>
+{% endif %}
+{% endblock %}

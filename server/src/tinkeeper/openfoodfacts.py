@@ -124,7 +124,7 @@ def _in_base_unit(value: float, unit: str) -> Size | None:
         return None
     factor, base = _UNITS[unit]
     value = round(value * factor, 3)
-    return Size(value=value, unit=base) if 0 < value <= 1_000_000 else None
+    return Size(value=value, unit=base) if 0.001 <= value <= 1_000_000 else None
 
 
 def _parse_quantity(text: str) -> Size | None:

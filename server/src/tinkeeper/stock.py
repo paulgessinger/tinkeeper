@@ -97,6 +97,8 @@ from tinkeeper.schema import (
 )
 
 USE_SOON = timedelta(days=14)
+MOST_MISSING = 10_000
+"""How many missing items to draw. Nobody can tell more apart."""
 
 _WAITING = inbox.c.event_id.is_(None) & inbox.c.discarded_at.is_(None)
 
@@ -441,7 +443,8 @@ def _missing(
             shape=_shape(last) if last else PackageShape.OTHER,
             count=ceil(lacking) if unit == MinimumUnit.ITEMS else 1,
         )
-    count = max(1, ceil(lacking / _usual_amount(model, unit) - 1e-6))
+    # A tiny size next to a large minimum would give a number that no app can read.
+    count = max(1, ceil(min(lacking / _usual_amount(model, unit), MOST_MISSING) - 1e-6))
     return Package(product_id=model.id, shape=_shape(model), count=count)
 
 
@@ -759,6 +762,14 @@ def _lot(db: Connection, household_id: UUID, lot_id: UUID) -> Row[Any]:
     return lot
 
 
+def get_lot(db: Connection, household_id: UUID, lot_id: UUID) -> tuple[Lot, Product]:
+    """Also if it is empty by now."""
+    row = db.execute(select(lots).where(one(lots, household_id, lot_id))).one_or_none()
+    if row is None:
+        raise TinkeeperError(ErrorCode.NOT_FOUND, "This item does not exist")
+    return to_lot(row), get_products(db, household_id, [row.product_id])[0]
+
+
 def _event_result(
     db: Connection, household_id: UUID, event_id: UUID, *, replayed: bool
 ) -> EventResult:
@@ -920,6 +931,11 @@ def find_events(
     ]
 
 
+def find_change(db: Connection, household_id: UUID, event_id: UUID) -> Event | None:
+    found = find_events(db, household_id, events.c.id == event_id, limit=1)
+    return found[0] if found else None
+
+
 def full_name(product: Product) -> str:
     """With the brand in front, unless the name starts with it already."""
     name, brand = product.display_name, product.info.brand
@@ -948,6 +964,14 @@ def get_history(db: Connection, household_id: UUID, before: UUID | None, limit: 
 def list_inbox(db: Connection, household_id: UUID) -> list[InboxItem]:
     """Oldest first."""
     return _inbox_items(db, household_id, _WAITING)
+
+
+def get_inbox_item(db: Connection, household_id: UUID, item_id: UUID) -> InboxItem:
+    """Also if it was sorted out or discarded by now."""
+    found = _inbox_items(db, household_id, inbox.c.id == item_id)
+    if not found:
+        _no_inbox_item()
+    return found[0]
 
 
 def add_to_inbox(db: Connection, household_id: UUID, user: User, request: InboxCreate) -> InboxItem:

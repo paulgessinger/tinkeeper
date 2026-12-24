@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "fields.html" as fields %}
+{% block title %}Delete {{ parent.name }} – Tinkeeper{% endblock %}
+{% block content %}
+{% if parent.count %}
+<h1>“{{ parent.name }}” cannot be deleted yet</h1>
+<p{% if problem %} role="alert"{% endif %}>{{ parent.count }} {{ "item is" if parent.count == 1 else "items are" }} still at home. Take {{ "it" if parent.count == 1 else "them" }} out first.</p>
+<p><a class="button soft" href="/parents/{{ parent.id }}">Back to “{{ parent.name }}”</a></p>
+{% else %}
+<h1>Delete the parent product “{{ parent.name }}”?</h1>
+{{ fields.problem_note(problem) }}
+{% if products %}
+<p>This also deletes {{ "its product" if products|length == 1 else "its " ~ products|length ~ " products" }}:</p>
+<ul class="rows">
+  {% for product in products %}<li><div class="text"><span class="name">{{ product.name }}</span>{% if product.size %} <span class="secondary">{{ product.size|size }}</span>{% endif %}</div></li>{% endfor %}
+</ul>
+{% endif %}
+<p>{% if products %}Their barcodes are free again. {% endif %}The history stays. This cannot be undone.</p>
+<form class="actions" method="post" action="/parents/{{ parent.id }}/delete">
+  <input type="hidden" name="product_count" value="{{ products|length }}">
+  <button>Delete</button>
+  <a class="button soft" href="/parents/{{ parent.id }}">Cancel</a>
+</form>
+{% endif %}
+{% endblock %}
