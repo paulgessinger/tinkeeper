@@ -561,7 +561,7 @@ def _edit_product_page(
         "problem": problem,
         "parents": stock.search_parents(db, session.household_id, ""),
         "new_parent": NEW_PARENT,
-        "choices": presentation.shape_choices(product.id),
+        "choices": presentation.shape_choices(product.id, draft.chosen_look()),
         "says": _source_says(product),
         "barcode": barcode or BarcodeDraft(items_per_scan="1"),
         "barcode_problem": barcode_problem,

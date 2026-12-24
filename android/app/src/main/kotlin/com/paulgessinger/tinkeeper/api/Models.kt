@@ -29,11 +29,17 @@ data class Size(val value: Double, val unit: Unit) {
 enum class PackageShape {
     TIN, CAN, JAR, BOTTLE, CARTON, BOX, BAG, POUCH, TUB, TUBE, SHAKER, TRAY, PUNNET, BAR, LOAF, WEDGE, NET, BLOCK,
     PACK, CONE, JUG, BUNCH, FRUIT, HEAD, CLAMSHELL, SAUSAGE, WINE, BEER, SODA, SODAGLASS, CRATE, MULTIPACK, PORTION,
-    FOIL, BABYJAR, BUCKET, SACK, CUP, CANISTER, SQUEEZE, OILTIN, JUICEBOX, JERRYCAN, OTHER;
+    FOIL, BABYJAR, BUCKET, SACK, CUP, CANISTER, SQUEEZE, OILTIN, JUICEBOX, JERRYCAN, FLATTIN, FILMTRAY, SACHET,
+    SPOUT, CONTAINER, ZIPBAG, WHEEL, PARCEL, ROLL, BUTTER, VACUUM, BAGINBOX, SIXPACK, SPARKLING, SPIRITS, SPRAY,
+    DASHER, MILL, CLIPJAR, CAPSULES, SPAGHETTI, VEG, BULB, HERBPOT, BAGUETTE, BUN, POPSICLE, OTHER;
 
     /** As in the contract and in `packages.json`. */
     val key = name.lowercase()
 }
+
+/** A drawing and its colours, by their names in `packages.json`. */
+@Serializable
+data class PackageLook(val drawing: String, val palette: String)
 
 @Serializable
 enum class ProductField {
@@ -42,6 +48,7 @@ enum class ProductField {
     @SerialName("size") SIZE,
     @SerialName("categories") CATEGORIES,
     @SerialName("shape") SHAPE,
+    @SerialName("look") LOOK,
     @SerialName("picture") PICTURE,
 }
 
@@ -52,6 +59,8 @@ data class ProductInfo(
     val size: Size? = null,
     val categories: List<String>? = null,
     val shape: PackageShape? = null,
+    /** Chosen by the user. Without it, the id of the product decides. */
+    val look: PackageLook? = null,
     /** Path on the server. Loading it needs the session, see [TinkeeperApi.picture]. */
     val picture: String? = null,
 )
@@ -63,7 +72,7 @@ data class Location(val id: Id, val name: String)
 data class ParentRef(val id: Id, val name: String)
 
 @Serializable
-data class Package(val productId: Id, val shape: PackageShape, val count: Int)
+data class Package(val productId: Id, val shape: PackageShape, val count: Int, val look: PackageLook? = null)
 
 /** How much should always be at home. */
 @Serializable
@@ -181,6 +190,7 @@ data class ExpiringLot(
     val shape: PackageShape,
     val expiresOn: Day,
     val count: Int,
+    val look: PackageLook? = null,
 )
 
 @Serializable

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What a package looks like, decided by its shape and product alone.
+/// What a package looks like. Its shape and product decide, unless the user chose a look.
 nonisolated struct PackageArt: Hashable {
     /// The name of a shape in `packages.json`.
     let drawing: String
@@ -14,11 +14,16 @@ nonisolated struct PackageArt: Hashable {
     }
 
     /// The server chooses in the same way for the web, in `presentation.py`.
-    init(shape: PackageShape, productId: UUID) {
+    init(shape: PackageShape, look: PackageLook?, productId: UUID) {
+        // A newer server may know more colours.
+        if let look, look.fits(shape) {
+            self.init(look.drawing, look.palette)
+            return
+        }
         let hash = Self.stableHash(productId)
-        // Spaghetti or fish fingers: the contract does not say which kind of box it is.
-        let box = hash >> 35 & 1 == 0 ? "tall-box" : "flat-box"
-        let drawing = shape == .box ? box : shape.rawValue
+        // Spaghetti or fish fingers: without a look, the contract does not say which kind of box it is.
+        let drawings = shape.drawings
+        let drawing = drawings[Int((hash >> 35) % UInt64(drawings.count))]
         let palettes = PackageFile.shared.shapes[drawing]!.palettes
         self.init(drawing, palettes[Int(hash % UInt64(palettes.count))])
     }
@@ -41,6 +46,22 @@ nonisolated struct PackageArt: Hashable {
             bytes.reduce(0xcbf2_9ce4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 }
         }
     }
+}
+
+nonisolated extension PackageShape {
+    /// Their names in `packages.json`. Only boxes have several.
+    var drawings: [String] { self == .box ? ["tall-box", "flat-box"] : [rawValue] }
+
+    /// All that the user can choose from.
+    var looks: [PackageLook] {
+        drawings.flatMap { drawing in
+            PackageFile.shared.shapes[drawing]!.palettes.map { PackageLook(drawing: drawing, palette: $0) }
+        }
+    }
+}
+
+nonisolated extension PackageLook {
+    func fits(_ shape: PackageShape?) -> Bool { (shape ?? .other).looks.contains(self) }
 }
 
 /// `brand/packages.json`, which `just drawings` makes from the SVGs. See `brand/README.md`.

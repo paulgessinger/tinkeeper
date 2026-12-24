@@ -55,7 +55,7 @@ struct LotChooser: View {
     }
 
     private func row(_ choice: LotChoice) -> some View {
-        let art = PackageArt(shape: choice.product.info.shape ?? .other, productId: choice.product.id)
+        let art = PackageArt(shape: choice.product.info.shape ?? .other, look: choice.product.info.look, productId: choice.product.id)
         return HStack(spacing: 12) {
             PackageDrawing(art: art, scale: art.scale(filling: CGSize(width: 44, height: 42)))
                 .frame(width: 44)

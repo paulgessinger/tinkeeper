@@ -3,7 +3,7 @@
 {% import "fields.html" as fields %}
 {% block title %}Edit {{ name }} – Tinkeeper{% endblock %}
 {% block content %}
-{{ symbols(choices|map(attribute=1)|list) }}
+{{ symbols(choices|drawings_in) }}
 {% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}
 <h1>Edit product</h1>
 <p class="kind"><span class="name">{{ name }}</span><br>

@@ -17,6 +17,7 @@
         "Oat milks"
       ],
       "shape": "carton",
+      "look": null,
       "picture": "/api/v1/pictures/4000000002741"
     },
     "user_name": "Demo",

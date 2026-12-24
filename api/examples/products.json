@@ -25,6 +25,7 @@
           {
             "product_id": "9c496fd0-5235-572b-b79a-055f75de2391",
             "shape": "carton",
+            "look": null,
             "count": 6
           }
         ],
@@ -46,6 +47,7 @@
             },
             "categories": null,
             "shape": "carton",
+            "look": null,
             "picture": null
           },
           "display_name": "Apple juice",
@@ -126,11 +128,13 @@
           {
             "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
             "shape": "tin",
+            "look": null,
             "count": 4
           },
           {
             "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
             "shape": "tin",
+            "look": null,
             "count": 3
           }
         ],
@@ -152,6 +156,7 @@
             },
             "categories": null,
             "shape": "tin",
+            "look": null,
             "picture": null
           },
           "display_name": "Peeled tomatoes",
@@ -170,6 +175,7 @@
             },
             "categories": null,
             "shape": "tin",
+            "look": null,
             "picture": null
           },
           "barcodes": [
@@ -213,6 +219,7 @@
             },
             "categories": null,
             "shape": "tin",
+            "look": null,
             "picture": null
           },
           "display_name": "Chopped tomatoes",
@@ -277,6 +284,7 @@
           {
             "product_id": "808ca0d3-b9d4-5c0a-a3c4-11e1f7dd1094",
             "shape": "bag",
+            "look": null,
             "count": 4
           }
         ],
@@ -295,6 +303,7 @@
             "size": null,
             "categories": null,
             "shape": "bag",
+            "look": null,
             "picture": null
           },
           "display_name": "Bag of cherries",
@@ -359,6 +368,7 @@
           {
             "product_id": "f69f9ef6-0556-50b3-b3e1-5c8ce07d27f5",
             "shape": "tin",
+            "look": null,
             "count": 5
           }
         ],
@@ -380,6 +390,7 @@
             },
             "categories": null,
             "shape": "tin",
+            "look": null,
             "picture": null
           },
           "display_name": "Chickpeas",
@@ -435,6 +446,7 @@
           {
             "product_id": "b7d2141d-ead2-5b19-b6c8-7fff4ff69f5f",
             "shape": "tin",
+            "look": null,
             "count": 2
           }
         ],
@@ -456,6 +468,7 @@
             },
             "categories": null,
             "shape": "tin",
+            "look": null,
             "picture": null
           },
           "display_name": "Coconut milk",
@@ -511,6 +524,7 @@
           {
             "product_id": "dd84e0a4-123b-5413-bb12-759689a34315",
             "shape": "tray",
+            "look": null,
             "count": 1
           }
         ],
@@ -532,6 +546,7 @@
             },
             "categories": null,
             "shape": "tray",
+            "look": null,
             "picture": null
           },
           "display_name": "Duck eggs",
@@ -587,6 +602,7 @@
           {
             "product_id": "8675f204-734c-5560-9238-56a4f7e13a63",
             "shape": "tray",
+            "look": null,
             "count": 1
           }
         ],
@@ -608,6 +624,7 @@
             },
             "categories": null,
             "shape": "tray",
+            "look": null,
             "picture": null
           },
           "display_name": "Free-range eggs",
@@ -663,6 +680,7 @@
           {
             "product_id": "d8ba9d5a-4ef8-505f-a19e-916aa7ba5a7a",
             "shape": "box",
+            "look": null,
             "count": 2
           }
         ],
@@ -684,6 +702,7 @@
             },
             "categories": null,
             "shape": "box",
+            "look": null,
             "picture": null
           },
           "display_name": "Fish fingers",
@@ -742,12 +761,20 @@
           {
             "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
             "shape": "bottle",
+            "look": {
+              "drawing": "bottle",
+              "palette": "bottle-green"
+            },
             "count": 1
           }
         ],
         "missing": {
           "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
           "shape": "bottle",
+          "look": {
+            "drawing": "bottle",
+            "palette": "bottle-green"
+          },
           "count": 1
         }
       },
@@ -767,6 +794,10 @@
             },
             "categories": null,
             "shape": "bottle",
+            "look": {
+              "drawing": "bottle",
+              "palette": "bottle-green"
+            },
             "picture": null
           },
           "display_name": "Classico",
@@ -774,7 +805,8 @@
             "name",
             "brand",
             "size",
-            "shape"
+            "shape",
+            "look"
           ],
           "looked_up": null,
           "barcodes": [
@@ -832,6 +864,7 @@
             },
             "categories": null,
             "shape": "bag",
+            "look": null,
             "picture": null
           },
           "display_name": "Basmati",
@@ -881,12 +914,14 @@
           {
             "product_id": "7f57181d-df45-5aa7-a8dc-dc7839d2fb85",
             "shape": "box",
+            "look": null,
             "count": 2
           }
         ],
         "missing": {
           "product_id": "7f57181d-df45-5aa7-a8dc-dc7839d2fb85",
           "shape": "box",
+          "look": null,
           "count": 2
         }
       },
@@ -906,6 +941,7 @@
             },
             "categories": null,
             "shape": "box",
+            "look": null,
             "picture": null
           },
           "display_name": "No. 5",
@@ -961,6 +997,7 @@
           {
             "product_id": "649a3ab6-4869-50f5-89fe-0a5c7971e1c3",
             "shape": "bag",
+            "look": null,
             "count": 1
           }
         ],
@@ -982,6 +1019,7 @@
             },
             "categories": null,
             "shape": "bag",
+            "look": null,
             "picture": null
           },
           "display_name": "Wraps",

@@ -1,7 +1,9 @@
 """The pages everyone can see: stock, parent products and history."""
 
+import json
 import re
 import runpy
+import shutil
 from collections.abc import Generator
 from datetime import date, timedelta
 from pathlib import Path
@@ -25,6 +27,7 @@ from tinkeeper.models import (
     MinimumUnit,
     MoveRequest,
     Package,
+    PackageLook,
     PackageShape,
     ParentCreate,
     ParentSummary,
@@ -39,6 +42,7 @@ from tinkeeper.models import (
 )
 from tinkeeper.presentation import full_date
 from tinkeeper.products import delete_product
+from tinkeeper.routes import pages
 from tinkeeper.routes.web import ICON_TYPES, ICONS
 from tinkeeper.schema import lots
 from tinkeeper.stock import create_parent, delete_parent, record_event, update_parent
@@ -632,3 +636,46 @@ def test_products_look_the_same_as_in_the_app(
     ):
         drawing = presentation.draw(Package(product_id=UUID(product_id), shape=shape, count=1))
         assert (drawing.symbol, drawing.colour) == expected
+
+
+def test_chosen_look_is_drawn() -> None:
+    # Its id alone would make it a tall box.
+    package = Package(
+        product_id=UUID("c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3"),
+        shape=PackageShape.BOX,
+        look=PackageLook(drawing="flat-box", palette="ice"),
+        count=1,
+    )
+    drawing = presentation.draw(package)
+    assert (drawing.symbol, drawing.colour) == ("flat-box", "ice")
+    missing = summary(0, 1, PackageShape.BOX).model_copy(update={"missing": package})
+    assert [(d.symbol, d.colour) for d in presentation.shelf(missing)] == [("flat-box", None)]
+
+
+def test_shapes_are_called_as_in_the_app() -> None:
+    texts = json.loads(
+        (REPOSITORY / "ios/Tinkeeper/Sources/Texts/Localizable.xcstrings").read_text("utf-8")
+    )["strings"]
+    for shape in PackageShape:
+        english = texts[f"shape_{shape}"]["localizations"]["en"]["stringUnit"]["value"]
+        assert presentation.shape_name(shape) == english
+
+
+def test_changed_files_get_another_address(
+    browser: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Browsers keep them without asking, which showed new pages in the old style."""
+
+    def addresses() -> list[str]:
+        return re.findall(r'(?:href|src)="(/static/[^"]+)"', browser.get("/account").text)
+
+    before = addresses()
+    names = [address.partition("?v=")[0] for address in before]
+    assert names == ["/static/style.css", "/static/packages.css", "/static/tinkeeper.js"]
+    assert all(browser.get(address).status_code == 200 for address in before)
+    assert addresses() == before
+
+    shutil.copytree(pages.STATIC, tmp_path / "static")
+    monkeypatch.setattr(pages, "STATIC", tmp_path / "static")
+    (tmp_path / "static/packages.css").write_text("new")
+    assert [old == new for old, new in zip(before, addresses(), strict=True)] == [True, False, True]

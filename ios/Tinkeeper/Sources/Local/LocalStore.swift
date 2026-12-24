@@ -5,6 +5,8 @@ import Foundation
 nonisolated struct LocalStore {
     let copy: OfflineCopy
     let scans: ScanStore
+    /// For ``PackagePhotos``.
+    let photos: URL
     private let directory: URL
 
     /// Not backed up by iCloud: it is only a copy, and the scans are only of use on this device.
@@ -15,6 +17,7 @@ nonisolated struct LocalStore {
         self.directory = directory
         copy = OfflineCopy(file: directory.appending(path: "copy.json"))
         scans = ScanStore(file: directory.appending(path: "scans.json"))
+        photos = directory.appending(path: "photos", directoryHint: .isDirectory)
     }
 
     /// Removes what others have left behind, as it is not theirs any more. `user` is anything that tells users apart.

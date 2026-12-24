@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="26" height="30" viewBox="0 0 26 30">
+  <!-- Clear flat vacuum-sealed pouch with tear notch -->
+  <path d="M1.8 0H24.2Q26 0 26 1.8V3.4L24.6 4.1L26 4.8V28.2Q26 30 24.2 30H1.8Q0 30 0 28.2V1.8Q0 0 1.8 0z" fill="#e3edf2"/>
+  <!-- Heat-sealed border crimp marks along top and bottom flanges -->
+  <path d="M2.6 .6h.45v1.3h-.45zM4.6 .6h.45v1.3h-.45zM6.6 .6h.45v1.3h-.45zM8.6 .6h.45v1.3h-.45zM10.6 .6h.45v1.3h-.45zM12.6 .6h.45v1.3h-.45zM14.6 .6h.45v1.3h-.45zM16.6 .6h.45v1.3h-.45zM18.6 .6h.45v1.3h-.45zM20.6 .6h.45v1.3h-.45zM22.6 .6h.45v1.3h-.45z" fill="#000" opacity=".1"/>
+  <path d="M2.6 28.1h.45v1.3h-.45zM4.6 28.1h.45v1.3h-.45zM6.6 28.1h.45v1.3h-.45zM8.6 28.1h.45v1.3h-.45zM10.6 28.1h.45v1.3h-.45zM12.6 28.1h.45v1.3h-.45zM14.6 28.1h.45v1.3h-.45zM16.6 28.1h.45v1.3h-.45zM18.6 28.1h.45v1.3h-.45zM20.6 28.1h.45v1.3h-.45zM22.6 28.1h.45v1.3h-.45z" fill="#000" opacity=".1"/>
+  <!-- Inner sealed chamber rim -->
+  <rect x="2.4" y="2.5" width="21.2" height="25" rx="1.4" fill="#fff" opacity=".26"/>
+  <rect x="2.4" y="2.5" width="21.2" height="25" rx="1.4" fill="none" stroke="#2c5678" stroke-width=".45" opacity=".32"/>
+  <!-- Vacuum-hugged food fillet / slab inside -->
+  <path d="M8.6 9.2C14.2 8.2 19.6 8.8 21.5 12C22.9 14.3 22.4 21 20.8 24.2C19.2 26.8 13.2 27.2 8.2 26.2C4.8 25.5 4 22.4 4.2 17.8C4.4 13 5.4 9.8 8.6 9.2z" fill="#000" opacity=".12"/>
+  <path d="M8 8.6C13.6 7.6 19 8.2 20.9 11.4C22.3 13.7 21.8 20.4 20.2 23.6C18.6 26.2 12.6 26.6 7.6 25.6C4.2 24.9 3.4 21.8 3.6 17.2C3.8 12.4 4.8 9.2 8 8.6z" fill="#e07e5e"/>
+  <!-- Organic grain / marbling curves across fillet -->
+  <path d="M6.4 13.5C9.8 12.1 14.8 12.3 18.8 14.1M5.6 17.3C9.4 15.8 15.2 16.1 19.2 18M6.2 21.1C9.8 19.8 14.8 20.1 18.2 21.7" fill="none" stroke="#fff" stroke-width=".85" stroke-linecap="round" opacity=".34"/>
+  <!-- Tight vacuum contour highlight and right shadow on fillet -->
+  <path d="M5.2 19.4C4.7 15.6 5.4 11.4 8.4 10" fill="none" stroke="#fff" stroke-width=".85" stroke-linecap="round" opacity=".42"/>
+  <path d="M18.6 10.4C21.2 12.5 21.6 18 20.2 23.6C18.8 25.9 14.4 26.5 10.4 26C14.8 25.4 17.6 24.2 18.7 21.4C19.8 18.2 19.6 13.4 18.6 10.4z" fill="#000" opacity=".14"/>
+  <!-- Small corner shop label sticker -->
+  <rect x="3.8" y="4.3" width="13.8" height="6.2" rx="1" fill="#000" opacity=".1"/>
+  <rect x="3.8" y="3.8" width="13.8" height="6.2" rx="1" fill="#fff" opacity=".95"/>
+  <path d="M4.8 3.8H16.6A1 1 0 0 1 17.6 4.8V5.4H3.8V4.8A1 1 0 0 1 4.8 3.8z" fill="#2c5678"/>
+  <rect x="5.2" y="6.4" width="7.8" height="1.15" rx=".57" fill="#2c5678"/>
+  <rect x="5.2" y="8.2" width="5.2" height=".8" rx=".4" fill="#2c5678" opacity=".55"/>
+  <!-- Glossy vacuum film sheen -->
+  <path d="M16.8 2.5H20.2L10.8 27.5H7.4zM21.4 2.5H22.6L13.2 27.5H12z" fill="#fff" opacity=".22"/>
+  <rect x=".9" y="2.4" width=".85" height="25.2" rx=".42" fill="#fff" opacity=".42"/>
+  <path d="M24 2.4H26V3.4L24.6 4.1L26 4.8V28.2A1.8 1.8 0 0 1 24.2 30H23.2Q24 29.4 24 28.2z" fill="#000" opacity=".08"/>
+  <path d="M1.8 .3H24.2Q25.7 .3 25.7 1.8V3.2L24.2 4.1L25.7 5V28.2Q25.7 29.7 24.2 29.7H1.8Q.3 29.7 .3 28.2V1.8Q.3 .3 1.8 .3z" fill="none" stroke="#2c5678" stroke-width=".55" opacity=".38"/>
+</svg>

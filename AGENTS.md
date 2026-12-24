@@ -4,7 +4,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Not there yet: photo recognition. Reading expiry dates, and the labels of weighed food, with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. The iPhone app also shows saved data and keeps scans without a connection. `docs/design.md`, "Next steps", lists what is planned and what was put off.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Reading expiry dates, the labels of weighed food, and photos of unknown products with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. The iPhone app also shows saved data and keeps scans without a connection. `docs/design.md`, "Next steps", lists what is planned and what was put off.
 
 The server can be put on the public internet, but has not been yet. `docs/plans/households.md` has the steps and says which are done.
 
@@ -26,7 +26,7 @@ The server can be put on the public internet, but has not been yet. `docs/plans/
 
 `TINKEEPER_SIMULATOR` picks the simulator (default iPhone 18 Pro). For one server test: `cd server && uv run pytest tests/test_barcodes.py -k normalise`.
 
-Debug builds skip signing in with launch arguments: `-examples YES` runs without a server, `-server <url> -token <token>` uses a token from `just dev-token` (needs `just demo` first).
+Debug builds skip signing in with launch arguments: `-examples YES` runs without a server, `-server <url> -token <token>` uses a token from `just dev-token` (needs `just demo` first). In the simulator, `-photo <file>` stands in for the camera when a new product is scanned.
 
 ## Design document
 
@@ -62,7 +62,8 @@ Server:
 
 - SQLAlchemy Core, no ORM. The only exception is the copy of Open Food Facts, which `offcopy.py` reads with plain `sqlite3`, because its tables belong to the importer. Tables are in `schema.py`. Only SQLite is used and tested, but PostgreSQL may come later: avoid SQLite-only SQL.
 - A route that works without a session needs `LIMITED` from `public.py`, and every web form `FROM_THIS_SITE` from `routes/pages.py`. Tests check the first.
-- A web form is read into a draft of plain text (`routes/forms.py`), so that it can be shown again with what was typed; `routes/changes.py` is the pattern. Its fields are macros in `templates/fields.html`. What does not exist is always a 404, never a message in the form.
+- A web form is read into a draft of plain text (`routes/forms.py`), so that it can be shown again with what was typed; `routes/changes.py` is the pattern. Its fields are macros in `templates/fields.html`. FastAPI reads an empty field as missing. What does not exist is always a 404, never a message in the form.
+- Templates link style sheets and scripts with `static_file(name)`, so that browsers load them again after a change.
 - Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one. Several functions that each have one are joined by `with all_or_nothing(db):`.
 - Do not rely on SQLite's single writer. Put the condition in the statement (`UPDATE lots SET count = count - 2 WHERE id = ? AND count >= 2`, then check the row count), and let unique constraints detect repeated ids.
 - Route functions stay thin; the logic is in `stock.py`, `products.py`, `auth.py`, `passkeys.py`, `invites.py` and `admin.py`. Expected failures raise `TinkeeperError`.
@@ -76,10 +77,10 @@ iOS:
 - `ios/Tinkeeper.xcodeproj` and `Info.plist` are generated and not committed. Change `project.yml`.
 - Strict concurrency with `MainActor` as the default. Models and services are marked `nonisolated`.
 - Views get the `TinkeeperAPI` protocol, never a concrete client. Tests use Swift Testing.
-- What is kept on the phone is in `Sources/Local`: `OfflineCopy` is only a copy and can be lost, `ScanStore` holds scans the server does not have. A page loads with `PageLoader` and a `SavedPage`, which fall back to the copy.
+- What is kept on the phone is in `Sources/Local`: `OfflineCopy` is only a copy and can be lost, `ScanStore` holds scans the server does not have, `PackagePhotos` pictures of products that are not sorted out, which never leave the phone. A page loads with `PageLoader` and a `SavedPage`, which fall back to the copy.
 - Colours and the wide font come from `Design/Theme.swift`.
 - **Texts are never written in the code.** Add an entry to `Sources/Texts/Localizable.xcstrings`, in English and German, with a key such as `stock_put_in`, and use the symbol Xcode generates for it: `Text(.stockPutIn)`, or `String(localized: .eventAdded(count: 2, product: name))`. Placeholders are numbered and named, `%1$(count)lld` or `%2$(product)@`. Set `extractionState` to `manual`, or there is no symbol. Write whole sentences, use the German terms in `docs/design.md`, "Texts and languages", and run `just check-texts`.
-- Label reading (`Scanner/ShopLabel.swift`, `LabelName.swift`) was measured on real photos. After changing its rules, measure again: `tools/label-reading/README.md`.
+- Reading labels (`Scanner/ShopLabel.swift`, `LabelName.swift`) and the fronts of packages (`PackageFront.swift`, `PackageText.swift`) was measured on real photos. After changing its rules, measure again: `tools/label-reading/README.md`.
 - A page that loads shows grey shapes in the places of its content, not a spinner: `skeleton(isLoading:)` in `Design/Skeleton.swift`, on Android `design/Skeleton.kt`. Spinners are for something being sent.
 - A new `ErrorCode` of the server needs a text in `APIError.text(for:message:)`.
 - Where the design leaves something open, follow the owner's other apps: `~/dev/parton` (networking, keychain, project setup) and `~/dev/obelisk` (iOS 27 look, tabs, small helpers).

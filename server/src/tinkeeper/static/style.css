@@ -150,9 +150,9 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 legend { padding: 0; font-weight: 600; }
 summary { color: var(--tint); font-weight: 600; cursor: pointer; }
 details[open] summary { margin-bottom: 0.75rem; }
-details label { display: block; margin-bottom: 0.5rem; }
+details label:not(.shapes label) { display: block; margin-bottom: 0.5rem; }
 
-.shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.5rem; max-width: none; }
+.shapes { display: grid; grid-auto-flow: dense; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.5rem; max-width: none; }
 /* Safari puts it in the grid, others above it. */
 .shapes legend { grid-column: 1 / -1; margin-bottom: 0.5rem; }
 .shapes label {
@@ -163,6 +163,7 @@ details label { display: block; margin-bottom: 0.5rem; }
   justify-content: flex-end;
   gap: 0.25rem;
   min-height: 6rem;
+  margin: 0;
   padding: 0.5rem 0.25rem;
   border: 2px solid transparent;
   border-radius: 0.75rem;
@@ -175,6 +176,14 @@ details label { display: block; margin-bottom: 0.5rem; }
 .shapes input { position: absolute; opacity: 0; }
 .shapes label:has(:checked) { border-color: var(--tint); }
 .shapes label:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: 2px; }
+.package-choice > summary > .package { display: inline-block; height: 2.25rem; margin-right: 0.25rem; vertical-align: middle; }
+/* A line of its own below that of the shape. The shapes after it fill the gap. */
+.looks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr)); gap: 0.5rem; padding: 0.5rem; border-radius: 0.75rem; outline: 1px solid var(--hairline); outline-offset: -1px; }
+.looks label { min-height: 4.25rem; }
+.looks:not(:has(:checked)) > .auto { border-color: var(--tint); }
+@supports selector(:has(:checked)) {
+  .shapes > label:not(:has(:checked)) + .looks { display: none; }
+}
 
 .with-action button { min-height: 1.5rem; }
 .with-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; }
@@ -327,8 +336,8 @@ html:has(.selection) { scroll-padding-bottom: 5rem; }
 .unit { align-self: center; }
 
 /* Shapes have use for the width, and a new parent product needs a name only if it is chosen. */
-.stacked:has(> .shapes) { max-width: none; }
-.stacked:has(> .shapes) > :not(.shapes) { max-width: 24rem; }
+.stacked:has(> .package-choice) { max-width: none; }
+.stacked:has(> .package-choice) > :not(.package-choice) { max-width: 24rem; }
 .new-parent { display: grid; gap: 0.75rem; }
 @supports selector(:has(option:checked)) {
   form:not(:has(option[value="new"]:checked)) .new-parent { display: none; }

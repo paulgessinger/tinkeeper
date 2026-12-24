@@ -4,7 +4,7 @@
 {% import "new_product_fields.html" as new %}
 {% block title %}Sort out – Tinkeeper{% endblock %}
 {% block content %}
-{{ symbols(choices|map(attribute=1)|list) }}
+{{ symbols(choices|drawings_in) }}
 <h1>Sort out</h1>
 <p class="kind">{% if item.info and item.info.name %}<span class="name">{{ item.info.name }}</span><br>{% endif %}
 <span class="secondary">Barcode {{ item.code }}, scanned {{ "once" if item.scans == 1 else item.scans ~ " times" }} by {{ item.user_name }}</span></p>

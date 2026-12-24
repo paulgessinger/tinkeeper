@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="16" viewBox="0 0 24 16">
+  <!-- Plump bakery roll body -->
+  <path d="M4.2 16C1.8 16 .8 14.1 .8 11.2C.8 5.4 5.2 1.2 12 1.2C18.8 1.2 23.2 5.4 23.2 11.2C23.2 14.1 22.2 16 19.8 16Z" fill="#d69642"/>
+  <!-- Soft base crust & right shade -->
+  <path d="M1.2 13.1H22.8C22.4 15 21.4 16 19.8 16H4.2C2.6 16 1.6 15 1.2 13.1Z" fill="#8f551c" opacity=".26"/>
+  <path d="M17.8 2.9C21.2 4.6 23.2 7.6 23.2 11.2C23.2 14.1 22.2 16 19.8 16H14.5C19 14.6 20.6 8.2 17.8 2.9Z" fill="#000" opacity=".13"/>
+  <!-- Left dome highlight -->
+  <path d="M2.9 10.6C3.1 7.1 5 4.3 8.2 3.1" fill="none" stroke="#fff" stroke-width="1.35" stroke-linecap="round" opacity=".38"/>
+  <!-- Subtle flour dusting on upper-left shoulder -->
+  <path d="M6.4 3.6C8.4 2.2 11.2 1.8 14 2.3C11.8 2.9 9 3.6 6.4 3.6Z" fill="#f8ebd0" opacity=".3"/>
+  <!-- Classic diagonal Brötchen score slash (Schnittbrötchen) -->
+  <path d="M6 9.8C8.2 6.6 12.6 4.4 17.4 4.2C15.4 7.2 11 9.6 6 9.8Z" fill="#f8ebd0"/>
+  <path d="M6.4 9.3C8.5 6.5 12.5 4.7 16.8 4.4" fill="none" stroke="#fff" stroke-width=".75" stroke-linecap="round" opacity=".42"/>
+  <path d="M6.3 9.9C11.1 9.7 15.3 7.5 17.3 4.6" fill="none" stroke="#8f551c" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M8.6 8.5C11.2 7.8 13.8 6.5 15.6 5.2" fill="none" stroke="#000" stroke-width=".5" stroke-linecap="round" opacity=".14"/>
+  <!-- Organic crust / seed flecks -->
+  <g fill="#f8ebd0" opacity=".72">
+    <circle cx="5.2" cy="7" r=".4"/>
+    <circle cx="8.6" cy="4.4" r=".42"/>
+    <circle cx="14.4" cy="9.8" r=".42"/>
+    <circle cx="18.2" cy="8.2" r=".4"/>
+    <circle cx="11.2" cy="11.4" r=".38"/>
+    <circle cx="19.6" cy="11" r=".35"/>
+  </g>
+  <g fill="#8f551c" opacity=".48">
+    <circle cx="6.2" cy="11.8" r=".38"/>
+    <circle cx="12.8" cy="11.6" r=".36"/>
+    <circle cx="16.8" cy="10.8" r=".38"/>
+    <circle cx="9.2" cy="11.2" r=".35"/>
+    <circle cx="19.2" cy="6.6" r=".35"/>
+  </g>
+</svg>

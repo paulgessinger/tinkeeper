@@ -24,9 +24,11 @@ from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
     Barcode,
     InboxCreate,
+    PackageLook,
     ParentSummary,
     Product,
     ProductInfo,
+    ProductUpdate,
     SizeUnit,
     User,
 )
@@ -309,6 +311,36 @@ def test_barcode_that_is_taken(browser: TestClient, db: Connection) -> None:
     refused(answer, 409, "Another product has this barcode")
     assert f'href="/products/{MUTTI}/add?count=6"' in answer.text
     assert "Rice" not in parents(db)
+
+
+def test_new_product_with_a_color(browser: TestClient, db: Connection) -> None:
+    form = fields(browser.get(f"/products/new?code={NUTELLA}").text)
+    assert (form["shape"], form["look"]) == ("jar", "auto")
+    form |= {"into": "new", "look": "jar/berry"}
+    for _ in range(2):
+        assert browser.post("/products/new", data=form).status_code == 303
+    (product,) = parents(db)["Nutella"][1]
+    assert product.info.look == PackageLook(drawing="jar", palette="berry")
+    assert 'class="package berry"' in browser.get("/").text
+
+    # The colour of a shape that was chosen before
+    form = fields(browser.get("/products/new?name=Rice").text)
+    assert "look" not in form
+    form |= {"shape": "bag", "look": "jar/berry"}
+    for _ in range(2):
+        assert browser.post("/products/new", data=form).status_code == 303
+    (product,) = parents(db)["Rice"][1]
+    assert product.info.look is None
+
+
+def test_inbox_draws_what_is_known_by_now(
+    browser: TestClient, db: Connection, waiting: UUID
+) -> None:
+    look = PackageLook(drawing="tin", palette="navy")
+    products.update_product(db, HOUSEHOLD_ID, MUTTI, ProductUpdate(edits=ProductInfo(look=look)))
+    assert 'class="package navy"' not in browser.get("/inbox").text
+    products.add_barcode(db, HOUSEHOLD_ID, MUTTI, Barcode(code=NUTELLA))
+    assert 'class="package navy"' in browser.get("/inbox").text
 
 
 def test_new_product_sent_twice(browser: TestClient, db: Connection) -> None:

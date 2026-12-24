@@ -469,7 +469,7 @@ private fun ProductSection(
     changes: StockChanges,
     onEdit: (Editor) -> Unit,
 ) {
-    val art = PackageArt.of(product.info.shape ?: PackageShape.OTHER, product.id)
+    val art = PackageArt.of(product.info.shape ?: PackageShape.OTHER, product.info.look, product.id)
     val color = if (product.count == 0) Theme.colors.secondary else Theme.colors.ink
     Column(Modifier.padding(top = 12.dp)) {
         Row(

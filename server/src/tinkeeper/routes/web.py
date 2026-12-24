@@ -16,7 +16,7 @@ from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.invites import Creator
-from tinkeeper.models import LocationCreate, Package, PackageShape, Product
+from tinkeeper.models import LocationCreate, Package, PackageLook, PackageShape, Product
 from tinkeeper.routes.pages import DONE, FROM_THIS_SITE, clean_name, go, link_page, page
 from tinkeeper.schema import events
 
@@ -72,7 +72,8 @@ def home(
         "low_count": sum(parent.is_low for parent in everything.parents),
         "filters": [p for p in everything.locations if p.id in stocked or p.id == location],
         "use_soon": [
-            (lot, presentation.draw(_one(lot.product_id, lot.shape))) for lot in everything.use_soon
+            (lot, presentation.draw(_one(lot.product_id, lot.shape, lot.look)))
+            for lot in everything.use_soon
         ],
         "today": today(),
     }
@@ -147,8 +148,8 @@ def show_history(
     return page(request, "history.html", context, problem.status if problem else 200, session)
 
 
-def _one(product_id: UUID, shape: PackageShape) -> Package:
-    return Package(product_id=product_id, shape=shape, count=1)
+def _one(product_id: UUID, shape: PackageShape, look: PackageLook | None) -> Package:
+    return Package(product_id=product_id, shape=shape, look=look, count=1)
 
 
 def _product_view(product: Product) -> dict[str, object]:

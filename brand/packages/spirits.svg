@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="20" height="36" viewBox="0 0 20 36">
+  <!-- Broad-shouldered liquor bottle glass -->
+  <path d="M7.2 3.8H12.8V8.4Q12.8 9.6 14.5 9.8H16.6Q19.5 9.8 19.5 12.8V33.4Q19.5 36 16.9 36H3.1Q.5 36 .5 33.4V12.8Q.5 9.8 3.4 9.8H5.5Q7.2 9.6 7.2 8.4Z" fill="#a8611e"/>
+  <!-- Glass neck ring & seal -->
+  <rect x="6.5" y="3.8" width="7" height="1.2" rx=".5" fill="#a8611e"/>
+  <rect x="7.1" y="4" width="5.8" height=".35" rx=".17" fill="#fff" opacity=".3"/>
+  <rect x="6.5" y="4.7" width="7" height=".45" fill="#000" opacity=".18"/>
+  <rect x="7.2" y="6" width="5.6" height="1.4" fill="#f7ecd4" opacity=".85"/>
+  <!-- Heavy thick glass base -->
+  <path d="M.5 32.4H19.5V33.4Q19.5 36 16.9 36H3.1Q.5 36 .5 33.4Z" fill="#fff" opacity=".26"/>
+  <rect x="2.2" y="32.2" width="15.6" height=".55" rx=".27" fill="#000" opacity=".15"/>
+  <path d="M.8 34.7H19.2Q18.6 36 16.9 36H3.1Q1.4 36 .8 34.7Z" fill="#000" opacity=".12"/>
+  <!-- Rectangular distillery label -->
+  <rect x="2.6" y="14.4" width="14.8" height="15" rx="1.1" fill="#f7ecd4"/>
+  <rect x="3.3" y="15.1" width="13.4" height="13.6" rx=".7" fill="none" stroke="#4a2a14" stroke-width=".45" opacity=".75"/>
+  <circle cx="10" cy="18.6" r="2" fill="#4a2a14"/>
+  <circle cx="9.35" cy="17.95" r=".55" fill="#fff" opacity=".45"/>
+  <rect x="5" y="22.1" width="10" height="1.8" rx=".9" fill="#a8611e"/>
+  <rect x="6.4" y="24.9" width="7.2" height="1.1" rx=".55" fill="#4a2a14" opacity=".75"/>
+  <rect x="7.7" y="26.9" width="4.6" height=".7" rx=".35" fill="#a8611e" opacity=".55"/>
+  <!-- Light & shadow -->
+  <path d="M2.2 11.4Q3.5 10.6 5.2 10.6" fill="none" stroke="#fff" stroke-width=".85" stroke-linecap="round" opacity=".32"/>
+  <rect x="1.5" y="12.9" width="1.2" height="18.8" rx=".6" fill="#fff" opacity=".3"/>
+  <rect x="7.9" y="5.1" width=".8" height="3.5" rx=".4" fill="#fff" opacity=".36"/>
+  <path d="M11.6 4.8H12.8V8.4Q12.8 9.6 14.5 9.8H16.6Q19.5 9.8 19.5 12.8V33.4Q19.5 36 16.9 36H15.2Q17.2 35.3 17.2 33.4V13.4Q17.2 11 14.8 10.9H13.4Q11.6 10.4 11.6 8.4Z" fill="#000" opacity=".15"/>
+  <!-- Stout wooden/wax bar-top stopper -->
+  <rect x="5.7" width="8.6" height="3.8" rx="1.15" fill="#4a2a14"/>
+  <rect x="6.6" y=".45" width="6.8" height=".55" rx=".27" fill="#fff" opacity=".38"/>
+  <rect x="5.7" y="3.05" width="8.6" height=".75" rx=".35" fill="#000" opacity=".2"/>
+  <path d="M12.5 0H13.15A1.15 1.15 0 0 1 14.3 1.15V2.65A1.15 1.15 0 0 1 13.15 3.8H12.5Z" fill="#000" opacity=".16"/>
+</svg>

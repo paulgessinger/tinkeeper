@@ -22,6 +22,7 @@ from tinkeeper.models import (
     Barcode,
     Minimum,
     MinimumUnit,
+    PackageLook,
     PackageShape,
     ParentCreate,
     Product,
@@ -126,6 +127,8 @@ def product_form(product_id: UUID, browser: TestClient, **values: str) -> dict[s
         "size_unit": chosen[1] if len(chosen) > 1 else "g",
         "shape": shape[0],
     }
+    if look := re.findall(r'name="look" value="([^"]*)" checked', html):
+        form["look"] = look[0]
     for name in ("name", "brand", "size"):
         form[name] = re.findall(rf'id="{name}" name="{name}" value="([^"]*)"', html)[0]
     return form | values
@@ -481,6 +484,62 @@ def test_edit_product(browser: TestClient, db: Connection) -> None:
     assert "The size has to be a number" in wrong.text
     assert 'value="much"' in wrong.text and 'value="Typed"' in wrong.text
     assert product_of(db, NUTELLA) == product
+
+
+def test_color_of_a_product(browser: TestClient, db: Connection) -> None:
+    path = f"/products/{MUTTI}/edit"
+
+    def save(**values: str) -> Product:
+        form = product_form(MUTTI, browser, **values)
+        assert browser.post(path, data=form).status_code == 303
+        return product_of(db, MUTTI)
+
+    assert product_form(MUTTI, browser)["shape"] == "tin"
+    assert product_form(MUTTI, browser)["look"] == "auto"
+    navy = PackageLook(drawing="tin", palette="navy")
+    assert save(look="tin/navy").info.look == navy
+    # It is shown as chosen, stays if something else changes, and is drawn everywhere.
+    assert product_form(MUTTI, browser)["look"] == "tin/navy"
+    summary = browser.get(path).text.partition("<summary>")[2].partition("</summary>")[0]
+    assert 'class="package navy"' in summary
+    assert save(name="Whole").info.look == navy
+    db.rollback()
+    parent = stock.get_parent(db, HOUSEHOLD_ID, TOMATOES).parent
+    assert navy in [package.look for package in parent.packages]
+    for page in (f"/parents/{TOMATOES}", "/put-in?q=whole"):
+        assert 'class="package navy"' in browser.get(page).text, page
+
+    # A form that is shown again keeps what was chosen.
+    form = product_form(MUTTI, browser, look="tin/plum", size="much")
+    assert 'value="tin/plum" checked' in browser.post(path, data=form).text
+
+    # The colour of the old shape is still sent, although it is not shown any more.
+    product = save(shape="jar")
+    assert (product.info.shape, product.info.look) == (PackageShape.JAR, None)
+    assert ProductField.LOOK not in product.edited_fields
+    assert save(shape="tin").info.look is None
+
+    assert save(shape="box", look="flat-box/ice").info.look == PackageLook(
+        drawing="flat-box", palette="ice"
+    )
+    product = save(look="auto")
+    assert product.info.look is None and ProductField.LOOK not in product.edited_fields
+    assert save(look="tin/nothing").info.look is None
+
+
+def test_color_without_a_shape(browser: TestClient, db: Connection) -> None:
+    """There are none to choose from, so the form says nothing about it."""
+    kraft = PackageLook(drawing="other", palette="kraft")
+    products.update_product(
+        db,
+        HOUSEHOLD_ID,
+        MUTTI,
+        ProductUpdate(edits=ProductInfo(look=kraft), clear=[ProductField.SHAPE]),
+    )
+    form = product_form(MUTTI, browser, name="Whole")
+    assert form["shape"] == "" and "look" not in form
+    assert browser.post(f"/products/{MUTTI}/edit", data=form).status_code == 303
+    assert product_of(db, MUTTI).info.look == kraft
 
 
 @pytest.mark.usefixtures("spread")

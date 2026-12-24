@@ -12,7 +12,7 @@ import Testing
 
     private func scan(_ codes: String..., mode: ScanSession.Mode? = nil) async {
         if let mode { session.mode = mode }
-        codes.forEach(session.scanned)
+        for code in codes { session.scanned(code) }
         await session.idle()
     }
 

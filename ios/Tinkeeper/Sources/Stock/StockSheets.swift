@@ -142,7 +142,7 @@ struct AddStockPage: View {
 
     private func row(_ product: Product) -> some View {
         HStack(spacing: 12) {
-            let art = PackageArt(shape: product.info.shape ?? .other, productId: product.id)
+            let art = PackageArt(shape: product.info.shape ?? .other, look: product.info.look, productId: product.id)
             PackageDrawing(art: art, scale: art.scale(filling: CGSize(width: 36, height: 36), limit: 1.4))
                 .frame(width: 36)
             VStack(alignment: .leading) {

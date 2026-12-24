@@ -17,6 +17,7 @@ from tinkeeper.models import (
     ExpiryDate,
     Minimum,
     MinimumUnit,
+    PackageLook,
     PackageShape,
     ParentCreate,
     ParentSummary,
@@ -28,6 +29,8 @@ from tinkeeper.models import (
     SizeUnit,
     Weight,
 )
+from tinkeeper.packages import fits
+from tinkeeper.presentation import AUTOMATIC, look_value
 from tinkeeper.routes.pages import clean_name
 
 UNITS: dict[str, tuple[float, SizeUnit]] = {
@@ -223,6 +226,10 @@ class ProductDraft(Draft):
     size: str = ""
     size_unit: str = "g"
     shape: str = ""
+    look: str | None = None
+    """The names of a drawing and a palette, or ``AUTOMATIC``. ``None`` if the form does not say,
+    which leaves it as it is: there are no colours to choose without a shape. FastAPI also reads an
+    empty field as ``None``."""
 
     @classmethod
     def of(cls, info: ProductInfo | None) -> Self:
@@ -234,6 +241,7 @@ class ProductDraft(Draft):
             size=size,
             size_unit=unit,
             shape=info.shape.value if info.shape else "",
+            look=look_value(info.look) if info.look else AUTOMATIC,
         )
 
     def changes(
@@ -256,12 +264,17 @@ class ProductDraft(Draft):
             ProductField.BRAND: lambda: clean_name(self.brand),
             ProductField.SIZE: self._size,
             ProductField.SHAPE: self._shape,
+            ProductField.LOOK: self.chosen_look,
         }
+        if self.look is None:
+            del values[ProductField.LOOK]
         for field, value in values.items():
             typed = self._typed(field)
             if typed == seen._typed(field):
                 continue
-            if looked_up and typed == source._typed(field):
+            # Without a source, the look follows the id of the product.
+            follows = looked_up is not None or field == ProductField.LOOK
+            if follows and typed == source._typed(field):
                 if field in edited:
                     reset.append(field)
             elif typed[0]:
@@ -272,6 +285,9 @@ class ProductDraft(Draft):
 
     def _typed(self, field: ProductField) -> tuple[str, str]:
         """To compare. 1000 g is the same as 1 kg."""
+        if field == ProductField.LOOK:
+            look = self.chosen_look()
+            return look_value(look) if look else "", ""
         typed = getattr(self, field.value).strip()
         if field != ProductField.SIZE or not typed:
             return typed, ""
@@ -292,6 +308,14 @@ class ProductDraft(Draft):
         except ValidationError:
             raise wrong(message) from None
         return size
+
+    def chosen_look(self) -> PackageLook | None:
+        """None if the shape does not have it: that of another shape stays chosen in the form,
+        where it cannot be seen."""
+        drawing, _, palette = (self.look or "").partition("/")
+        look = PackageLook(drawing=drawing, palette=palette)
+        shapes = [shape for shape in PackageShape if shape.value == self.shape]
+        return look if fits(look, shapes[0] if shapes else None) else None
 
     def _shape(self) -> PackageShape:
         try:

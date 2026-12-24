@@ -69,7 +69,7 @@
 {# A product's own details. `choices` comes from presentation.shape_choices, and the page needs
    their symbols. `says` is what Open Food Facts has in edited fields, by field. #}
 {% macro source(says, field) %}{% if field in says %}<p class="hint">Open Food Facts says “{{ says[field] }}”.</p>{% endif %}{% endmacro %}
-{% macro product(draft, choices, name_hint=none, says={}, with_shapes=true) %}
+{% macro product(draft, choices, name_hint=none, says={}) %}
 <label for="name">Name <span class="optional">optional</span></label>
 <input id="name" name="name" value="{{ draft.name }}" maxlength="200" autocomplete="off"{% if name_hint %} aria-describedby="name-hint"{% endif %}>
 {% if name_hint %}<p class="hint" id="name-hint">{{ name_hint }}</p>{% endif %}
@@ -83,18 +83,31 @@
   {{ units(draft.size_unit, "size_unit", "Unit of the size", amounts) }}
 </div>
 {{ source(says, "size") }}
-{% if with_shapes %}
 {{ shapes_of(draft, choices) }}
 {{ source(says, "shape") }}
-{% endif %}
 {% endmacro %}
 
+{# The colours follow their shape, and the style sheet only shows those of the chosen one. If it has
+   changed, the chosen colour can be one that is not shown. That means "Auto", as in the app. #}
 {% macro shapes_of(draft, choices) %}
-<fieldset class="shapes">
-  <legend>Shape</legend>
-  {% if not draft.shape %}<label><input type="radio" name="shape" value="" checked> <span>Not set</span></label>{% endif %}
-  {% for shape, drawing in choices %}
-  <label><input type="radio" name="shape" value="{{ shape.value }}"{% if shape.value == draft.shape %} checked{% endif %}>{{ package(drawing) }} <span>{{ shape|shape_name }}</span></label>
-  {% endfor %}
-</fieldset>
+{% set chosen = draft.chosen_look() %}
+<details class="package-choice">
+  <summary>
+    {%- for choice in choices if choice.shape.value == draft.shape %}{{ package(choice.drawing) }} {% endfor -%}
+    {{ "Change the shape or color" if draft.shape else "Choose the shape and color" }}</summary>
+  <fieldset class="shapes">
+    <legend>Shape and color</legend>
+    {% if not draft.shape %}<label><input type="radio" name="shape" value="" checked> <span>Not set</span></label>{% endif %}
+    {% for choice in choices %}
+    {% set is_chosen = choice.shape.value == draft.shape %}
+    <label><input type="radio" name="shape" value="{{ choice.shape.value }}"{% if is_chosen %} checked{% endif %}>{{ package(choice.drawing) }} <span>{{ choice.shape|shape_name }}</span></label>
+    <div class="looks" role="group" aria-label="Color of {{ choice.shape|shape_name }}">
+      <label class="auto"><input type="radio" name="look" value="auto"{% if is_chosen and not chosen %} checked{% endif %}>{{ package(choice.automatic) }} <span>Auto</span></label>
+      {% for value, drawing in choice.looks %}
+      <label><input type="radio" name="look" value="{{ value }}"{% if is_chosen and value == draft.look %} checked{% endif %} aria-label="Color {{ loop.index }} of {{ loop.length }}">{{ package(drawing) }}</label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </fieldset>
+</details>
 {% endmacro %}

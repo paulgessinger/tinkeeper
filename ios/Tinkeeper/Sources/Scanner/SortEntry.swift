@@ -22,6 +22,13 @@ final class SortEntry: Identifiable {
 
     /// As looked up, to tell what the user changed.
     var info: ProductInfo?
+    /// Open Food Facts was asked and does not have it.
+    var isMissingUpstream = false
+    /// Name, brand and size as read from the photo the user took for that.
+    var onPhoto: ProductInfo?
+    var isReadingPhoto = false
+    /// Nothing was found on the last one.
+    var isPhotoUnreadable = false
     var details = ProductDetails()
     var parent: ParentChoice?
     var isSuggestion = false
@@ -123,7 +130,14 @@ final class SortEntry: Identifiable {
         if !brand.isEmpty, brand != old.brand { edits.brand = brand }
         if !details.hasSameSize(as: old) { edits.size = details.parsedSize }
         if details.shape != old.shape { edits.shape = details.shape }
+        if details.look != old.look { edits.look = details.look }
         return edits
+    }
+
+    /// With what is typed so far.
+    var contribution: Contribution? {
+        guard isMissingUpstream, attachTo == nil, let code else { return nil }
+        return Contribution(code: code, info: details.info, fallback: parentName.flatMap { $0.isEmpty ? nil : $0 })
     }
 
     /// The lookup has them, and the user does not want them.

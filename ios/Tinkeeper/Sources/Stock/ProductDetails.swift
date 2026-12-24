@@ -33,6 +33,7 @@ nonisolated extension ProductField {
         case .size: .fieldSize
         case .categories: .fieldCategories
         case .shape: .fieldShape
+        case .look: .fieldLook
         case .picture: .fieldPicture
         }
     }
@@ -44,12 +45,17 @@ nonisolated struct ProductDetails: Equatable {
     var brand = ""
     var size = ""
     var unit = SizeUnit.gram
-    var shape: PackageShape?
+    var shape: PackageShape? {
+        didSet { if let look, !look.fits(shape) { self.look = nil } }
+    }
+    /// Nil leaves it to the id of the product.
+    var look: PackageLook?
 
     init(_ info: ProductInfo? = nil) {
         name = info?.name ?? ""
         brand = info?.brand ?? ""
         shape = info?.shape
+        look = info?.look
         guard let known = info?.size else { return }
         unit = SizeUnit(for: known.value, in: known.unit)
         size = AmountField.format(known.value / unit.factor)
@@ -64,12 +70,38 @@ nonisolated struct ProductDetails: Equatable {
         return Size(value: value * unit.factor, unit: unit.base)
     }
 
+    /// Name, brand and size, without what is empty.
+    var info: ProductInfo {
+        let name = name.trimmed, brand = brand.trimmed
+        return ProductInfo(name: name.isEmpty ? nil : name, brand: brand.isEmpty ? nil : brand, size: parsedSize)
+    }
+
     var hasInvalidSize: Bool { !size.trimmed.isEmpty && parsedSize == nil }
 
     /// An untouched size stays as it was, whatever rounding its text had.
     func hasSameSize(as info: ProductInfo) -> Bool {
         let shown = Self(info)
         return size.trimmed == shown.size && (unit == shown.unit || size.trimmed.isEmpty)
+    }
+
+    /// The fields that are empty and that it can fill.
+    private func missing(from info: ProductInfo) -> [ProductField] {
+        var fields: [ProductField] = []
+        if name.trimmed.isEmpty, info.name != nil { fields.append(.name) }
+        if brand.trimmed.isEmpty, info.brand != nil { fields.append(.brand) }
+        if size.trimmed.isEmpty, info.size != nil { fields.append(.size) }
+        return fields
+    }
+
+    /// Fills what is empty, or still as `before` had filled it.
+    mutating func useMissing(from info: ProductInfo, insteadOf before: ProductInfo? = nil) {
+        var fields = missing(from: info)
+        if let before {
+            if info.name != nil, before.name != nil, isSame(.name, as: before) { fields.append(.name) }
+            if info.brand != nil, before.brand != nil, isSame(.brand, as: before) { fields.append(.brand) }
+            if info.size != nil, before.size != nil, isSame(.size, as: before) { fields.append(.size) }
+        }
+        for field in fields { use(field, from: info) }
     }
 
     /// Takes over what the product database says.
@@ -80,6 +112,7 @@ nonisolated struct ProductDetails: Equatable {
         case .brand: brand = shown.brand
         case .size: (size, unit) = (shown.size, shown.unit)
         case .shape: shape = shown.shape
+        case .look: look = shown.look
         case .categories, .picture: break
         }
     }
@@ -91,6 +124,7 @@ nonisolated struct ProductDetails: Equatable {
         case .brand: brand.trimmed == info.brand ?? ""
         case .size: hasSameSize(as: info)
         case .shape: shape == info.shape
+        case .look: look == info.look
         case .categories, .picture: true
         }
     }

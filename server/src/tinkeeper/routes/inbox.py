@@ -395,7 +395,7 @@ def _form_context(
         "form": form,
         "entries": entries,
         "locations": locations,
-        "choices": presentation.shape_choices(form.product_id),
+        "choices": presentation.shape_choices(form.product_id, form.chosen_look()),
         "status": lookup.status if lookup else None,
         "suggested": lookup.suggested_parent if lookup else None,
         "full_name": stock.full_name,
@@ -421,7 +421,10 @@ def _inbox_page(
     done: str | None = None,
 ) -> Response:
     context: dict[str, object] = {
-        "items": [(item, _drawing(item)) for item in stock.list_inbox(db, session.household_id)],
+        "items": [
+            (item, _drawing(item, _owner(db, session.household_id, item.code)))
+            for item in stock.list_inbox(db, session.household_id)
+        ],
         "names": {place.id: place.name for place in admin.list_locations(db, session.household_id)},
         "changed": stock.find_change(db, session.household_id, changed) if changed else None,
         "done": done,
@@ -430,7 +433,10 @@ def _inbox_page(
     return page(request, "inbox.html", context, problem.status if problem else 200, session)
 
 
-def _drawing(item: InboxItem) -> presentation.Drawing:
+def _drawing(item: InboxItem, known: Product | None) -> presentation.Drawing:
+    """``known`` is the product that has got the barcode since it was scanned."""
+    if known:
+        return presentation.draw(presentation.one(known))
     shape = (item.info and item.info.shape) or PackageShape.OTHER
     return presentation.draw(Package(product_id=item.id, shape=shape, count=1))
 

@@ -38,11 +38,7 @@
 {% macro details(form, choices) %}
 <fieldset class="stacked if-new-product">
   <legend>Product</legend>
-  {{ fields.product(form, choices, "Without a name it is shown with that of its parent product.", with_shapes=false) }}
-  <details>
-    <summary>{{ "Change the shape" if form.shape else "Choose the shape" }} of the package</summary>
-    {{ fields.shapes_of(form, choices) }}
-  </details>
+  {{ fields.product(form, choices, "Without a name it is shown with that of its parent product.") }}
 </fieldset>
 {% endmacro %}
 

@@ -180,7 +180,7 @@ def test_create_parent(client: TestClient) -> None:
         "location_ids": [],
         "next_expiry": None,
         "packages": [],
-        "missing": {"product_id": request["id"], "shape": "other", "count": 2},
+        "missing": {"product_id": request["id"], "shape": "other", "look": None, "count": 2},
     }
     assert client.post("/api/v1/parents", json=request).json() == created
     change = {key: request.get(key) for key in ("name", "default_location_id", "asks_for_expiry")}
@@ -289,8 +289,19 @@ def test_items_without_a_fitting_size_do_not_count(client: TestClient) -> None:
     assert partly["missing"] == {
         "product_id": str(demo_id("Mutti Peeled tomatoes")),
         "shape": "tin",
+        "look": None,
         "count": 1,
     }
+
+
+def test_chosen_look_is_everywhere(client: TestClient) -> None:
+    look = {"drawing": "tin", "palette": "navy"}
+    product = str(demo_id("Mutti Peeled tomatoes"))
+    client.patch(f"/api/v1/products/{product}", json={"edits": {"look": look}})
+    missing = set_minimum(client, "Canned tomatoes", 10_000, "g")
+    assert missing["missing"]["look"] == look
+    assert [p["look"] for p in missing["packages"] if p["product_id"] == product] == [look]
+    assert all(p["look"] is None for p in missing["packages"] if p["product_id"] != product)
 
 
 def test_missing_items_keep_their_shape_when_none_is_left(
@@ -302,6 +313,7 @@ def test_missing_items_keep_their_shape_when_none_is_left(
     assert low["Spaghetti"]["missing"] == {
         "product_id": str(demo_id("Barilla No. 5")),
         "shape": "box",
+        "look": None,
         "count": 4,
     }
 
@@ -412,6 +424,7 @@ def test_minimum_in_pieces(client: TestClient) -> None:
     assert low["missing"] == {
         "product_id": str(demo_id("Coop Duck eggs")),
         "shape": "tray",
+        "look": None,
         "count": 2,
     }
     ten = new_product(client, demo_id("Duck eggs"), pieces(10))

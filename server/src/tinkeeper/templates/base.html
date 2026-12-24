@@ -11,9 +11,9 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="stylesheet" href="/static/style.css">
-  <link rel="stylesheet" href="/static/packages.css">
-  {% if has_script %}<script src="/static/tinkeeper.js" defer></script>{% endif %}
+  <link rel="stylesheet" href="{{ static_file("style.css") }}">
+  <link rel="stylesheet" href="{{ static_file("packages.css") }}">
+  {% if has_script %}<script src="{{ static_file("tinkeeper.js") }}" defer></script>{% endif %}
 </head>
 <body{% block body_class %}{% endblock %}>
   {% if user %}

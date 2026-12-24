@@ -9,6 +9,7 @@ struct ProductEditor: View {
     @Environment(AppModel.self) private var model
     @State private var draft: ProductDraft
     @State private var choosesParent = false
+    @State private var contribution: Contribution?
 
     init(api: any TinkeeperAPI, product: Product, parent: ParentSummary?) {
         self.api = api
@@ -45,7 +46,15 @@ struct ProductEditor: View {
                     Text(.productParentMoves(parent: product.parent.name))
                 }
             }
+            if let missing = Contribution(product) {
+                Section {
+                    Button(.contributeAdd, systemImage: "square.and.arrow.up") { contribution = draft.contribution(missing) }
+                } footer: {
+                    Text(.contributeMissing)
+                }
+            }
         }
+        .sheet(item: $contribution) { ContributionSheet(contribution: $0) }
         .sheet(isPresented: $choosesParent) {
             ParentPicker(chosenId: draft.parent.id, search: api.parents(matching:), newName: newParentName) {
                 draft.parent = .existing(ParentRef(id: $0.id, name: $0.name))

@@ -156,12 +156,23 @@ private func event(
         ("c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", .multipack, PackageArt("multipack", "multipack-strawberry")),
     ])
     func sameAsOnTheWeb(id: String, shape: PackageShape, expected: PackageArt) throws {
-        #expect(try PackageArt(shape: shape, productId: #require(UUID(uuidString: id))) == expected)
+        #expect(try PackageArt(shape: shape, look: nil, productId: #require(UUID(uuidString: id))) == expected)
     }
 
     @Test func productsDiffer() {
-        let looks = Set((0..<200).map { _ in PackageArt(shape: .tin, productId: UUID()) })
+        let looks = Set((0..<200).map { _ in PackageArt(shape: .tin, look: nil, productId: UUID()) })
         #expect(looks.count == PackageArt("tin", "teal").shape.palettes.count)
+    }
+
+    @Test func chosenLook() {
+        let id = UUID()
+        let ice = PackageLook(drawing: "flat-box", palette: "ice")
+        #expect(PackageArt(shape: .box, look: ice, productId: id) == PackageArt("flat-box", "ice"))
+        // Of another shape, or from a newer server
+        for wrong in [ice, PackageLook(drawing: "tin", palette: "ice"), PackageLook(drawing: "tin", palette: "neon")] {
+            #expect(PackageArt(shape: .tin, look: wrong, productId: id) == PackageArt(shape: .tin, look: nil, productId: id))
+        }
+        #expect(PackageShape.box.looks.count == 8, "Both drawings")
     }
 
     @Test func everyShapeIsDrawn() {
@@ -439,6 +450,27 @@ private func event(
         var draft = ProductDraft(product)
         draft.details.brand = " "
         #expect(draft.update == ProductUpdate(reset: [.brand]), "May still be filled in by the database later")
+    }
+
+    @Test func look() throws {
+        var product = try product()
+        var draft = ProductDraft(product)
+        let navy = PackageLook(drawing: "tin", palette: "navy")
+        draft.details.look = navy
+        #expect(draft.update == ProductUpdate(edits: ProductInfo(look: navy)))
+        draft.details.look = nil
+        #expect(!draft.isChanged)
+
+        product.info.look = navy
+        product.editedFields.append(.look)
+        draft = ProductDraft(product)
+        draft.details.look = nil
+        #expect(draft.update == ProductUpdate(reset: [.look]))
+        draft.details.look = navy
+        draft.details.shape = .jar
+        #expect(draft.details.look == nil, "A jar does not have these colours")
+        #expect(draft.update.edits == ProductInfo(shape: .jar))
+        #expect(draft.update.reset == [.look])
     }
 
     @Test func untouchedSizeKeepsItsPrecision() throws {

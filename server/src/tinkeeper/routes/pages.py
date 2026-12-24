@@ -1,5 +1,6 @@
 """What all web pages have in common."""
 
+import hashlib
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlsplit
@@ -46,10 +47,21 @@ DONE = {
 }
 """Messages after a redirect. The address only holds the key, so nobody can make up others."""
 
+STATIC = Path(__file__).parents[1] / "static"
+
+
+def static_file(name: str) -> str:
+    """Its address, which changes with its content. Browsers keep the files for a while without
+    asking, so after an update a page would otherwise be shown with the old style."""
+    version = hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:12]
+    return f"/static/{name}?v={version}"
+
+
 templates = Jinja2Templates(directory=Path(__file__).parents[1] / "templates")
 cast(dict[str, Any], templates.env.globals).update(
     shapes=presentation.PACKAGES["shapes"],
     new_id=uuid4,
+    static_file=static_file,
 )
 cast(dict[str, Any], templates.env.filters).update(
     day=presentation.day,
@@ -63,6 +75,7 @@ cast(dict[str, Any], templates.env.filters).update(
     describe=presentation.describe,
     shelf=presentation.shelf,
     shape_name=presentation.shape_name,
+    drawings_in=presentation.drawings_in,
 )
 
 

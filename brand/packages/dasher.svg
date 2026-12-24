@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="14" height="32" viewBox="0 0 14 32">
+  <!-- Cap -->
+  <rect x="4.5" width="5" height="4.2" rx="1" fill="#c43428"/>
+  <path d="M5.4 1.1h.45v2.2h-.45zM6.45 1.1h.45v2.2h-.45zM7.5 1.1h.45v2.2h-.45zM8.55 1.1h.45v2.2h-.45z" fill="#000" opacity=".2"/>
+  <rect x="5.1" y=".45" width="3.8" height=".5" rx=".25" fill="#fff" opacity=".4"/>
+  <path d="M8.3 0H8.5A1 1 0 0 1 9.5 1V4.2H8.3z" fill="#000" opacity=".16"/>
+  <!-- Glass body: slender tapered neck flaring smoothly into a classic dasher belly -->
+  <path d="M5.1 4H8.9L9.4 10.6C9.7 13.8 13.2 15.8 13.4 22.8L13.5 29.2Q13.5 32 10.7 32H3.3Q.5 32 .5 29.2L.6 22.8C.8 15.8 4.3 13.8 4.6 10.6z" fill="#3d281f"/>
+  <!-- Glass base glint -->
+  <rect x="2" y="29.8" width="10" height="1.2" rx=".6" fill="#fff" opacity=".22"/>
+  <!-- Crisp paper neck collar band -->
+  <path d="M5 5.4H9L9.18 8H4.82z" fill="#f7eed8"/>
+  <path d="M4.88 7.2H9.12L9.18 8H4.82z" fill="#c43428" opacity=".85"/>
+  <!-- Compact framed front label -->
+  <path d="M2.5 17.8H11.5Q12.1 17.8 12.1 18.4L12.3 26.8Q12.3 27.4 11.7 27.4H2.3Q1.7 27.4 1.7 26.8L1.9 18.4Q1.9 17.8 2.5 17.8z" fill="#f7eed8"/>
+  <path d="M2.4 18.4H11.6L11.63 19.1H2.37zM2.25 26.2H11.75L11.78 26.9H2.22z" fill="#c43428" opacity=".85"/>
+  <!-- Emblem & title bar on label -->
+  <path d="M7 19.9L8.8 21.7L7 23.5L5.2 21.7z" fill="#c43428"/>
+  <circle cx="7" cy="21.7" r=".55" fill="#f7eed8"/>
+  <rect x="3.9" y="24.4" width="6.2" height="1.05" rx=".52" fill="#3d281f"/>
+  <!-- Light -->
+  <path d="M2.1 18.4C2.3 16.2 4.1 14.6 4.9 13L5.5 13.4C4.7 15 3.2 16.6 3 18.8V28.8H2z" fill="#fff" opacity=".32"/>
+  <rect x="5.6" y="8.8" width=".75" height="3.2" rx=".37" fill="#fff" opacity=".38"/>
+  <path d="M8.1 4H8.9L9.4 10.6C9.7 13.8 13.2 15.8 13.4 22.8L13.5 29.2Q13.5 32 10.7 32H9.2Q11.3 31.4 11.4 29.2L11.3 23.2C11.2 17 8.4 15.2 8.1 11.4z" fill="#000" opacity=".16"/>
+</svg>
