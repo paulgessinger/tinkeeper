@@ -42,6 +42,7 @@ struct ProductFields: View {
     var namePrompt: String?
     /// Offered where the user has something else.
     var lookedUp: ProductInfo?
+    var source = FieldSource.openFoodFacts
     /// Not where the name is a ``NameField`` above.
     var showsName = true
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -77,18 +78,22 @@ struct ProductFields: View {
     private func row(_ field: ProductField, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             FieldRow(title: field.title) { HStack(spacing: 8, content: content) }
-            LookedUpValue(field: field, details: $details, lookedUp: lookedUp)
+            LookedUpValue(field: field, details: $details, lookedUp: lookedUp, source: source)
                 // Below the value
                 .padding(.leading, typeSize.isAccessibilitySize ? 0 : 82)
         }
     }
 }
 
-/// What Open Food Facts says about a field, with a button to use it. Nothing if the user has the same.
+/// Where a value comes from that is offered below a field.
+nonisolated enum FieldSource { case openFoodFacts, photo }
+
+/// What Open Food Facts or the photo says about a field, with a button to use it. Nothing if the user has the same.
 private struct LookedUpValue: View {
     let field: ProductField
     @Binding var details: ProductDetails
     let lookedUp: ProductInfo?
+    let source: FieldSource
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -97,7 +102,7 @@ private struct LookedUpValue: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
             layout {
-                Text(.fieldLookedUp(value: text))
+                Text(source == .photo ? .fieldOnPhoto(value: text) : .fieldLookedUp(value: text))
                     .foregroundStyle(Theme.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(.fieldLookedUpUse) { details.use(field, from: lookedUp) }
@@ -106,7 +111,7 @@ private struct LookedUpValue: View {
                     .foregroundStyle(Theme.tint)
                     .frame(minWidth: 44, minHeight: 36, alignment: .trailing)
                     .contentShape(.rect)
-                    .accessibilityLabel(.fieldLookedUpUseLabel(value: text))
+                    .accessibilityLabel(source == .photo ? .fieldOnPhotoUseLabel(value: text) : .fieldLookedUpUseLabel(value: text))
             }
             .font(.footnote)
         }
@@ -129,6 +134,7 @@ struct NameField: View {
     /// What it is called without a name.
     var prompt: String?
     var lookedUp: ProductInfo?
+    var source = FieldSource.openFoodFacts
     @FocusState private var isFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -152,7 +158,7 @@ struct NameField: View {
             .frame(minHeight: 44)
             .contentShape(.rect)
             .onTapGesture { isFocused = true }
-            LookedUpValue(field: .name, details: $details, lookedUp: lookedUp)
+            LookedUpValue(field: .name, details: $details, lookedUp: lookedUp, source: source)
         }
         .onChange(of: details.name) { old, new in
             // A field with several lines takes the return key as text.

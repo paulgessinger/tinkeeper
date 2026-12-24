@@ -197,7 +197,7 @@ Every source delivers the same normalised record, `ProductInfo`, in which every 
 - **Open Food Facts is credited**, with its licence, at the bottom of the web pages and in the settings of the apps.
 - **Open Food Facts records** are stored with their original values and never edited, so they can be converted again if `ProductInfo` changes.
 - **Local edits** therefore survive every refresh, and any field can be reset. In the forms, a field that differs from Open Food Facts shows its value below, with a button to use it. A product missing upstream simply has a local record only. They belong to one household, and are never sent to Open Food Facts.
-- **Adding a missing product to Open Food Facts** (requested by the owner) happens in the app of Open Food Facts. "Add to Open Food Facts" is offered in the scan list after an unknown product was sorted out, and in the form for a product whose first barcode is not known there. It shows name, brand, size and barcode to copy, and opens `https://world.openfoodfacts.org/product/<barcode>`, which their app takes over and offers to add the product. It cannot be given any values. If it is not installed, there is a link to the App Store. Before its introduction was gone through once, it ignores the barcode, which the page says. The daily update of the copy brings the product back. If this turns out to be too much typing, the next step is signing in to Open Food Facts in Tinkeeper, with the login kept on the phone.
+- **Adding a missing product to Open Food Facts** (requested by the owner) happens in the app of Open Food Facts. "Add to Open Food Facts" is offered in the form for an unknown product, below its fields and with what is typed so far, and in the form for a product whose first barcode is not known there. It shows name, brand, size and barcode to copy, and opens `https://world.openfoodfacts.org/product/<barcode>`, which their app takes over and offers to add the product. It cannot be given any values. If it is not installed, there is a link to the App Store. Before its introduction was gone through once, it ignores the barcode, which the page says. The daily update of the copy brings the product back. If this turns out to be too much typing, the next step is signing in to Open Food Facts in Tinkeeper, with the login kept on the phone.
 
 `ProductInfo` is our own structure, not a copy of the Open Food Facts one, which has many overlapping, language-specific and free-text fields.
 
@@ -241,7 +241,14 @@ The web pages and the apps credit Open Food Facts and name its licence (ODbL).
 
 ### When the lookup finds nothing
 
-The user takes a photo. The phone suggests the brand, name and parent product. Size comes only from text recognition and stays blank if it is not found. The server does no image recognition.
+Requested by the owner, and only in the iPhone app. The details are proposed:
+
+- **Filling in**: an unknown product waits in the scan list as "New, not filled in yet". "Fill in now" opens its form and goes back to the list afterwards. At the end, the button that is otherwise called "Done" says "Fill in 3 new" and goes through the forms one by one. Closing the scanner leaves them waiting.
+- **Photo**: so that it is clear afterwards what is what, the camera keeps a picture of each unknown product, without a button. It shows in the scan list, in the form and in the list of what waits. Any picture is better than none, and one that looks more like the front of a package replaces it: few words in large print, and none that only stand on the back. "Now show the front of the package" asks for it.
+- What the camera sees more than 8 seconds after the barcode is not used, as it is likely the next product. A front seen less than 1.5 seconds before the next barcode belongs to that product. Tapping the photo offers to take another, without a time limit.
+- **The photo stays on the phone.** Others in the household do not see it. It is deleted when the product was filled in or discarded, or after a week.
+- **Suggestions**: name, brand and size are read from the photo and offered below the fields, or all at once with "Fill in what it says". Nothing is filled in by itself. The language model of the phone looks at the picture, and the recognized text corrects its spelling. Without Apple Intelligence there are only the size and the brands of the household. The server does no image recognition. The parent product is not suggested yet.
+- It was tried on front photos of 230 random products from Germany, Switzerland and France, see `tools/label-reading`. It has not been tried with the camera yet.
 
 ### Special barcodes
 
@@ -287,7 +294,7 @@ Decided: the order is barcode, date, next barcode, with no tap in between. The d
 - In Ask mode the date can be read before choosing Put in. Taking out does not use dates.
 - **Typing**: tapping the date of an item opens a number field, where `120327`, `12032027`, `0327` and `032027` all work, above a calendar.
 - Unknown products keep the date in the inbox. Items of one product with different dates keep their own when they are sorted out together, unless a date is chosen there for all.
-- The text is recognized on the phone. No picture is stored or sent.
+- The text is recognized on the phone. No picture is sent, and only those of unknown products are kept, see "When the lookup finds nothing".
 
 ### Labels of weighed food
 
@@ -546,7 +553,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Reading the labels of weighed food** in the iPhone app is built, and has to be tried in shops.
 - **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
 - **Saved data without a connection in the Android app**, and keeping scans once it has a scanner. See "Connection".
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products, deleting, choosing the colour of a package and adding products to Open Food Facts are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products, deleting, choosing the colour of a package, photos of unknown products and adding products to Open Food Facts are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 
 ### Requested
 
@@ -557,7 +564,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 By the owner on 22 December 2026, in no particular order:
 
 - **Deployment** to the home server. Until then the server runs on a Mac, reachable over Tailscale.
-- **Photo recognition** for products that the lookup does not find.
+- **Suggesting the parent product** from the photo of a product that the lookup does not find.
 - **Package colours from the product picture.** The drawings use fixed colours.
 
 ### Other ideas

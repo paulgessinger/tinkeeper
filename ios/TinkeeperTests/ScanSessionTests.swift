@@ -12,7 +12,7 @@ import Testing
 
     private func scan(_ codes: String..., mode: ScanSession.Mode? = nil) async {
         if let mode { session.mode = mode }
-        codes.forEach(session.scanned)
+        for code in codes { session.scanned(code) }
         await session.idle()
     }
 
@@ -194,27 +194,6 @@ import Testing
         await scan("8", mode: .putIn)
         session.markSorted(session.rows[0], as: "")
         #expect(session.itemCount == 2)
-    }
-
-    @Test(arguments: [
-        (BarcodeLookup.Status.notFound, "4337256713443", true), (.found, "4337256713443", false),
-        (.unavailable, "4337256713443", false), (.notFound, "2000000000008", false),
-    ])
-    func offersToAddWhatOpenFoodFactsLacks(status: BarcodeLookup.Status, code: String, isOffered: Bool) async {
-        api.unknown(code, status)
-        await scan(code, mode: .putIn)
-        #expect(session.rows[0].contribution == nil)
-        let info = ProductInfo(name: "Potatoes", brand: "REWE")
-        session.markSorted(session.rows[0], as: "Potatoes", count: 1, productId: UUID(), info: info)
-        #expect(session.rows[0].contribution == (isOffered ? Contribution(code: code, info: info) : nil))
-        #expect((session.rows[0].contribution != nil) == isOffered)
-    }
-
-    @Test func discardedIsNotOffered() async {
-        api.unknown("4337256713443", .notFound)
-        await scan("4337256713443", mode: .putIn)
-        session.markSorted(session.rows[0], as: "")
-        #expect(session.rows[0].contribution == nil)
     }
 
     @Test func unknownCountCanBeCorrected() async {

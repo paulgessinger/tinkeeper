@@ -101,8 +101,6 @@ final class ScanRow: Identifiable {
     var sortedProductId: UUID?
     var sortedParent: ParentRef?
     var sortedWeight: Int?
-    /// What is known of an unknown product since.
-    var sortedInfo: ProductInfo?
     /// Being sent, or failed. Sent again unchanged, because it may have arrived.
     var pending: Step?
     /// The server refused `pending`, so it certainly has no effect.
@@ -136,11 +134,6 @@ final class ScanRow: Identifiable {
 
     var isUnknown: Bool { lookup != nil && product == nil }
     var info: ProductInfo? { product?.info ?? lookup?.info }
-    /// Sorted out, but Open Food Facts does not have it.
-    var contribution: Contribution? {
-        guard case .sorted = phase, lookup?.status == .notFound, let sortedInfo else { return nil }
-        return Contribution(code: code, info: sortedInfo, fallback: sortedParent?.name)
-    }
     /// How many items the scans so far stand for.
     var scannedItems: Int { leftover ?? scans * (product == nil ? 1 : max(1, lookup?.itemsPerScan ?? 1)) }
 
@@ -221,6 +214,18 @@ final class ScanRow: Identifiable {
         case .counting: direction == .putIn && target.count > 0 && expiresOn == nil
         // For the form.
         case .shopInternal: mode != .takeOut && readDate == nil
+        default: false
+        }
+    }
+
+    /// Whether a photo of its package helps to sort it out. Nil while it is not known what it is.
+    var needsPhoto: Bool? {
+        guard direction != .takeOut, !code.isEmpty, !ScannedCode.isShopInternal(code) else { return false }
+        return switch phase {
+        case .lookingUp: nil
+        case .asking: isUnknown
+        case .counting: isUnknown && target.count > 0
+        case .waiting: product == nil
         default: false
         }
     }

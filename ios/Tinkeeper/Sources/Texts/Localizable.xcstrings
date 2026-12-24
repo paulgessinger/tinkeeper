@@ -2308,6 +2308,40 @@
         }
       }
     },
+    "field_on_photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf der Packung: %1$(value)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the package: %1$(value)@"
+          }
+        }
+      }
+    },
+    "field_on_photo_use_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$(value)@“ von der Packung übernehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “%1$(value)@” from the package"
+          }
+        }
+      }
+    },
     "field_picture" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3845,6 +3879,92 @@
         }
       }
     },
+    "photo_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es bleibt auf diesem iPhone und wird gelöscht, sobald das Produkt ausgefüllt ist, oder nach einer Woche."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It stays on this iPhone and is deleted once the product is filled in, or after a week."
+          }
+        }
+      }
+    },
+    "photo_of_package" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto der Packung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo of the package"
+          }
+        }
+      }
+    },
+    "photo_reading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Packung wird gelesen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the package…"
+          }
+        }
+      }
+    },
+    "photo_retake" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Foto machen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take another photo"
+          }
+        }
+      }
+    },
+    "photo_use_all" : {
+      "comment" : "Below the photo of a package.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eintragen, was darauf steht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in what it says"
+          }
+        }
+      }
+    },
     "product" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4500,24 +4620,6 @@
         }
       }
     },
-    "scan_choose_parent" : {
-      "comment" : "Opens the form for an unknown product. Has to be short.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zuordnen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose parent"
-          }
-        }
-      }
-    },
     "scan_count_label" : {
       "comment" : "VoiceOver",
       "extractionState" : "manual",
@@ -4620,6 +4722,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Expired %1$(date)@. Use this date"
+          }
+        }
+      }
+    },
+    "scan_fill_in" : {
+      "comment" : "Opens the form for an unknown product. Has to be short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt ausfüllen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in now"
+          }
+        }
+      }
+    },
+    "scan_fill_in_new" : {
+      "comment" : "In place of “Done” if unknown products were scanned. Has to be short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld neues ausfüllen"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld neue ausfüllen"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Fill in %1$(count)lld new"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Fill in %1$(count)lld new"
+                }
+              }
+            }
           }
         }
       }
@@ -5011,13 +5173,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neu, noch kein Produkttyp"
+            "value" : "Neu, noch nicht ausgefüllt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New, no parent product yet"
+            "value" : "New, not filled in yet"
           }
         }
       }
@@ -5036,6 +5198,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The barcode, then the expiry date"
+          }
+        }
+      }
+    },
+    "scan_next_front" : {
+      "comment" : "Over the camera, after an unknown barcode.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu. Zeig jetzt die Vorderseite der Packung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New. Now show the front of the package"
           }
         }
       }
@@ -5331,6 +5511,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Only %1$(stored)lld of %2$(count)lld stored. %3$(reason)@"
+          }
+        }
+      }
+    },
+    "scan_photo_front" : {
+      "comment" : "The camera has seen the front of a package.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto gemacht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo taken"
           }
         }
       }

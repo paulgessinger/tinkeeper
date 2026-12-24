@@ -36,6 +36,10 @@ final class ScanSession {
     private(set) var isOffline = false
 
     let api: any TinkeeperAPI
+    /// Of what is not sorted out.
+    let photos: PackagePhotos
+    /// Of the last scan, or of the one the user wants another photo of.
+    private var taking: PhotoTaking?
     /// The scanner was opened to add a product to it. For the next unknown product that is sorted out.
     var parentOfNext: ParentSummary?
     /// Nil if nothing is kept on the phone.
@@ -59,11 +63,14 @@ final class ScanSession {
     @ObservationIgnored private var reconnecting: Task<Void, Never>?
     @ObservationIgnored private var asksAgain = false
     @ObservationIgnored private var isClosed = false
+    /// Barcodes that got a photo in this session.
+    @ObservationIgnored private var photographed: Set<String> = []
 
     /// Goes on with what is left from last time.
     init(api: any TinkeeperAPI, local: LocalStore? = nil, parentOfNext: ParentSummary? = nil) {
         self.api = api
         self.local = local
+        photos = PackagePhotos(directory: local?.photos)
         self.parentOfNext = parentOfNext
         saved = local?.scans.load() ?? []
         rows = saved.map(ScanRow.init)
@@ -88,6 +95,15 @@ final class ScanSession {
         if row.canGetLabel { return .label(barcode: row.code) }
         return row.canGetDate ? .date : nil
     }
+    /// The camera should also take pictures of the package.
+    var takesPhotos: Bool { taking.map { $0.row.needsPhoto != false } ?? false }
+    /// It is new, and the camera has not seen its front yet.
+    var wantsFront: Bool {
+        guard let taking else { return false }
+        return taking.row.needsPhoto == true && taking.photo?.isFront != true && taking.row.info?.name == nil
+    }
+    /// How many products would have to be filled in at the end.
+    var newProducts: Int { Set(rows.filter { !waitingItems(of: $0).isEmpty }.map(\.code)).count }
     /// To be offered for the last scan.
     var offeredDate: LocalDate? { awaitsDate ? passedDate : nil }
     var canUndo: Bool { changes.contains(where: isUndoable) }
@@ -142,11 +158,14 @@ final class ScanSession {
     func close() {
         isClosed = true
         save(rows.filter(\.canWait))
+        taking = nil
+        for code in photographed where !rows.contains(where: { $0.code == code && $0.needsPhoto != false }) { photos.remove(code) }
     }
 
-    func scanned(_ code: String) {
+    func scanned(_ code: String, at now: Date = .now) {
         scanCount += 1
         let row = ScanRow(code: code, mode: mode)
+        takePhoto(of: row, at: now)
         rows.insert(row, at: 0)
         datedNext = row
         passedDate = nil
@@ -203,6 +222,46 @@ final class ScanSession {
         if !row.canGetLabel { datedNext = nil }
         report(.counted, news.map(\.text).joined(separator: ", "))
         announce(news.map(\.speech).joined(separator: ", "))
+    }
+
+    // MARK: Photos
+
+    private func takePhoto(of row: ScanRow, at now: Date) {
+        let last = taking
+        taking = PhotoTaking(row: row, at: now)
+        guard var last, last.row.code != row.code, let front = last.giveAway(at: now) else { return }
+        if let own = last.photo, last.row.needsPhoto == true { photos.save(own, for: last.row.code) }
+        _ = taking?.add(front)
+    }
+
+    /// The camera has taken a picture, which it does all the time while ``takesPhotos``.
+    func photoTaken(_ photo: PackagePhoto) {
+        guard let current = taking else { return }
+        guard current.row.needsPhoto != false, !current.isOver(at: photo.takenAt) else { taking = nil; return }
+        guard taking?.add(photo) == true else { return }
+        keepPhoto()
+        guard photo.isFront, current.photo?.isFront != true, current.row.needsPhoto == true else { return }
+        report(.counted, String(localized: .scanPhotoFront), speech: .scanPhotoFront)
+    }
+
+    /// Only once it is known that it is needed, so that nothing is written for all other scans.
+    private func keepPhoto() {
+        guard let taking, let photo = taking.photo else { return }
+        switch taking.row.needsPhoto {
+        case nil: break
+        case true?:
+            // It may have been scanned before.
+            guard photos[taking.row.code].map({ $0.likeness < photo.likeness }) ?? true else { return }
+            photos.save(photo, for: taking.row.code)
+            photographed.insert(taking.row.code)
+        case false?: self.taking = nil
+        }
+    }
+
+    /// The user does not like the one there is.
+    func retakePhoto(of row: ScanRow, at now: Date = .now) {
+        photos.remove(row.code)
+        taking = PhotoTaking(row: row, at: now, isAsked: true)
     }
 
     func useOfferedDate() {
@@ -343,13 +402,12 @@ final class ScanSession {
     /// barcode, which have other dates, were sorted out together with it.
     func markSorted(
         _ row: ScanRow, as text: String, count: Int = 0, weight: Int? = nil, productId: UUID? = nil,
-        parent: ParentRef? = nil, info: ProductInfo? = nil
+        parent: ParentRef? = nil
     ) {
         for other in rows where other !== row && !row.inboxItems.isEmpty && isWaiting(other, code: row.code) {
             finish(other, as: text, count: 0, productId: productId, parent: parent)
         }
         row.sortedWeight = weight
-        row.sortedInfo = info
         finish(row, as: text, count: count, productId: productId, parent: parent)
     }
 
@@ -484,7 +542,10 @@ final class ScanSession {
             while !queue.isEmpty {
                 let row = queue.removeFirst()
                 switch row.phase {
-                case .lookingUp: await lookUp(row)
+                case .lookingUp:
+                    await lookUp(row)
+                    if row.product != nil { photos.remove(row.code) }
+                    keepPhoto()
                 case .counting: await send(row)
                 default: break
                 }
@@ -791,6 +852,7 @@ final class ScanSession {
 
     private func replace(_ row: ScanRow, with other: ScanRow) {
         if datedNext === row { datedNext = other }
+        if let taking, taking.row === row { self.taking = PhotoTaking(taking, in: other) }
         rows.removeAll { $0 === row || $0 === other }
         rows.insert(other, at: 0)
     }

@@ -41,12 +41,7 @@ nonisolated struct ProductDraft: Equatable {
 
     /// With what is typed now.
     func contribution(_ missing: Contribution) -> Contribution? {
-        let name = details.name.trimmed, brand = details.brand.trimmed
-        return Contribution(
-            code: missing.code,
-            info: ProductInfo(
-                name: name.isEmpty ? nil : name, brand: brand.isEmpty ? nil : brand, size: details.parsedSize),
-            fallback: parent.name)
+        Contribution(code: missing.code, info: details.info, fallback: parent.name)
     }
 
     /// Only what was changed, so that everything else keeps following its source.

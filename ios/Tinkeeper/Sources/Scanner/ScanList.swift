@@ -8,7 +8,7 @@ struct ScanList: View {
     let onWeight: (ScanRow) -> Void
     let onSort: (ScanRow) -> Void
     let onParent: (ParentRef) -> Void
-    let onContribute: (Contribution) -> Void
+    let onPhoto: (ScanRow) -> Void
     let onDone: () -> Void
     /// Shows its location and date for changing. The newest one unless another was tapped.
     @State private var opened: UUID?
@@ -58,7 +58,7 @@ struct ScanList: View {
                             ScanRowView(
                                 row: row, session: session, isOpen: row.id == openRow,
                                 onExpiry: { onExpiry(row) }, onWeight: { onWeight(row) }, onSort: { onSort(row) },
-                                onParent: onParent, onContribute: onContribute,
+                                onParent: onParent, onPhoto: { onPhoto(row) },
                                 onOpen: { opened = openRow == row.id ? nil : row.id })
                                 .background(Theme.background)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -139,7 +139,12 @@ struct ScanList: View {
                     headerButtons.labelStyle(.iconOnly)
                 }
             } else {
-                headerButtons.fixedSize()
+                // The longer name of the other button needs the room.
+                if session.newProducts > 0 {
+                    headerButtons.labelStyle(.iconOnly).fixedSize()
+                } else {
+                    headerButtons.fixedSize()
+                }
             }
         }
         .padding(.leading, 20)
@@ -155,7 +160,7 @@ struct ScanList: View {
                 .disabled(!session.canUndo)
                 .accessibilityHint(.scanUndoHint)
             Button(action: onDone) {
-                Text(.commonDone).opacity(isFinishing ? 0 : 1).overlay { if isFinishing { ProgressView().tint(Theme.onTint) } }
+                Text(session.newProducts > 0 ? .scanFillInNew(count: session.newProducts) : .commonDone).opacity(isFinishing ? 0 : 1).overlay { if isFinishing { ProgressView().tint(Theme.onTint) } }
             }
             .buttonStyle(PillStyle(kind: .tint))
             .disabled(isFinishing)
@@ -171,17 +176,24 @@ private struct ScanRowView: View {
     let onWeight: () -> Void
     let onSort: () -> Void
     let onParent: (ParentRef) -> Void
-    let onContribute: (Contribution) -> Void
+    let onPhoto: () -> Void
     let onOpen: () -> Void
     @State private var showsBusy = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            PackageView(
-                shape: row.info?.shape ?? .other, look: row.info?.look,
-                productId: row.product?.id ?? row.sortedProductId ?? row.id, isMissing: isMissing)
-                .frame(width: 40, height: 44, alignment: .bottom)
+            if let photo, row.needsPhoto == true {
+                Button(action: onPhoto) { PhotoView(photo: photo).frame(width: 44, height: 52).clipShape(.rect(cornerRadius: 8)) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(.photoOfPackage)
+                    .padding(.leading, -4)
+            } else {
+                PackageView(
+                    shape: row.info?.shape ?? .other, look: row.info?.look,
+                    productId: row.product?.id ?? row.sortedProductId ?? row.id, isMissing: isMissing)
+                    .frame(width: 40, height: 44, alignment: .bottom)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 summary
                 question
@@ -201,6 +213,8 @@ private struct ScanRowView: View {
         }
         .accessibilityElement(children: .contain)
     }
+
+    private var photo: PackagePhoto? { session.photos[row.code] }
 
     // MARK: Name and count
 
@@ -288,7 +302,7 @@ private struct ScanRowView: View {
     }
 
     private var sortButton: some View {
-        Button(.scanChooseParent, action: onSort)
+        Button(.scanFillIn, action: onSort)
             .buttonStyle(PillStyle(kind: .attention))
             .fixedSize()
             .disabled(row.failure != nil)
@@ -365,11 +379,6 @@ private struct ScanRowView: View {
             Button(.scanAddByHand, systemImage: "square.and.pencil", action: onSort).buttonStyle(PillStyle(kind: .attention))
         case .shopInternal:
             Text(.scanShopOnlyHint).font(.subheadline).foregroundStyle(Theme.secondary)
-        case .sorted:
-            if let contribution = row.contribution {
-                Button(.contributeAdd, systemImage: "square.and.arrow.up") { onContribute(contribution) }
-                    .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet))
-            }
         default:
             EmptyView()
         }

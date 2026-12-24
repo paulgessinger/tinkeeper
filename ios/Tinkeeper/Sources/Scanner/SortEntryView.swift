@@ -60,6 +60,8 @@ struct SortEntryView: View {
     @State private var choosesParent = false
     @State private var choosesDate = false
     @State private var asksToDiscard = false
+    @State private var contribution: Contribution?
+    @State private var enlarges = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private let inset: CGFloat = 20
@@ -68,6 +70,7 @@ struct SortEntryView: View {
         ScrollView {
             if entry.isPrepared {
                 VStack(alignment: .leading, spacing: 24) {
+                    if let photo = model.photo(of: entry) { self.photo(photo).padding(.horizontal, inset) }
                     VStack(alignment: .leading, spacing: 0) {
                         header
                         Theme.shelf.frame(height: 3)
@@ -130,6 +133,31 @@ struct SortEntryView: View {
 
     // MARK: What it is
 
+    /// Of Open Food Facts, or of the photo if there is nothing.
+    private var offered: ProductInfo? { entry.info ?? entry.onPhoto }
+    private var offeredFrom: FieldSource { entry.info == nil ? .photo : .openFoodFacts }
+
+    private func photo(_ photo: PackagePhoto) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { enlarges = true } label: {
+                PhotoView(photo: photo, fits: true).frame(maxWidth: .infinity).frame(height: 200).clipShape(.rect(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(.photoOfPackage)
+            if entry.isReadingPhoto {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(.photoReading)
+                }
+                .font(.subheadline).foregroundStyle(Theme.secondary).frame(minHeight: 44)
+            } else if let found = entry.onPhoto, canEdit, entry.details.canUse(found) {
+                Button(.photoUseAll, systemImage: "text.viewfinder") { entry.details.useMissing(from: found) }
+                    .font(.callout.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 44)
+            }
+        }
+        .sheet(isPresented: $enlarges) { PhotoSheet(title: entry.title, photo: photo) }
+    }
+
     private var isFound: Bool { entry.info != nil }
     private var canEdit: Bool { !entry.isProductFixed && entry.attachTo == nil }
     private var showsFields: Bool { (editsDetails || !isFound) && canEdit }
@@ -142,7 +170,7 @@ struct SortEntryView: View {
                 .frame(minWidth: 72)
             VStack(alignment: .leading, spacing: 4) {
                 if canEdit {
-                    NameField(details: $entry.details, prompt: parentAsName, lookedUp: entry.info)
+                    NameField(details: $entry.details, prompt: parentAsName, lookedUp: offered, source: offeredFrom)
                 } else {
                     name
                         .font(.wide(.title2))
@@ -189,7 +217,13 @@ struct SortEntryView: View {
         if showsFields {
             FieldList {
                 ProductFields(
-                    details: $entry.details, productId: entry.newProductId, lookedUp: entry.info, showsName: false)
+                    details: $entry.details, productId: entry.newProductId, lookedUp: offered, source: offeredFrom,
+                    showsName: false)
+            }
+            if let missing = entry.contribution {
+                Button(.contributeAdd, systemImage: "square.and.arrow.up") { contribution = missing }
+                    .font(.callout.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 44)
+                    .sheet(item: $contribution) { ContributionSheet(contribution: $0) }
             }
             if let parentAsName {
                 Text(.productNameHint(parent: parentAsName))

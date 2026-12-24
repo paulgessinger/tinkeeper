@@ -70,6 +70,12 @@ nonisolated struct ProductDetails: Equatable {
         return Size(value: value * unit.factor, unit: unit.base)
     }
 
+    /// Name, brand and size, without what is empty.
+    var info: ProductInfo {
+        let name = name.trimmed, brand = brand.trimmed
+        return ProductInfo(name: name.isEmpty ? nil : name, brand: brand.isEmpty ? nil : brand, size: parsedSize)
+    }
+
     var hasInvalidSize: Bool { !size.trimmed.isEmpty && parsedSize == nil }
 
     /// An untouched size stays as it was, whatever rounding its text had.
@@ -77,6 +83,18 @@ nonisolated struct ProductDetails: Equatable {
         let shown = Self(info)
         return size.trimmed == shown.size && (unit == shown.unit || size.trimmed.isEmpty)
     }
+
+    /// The fields that are empty and that it can fill.
+    private func missing(from info: ProductInfo) -> [ProductField] {
+        var fields: [ProductField] = []
+        if name.trimmed.isEmpty, info.name != nil { fields.append(.name) }
+        if brand.trimmed.isEmpty, info.brand != nil { fields.append(.brand) }
+        if size.trimmed.isEmpty, info.size != nil { fields.append(.size) }
+        return fields
+    }
+
+    func canUse(_ info: ProductInfo) -> Bool { !missing(from: info).isEmpty }
+    mutating func useMissing(from info: ProductInfo) { for field in missing(from: info) { use(field, from: info) } }
 
     /// Takes over what the product database says.
     mutating func use(_ field: ProductField, from info: ProductInfo) {

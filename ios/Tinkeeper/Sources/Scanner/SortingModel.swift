@@ -11,22 +11,32 @@ final class SortingModel {
     private(set) var locations: [Location]
 
     let api: any TinkeeperAPI
+    let photos: PackagePhotos
+    /// Replaced in tests.
+    @ObservationIgnored var read: (PackagePhoto, [String]) async -> ProductInfo? = {
+        await PackageText.read($0, brands: $1)
+    }
     /// Nil for everything in the inbox.
     private let scanned: [InboxItem]?
     /// Chosen beforehand for the first of them, unless it turns out to be known.
     private let parentOfFirst: ParentSummary?
 
     /// All waiting items.
-    init(api: any TinkeeperAPI) {
+    init(api: any TinkeeperAPI, photos: PackagePhotos = PackagePhotos()) {
         self.api = api
+        self.photos = photos
         scanned = nil
         parentOfFirst = nil
         locations = []
     }
 
     /// The products just scanned, together with older items that have the same barcode.
-    init(api: any TinkeeperAPI, scanned: [InboxItem], locations: [Location], parentOfFirst: ParentSummary? = nil) {
+    init(
+        api: any TinkeeperAPI, scanned: [InboxItem], locations: [Location], parentOfFirst: ParentSummary? = nil,
+        photos: PackagePhotos = PackagePhotos()
+    ) {
         self.api = api
+        self.photos = photos
         self.scanned = scanned
         self.parentOfFirst = parentOfFirst
         self.locations = locations
@@ -38,6 +48,7 @@ final class SortingModel {
         locations: [Location], parent: ParentSummary? = nil, newParentName: String? = nil
     ) {
         self.api = api
+        photos = PackagePhotos()
         scanned = []
         parentOfFirst = nil
         self.locations = locations
@@ -115,6 +126,7 @@ final class SortingModel {
             await use(product, itemsPerScan: lookup.itemsPerScan, for: entry)
         } else {
             if let lookup {
+                entry.isMissingUpstream = lookup.status == .notFound
                 entry.info = lookup.info ?? entry.info
                 entry.details = ProductDetails(entry.info)
             }
@@ -126,6 +138,19 @@ final class SortingModel {
             }
         }
         entry.isPrepared = true
+        await readPhoto(of: entry)
+    }
+
+    func photo(of entry: SortEntry) -> PackagePhoto? { entry.code.flatMap { photos[$0] } }
+
+    /// The form can be used meanwhile.
+    private func readPhoto(of entry: SortEntry) async {
+        guard entry.info == nil, entry.product == nil, let photo = photo(of: entry) else { return }
+        entry.isReadingPhoto = true
+        defer { entry.isReadingPhoto = false }
+        // Those of the household are the most likely ones.
+        let brands = (try? await api.products())?.parents.flatMap(\.products).compactMap(\.info.brand) ?? []
+        entry.onPhoto = await read(photo, Array(Set(brands)).sorted())
     }
 
     // MARK: Choices
@@ -198,6 +223,7 @@ final class SortingModel {
                 entry.resolved.insert(item.id)
             }
             entry.state = .discarded
+            if let code = entry.code { photos.remove(code) }
             return true
         } catch {
             entry.message = error.localizedDescription
@@ -232,6 +258,7 @@ final class SortingModel {
             try await finishProduct(of: entry)
             try await storeItems(of: entry)
             entry.state = .done
+            if let code = entry.code { photos.remove(code) }
             return true
         } catch {
             entry.message = error.localizedDescription

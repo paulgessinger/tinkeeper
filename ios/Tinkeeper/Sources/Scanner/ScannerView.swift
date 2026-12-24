@@ -11,7 +11,8 @@ struct ScannerView: View {
     @State private var sorting: Sorting?
     @State private var adding: Adding?
     @State private var openedParent: ParentRoute?
-    @State private var contribution: Contribution?
+    /// Whose photo is shown.
+    @State private var photographed: ScanRow?
     @State private var isFinishing = false
     @State private var asksToLeave = false
     @State private var sortsBeforeLeaving = false
@@ -44,12 +45,66 @@ struct ScannerView: View {
 
     private var isCovered: Bool {
         session.rowChoosingLot != nil || editsExpiryOf != nil || editsWeightOf != nil || sorting != nil || adding != nil
-            || openedParent != nil || contribution != nil || asksToLeave
+            || openedParent != nil || photographed != nil || asksToLeave
     }
 
     private var runsCamera: Bool { scenePhase == .active && !isCovered }
 
     var body: some View {
+        withCamera(page)
+            .task { await session.start() }
+            .task {
+                for await _ in NWPathMonitor().dropFirst() { await session.reconnect() }
+            }
+            .onChange(of: scenePhase) { _, new in
+                if new == .active { Task { await session.reconnect() } }
+            }
+            .sensoryFeedback(.impact(weight: .medium), trigger: session.scanCount)
+            .sensoryFeedback(trigger: session.feedback) { _, new in new?.kind == .problem ? .warning : nil }
+            .onChange(of: session.announcement) { _, new in
+                if let new { AccessibilityNotification.Announcement(new.text).post() }
+            }
+            .sheet(item: choosing) { row in lotChooser(row) }
+            .sheet(item: $editsExpiryOf) { row in
+                ExpirySheet(title: ScanText.title(of: row), date: row.expiresOn) { session.setExpiry(of: row, to: $0) }
+            }
+            .sheet(item: $editsWeightOf) { row in
+                WeightSheet(title: ScanText.title(of: row), count: row.target.count, weight: row.weight) {
+                    session.setWeight(of: row, to: $0)
+                }
+            }
+            .sheet(item: $sorting) { sorting in
+                SortingFlow(model: sorting.model) { closed(sorting) }
+            }
+            .sheet(item: $adding) { addSheet($0) }
+            .sheet(item: $photographed) { row in
+                PhotoSheet(title: ScanText.title(of: row), photo: session.photos[row.code]) { session.retakePhoto(of: row) }
+            }
+            .sheet(item: $openedParent) { route in
+                ParentSheet(api: api, route: route, locations: session.locations) {
+                    session.parentOfNext = $0
+                    openedParent = nil
+                }
+                    .onDisappear {
+                        Task {
+                            await session.refresh(
+                                deletedParents: stockChanges.deletedParents, deletedProducts: stockChanges.deletedProducts,
+                                besides: route.id)
+                        }
+                    }
+            }
+            .alert(.scanLeaveTitle(count: session.rowsToLose.count), isPresented: $asksToLeave) {
+                if session.rows.contains(where: \.hasFailed) {
+                    Button(.scanSendAgain) { session.sendAllAgain() }
+                }
+                Button(.scanLeave, role: .destructive, action: leaveAnyway)
+                Button(.scanKeepScanning, role: .cancel) {}
+            } message: {
+                Text(.scanLeaveHint)
+            }
+    }
+
+    private var page: some View {
         GeometryReader { space in
             let share = typeSize.isAccessibilitySize ? 0.4 : 0.455
             VStack(spacing: -34) {
@@ -60,70 +115,39 @@ struct ScannerView: View {
                 ScanList(
                     session: session, isFinishing: isFinishing,
                     onExpiry: { editsExpiryOf = $0 }, onWeight: { editsWeightOf = $0 }, onSort: sort,
-                    onParent: { openedParent = ParentRoute($0) }, onContribute: { contribution = $0 }, onDone: done)
+                    onParent: { openedParent = ParentRoute($0) }, onPhoto: { photographed = $0 }, onDone: done)
             }
             .ignoresSafeArea(edges: .top)
         }
         // The list may be covered while typing a barcode, but nothing should move.
         .ignoresSafeArea(.keyboard)
         .background(Theme.background)
-        .task { await session.start() }
-        .task {
-            for await _ in NWPathMonitor().dropFirst() { await session.reconnect() }
-        }
-        .onChange(of: scenePhase) { _, new in
-            if new == .active { Task { await session.reconnect() } }
-        }
-        .task { await camera.codes(session.scanned) }
-        .task { await camera.texts(date: { session.dateRead($0, hasPassed: $1) }, label: session.labelRead) }
-        .onChange(of: session.scanCount) { camera.forgetText() }
-        .onChange(of: session.readingGoal) { _, new in
-            camera.goal = new
-            if case .label = new { LabelName.prepare() }
-        }
-        .task(id: runsCamera) { await camera.run(runsCamera) }
-        .onDisappear { Task { [camera] in await camera.run(false) } }
-        .sensoryFeedback(.impact(weight: .medium), trigger: session.scanCount)
-        .sensoryFeedback(trigger: session.feedback) { _, new in new?.kind == .problem ? .warning : nil }
-        .onChange(of: session.announcement) { _, new in
-            if let new { AccessibilityNotification.Announcement(new.text).post() }
-        }
-        .sheet(item: choosing) { row in lotChooser(row) }
-        .sheet(item: $editsExpiryOf) { row in
-            ExpirySheet(title: ScanText.title(of: row), date: row.expiresOn) { session.setExpiry(of: row, to: $0) }
-        }
-        .sheet(item: $editsWeightOf) { row in
-            WeightSheet(title: ScanText.title(of: row), count: row.target.count, weight: row.weight) {
-                session.setWeight(of: row, to: $0)
-            }
-        }
-        .sheet(item: $sorting) { sorting in
-            SortingFlow(model: sorting.model) { closed(sorting) }
-        }
-        .sheet(item: $adding) { addSheet($0) }
-        .sheet(item: $contribution) { ContributionSheet(contribution: $0) }
-        .sheet(item: $openedParent) { route in
-            ParentSheet(api: api, route: route, locations: session.locations) {
-                session.parentOfNext = $0
-                openedParent = nil
-            }
-                .onDisappear {
-                    Task {
-                        await session.refresh(
-                            deletedParents: stockChanges.deletedParents, deletedProducts: stockChanges.deletedProducts,
-                            besides: route.id)
-                    }
+    }
+
+    /// What the camera sees goes to the session, and what the session wants to the camera.
+    private func withCamera(_ page: some View) -> some View {
+        page
+            .task { await camera.codes { session.scanned($0) } }
+            .task { await camera.texts(date: { session.dateRead($0, hasPassed: $1) }, label: session.labelRead, photo: session.photoTaken) }
+            .onChange(of: session.scanCount) { camera.forgetText() }
+            #if DEBUG && targetEnvironment(simulator)
+            // `-photo <file>` stands in for the camera, which the simulator does not have.
+            .onChange(of: session.scanCount) {
+                guard let path = UserDefaults.standard.string(forKey: "photo"),
+                      let jpeg = FileManager.default.contents(atPath: path), let image = CIImage(data: jpeg) else { return }
+                Task {
+                    let likeness = PackageFront.likeness(await PrintedLine.read(image))
+                    session.photoTaken(PackagePhoto(jpeg: jpeg, likeness: likeness, takenAt: .now))
                 }
-        }
-        .alert(.scanLeaveTitle(count: session.rowsToLose.count), isPresented: $asksToLeave) {
-            if session.rows.contains(where: \.hasFailed) {
-                Button(.scanSendAgain) { session.sendAllAgain() }
             }
-            Button(.scanLeave, role: .destructive, action: leaveAnyway)
-            Button(.scanKeepScanning, role: .cancel) {}
-        } message: {
-            Text(.scanLeaveHint)
-        }
+            #endif
+            .onChange(of: session.readingGoal) { _, new in
+                camera.goal = new
+                if case .label = new { LabelName.prepare() }
+            }
+            .onChange(of: session.takesPhotos) { _, new in camera.takesPhotos = new }
+            .task(id: runsCamera) { await camera.run(runsCamera) }
+            .onDisappear { Task { [camera] in await camera.run(false) } }
     }
 
     // MARK: Camera
@@ -186,10 +210,11 @@ struct ScannerView: View {
     private var hint: LocalizedStringResource {
         if session.rows.isEmpty { return .scanNextFirst }
         if case .label = session.readingGoal { return .scanNextLabel }
+        if session.wantsFront { return .scanNextFront }
         return .scanNextThen
     }
 
-    private var showsHint: Bool { session.readingGoal != nil || session.rows.isEmpty && session.mode != .takeOut }
+    private var showsHint: Bool { session.readingGoal != nil || session.wantsFront || session.rows.isEmpty && session.mode != .takeOut }
 
     @ViewBuilder private var middle: some View {
         switch camera.state {
@@ -363,7 +388,8 @@ struct ScannerView: View {
         let items = session.waitingItems
         if sortsBeforeLeaving, !items.isEmpty {
             sorting = Sorting(model: SortingModel(
-                api: api, scanned: items, locations: session.locations, parentOfFirst: session.parentOfNext))
+                api: api, scanned: items, locations: session.locations, parentOfFirst: session.parentOfNext,
+                photos: session.photos))
         } else {
             dismiss()
         }
@@ -380,7 +406,7 @@ struct ScannerView: View {
                 sorting = Sorting(
                     model: SortingModel(
                         api: api, scanned: session.waitingItems.filter { $0.code == row.code },
-                        locations: session.locations, parentOfFirst: session.parentOfNext),
+                        locations: session.locations, parentOfFirst: session.parentOfNext, photos: session.photos),
                     row: row)
             }
         }
@@ -395,7 +421,7 @@ struct ScannerView: View {
             session.parentOfNext = nil
             session.markSorted(
                 row, as: entry.parentName ?? "", count: entry.itemCount, weight: entry.itemWeight,
-                productId: entry.finalProductId, parent: entry.product?.parent, info: entry.product?.info)
+                productId: entry.finalProductId, parent: entry.product?.parent)
         case .discarded: session.markSorted(row, as: "")
         case .waiting, .skipped: break
         }
