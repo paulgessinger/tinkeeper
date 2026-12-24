@@ -31,6 +31,8 @@ final class ScanRow: Identifiable {
         /// Scanned for a receipt, whose line for this product was ticked off in this scanner already. Nothing is
         /// added unless the user wants one more.
         case fromReceipt
+        /// New for the household, and scanned for a line of the receipt, where it is sorted out.
+        case forLine
     }
 
     nonisolated struct Place: Codable, Equatable {
@@ -130,6 +132,8 @@ final class ScanRow: Identifiable {
     var receiptGrams: Int?
     /// The server said the line was put in already, elsewhere. It stays done when the row goes.
     var isLineDone = false
+    /// For ``Phase/forLine``.
+    var newLine: (id: UUID, text: String)?
 
     init(code: String, mode: ScanSession.Mode, scans: Int = 1) {
         self.code = code
@@ -147,7 +151,7 @@ final class ScanRow: Identifiable {
         switch phase {
         case .lookingUp, .failed, .shopInternal, .deleted: nil
         case .sorted: sortedParent
-        case .waiting, .asking, .choosingLot, .counting, .notInStock, .whichLine, .fromReceipt: product?.parent
+        case .waiting, .asking, .choosingLot, .counting, .notInStock, .whichLine, .fromReceipt, .forLine: product?.parent
         }
     }
 
@@ -199,7 +203,7 @@ final class ScanRow: Identifiable {
         switch phase {
         case .lookingUp, .waiting, .failed, .asking, .choosingLot, .whichLine: true
         case .counting: !isUpToDate
-        case .notInStock, .shopInternal, .sorted, .deleted, .fromReceipt: false
+        case .notInStock, .shopInternal, .sorted, .deleted, .fromReceipt, .forLine: false
         }
     }
 
@@ -213,7 +217,7 @@ final class ScanRow: Identifiable {
         switch phase {
         case .lookingUp: false
         case .waiting, .failed, .asking, .choosingLot, .notInStock, .shopInternal, .sorted, .deleted, .whichLine,
-             .fromReceipt: true
+             .fromReceipt, .forLine: true
         case .counting: stored.isEmpty && (failure != nil || isUpToDate)
         }
     }

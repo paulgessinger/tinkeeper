@@ -293,7 +293,8 @@ final class ScanSession {
 
     /// The answer to ``ScanRow/Phase/whichLine``: it is this line, which is ticked off and remembered.
     func choose(_ line: ReceiptLineDetail, for row: ScanRow) {
-        guard row.phase == .whichLine, let receipt, let product = row.product, receipt.isOpen(line.id) else { return }
+        guard row.phase == .whichLine, let receipt, receipt.isOpen(line.id) else { return }
+        guard let product = row.product else { return give(row, to: line, of: receipt) }
         tie(row, to: line, of: receipt, product: product)
         row.phase = .lookingUp
         enqueue(row)
@@ -303,11 +304,23 @@ final class ScanSession {
     func countBesidesReceipt(_ row: ScanRow) {
         guard row.phase == .whichLine || row.phase == .fromReceipt else { return }
         if row.phase == .whichLine, let product = row.product { receipt?.countBesides(product) }
+        if row.phase == .whichLine, row.product == nil { receipt?.countBesides(code: row.code) }
         row.isOneMore = row.phase == .fromReceipt
         row.isBesidesReceipt = true
         row.receiptCount = nil
         row.phase = .lookingUp
         enqueue(row)
+    }
+
+    /// A barcode new for the household goes to the line, where it is sorted out, and not to the inbox.
+    private func give(_ row: ScanRow, to line: ReceiptLineDetail, of receipt: ReceiptScanning) {
+        let lookup = row.lookup
+        receipt.choose(
+            FoundProduct(code: row.code, info: lookup?.info ?? ProductInfo(), suggestedParent: lookup?.suggestedParent),
+            for: line, by: row.id)
+        row.newLine = (line.id, line.text)
+        row.phase = .forLine
+        announce(.scanForLine(line: line.text))
     }
 
     private func tie(_ row: ScanRow, to line: ReceiptLineDetail, of receipt: ReceiptScanning, product: Product) {
@@ -523,7 +536,7 @@ final class ScanSession {
     /// Its product is gone, and its barcode free again. What is still open starts over as something unknown.
     private func markDeleted(_ row: ScanRow, _ lookup: BarcodeLookup) {
         switch row.phase {
-        case .asking, .waiting, .whichLine, .fromReceipt:
+        case .asking, .waiting, .whichLine, .fromReceipt, .forLine:
             row.lookup = lookup
             row.product = nil
         case .choosingLot, .counting, .notInStock:
@@ -671,6 +684,25 @@ final class ScanSession {
     }
 
     private func putIn(_ row: ScanRow) async throws {
+        if let receipt, row.isUnknown, !row.isBesidesReceipt, !row.code.isEmpty {
+            // New for the household: sorted out on the receipt's line, unless it is not on it.
+            if receipt.codesBesides.contains(row.code) {
+                row.isBesidesReceipt = true
+            } else if let same = rows.first(where: { $0 !== row && $0.phase == .forLine && $0.code == row.code }) {
+                replace(row, with: same)
+                return announce(.scanForLine(line: same.newLine?.text ?? ""))
+            } else if let line = receipt.line(forNew: row.code) {
+                return give(row, to: line, of: receipt)
+            } else {
+                if let same = rows.first(where: { $0 !== row && $0.phase == .whichLine && $0.isUnknown && $0.code == row.code }) {
+                    same.scans += row.scans
+                    replace(row, with: same)
+                } else {
+                    row.phase = .whichLine
+                }
+                return announce(.scanWhichLine)
+            }
+        }
         if let receipt, let product = row.product, row.receiptMark == nil, !row.isBesidesReceipt {
             // Each line counts once: a further scan of it, or a scan of what is not on it, waits for an answer. Further
             // scans of the same product share that row.
@@ -946,6 +978,7 @@ final class ScanSession {
         if taking?.row === row { taking = nil }
         // Its line was ticked off, but nothing went into the stock.
         if let mark = row.receiptMark, row.stored.isEmpty, !row.isLineDone { receipt?.untick(mark.lineId, by: row.id) }
+        if let line = row.newLine { receipt?.release(line.id, by: row.id) }
         rows.removeAll { $0 === row }
         changes.removeAll { $0.row === row }
         save()

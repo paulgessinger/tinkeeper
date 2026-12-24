@@ -46,6 +46,29 @@ import Testing
         #expect(model.toLookAt.count == 3)
     }
 
+    @Test func aBarcodeScannedForALineIsItsChoice() async throws {
+        let model = try await read()
+        let banana = try line("BANANE", in: model)
+        let found = FoundProduct(code: "4011", info: ProductInfo(name: "Bananen"), suggestedParent: nil)
+        model.scanned([banana.id: found])
+        let shown = try #require(model.line(banana.id))
+        #expect(shown.candidates.first?.found == found)
+        #expect(shown.level == .sure)
+        #expect(model.toLookAt.contains { $0.id == banana.id }, "It is sorted out on the line's page")
+    }
+
+    @Test func anUnfinishedReceiptCanBeOpenedAgain() async throws {
+        let read = try await read()
+        let again = ReceiptModel(api: ExampleAPI())
+        await again.loadOpenReceipts()
+        let summary = try #require(again.openReceipts.first { $0.id == read.detail?.id })
+        #expect(summary.openCount == 7)
+        await again.open(summary)
+        #expect(again.phase == .read)
+        #expect(again.items.map(\.id) == read.items.map(\.id))
+        #expect(!again.locations.isEmpty)
+    }
+
     @Test func notFoodCanBeTakenBack() async throws {
         let model = try await read()
         let eggs = try line("COOP EIER", in: model)

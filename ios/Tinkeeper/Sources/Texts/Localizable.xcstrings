@@ -4584,13 +4584,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eingeräumt"
+            "value" : "Schon eingeräumt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Put in"
+            "value" : "Already put in"
           }
         }
       }
@@ -4995,6 +4995,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Look at the line"
+          }
+        }
+      }
+    },
+    "receipt_open_lines" : {
+      "comment" : "Under an unfinished receipt, such as “3 lines open, from Wed 23 Dec”. The day is a date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Zeile offen, vom %2$(day)@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Zeilen offen, vom %2$(day)@"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld line open, from %2$(day)@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld lines open, from %2$(day)@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "receipt_open_section" : {
+      "comment" : "On the first page of reading a receipt: receipts with lines still to put in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht fertig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not finished"
           }
         }
       }
@@ -5918,6 +5978,24 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "scan_for_line" : {
+      "comment" : "A barcode that is new for the household, scanned for a line of the receipt. The line is its text, such as “MONINI CLASSICO”. It is sorted out on the receipt, not in the inbox.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für „%1$(line)@“ auf dem Kassenbon, dort anzusehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For “%1$(line)@” on the receipt, to look at there"
           }
         }
       }

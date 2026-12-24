@@ -20,6 +20,12 @@ final class ReceiptScanning: Identifiable {
     private var tickedBy: [UUID: UUID] = [:]
     /// Products the user said are not on the receipt. They are counted as usual until the scanner closes.
     private(set) var besides: Set<UUID> = []
+    /// Barcodes that are new for the household, with the line each was scanned for. That line waits on the receipt
+    /// with it as the chosen candidate, as "Scan the package" on the line's page does, and is sorted out there.
+    private(set) var found: [UUID: FoundProduct] = [:]
+    private var foundBy: [UUID: UUID] = [:]
+    /// New barcodes the user said are not on the receipt. They go to the inbox until the scanner closes.
+    private(set) var codesBesides: Set<String> = []
 
     init(_ detail: ReceiptDetail, count: (ReceiptLineDetail) -> Int = \.count) {
         receiptId = detail.id
@@ -31,7 +37,9 @@ final class ReceiptScanning: Identifiable {
         }
     }
 
-    var openLines: [ReceiptLineDetail] { lines.filter { $0.state == nil && ticked[$0.id] == nil } }
+    var openLines: [ReceiptLineDetail] {
+        lines.filter { $0.state == nil && ticked[$0.id] == nil && found[$0.id] == nil }
+    }
 
     func count(of line: ReceiptLineDetail) -> Int { counts[line.id] ?? line.count }
 
@@ -88,4 +96,23 @@ final class ReceiptScanning: Identifiable {
     }
 
     func countBesides(_ product: Product) { besides.insert(product.id) }
+
+    func countBesides(code: String) { codesBesides.insert(code) }
+
+    /// The open line one of whose candidates from Open Food Facts has this barcode.
+    func line(forNew code: String) -> ReceiptLineDetail? {
+        openLines.first { line in line.candidates.contains { $0.found?.code == code } }
+    }
+
+    func choose(_ product: FoundProduct, for line: ReceiptLineDetail, by rowId: UUID) {
+        found[line.id] = product
+        foundBy[line.id] = rowId
+    }
+
+    /// Its row was removed: the line is open again.
+    func release(_ lineId: UUID, by rowId: UUID) {
+        guard foundBy[lineId] == rowId else { return }
+        found[lineId] = nil
+        foundBy[lineId] = nil
+    }
 }

@@ -14,6 +14,8 @@ struct ReceiptView: View {
 
     @State private var looking: Looking?
     @State private var scanning: ReceiptScanning?
+    /// The last one opened, for what it scanned once it is closed.
+    @State private var scanned: ReceiptScanning?
     /// Scanning for a receipt is not kept on the phone, so it needs the server.
     @State private var isOnline = true
     @Environment(AppModel.self) private var app
@@ -41,7 +43,7 @@ struct ReceiptView: View {
             .sheet(item: $looking) { looking in
                 ReceiptLines(model: model, lines: looking.lines) { self.looking = nil }
             }
-            .fullScreenCover(item: $scanning, onDismiss: scanned) { receipt in
+            .fullScreenCover(item: $scanning, onDismiss: closedScanner) { receipt in
                 ScannerView(api: model.api, receipt: receipt)
             }
             .task {
@@ -74,7 +76,10 @@ struct ReceiptView: View {
     /// For a large shop probably the fastest way: each package scanned ticks off its line.
     private func scanButton(_ detail: ReceiptDetail) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button(.receiptScanPackages, systemImage: "barcode.viewfinder") { scanning = ReceiptScanning(detail, count: model.count(of:)) }
+            Button(.receiptScanPackages, systemImage: "barcode.viewfinder") { 
+                let receipt = ReceiptScanning(detail, count: model.count(of:))
+                (scanning, scanned) = (receipt, receipt)
+            }
                 .buttonStyle(PillStyle(height: 50, isWide: true))
                 .disabled(!isOnline || model.isSending)
             if !isOnline {
@@ -84,7 +89,8 @@ struct ReceiptView: View {
         .padding(.top, 16)
     }
 
-    private func scanned() {
+    private func closedScanner() {
+        if let scanned { model.scanned(scanned.found) }
         Task {
             await model.reload()
             app.stockChanged()

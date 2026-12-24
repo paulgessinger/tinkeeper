@@ -290,7 +290,7 @@ private struct ScanRowView: View {
             ) { session.changeCount(of: row, by: $0) }
         case .lookingUp, .choosingLot:
             EmptyView()
-        case .failed, .asking, .notInStock, .shopInternal, .sorted, .deleted, .whichLine, .fromReceipt:
+        case .failed, .asking, .notInStock, .shopInternal, .sorted, .deleted, .whichLine, .fromReceipt, .forLine:
             Button(.scanRemoveFromList, systemImage: "xmark") { session.remove(row) }
                 .labelStyle(.iconOnly)
                 .font(.footnote.weight(.bold))
@@ -327,6 +327,7 @@ private struct ScanRowView: View {
         case .notInStock: return String(localized: .scanNotInStockHint)
         case .whichLine: return String(localized: .scanWhichLine)
         case .fromReceipt: return String(localized: .scanFromReceipt(count: row.receiptCount ?? 0))
+        case .forLine: return String(localized: .scanForLine(line: row.newLine?.text ?? ""))
         case .shopInternal:
             return ([String(localized: .scanShopOnly)] + ScanText.read(for: row)).joined(separator: ", ")
         case let .sorted(parent):

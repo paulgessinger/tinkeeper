@@ -280,4 +280,52 @@ import Testing
         #expect(weights == [1236])
         #expect(session.rows[0].wantsWeight == false)
     }
+
+    private func found(_ code: String) -> ReceiptCandidate {
+        ReceiptCandidate(found: FoundProduct(code: code, info: ProductInfo(name: "Radler"), suggestedParent: nil))
+    }
+
+    @Test func aNewBarcodeGoesToItsLine() async throws {
+        api.unknown("9", .found, info: ProductInfo(name: "Radler"))
+        var beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .guess)
+        beer.candidates = [found("8"), found("9")]
+        let session = session(beer)
+        await scan("9", in: session)
+        await scan("9", in: session)
+        #expect(session.rows.count == 1)
+        #expect(session.rows[0].phase == .forLine)
+        #expect(api.inboxRequests.isEmpty, "It is sorted out on the receipt, not in the inbox")
+        #expect(session.receipt?.found[beer.id]?.code == "9")
+        #expect(session.receipt?.openLines.isEmpty == true)
+
+        session.remove(session.rows[0])
+        #expect(session.receipt?.found.isEmpty == true)
+        #expect(session.receipt?.openLines.map(\.id) == [beer.id])
+    }
+
+    @Test func aNewBarcodeWithoutALineAsks() async throws {
+        api.unknown("9", .notFound)
+        let banana = line("BANANE CHIQUITA", amount: 210, level: .unknown)
+        let session = session(banana)
+        await scan("9", in: session)
+        await scan("9", in: session)
+        let questions = session.rows.filter { $0.phase == .whichLine }
+        #expect(questions.count == 1)
+        #expect(api.inboxRequests.isEmpty)
+        session.choose(banana, for: questions[0])
+        #expect(session.rows[0].phase == .forLine)
+        #expect(session.receipt?.found[banana.id]?.code == "9")
+    }
+
+    @Test func aNewBarcodeNotOnTheReceiptGoesToTheInbox() async throws {
+        api.unknown("9", .notFound)
+        let session = session(line("BANANE CHIQUITA", amount: 210, level: .unknown))
+        await scan("9", in: session)
+        session.countBesidesReceipt(session.rows[0])
+        await session.idle()
+        #expect(api.inboxRequests.count == 1)
+        await scan("9", in: session)
+        #expect(api.inboxRequests.count == 2, "No question again")
+        #expect(session.rows.allSatisfy { $0.phase != .whichLine })
+    }
 }

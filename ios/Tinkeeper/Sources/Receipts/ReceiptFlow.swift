@@ -96,6 +96,7 @@ struct ReceiptFlow: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 8)
             Spacer()
+            if !model.openReceipts.isEmpty { openReceipts.padding(.bottom, 24) }
             VStack(spacing: 8) {
                 if VNDocumentCameraViewController.isSupported {
                     Button { isTakingPhoto = true } label: {
@@ -117,6 +118,43 @@ struct ReceiptFlow: View {
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
+        .task { await model.loadOpenReceipts() }
+    }
+
+    /// Without these, the only way back to an unfinished receipt would be another photo of it.
+    private var openReceipts: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(.receiptOpenSection).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+            ForEach(model.openReceipts.prefix(3)) { summary in
+                Button { Task { await model.open(summary) } } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "receipt").foregroundStyle(Theme.tint).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(summary.chain?.rawValue ?? String(localized: .receiptUnknownShop))
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                            Text(.receiptOpenLines(count: summary.openCount, day: day(of: summary)))
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Theme.fill, in: .rect(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "Wed 23 Dec", or the day it was read if the receipt had no date.
+    private func day(of summary: ReceiptSummary) -> String {
+        (summary.date?.date ?? summary.createdAt).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     }
 }
 

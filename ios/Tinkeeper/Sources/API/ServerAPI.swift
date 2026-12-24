@@ -159,6 +159,8 @@ extension ServerAPI: ReceiptsAPI {
 
     func receipt(_ id: UUID) async throws -> ReceiptDetail { try await call("GET", "receipts/\(id)") }
 
+    func openReceipts() async throws -> [ReceiptSummary] { try await call("GET", "receipts") }
+
     func putIn(_ request: ReceiptPutIn, on receiptId: UUID) async throws -> ReceiptDetail {
         try await call("POST", "receipts/\(receiptId)/put-in", body: request)
     }
