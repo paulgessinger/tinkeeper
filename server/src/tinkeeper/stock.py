@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from math import ceil, isfinite
 from typing import Any, NoReturn
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
@@ -55,6 +55,7 @@ from tinkeeper.models import (
     ParentRef,
     ParentSummary,
     ParentUpdate,
+    Price,
     Product,
     ProductList,
     SetExpiryRequest,
@@ -86,6 +87,7 @@ from tinkeeper.schema import (
     event_changes,
     events,
     ever_in_household,
+    id_of_lot,
     in_household,
     inbox,
     locations,
@@ -500,6 +502,8 @@ def record_event(
                     expires_on=request.expires_on,
                     weight=request.weight,
                     count=request.count,
+                    price=request.price,
+                    receipt_line_id=request.receipt_line_id,
                 )
             case TakeRequest():
                 _change_lot(db, household_id, user, request, content, -request.count)
@@ -563,6 +567,8 @@ def _store_event(
     content: dict[str, Any],
     changes: dict[UUID, int],
     undoes: UUID | None = None,
+    price: Price | None = None,
+    receipt_line_id: UUID | None = None,
 ) -> None:
     db.execute(
         insert(events).values(
@@ -573,6 +579,9 @@ def _store_event(
             user_id=user.id,
             undoes=undoes,
             request=content,
+            price=price.value if price else None,
+            currency=price.currency if price else None,
+            receipt_line_id=receipt_line_id,
             created_at=now(),
         )
     )
@@ -597,12 +606,23 @@ def _add(
     expires_on: date | None,
     weight: int | None,
     count: int,
+    price: Price | None = None,
+    receipt_line_id: UUID | None = None,
 ) -> None:
     require_product(db, household_id, product_id)
     _check_location(db, household_id, location_id)
-    lot_id = _put(db, household_id, product_id, location_id, expires_on, weight, count)
+    lot = _put(db, household_id, product_id, location_id, expires_on, weight, count)
     _store_event(
-        db, household_id, user, event_id, EventType.ADD, product_id, content, {lot_id: count}
+        db,
+        household_id,
+        user,
+        event_id,
+        EventType.ADD,
+        product_id,
+        content,
+        {lot: count},
+        price=price,
+        receipt_line_id=receipt_line_id,
     )
 
 
@@ -616,17 +636,10 @@ def _put(
     count: int,
 ) -> UUID:
     """Increases the lot, or creates it. Returns its id."""
-    this_lot = (
-        in_household(lots, household_id)
-        & (lots.c.product_id == product_id)
-        & (lots.c.location_id == location_id)
-        & (lots.c.expires_on == expires_on)  # IS NULL without a date
-        & (lots.c.weight == (weight or 0))
-    )
+    this_id = id_of_lot(product_id, location_id, expires_on, weight)
 
     def increase() -> bool:
-        statement = update(lots).where(this_lot).values(count=lots.c.count + count)
-        return db.execute(statement).rowcount == 1
+        return _change_count(db, household_id, this_id, count)
 
     if not increase():
         try:
@@ -634,7 +647,7 @@ def _put(
                 db.execute(
                     insert(lots).values(
                         household_id=household_id,
-                        id=uuid4(),
+                        id=this_id,
                         product_id=product_id,
                         location_id=location_id,
                         expires_on=expires_on,
@@ -646,7 +659,7 @@ def _put(
             # Someone else has just created it.
             if not increase():
                 raise
-    return db.execute(select(lots.c.id).where(this_lot)).scalar_one()
+    return this_id
 
 
 def _transfer(

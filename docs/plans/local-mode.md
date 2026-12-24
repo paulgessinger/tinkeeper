@@ -127,7 +127,7 @@ What is stored about food stays as it is: parent products, products, lots, event
 - Names and barcodes stay unique in the database, and counts cannot become negative. A phone may believe otherwise for a while, the server never does.
 - **On the phone**: the confirmed rows, the shown rows, the queue, the refused changes and the position. Rows are stored as JSON.
 
-There is no real data yet, so the first migration can simply be replaced. This is the time to do it: afterwards it needs migrations that have to invent change numbers and new lot ids.
+The computed ids of lots and the prices are done, in migration 5. The rest comes in further migrations when the server uses the rules, so that nobody has to start with an empty database. Before the first real installation they can become one again.
 
 ### Changes that overlap
 
@@ -222,7 +222,7 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 4. The iPhone app with a server | Uses the same database, connects and uploads, lists refused changes. `OfflineCopy` goes away |
 | 5. Android | The same with the same rules, when it is taken up again |
 
-- Of step 1, the rules and the format of the commands are done. What is left is the data model and that the server uses them.
+- Of step 1, the rules, the format of the commands, the ids of lots and the prices are done. What is left is the rest of the data model and that the server uses the rules.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup. The least that is enough for the iPhone takes about 700 MB on disk (150 MB to download), without what a build needs.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.
