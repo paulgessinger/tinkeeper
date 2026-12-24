@@ -9,6 +9,7 @@
 mod convert;
 mod copy;
 mod download;
+mod downloads;
 mod names;
 
 use std::error::Error;
@@ -22,7 +23,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use convert::{Header, Row};
 use copy::{Before, Copy};
-use download::{Lines, Source};
+use download::{Damaged, Export, Lines, Source};
+use downloads::Downloads;
 
 /// Errors are for administrators: the server page shows them.
 type Res<T> = Result<T, Box<dyn Error + Send + Sync>>;
@@ -36,6 +38,8 @@ const DAY: i64 = 86400;
 
 struct Options {
     path: PathBuf,
+    /// Where the export is kept, see `downloads.rs`
+    downloads: Option<PathBuf>,
     /// The others are for tests.
     source: String,
     space_needed: u64,
@@ -46,6 +50,7 @@ fn options() -> Res<Options> {
     let mut path = None;
     let mut options = Options {
         path: PathBuf::new(),
+        downloads: None,
         source: DATA.to_owned(),
         space_needed: SPACE_NEEDED,
         first_delay: Duration::from_secs(2),
@@ -60,13 +65,14 @@ fn options() -> Res<Options> {
         let value = args.next().and_then(|value| value.into_string().ok());
         let value = value.ok_or_else(|| format!("{name} needs a value"))?;
         match name {
+            "--downloads" => options.downloads = Some(PathBuf::from(value)),
             "--source" => options.source = value,
             "--space-needed" => options.space_needed = value.parse()?,
             "--first-delay" => options.first_delay = Duration::from_secs_f64(value.parse()?),
             _ => return Err(format!("Unknown option {name}").into()),
         }
     }
-    options.path = path.ok_or("Usage: tinkeeper-offimport FILE")?;
+    options.path = path.ok_or("Usage: tinkeeper-offimport FILE [--downloads FOLDER]")?;
     Ok(options)
 }
 
@@ -167,17 +173,34 @@ fn update(options: &Options, folder: &Path, copy: &Mutex<Copy>, before: &Before)
     let mut covered = before.covered_until;
     let mut needed = changes_since(covered, &changes);
     access(copy).set_kind(needed.is_none())?;
+    let downloads = options.downloads.as_deref().map(|folder| Downloads { folder });
+    // Of use as long as Open Food Facts still has all changes since.
+    let is_outdated = |downloads: &Downloads| {
+        let covered = downloads.changed_at().map(covered_by);
+        changes_since(covered, &changes).is_none()
+    };
+    let renew = |downloads: &Downloads| {
+        downloads.renew(source.download(EXPORT), options.space_needed, |(done, total)| {
+            access(copy).set_progress(done, total)
+        })
+    };
     if needed.is_none() {
-        let free = fs4::available_space(folder)?;
-        if free < options.space_needed && covered.is_none() {
-            return Err(format!(
-                "There is not enough space: {:.1} GB are free, {} GB are needed.",
-                free as f64 / (1u64 << 30) as f64,
-                options.space_needed >> 30
-            )
-            .into());
+        let is_first = covered.is_none();
+        if is_first {
+            check_space(folder, options.space_needed)?;
         }
-        let until = import_export(&source, copy, covered.is_none())?;
+        let until = if let Some(downloads) = &downloads {
+            if is_outdated(downloads) {
+                renew(downloads)?;
+            }
+            let result = import_export(Lines::new(downloads.open()?), copy, is_first);
+            if result.as_ref().is_err_and(|error| error.is::<Damaged>()) {
+                downloads.remove()?;
+            }
+            result?
+        } else {
+            import_export(Lines::new(source.download(EXPORT)), copy, is_first)?
+        };
         covered = Some(until);
         needed = changes_since(covered, &changes);
     }
@@ -188,7 +211,32 @@ fn update(options: &Options, folder: &Path, copy: &Mutex<Copy>, before: &Before)
         import_changes(&source, copy, file)?;
         access(copy).set_covered(file.end, number)?;
     }
+    // Also if this copy does not need it: the next one will, or that of another server.
+    if let Some(downloads) = &downloads
+        && is_outdated(downloads)
+    {
+        renew(downloads)?;
+    }
     Ok(())
+}
+
+fn check_space(folder: &Path, needed: u64) -> Res<()> {
+    let free = fs4::available_space(folder)?;
+    if free < needed {
+        return Err(format!(
+            "There is not enough space: {:.1} GB are free, {} GB are needed.",
+            free as f64 / (1u64 << 30) as f64,
+            needed >> 30
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// Up to when an export surely has all changes. `changed_at` is when it was finished. Writing it
+/// takes hours, so go back a day.
+fn covered_by(changed_at: SystemTime) -> i64 {
+    seconds(changed_at) - DAY
 }
 
 // The daily changes. Open Food Facts keeps the files for about two weeks.
@@ -247,12 +295,11 @@ fn import_changes(source: &Source, copy: &Mutex<Copy>, file: &Changes) -> Res<()
 }
 
 /// Return up to when the copy surely has all changes.
-fn import_export(source: &Source, copy: &Mutex<Copy>, is_first: bool) -> Res<i64> {
+fn import_export<R: Export>(mut lines: Lines<R>, copy: &Mutex<Copy>, is_first: bool) -> Res<i64> {
     if is_first {
         // Of an earlier attempt there can be a part, which is of no use.
         access(copy).start_over()?;
     }
-    let mut lines = Lines::new(source.download(EXPORT));
     let header = Header::new(lines.next()?.unwrap_or_default())?;
     let mut rows: Vec<Row> = Vec::with_capacity(BATCH);
     while let Some(line) = lines.next()? {
@@ -265,8 +312,7 @@ fn import_export(source: &Source, copy: &Mutex<Copy>, is_first: bool) -> Res<i64
     }
     access(copy).store(&rows, Some(lines.progress()))?;
     let changed_at = lines.changed_at().ok_or("The export does not say how old it is.")?;
-    // That is when it was finished. Writing it takes hours, so go back a day.
-    let covered = seconds(changed_at) - DAY;
+    let covered = covered_by(changed_at);
     access(copy).finish_export(covered)?;
     Ok(covered)
 }

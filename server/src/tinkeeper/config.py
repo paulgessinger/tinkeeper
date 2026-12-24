@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     openfoodfacts_copy: bool = True
     # The program that fills it: a path, or a name to look for in PATH.
     openfoodfacts_importer: str = "tinkeeper-offimport"
+    # Only for development: a folder that keeps the export itself (1.6 GB) and is kept up to date,
+    # so that servers with an empty data folder or new tables do not download it again.
+    openfoodfacts_downloads: Path | None = None
 
     # Where people reach this server, such as https://tinkeeper.example.org. Passkeys are bound
     # to its name and stop working if it changes.
@@ -49,8 +52,22 @@ class Settings(BaseSettings):
         return self.data_dir / "openfoodfacts.sqlite3"
 
     @property
+    def openfoodfacts_command(self) -> list[str]:
+        """How to start the program that fills the copy."""
+        command = [self.openfoodfacts_importer, str(self.openfoodfacts_path)]
+        if self.openfoodfacts_downloads:
+            command += ["--downloads", str(self.openfoodfacts_downloads)]
+        return command
+
+    @property
     def pictures_dir(self) -> Path:
         return self.data_dir / "pictures"
+
+    @field_validator("openfoodfacts_downloads", mode="before")
+    @classmethod
+    def read_no_folder(cls, value: object) -> object:
+        """compose.yaml sets it to nothing. As a path, that is the current folder."""
+        return value or None
 
     @field_validator("public_url")
     @classmethod

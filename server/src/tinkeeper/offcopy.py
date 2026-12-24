@@ -237,9 +237,7 @@ class Updater:
         with self._lock:
             if self._is_stopping:
                 return False
-            self._process = subprocess.Popen(
-                [self._settings.openfoodfacts_importer, self._settings.openfoodfacts_path]
-            )
+            self._process = subprocess.Popen(self._settings.openfoodfacts_command)
         result = self._process.wait()
         with self._lock:
             self._process = None

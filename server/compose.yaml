@@ -18,9 +18,14 @@ services:
     environment:
       TINKEEPER_PUBLIC_URL: ${TINKEEPER_PUBLIC_URL:?set it in server/.env, see README.md}
       TZ: ${TZ:-Europe/Zurich}
+      # Only if server/.env has a folder of this machine for it.
+      TINKEEPER_OPENFOODFACTS_DOWNLOADS: ${TINKEEPER_OPENFOODFACTS_DOWNLOADS:+/downloads}
       # No port is opened, so only the container below says something about visitors.
       FORWARDED_ALLOW_IPS: "*"
-    volumes: [data:/data]
+    volumes:
+      - data:/data
+      # Without a folder, an empty volume that nothing uses
+      - ${TINKEEPER_OPENFOODFACTS_DOWNLOADS:-downloads}:/downloads
     mem_limit: 512m
     read_only: true
     tmpfs: [/tmp]
@@ -53,5 +58,6 @@ configs:
 
 volumes:
   data:
+  downloads:
   # Who the node is. Without it, it has to join again and may get another name.
   tailscale:

@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -400,6 +401,82 @@ def test_damaged_copy_is_made_again(settings: Settings, upstream: Upstream) -> N
     assert names(settings, NUTELLA) == ["Nutella"]
 
 
+def test_shared_downloads(settings: Settings, upstream: Upstream, tmp_path: Path) -> None:
+    """The export is downloaded once, also for servers that start with nothing."""
+    folder = tmp_path / "downloads"
+    export = folder / "en.openfoodfacts.org.products.csv.gz"
+    options = ("--downloads", str(folder))
+    upstream.break_at = [40]
+    upstream.changes[3] = [{"code": SPAGHETTI, "last_modified_t": 5, "product_name": "Spaghetti"}]
+    upstream.update(settings, *options)
+    assert upstream.ranges == [None, "bytes=40-"]
+    assert export.stat().st_mtime == EXPORTED.timestamp()
+
+    upstream.requests.clear()
+    settings.openfoodfacts_path.unlink()
+    upstream.update(settings, *options)
+    assert upstream.requests == ["index.txt", upstream.name(3)]
+    assert names(settings, NUTELLA, SPAGHETTI) == ["Nutella", "Spaghetti"]
+    assert read_status(settings).covered_until == EXPORTED
+    assert list(folder.iterdir()) == [export]
+
+
+def test_shared_downloads_are_kept_up_to_date(
+    settings: Settings, upstream: Upstream, tmp_path: Path
+) -> None:
+    """As soon as changes are missing since then, even if this copy has them."""
+    folder = tmp_path / "downloads"
+    export = folder / "en.openfoodfacts.org.products.csv.gz"
+    options = ("--downloads", str(folder))
+    upstream.update(settings, *options)
+    abandoned, running = (folder / f"{export.name}.{n}.part" for n in (1, 2))
+    for path in (abandoned, running):
+        path.write_bytes(b"x")
+    long_ago = now().timestamp() - 2 * DAY
+    os.utime(abandoned, (long_ago, long_ago))
+
+    os.utime(export, (START, START))
+    upstream.requests.clear()
+    upstream.update(settings, *options)
+    assert upstream.requests == ["index.txt", export.name]
+    assert export.stat().st_mtime == EXPORTED.timestamp()
+    assert sorted(folder.iterdir()) == [export, running]
+
+    # Without a copy, an outdated one is not used either.
+    os.utime(export, (START, START))
+    settings.openfoodfacts_path.unlink()
+    upstream.requests.clear()
+    upstream.update(settings, *options)
+    assert upstream.requests == ["index.txt", export.name, upstream.name(3)]
+
+
+def test_damaged_download_is_replaced(
+    settings: Settings, upstream: Upstream, tmp_path: Path
+) -> None:
+    export = tmp_path / "downloads" / "en.openfoodfacts.org.products.csv.gz"
+    options = ("--downloads", str(export.parent))
+    export.parent.mkdir()
+    export.write_bytes(b"This is not compressed.")
+    os.utime(export, (EXPORTED.timestamp(), EXPORTED.timestamp()))
+    with pytest.raises(UpdateFailed, match="The file is damaged"):
+        upstream.update(settings, *options)
+    upstream.update(settings, *options)
+    assert names(settings, NUTELLA) == ["Nutella"]
+
+
+def test_failed_download_leaves_nothing(
+    settings: Settings, upstream: Upstream, tmp_path: Path
+) -> None:
+    folder = tmp_path / "downloads"
+    options = ("--downloads", str(folder))
+    with pytest.raises(UpdateFailed, match="not enough space"):
+        upstream.update(settings, *options, "--space-needed", str(1 << 60))
+    upstream.break_at = [40] + [0] * 7
+    with pytest.raises(UpdateFailed, match="The download failed"):
+        upstream.update(settings, *options)
+    assert list(folder.iterdir()) == []
+
+
 # Converting
 
 
@@ -612,6 +689,12 @@ def test_command_line(
     monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_IMPORTER", str(IMPORTER))
     assert CliRunner().invoke(cli.app, ["update-openfoodfacts"]).exit_code == 0
     assert called == [(str(IMPORTER), [str(IMPORTER), str(settings.openfoodfacts_path)])]
+    monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_DOWNLOADS", "")
+    assert Settings().openfoodfacts_downloads is None
+    monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_DOWNLOADS", "/downloads")
+    assert CliRunner().invoke(cli.app, ["update-openfoodfacts"]).exit_code == 0
+    path = str(settings.openfoodfacts_path)
+    assert called[1] == (str(IMPORTER), [str(IMPORTER), path, "--downloads", "/downloads"])
     monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_IMPORTER", "missing")
     result = CliRunner().invoke(cli.app, ["update-openfoodfacts"])
     assert (result.exit_code, "There is no missing" in result.output) == (1, True)

@@ -65,7 +65,7 @@ def update_openfoodfacts() -> None:
         typer.echo(f"There is no {settings.openfoodfacts_importer}, see server/README.md", err=True)
         raise typer.Exit(1)
     # Takes the place of this process, which needs more memory than the import.
-    os.execv(importer, [importer, str(settings.openfoodfacts_path)])
+    os.execv(importer, [importer, *settings.openfoodfacts_command[1:]])
 
 
 @app.command(name="demo")

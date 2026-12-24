@@ -78,6 +78,26 @@ fn failed(message: impl Into<String>) -> io::Error {
     io::Error::other(Failed(message.into()))
 }
 
+/// What `Lines` reads the export from.
+pub trait Export: Read {
+    /// Bytes that have arrived, and of how many.
+    fn progress(&self) -> (i64, Option<i64>);
+    /// When it was made
+    fn changed_at(&self) -> Option<SystemTime>;
+}
+
+/// The file itself is of no use. All other errors can go away.
+#[derive(Debug)]
+pub struct Damaged(&'static str);
+
+impl fmt::Display for Damaged {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl Error for Damaged {}
+
 /// A file as it arrives. If the connection breaks, it goes on where it stopped.
 pub struct Download {
     agent: Agent,
@@ -159,6 +179,16 @@ impl Read for Download {
     }
 }
 
+impl Export for Download {
+    fn progress(&self) -> (i64, Option<i64>) {
+        (self.position as i64, self.total.map(|total| total as i64))
+    }
+
+    fn changed_at(&self) -> Option<SystemTime> {
+        self.changed_at
+    }
+}
+
 fn header(response: &Response<Body>, name: &str) -> Option<String> {
     Some(response.headers().get(name)?.to_str().ok()?.to_owned())
 }
@@ -221,17 +251,21 @@ impl<R: Read> Lines<R> {
         }
         if self.end == self.buffer.len() {
             if self.end >= LONGEST_LINE {
-                return Err("The file is damaged: a line does not end.".into());
+                return Err(Damaged("The file is damaged: a line does not end.").into());
             }
             self.buffer.resize(2 * self.end, 0);
         }
-        let length = self.text.read(&mut self.buffer[self.end..]).map_err(|error| {
-            if error.get_ref().is_some_and(|inner| inner.is::<Failed>()) {
-                error.to_string()
+        let read = self.text.read(&mut self.buffer[self.end..]);
+        let length = read.map_err(|error| -> Box<dyn Error + Send + Sync> {
+            // One of the system is about the disk, not about what is in the file.
+            if error.raw_os_error().is_some()
+                || error.get_ref().is_some_and(|inner| inner.is::<Failed>())
+            {
+                error.to_string().into()
             } else if error.kind() == io::ErrorKind::UnexpectedEof {
-                "The file is incomplete.".to_owned()
+                Damaged("The file is incomplete.").into()
             } else {
-                "The file is damaged.".to_owned()
+                Damaged("The file is damaged.").into()
             }
         })?;
         self.is_at_end = length == 0;
@@ -240,15 +274,13 @@ impl<R: Read> Lines<R> {
     }
 }
 
-impl Lines<Download> {
-    /// Bytes that have arrived, and of how many.
+impl<R: Export> Lines<R> {
     pub fn progress(&self) -> (i64, Option<i64>) {
-        let download = self.text.get_ref().get_ref();
-        (download.position as i64, download.total.map(|total| total as i64))
+        self.text.get_ref().get_ref().progress()
     }
 
     pub fn changed_at(&self) -> Option<SystemTime> {
-        self.text.get_ref().get_ref().changed_at
+        self.text.get_ref().get_ref().changed_at()
     }
 }
 
