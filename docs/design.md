@@ -1,8 +1,8 @@
 # Tinkeeper design
 
-Status: draft. The first version is being built. "Decided" was chosen by the owner. "Proposed" is a suggestion until confirmed.
+Status: the first version works, and is not in daily use yet. "Decided" was chosen by the owner. "Proposed" is a suggestion until confirmed.
 
-Several households, passkeys, invites and public hosting are not built yet. The steps are in `plans/households.md`.
+Several households, passkeys and invites are built. The server is not on the public internet yet; the steps are in `plans/households.md`.
 
 ## Goal
 

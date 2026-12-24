@@ -16,7 +16,7 @@ struct ConnectView: View {
     var body: some View {
         NavigationStack {
             page
-                .navigationTitle(isMatching ? .locationsTitle : .connectTitle)
+                .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { toolbar }
         }
@@ -43,6 +43,11 @@ struct ConnectView: View {
         } message: {
             Text($0)
         }
+    }
+
+    /// Short enough beside the button
+    private var title: LocalizedStringResource {
+        isMatching ? .locationsTitle : preview != nil ? .connectHousehold : .connectTitle
     }
 
     private var isFinished: Bool { if case .finished = connecting.step { true } else { false } }
@@ -136,7 +141,7 @@ struct ConnectView: View {
                     .buttonStyle(PillStyle(kind: .tint, height: 50, isWide: true))
                 cancelButton
             } else {
-                progress().monospacedDigit().tint(Theme.tint)
+                progress().monospacedDigit().multilineTextAlignment(.leading).tint(Theme.tint)
             }
         }
     }

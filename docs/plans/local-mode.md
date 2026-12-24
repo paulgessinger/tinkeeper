@@ -296,6 +296,21 @@ Decided by the owner: submit without a demo server first, and only set one up if
 - In step 4, a phone removes its confirmed rows and starts from the beginning after an update of the app, because an older one leaves out what it does not know. It leaves events without changes out of the history, as the server does. While it is online it looks up new barcodes with `GET /barcodes/{code}`: syncing only brings what the server knows already.
 - The other routes of the API stay for the web and Android.
 
+## To try on a real iPhone
+
+Nobody but the owner can do this. Everything below was only tried in the simulator, or by tests. Update the server first, then the app.
+
+1. **Signing in with a passkey.** Install the app, choose "Connect to a server", and sign in with your passkey. The stock should be there after a few seconds.
+2. **No connection.** Switch on airplane mode, or go to the cellar. Take something out, put something in, and scan a product that you have at home. The numbers should change at once, and a line on top should say that the changes are not sent yet. Go back upstairs: the line should disappear by itself, and the web page should show the same numbers. Do it once more, and close the app completely before you are back.
+3. **Two phones at once.** Take a second iPhone, on which somebody else has signed in with an invite. Switch on airplane mode on both. Take one item of the same product out on each phone, then go back online on both. Both should have been counted, and the history should show both names.
+4. **The same item, twice.** Put one of a product into the cellar and one into the kitchen. Offline again, take the one from the cellar out on both phones. The phone that is online last should say "1 change did not work", and let you choose the other one. Look whether you understand it without thinking about how it works.
+5. **Starting without a server.** On an iPhone without Tinkeeper, choose "Start on this iPhone". Add a few products, some of which your household also has, and use one or two up.
+6. **Connecting it.** In the settings, choose "Connect to a server" and sign in. Choose where the things belong. Then the app asks whether it is the same food. Choose one answer and then the other, and look at what is shown below: are these the numbers that you expect? Then connect, and compare with the web page.
+7. **An interruption.** If you do step 5 and 6 again, switch on airplane mode while it is sending, or close the app. Then go on with it from the first page. Nothing should be there twice.
+8. **Large text.** If somebody in the household uses large text on their iPhone, let them do step 2.
+
+If something is wrong, note the time and what the phone showed. Nothing has to be deleted: the history shows what has arrived.
+
 ## Decisions
 
 By the owner on 24 December 2026:

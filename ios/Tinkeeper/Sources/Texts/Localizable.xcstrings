@@ -958,6 +958,23 @@
         }
       }
     },
+    "connect_household" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Haushalt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your household"
+          }
+        }
+      }
+    },
     "connect_inbox" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6918,7 +6935,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Alle %1$(count)lld Änderungen verwerfen?"
+                  "value" : "%1$(count)lld Änderungen verwerfen?"
                 }
               }
             }
@@ -6936,7 +6953,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Forget all %1$(count)lld changes?"
+                  "value" : "Forget %1$(count)lld changes?"
                 }
               }
             }
