@@ -12,28 +12,38 @@ use rules::command::{Command, Content};
 use rules::household::{Answered, Household as Rows};
 use rules::openfoodfacts;
 use rules::refusal::Refusal;
-use rules::rows::{Row, Thing};
+use rules::rows::{Row, Thing, Time};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 create_exception!(tinkeeper_rules, Refused, PyException);
+create_exception!(tinkeeper_rules, NotUnderstood, PyException);
 
 #[pyclass(frozen, module = "tinkeeper_rules")]
 struct Household(Rows);
 
-/// A command that was done before.
+/// A command that was answered before.
 #[derive(Deserialize)]
 struct Known {
     id: Uuid,
     content: Content,
+    refusal: Option<Refusal>,
 }
 
 #[derive(Serialize)]
 struct Applied {
     repeated: Vec<bool>,
     rows: Vec<Row>,
+}
+
+#[derive(Serialize)]
+struct Answer {
+    refusal: Option<Refusal>,
+    is_repeated: bool,
+    rows: Vec<Row>,
+    made_at: Time,
 }
 
 fn wrong(error: impl Display) -> PyErr {
@@ -59,6 +69,17 @@ fn id(text: &str) -> PyResult<Uuid> {
 fn refused(index: usize, refusal: Refusal) -> PyErr {
     let code = serde_json::to_value(refusal.code).expect("a code is a text");
     Refused::new_err((index, code.as_str().unwrap_or_default().to_owned(), refusal.message))
+}
+
+fn command(text: &str) -> PyResult<Command> {
+    Command::read(text).map_err(|error| NotUnderstood::new_err(error.0))
+}
+
+fn load_known(home: &mut Rows, known: &str) -> PyResult<()> {
+    for Known { id, content, refusal } in read::<Vec<Known>>(known)? {
+        home.answered.insert(id, Answered { content, refusal });
+    }
+    Ok(())
 }
 
 fn load(mut home: Rows, rows: &str) -> PyResult<Household> {
@@ -109,14 +130,39 @@ impl Household {
             let mut home = self.0.clone();
             let sender =
                 Sender { user_id: id(user_id)?, device_id: None, now: now.parse().map_err(wrong)? };
-            for Known { id, content } in read::<Vec<Known>>(known)? {
-                home.answered.insert(id, Answered { content, refusal: None });
-            }
+            load_known(&mut home, known)?;
             let commands: Vec<Command> = read(commands)?;
             let done = home.apply(&commands, &sender);
             let done = done.map_err(|(index, refusal)| refused(index, refusal))?;
             let done = write(&Applied { repeated: done.repeated, rows: done.rows })?;
             Ok((Self(home), done))
+        })
+    }
+
+    fn needed(&self, sent: &str) -> PyResult<String> {
+        write(&self.0.needed(&command(sent)?))
+    }
+
+    fn answer(
+        &self,
+        py: Python<'_>,
+        sent: &str,
+        known: &str,
+        user_id: &str,
+        device_id: &str,
+        now: &str,
+    ) -> PyResult<(Self, String)> {
+        py.detach(|| {
+            let mut home = self.0.clone();
+            let (user_id, device_id) = (id(user_id)?, Some(id(device_id)?));
+            let sender = Sender { user_id, device_id, now: now.parse().map_err(wrong)? };
+            load_known(&mut home, known)?;
+            let command = command(sent)?;
+            let made_at = command.made_before(sender.now);
+            let rules::apply::Answer { refusal, is_repeated, rows } =
+                home.answer(&command, &sender);
+            let answer = write(&Answer { refusal, is_repeated, rows, made_at })?;
+            Ok((Self(home), answer))
         })
     }
 
@@ -208,5 +254,6 @@ fn tinkeeper_rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("OPEN_FOOD_FACTS_FIELDS", openfoodfacts::FIELDS.to_vec())?;
     module.add_function(wrap_pyfunction!(product_info, module)?)?;
     module.add_function(wrap_pyfunction!(picture_url, module)?)?;
+    module.add("NotUnderstood", module.py().get_type::<NotUnderstood>())?;
     module.add("Refused", module.py().get_type::<Refused>())
 }

@@ -143,7 +143,9 @@ def test_what_became_another_is_still_found(db: Connection) -> None:
 
 
 def write_name(db: Connection) -> None:
-    db.execute(update(users).where(users.c.household_id == HOUSEHOLD_ID).values(name="Other"))
+    db.execute(
+        update(users).where(users.c.household_id == HOUSEHOLD_ID).values(name="Other", changed=1)
+    )
 
 
 def write_record(db: Connection) -> None:

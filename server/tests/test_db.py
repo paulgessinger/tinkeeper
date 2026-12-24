@@ -37,6 +37,7 @@ from tinkeeper.demo import HOUSEHOLD_ID
 from tinkeeper.errors import TinkeeperError
 from tinkeeper.models import AddRequest, ParentCreate, TakeRequest, User
 from tinkeeper.schema import (
+    commands,
     event_changes,
     events,
     id_of_lot,
@@ -44,6 +45,7 @@ from tinkeeper.schema import (
     lots,
     metadata,
     parents,
+    positions,
     products,
     users,
 )
@@ -129,6 +131,7 @@ def old_database(db: Connection, path: Path, revision: str) -> None:
                 "event_changes": event_changes.c.lot_id.in_(weighed),
             }
             has_random_ids = revision < "households_0005"
+            had_requests = revision < "households_0007"
             ids = db.scalars(select(lots.c.id)) if has_random_ids else ()
             random_ids = {lot_id: uuid4() for lot_id in ids}
             for table in metadata.sorted_tables:
@@ -144,11 +147,11 @@ def old_database(db: Connection, path: Path, revision: str) -> None:
                     for column in ("id", "lot_id"):
                         if row.get(column) in random_ids:
                             row[column] = random_ids[row[column]]
-                    if table is events:
+                    if had_requests and table is events:
                         row["request"] = "{}"
                 if rows:
                     names = [column for column in table.c if column.name in rows[0]]
-                    if table is events:
+                    if had_requests and table is events:
                         names.append(Column("request", String))
                     old.execute(insert(Table(table.name, MetaData(), *map(_plain, names))), rows)
     engine.dispose()
@@ -160,7 +163,7 @@ def _plain(column: Column[Any]) -> Column[Any]:
     return Column(column.name, column.type)
 
 
-@pytest.mark.parametrize("revision", [f"households_{number:04}" for number in range(1, 7)])
+@pytest.mark.parametrize("revision", [f"households_{number:04}" for number in range(1, 8)])
 def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision: str) -> None:
     path = tmp_path / "old.sqlite3"
     old_database(db, path, revision)
@@ -211,6 +214,27 @@ def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision
         assert create_parent(upgraded, demo.HOUSEHOLD_ID, again).name == "Olive oil"
         with pytest.raises(TinkeeperError, match="exists already"):
             create_parent(upgraded, demo.HOUSEHOLD_ID, again.model_copy(update={"id": uuid4()}))
+    engine.dispose()
+
+
+def test_households_get_a_position(db: Connection, tmp_path: Path) -> None:
+    """Those that had a number before there were positions, and commands before refusals."""
+    path = tmp_path / "old.sqlite3"
+    old_database(db, path, "households_0007")
+    with sqlite3.connect(path) as raw:
+        raw.execute("UPDATE households SET change = 7")
+        raw.execute(
+            "INSERT INTO commands"
+            " SELECT household_id, id, id, '{}', '2026-12-20 10:00:00' FROM users"
+        )
+    raw.close()
+    migrate(path)
+    engine = open_database(path)
+    with engine.connect() as upgraded:
+        position = upgraded.execute(select(positions)).one()
+        assert (position.household_id, position.change) == (HOUSEHOLD_ID, 7)
+        command = upgraded.execute(select(commands)).one()
+        assert (command.made_at, command.refusal_code) == (command.created_at, None)
     engine.dispose()
 
 

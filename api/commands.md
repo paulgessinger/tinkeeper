@@ -32,7 +32,7 @@ Nothing sends them to the server yet. `docs/plans/local-mode.md` has the plan.
 | | |
 |---|---|
 | `id` | Made by the phone. If the command makes an event, the event has the same one |
-| `made_at` | By the clock of the phone. If that is ahead, the time of arrival counts |
+| `made_at` | By the clock of the phone. If that is ahead, the time of arrival counts, and if it is before 2000, the start of 2000. Stored in whole microseconds |
 | `seen` | The number of the household (`change`) as the phone knew it when this was made, and not when it is sent. Left out by a phone that never had a server |
 
 Null is the same as leaving a field out. That is why `edit_parent` has `no_minimum`, and `edit_product` has `clear` and `reset`.
@@ -82,11 +82,13 @@ A **lot** is named by what makes it unique, in `lot`: `product_id`, `location_id
 
 What was done is stored in both cases, so sending it again does nothing. The same id with other content is refused with `id_reused`.
 
-Commands of one phone have to arrive in the order in which they were made. With them, **the phone sends its own id** (`device_id`), which is stored with the events. Together with `seen` it tells whether the phone knew that an item was moved: it knows what the server had told it, and what it did itself.
+Commands of one phone have to arrive in the order in which they were made. **Which phone it was** (`device_id`) is stored with the events. Together with `seen` it tells whether the phone knew that an item was moved: it knows what the server had told it, and what it did itself. The server takes the id of the app session for it, so no phone can pretend to be another one. After signing in again it counts as a new phone, which only matters for what it had sent before without getting an answer.
+
+**Locations** are only changed by administrators on the web, so the server refuses the three commands for them from phones, with `not_admin`. They are for the app without a server.
 
 ## What comes out
 
-For each command: done, or a refusal with a `code` as in the API and a message. `location_in_use` is new. The app reads everything else from the rows that come with the answer:
+For each command: done, or a refusal with a `code` as in the API and a message. `location_in_use` is new. `line_done` means that the line of the receipt was put in or left out by somebody else. The app reads everything else from the rows that come with the answer:
 
 - An event with `short` says how many of the items were gone already. If all of them were, `changes` is empty, and the history does not show it.
 - A row in `gone` says that something became something else (`became`), or that it was removed. Everything that refers to the old id means the new one from then on, in commands and in rows that are still on the phone.

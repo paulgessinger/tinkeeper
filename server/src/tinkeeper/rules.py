@@ -9,6 +9,7 @@ everything else calls ``touch``. The tests check that.
 
 import json
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -53,6 +54,7 @@ from tinkeeper.schema import (
     locations,
     lots,
     parents,
+    positions,
     product_edits,
     products,
     source_records,
@@ -69,6 +71,8 @@ _TABLES = {
     "inbox": inbox,
 }
 """By their names in the rules. Events and what is gone are stored in their own way."""
+
+_LOCATION_COMMANDS = ("create_location", "rename_location", "delete_location")
 
 
 # Reading
@@ -173,16 +177,13 @@ def records(db: Connection, codes: Collection[str]) -> list[Json]:
 
 
 def with_events(
-    db: Connection, household_id: UUID, home: Household, event_ids: Collection[UUID]
+    db: Connection, household_id: UUID, home: Household, wanted: ColumnElement[bool]
 ) -> Household:
     """Also has these events, those that they undo, and those that undo them."""
     here = in_household(events, household_id)
-    undone = select(events.c.undoes).where(
-        here, events.c.id.in_(event_ids), events.c.undoes.is_not(None)
-    )
-    related = or_(
-        events.c.id.in_(event_ids), events.c.undoes.in_(event_ids), events.c.id.in_(undone)
-    )
+    ids = select(events.c.id).where(here, wanted)
+    undone = select(events.c.undoes).where(here, wanted, events.c.undoes.is_not(None))
+    related = or_(wanted, events.c.undoes.in_(ids), events.c.id.in_(undone))
     found = db.execute(select(events).where(here, related)).mappings().all()
     if not found:
         return home
@@ -251,10 +252,8 @@ def change(
         if command_id:
             event_ids.add(command_id)
         if event_ids:
-            home = with_events(db, household_id, home, event_ids)
-        # Barcodes that are new here could have been looked up before.
-        if codes := {code for content in contents if (code := _code(content))}:
-            home = home.with_rows(_write(records(db, codes)))
+            home = with_events(db, household_id, home, events.c.id.in_(event_ids))
+        home = _with_new_barcodes(db, home, contents)
 
         made_at = now()
         sent = [
@@ -264,7 +263,7 @@ def change(
         try:
             changed, result = home.apply(
                 _write(sent),
-                _write(_known(db, household_id, command_id)),
+                _write(_known(db, household_id, {command_id} if command_id else set())),
                 str(user_id or UUID(int=0)),
                 made_at.isoformat(),
             )
@@ -281,14 +280,109 @@ def change(
                     id=command_id,
                     user_id=user_id,
                     content=json.loads(_write(contents[0])),
+                    made_at=made_at,
                     created_at=made_at,
                 )
             )
-        if changed.change != home.change:
-            this = households.c.id == household_id
-            db.execute(update(households).where(this).values(change=changed.change))
-            changed_households(db)[household_id] = changed.without_history()
+        _finish(db, household_id, home, changed)
         return changed, is_repeated
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """Why a command of a phone was not done. The codes are those of ``ErrorCode``, and
+    ``location_in_use``."""
+
+    code: str
+    message: str
+
+
+def answer(
+    db: Connection, household_id: UUID, user_id: UUID, device_id: UUID, command: Json
+) -> Refusal | None:
+    """Runs one command of a phone, which may be old: what is clear is done, although others have
+    changed something meanwhile, see "Changes that overlap" in ``docs/plans/local-mode.md``.
+
+    What came out is stored, also a refusal, and is the same whenever it is sent again.
+    Raises ``NotUnderstood`` if the command is from a newer app.
+    """
+    sent = _write(command)
+    with transaction(db):
+        _number(db, household_id, hold=True)
+        home = household(db, household_id)
+        ids = {UUID(needed) for needed in json.loads(home.needed(sent))["ids"]}
+        home = _with_history(db, household_id, home, command, ids)
+        home = _with_new_barcodes(db, home, [command["content"]])
+        known = _write(_known(db, household_id, ids))
+        arrived = now()
+        changed, result = home.answer(
+            sent, known, str(user_id), str(device_id), arrived.isoformat()
+        )
+        done = json.loads(result)
+        refusal = Refusal(**done["refusal"]) if done["refusal"] else None
+        if done["is_repeated"]:
+            return refusal
+
+        # The rules do not know who is an administrator, nor that nobody is one in the app.
+        if command["content"]["type"] in _LOCATION_COMMANDS:
+            refusal = Refusal(ErrorCode.NOT_ADMIN, "Locations can only be changed on the web")
+        if refusal is None:
+            try:
+                with db.begin_nested():
+                    for row in done["rows"]:
+                        _store(db, household_id, row["table"], row["row"], changed.change)
+            except TinkeeperError as error:  # From the line of a receipt
+                refusal = Refusal(error.code, error.message)
+        db.execute(
+            insert(commands).values(
+                household_id=household_id,
+                id=UUID(command["id"]),
+                user_id=user_id,
+                content=command["content"],
+                refusal_code=refusal and refusal.code,
+                refusal_message=refusal and refusal.message,
+                made_at=datetime.fromisoformat(done["made_at"]),
+                created_at=arrived,
+            )
+        )
+        if refusal is None:
+            _finish(db, household_id, home, changed)
+        return refusal
+
+
+def _with_history(
+    db: Connection, household_id: UUID, home: Household, command: Json, ids: Collection[UUID]
+) -> Household:
+    """With the events that ``answer`` needs, see ``Needed`` in ``household.rs``."""
+    home = with_events(db, household_id, home, events.c.id.in_(ids))
+    product_id = json.loads(home.needed(_write(command)))["transfers_of"]
+    if product_id is None:
+        return home
+    transfers = (
+        (events.c.product_id == UUID(product_id))
+        & events.c.type.in_(("move", "set_expiry", "set_weight"))
+        & (events.c.changed > (command.get("seen") or 0))
+    )
+    return with_events(db, household_id, home, transfers)
+
+
+def _finish(db: Connection, household_id: UUID, before: Household, after: Household) -> None:
+    if after.change != before.change:
+        this = households.c.id == household_id
+        db.execute(update(households).where(this).values(change=after.change))
+        _add_position(db, household_id, after.change)
+        changed_households(db)[household_id] = after.without_history()
+
+
+def _add_position(db: Connection, household_id: UUID, number: int) -> None:
+    new = {"household_id": household_id, "change": number, "id": uuid4()}
+    db.execute(insert(positions).values(new))
+
+
+def _with_new_barcodes(db: Connection, home: Household, contents: Iterable[Json]) -> Household:
+    """Somebody could have looked them up before."""
+    codes = {code for content in contents if (code := _code(content))}
+    return home.with_rows(_write(records(db, codes))) if codes else home
 
 
 def _code(content: Json) -> str | None:
@@ -299,12 +393,19 @@ def _code(content: Json) -> str | None:
         return None  # The rules say why.
 
 
-def _known(db: Connection, household_id: UUID, command_id: UUID | None) -> list[Json]:
-    if command_id is None:
+def _known(db: Connection, household_id: UUID, ids: Collection[UUID]) -> list[Json]:
+    if not ids:
         return []
-    this = in_household(commands, household_id) & (commands.c.id == command_id)
-    rows = db.execute(select(commands.c.id, commands.c.content).where(this))
-    return [dict(row) for row in rows.mappings()]
+    these = in_household(commands, household_id) & commands.c.id.in_(ids)
+    return [
+        {
+            "id": row.id,
+            "content": row.content,
+            "refusal": row.refusal_code
+            and {"code": row.refusal_code, "message": row.refusal_message},
+        }
+        for row in db.execute(select(commands).where(these))
+    ]
 
 
 def _error(refused: Refused) -> Exception:
@@ -319,20 +420,38 @@ def touch(db: Connection, household_id: UUID) -> int:
     ``changed`` in the rows."""
     this = households.c.id == household_id
     db.execute(update(households).where(this).values(change=households.c.change + 1))
-    return _number(db, household_id)
+    number = _number(db, household_id)
+    _add_position(db, household_id, number)
+    return number
 
 
 def touch_all_with(db: Connection, codes: Collection[str]) -> None:
-    """Like ``touch``, for every household that has one of these barcodes."""
+    """Like ``touch``, for every household that has one of these barcodes.
+
+    What Open Food Facts says is shared, so the products and inbox items with the barcode get the
+    number instead. Phones get the records of all barcodes in the rows that they get.
+    """
     having = [
         select(table.c.household_id).where(table.c.code.in_(codes)) for table in (barcodes, inbox)
     ]
-    db.execute(
+    touched = db.execute(
         update(households)
         .where(or_(*(households.c.id.in_(those) for those in having)))
         .values(change=households.c.change + 1)
+        .returning(households.c.id, households.c.change)
         .execution_options(**ALL_HOUSEHOLDS)
     )
+    for household_id, number in touched.all():
+        _add_position(db, household_id, number)
+        owners = select(barcodes.c.product_id).where(
+            in_household(barcodes, household_id), barcodes.c.code.in_(codes)
+        )
+        for table, condition in (
+            (products, products.c.id.in_(owners)),
+            (inbox, inbox.c.code.in_(codes)),
+        ):
+            here = in_household(table, household_id)
+            db.execute(update(table).where(here, condition).values(changed=number))
 
 
 def _store(db: Connection, household_id: UUID, name: str, row: Json, number: int) -> None:
@@ -402,7 +521,8 @@ def _store_event(db: Connection, household_id: UUID, event: Json, number: int) -
         }
         for change in event["changes"]
     ]
-    db.execute(insert(event_changes), changes)
+    if changes:  # Not if everything was gone already, see `short`.
+        db.execute(insert(event_changes), changes)
     # The line of a receipt belongs to its "add", see "Receipts" in docs/design.md.
     if event["type"] == "add" and event.get("receipt_line_id"):
         line_id, event_id = UUID(event["receipt_line_id"]), UUID(event["id"])

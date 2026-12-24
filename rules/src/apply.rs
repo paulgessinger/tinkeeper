@@ -238,9 +238,8 @@ impl Run<'_, '_> {
         self.mode == Mode::Late
     }
 
-    /// A clock that is ahead would put a change at the top of the history for days.
     pub fn made_at(&self) -> Time {
-        self.command.made_at.min(self.sender.now)
+        self.command.made_before(self.sender.now)
     }
 
     /// What this id stands for by now.
@@ -765,7 +764,7 @@ fn checked_count(count: i64) -> Result<i64, Refusal> {
 pub(crate) fn checked_delta(delta: i64) -> Result<i64, Refusal> {
     match delta {
         0 => Err(Refusal::invalid("The count is unchanged")),
-        delta if delta.abs() > MOST_ITEMS => {
+        delta if delta.unsigned_abs() > MOST_ITEMS as u64 => {
             Err(Refusal::invalid("A count can change by up to 10000 at a time"))
         }
         delta => Ok(delta),

@@ -8,6 +8,9 @@ OPEN_FOOD_FACTS_FIELDS: list[str]
 class Refused(Exception):
     """``args`` are the index of the command, the code and the message."""
 
+class NotUnderstood(Exception):
+    """The command is from a newer app. This says nothing about whether it is possible."""
+
 def product_info(code: str, product: str) -> str:
     """A record of Open Food Facts as ``ProductInfo``. Never fails."""
 
@@ -34,8 +37,24 @@ class Household:
     def apply(self, commands: str, known: str, user_id: str, now: str) -> tuple[Household, str]:
         """All of them or none. Raises ``Refused``.
 
-        ``known`` are commands with the same ids that were done before. Returns whether each one
-        is ``repeated``, and the ``rows`` to store.
+        ``known`` are commands with the same ids that were answered before, with their ``refusal``
+        if they have one. Returns whether each one is ``repeated``, and the ``rows`` to store.
+        """
+
+    def needed(self, sent: str) -> str:
+        """What ``answer`` needs for a command: the ``ids`` of commands and events, and the product
+        whose ``transfers_of`` it. Raises ``NotUnderstood``.
+
+        Ask again when the events with these ids are there. See ``household.rs``.
+        """
+
+    def answer(
+        self, sent: str, known: str, user_id: str, device_id: str, now: str
+    ) -> tuple[Household, str]:
+        """One command that may be old. Raises ``NotUnderstood``.
+
+        Returns the ``refusal`` or none, whether it ``is_repeated``, the ``rows`` to store, and
+        ``made_at`` as it has to be stored.
         """
 
     def location(self, location_id: str) -> str | None: ...

@@ -6,7 +6,7 @@ It has no database, no network and no clock. Rows and commands go in, changed ro
 
     cargo test                            # in rules/
     just check-rules                      # also formats and lints
-    ROUNDS=3000 cargo test --test phones  # more random phones, about a minute
+    ROUNDS=3000 cargo test --test phones  # more random phones, about two minutes
 
 | | |
 |---|---|
@@ -26,7 +26,7 @@ Matching two households is planned to be here too, but is not written.
 
 ## On the server
 
-`server/src/tinkeeper/rules.py` loads the rows of a household, keeps the `Household` in memory, runs commands on it and stores the rows that come out. A `Household` in Python never changes: `apply` returns a new one, which shares what stayed the same. uv builds the module when `just` or `uv run` finds that a file here has changed.
+`server/src/tinkeeper/rules.py` loads the rows of a household, keeps the `Household` in memory, runs commands on it and stores the rows that come out. A `Household` in Python never changes: `apply` and `answer` return a new one. uv builds the module when `just` or `uv run` finds that a file here has changed.
 
 Rows are matched to columns by their names, so a new column needs the same name in `rows.rs` and in `schema.py`.
 
@@ -53,7 +53,7 @@ Kotlin has not been built yet.
 | `commands.rs` | The format. Its examples in `commands.json` may never change |
 | `python.rs` | Random commands of one person do the same as in the Python code before, with every page compared at the end |
 | `late.rs` | Every case of the table, and the ways in which it could go wrong |
-| `phones.rs` | Two to four phones and a server, with random commands and lost answers. All have to end up with the same rows, and each lot has to be the sum of its changes |
+| `phones.rs` | Two to four phones and a server, with random commands and lost answers. All have to end up with the same rows, and each lot has to be the sum of its changes. Also checks that `Household::needed` says all that has to be loaded for a command |
 
 `python.json` was recorded from `stock.py`, `products.py` and `admin.py` at commit `080cebe`. It is only right for the rules of that time: when a rule changes on purpose, remove the steps that show the old one. Five households are kept, with every kind of result. 640 more, with 77,000 commands, were compared once.
 

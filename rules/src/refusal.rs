@@ -20,6 +20,12 @@ pub enum Code {
     AlreadyResolved,
     /// New: the API could not delete locations before.
     LocationInUse,
+
+    // Only the server refuses with these, as the rules do not know about them.
+    /// Locations, from a phone
+    NotAdmin,
+    /// The line of a receipt was put in or left out before.
+    LineDone,
 }
 
 /// Why a command cannot be done. The message is for people and may change.

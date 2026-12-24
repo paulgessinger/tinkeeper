@@ -1,10 +1,11 @@
 //! All rows of one household in memory, and what is known about its commands.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Serialize;
 use uuid::Uuid;
 
-use crate::command::Content;
+use crate::command::{Command, Content};
 use crate::refusal::Refusal;
 use crate::rows::{
     Event, Gone, InboxItem, Location, Lot, Parent, Product, Record, Row, Thing, User,
@@ -13,12 +14,9 @@ use crate::rows::{
 /// On the server this can be kept from one request to the next, as long as `change` is the number
 /// in the database.
 ///
-/// Everything has to be loaded except the history and the commands. Of those, `apply` and
-/// `answer` need:
-///
-/// - the commands with the ids that are sent, and those that are to be undone,
-/// - the events that are to be undone, and those that undid them,
-/// - for a late command, all events since `seen` of the product it is about.
+/// Everything has to be loaded except the history and the commands. Of those, `apply` needs the
+/// commands with the ids that are sent, the events that are to be undone, and those that undid
+/// them. What `answer` needs is more, see `needed`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Household {
     /// Goes up with every transaction that changes something.
@@ -41,6 +39,16 @@ pub struct Household {
 pub struct Answered {
     pub content: Content,
     pub refusal: Option<Refusal>,
+}
+
+/// What `answer` needs to know of the history and the commands, for one command.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Needed {
+    /// Commands and events with these ids, and the events that undid them
+    pub ids: BTreeSet<Uuid>,
+    /// All events of this product after `seen` that moved items or gave them another date or
+    /// weight, and those that undid them
+    pub transfers_of: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -99,6 +107,28 @@ impl Household {
     pub fn forget_history(&mut self) {
         self.events.clear();
         self.answered.clear();
+    }
+
+    /// Ask again once the events with the `ids` are loaded: only they tell which product an undo
+    /// is about.
+    pub fn needed(&self, command: &Command) -> Needed {
+        let mut ids = BTreeSet::from([command.id]);
+        let product_id = match &command.content {
+            Content::Use(take) | Content::Discard(take) => Some(take.lot.product_id),
+            Content::Move(change) => Some(change.lot.product_id),
+            Content::SetExpiry(change) => Some(change.lot.product_id),
+            Content::SetWeight(change) => Some(change.lot.product_id),
+            Content::Undo(undo) => {
+                ids.insert(undo.event_id);
+                self.events.get(&undo.event_id).map(|event| event.product_id)
+            }
+            Content::ResolveInbox(resolve) => {
+                ids.extend(self.inbox.get(&resolve.item_id).and_then(|item| item.event_id));
+                None
+            }
+            _ => None,
+        };
+        Needed { ids, transfers_of: product_id.map(|id| self.current(Thing::Product, id)) }
     }
 
     /// What this id stands for by now.

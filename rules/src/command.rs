@@ -13,6 +13,9 @@ use uuid::Uuid;
 use crate::looks;
 use crate::rows::{Barcode, Date, LotRef, Minimum, Price, ProductField, ProductInfo, Time, Unit};
 
+/// The start of 2000. A clock that says so is wrong anyway.
+const EARLIEST: Time = Time::from_timestamp(946_684_800, 0).unwrap();
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Command {
     pub id: Uuid,
@@ -269,6 +272,16 @@ impl Command {
         }
         command.content.check_words()?;
         Ok(command)
+    }
+
+    /// When it was made, for the history. A clock that is ahead would put a change at its top for
+    /// days, so it is never later than the arrival.
+    ///
+    /// Also only what every database and language can store: whole microseconds, no leap seconds,
+    /// and no years that nobody has seen.
+    pub fn made_before(&self, arrived: Time) -> Time {
+        let whole = Time::from_timestamp_micros(self.made_at.timestamp_micros());
+        whole.unwrap_or(arrived).max(EARLIEST).min(arrived)
     }
 
     pub fn write(&self) -> String {
