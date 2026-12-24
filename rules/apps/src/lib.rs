@@ -3,6 +3,7 @@
 //!
 //! A `Household` never changes, so any thread can use it.
 
+use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::sync::Arc;
 
@@ -50,6 +51,14 @@ pub struct Applied {
     pub rows: Vec<String>,
 }
 
+/// What a phone shows while the server has not answered everything.
+#[derive(uniffi::Record)]
+pub struct Replayed {
+    pub household: Arc<Household>,
+    /// What is different from the rows of the server. If one is there several times, the last counts.
+    pub rows: Vec<String>,
+}
+
 /// A command that was done before.
 #[derive(Deserialize)]
 struct Known {
@@ -76,6 +85,10 @@ fn read<T: DeserializeOwned>(text: &str) -> Result<T> {
 
 fn write(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("everything here can be written as JSON")
+}
+
+fn read_commands(texts: &[String]) -> Result<Vec<Command>> {
+    texts.iter().map(|text| Command::read(text).map_err(|error| wrong(error.0))).collect()
 }
 
 fn load(mut home: Rows, rows: Vec<String>) -> Result<Arc<Household>> {
@@ -123,6 +136,11 @@ impl Household {
         load(self.0.clone(), rows)
     }
 
+    /// The same with what the server has sent. `change` is the number after it.
+    pub fn after(&self, rows: Vec<String>, change: i64) -> Result<Arc<Self>> {
+        load(Rows { change, ..self.0.clone() }, rows)
+    }
+
     pub fn without_history(&self) -> Arc<Self> {
         let mut home = self.0.clone();
         home.forget_history();
@@ -144,10 +162,7 @@ impl Household {
             let Known { id, content } = read(&command)?;
             home.answered.insert(id, Answered { content, refusal: None });
         }
-        let commands: Vec<Command> = commands
-            .iter()
-            .map(|command| Command::read(command).map_err(|error| wrong(error.0)))
-            .collect::<Result<_>>()?;
+        let commands = read_commands(&commands)?;
         let done = home.apply(&commands, &sender);
         let done = done.map_err(|(index, refusal)| refused(index, refusal))?;
         Ok(Applied {
@@ -155,6 +170,28 @@ impl Household {
             repeated: done.repeated,
             rows: done.rows.iter().map(write).collect(),
         })
+    }
+
+    /// Events of the history that `replay` has to know, with those that undid them. Besides these it
+    /// needs all that happened since the oldest command was made.
+    pub fn needed(&self, commands: Vec<String>) -> Result<Vec<Uuid>> {
+        let commands = read_commands(&commands)?;
+        let ids: BTreeSet<_> =
+            commands.iter().flat_map(|command| self.0.needed(command).ids).collect();
+        Ok(ids.into_iter().collect())
+    }
+
+    /// The commands that the server has not answered, on top of what it said last. Those that it
+    /// will probably refuse do nothing. `device_id` is what the server calls this phone.
+    pub fn replay(
+        &self,
+        commands: Vec<String>,
+        user_id: Uuid,
+        device_id: Uuid,
+    ) -> Result<Replayed> {
+        let (shown, answers) = self.0.replay(&read_commands(&commands)?, user_id, device_id);
+        let rows = answers.iter().flat_map(|answer| &answer.rows).map(write).collect();
+        Ok(Replayed { household: Arc::new(Self(shown)), rows })
     }
 
     pub fn location(&self, id: Uuid) -> Option<String> {
