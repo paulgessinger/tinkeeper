@@ -1,0 +1,26 @@
+[package]
+name = "tinkeeper-rules"
+version = "0.1.0"
+edition = "2024"
+description = "What a change of the household does, for the server and the apps"
+publish = false
+
+[dependencies]
+caseless = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+# Without this feature the last digit of some numbers is wrong.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+unicode-general-category = "1"
+unicode-normalization = "0.1"
+uuid = { version = "1", default-features = false, features = ["serde", "std", "v5"] }
+
+[dev-dependencies]
+fastrand = "2"
+
+# The random phones take a minute without it.
+[profile.test]
+opt-level = 2
+
+[lints.clippy]
+all = "warn"

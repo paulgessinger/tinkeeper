@@ -7,7 +7,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import TODAY
+from conftest import TODAY, lot_of
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -176,7 +176,7 @@ def neighbour(app: FastAPI, db: Connection, settings: Settings) -> Neighbour:
 type Case = tuple[str, str, object, Callable[[Neighbour, str], Any]]
 """Method, route, the id in the other household, and the body or form for an id."""
 
-LOT = demo_id("lot 8 0")
+LOT = lot_of(8, 0)
 EVENT = demo_id("event 8 0")
 INVITE = demo_id("invite")
 
@@ -318,8 +318,15 @@ CASES: list[Case] = [
         PANTRY,
         lambda n, i: n.new_product(into=n.product, location_id=i),
     ),
+    (
+        "POST",
+        "/inbox/{own_waiting}",
+        WAITING,
+        lambda n, i: n.new_product(into=n.product, items=i),
+    ),
     ("GET", "/inbox/{id}/discard", WAITING, nothing),
     ("POST", "/inbox/{id}/discard", WAITING, nothing),
+    ("POST", "/inbox/{own_waiting}/discard", WAITING, lambda n, i: {"items": i}),
     ("GET", "/?location={id}", PANTRY, nothing),
     ("GET", "/history?before={id}", EVENT, nothing),
     ("POST", "/settings/locations/{id}", PANTRY, lambda n, i: {"name": "Mine"}),
@@ -476,7 +483,7 @@ def test_same_ids_in_two_households(
     send("DELETE", f"inbox/{send('GET', 'inbox')[0]['id']}")
     send("POST", f"parents/{EGGS}/merge", {"into_id": str(TOMATOES)})
     oil = demo_id("Olive oil")
-    send("POST", "events", event("use", lot_id=demo_id("lot 1 0"), count=1))
+    send("POST", "events", event("use", lot_id=lot_of(1, 0), count=1))
     for _ in range(2):
         send("DELETE", f"products/{demo_id('Monini Classico')}")
         send("DELETE", f"parents/{oil}")

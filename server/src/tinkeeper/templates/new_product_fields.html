@@ -60,3 +60,13 @@
 {% elif status == "not_found" %}<p class="note">Open Food Facts does not know this barcode. Fill in what you know.</p>
 {% elif status == "unavailable" %}<p class="note">Open Food Facts could not be asked just now. Fill in what you know, or <a href="">try again</a>.</p>{% endif %}
 {% endmacro %}
+
+{% macro scanned_by(scanned) -%}
+scanned {{ "once" if scanned.scans == 1 else scanned.scans ~ " times" }} by {{ scanned.people }}
+{%- endmacro %}
+
+{# Which scans a form is about. #}
+{% macro items(scanned) %}
+{% for item in scanned.items %}<input type="hidden" name="items" value="{{ item.id }}">
+{% endfor %}
+{% endmacro %}

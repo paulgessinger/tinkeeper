@@ -1136,6 +1136,29 @@
           },
           "count": {
             "$ref": "#/components/schemas/Count"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Price"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of one item"
+          },
+          "receipt_line_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Line Id"
           }
         },
         "additionalProperties": false,
@@ -2454,6 +2477,29 @@
         ],
         "title": "ParentUpdate",
         "description": "Replaces all settings of the parent product."
+      },
+      "Price": {
+        "properties": {
+          "value": {
+            "type": "number",
+            "maximum": 1000000.0,
+            "minimum": 0.0,
+            "title": "Value"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "description": "ISO 4217, such as EUR"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "currency"
+        ],
+        "title": "Price",
+        "description": "What one item cost."
       },
       "Product": {
         "properties": {

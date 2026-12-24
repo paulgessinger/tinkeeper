@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import TODAY
+from conftest import TODAY, lot_of
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, delete, insert, select, update
@@ -89,7 +89,7 @@ def change(db: Connection, request: EventRequest) -> None:
 
 
 def take(count: int = 1) -> TakeRequest:
-    return TakeRequest(type="use", id=uuid4(), lot_id=demo_id("lot 5 0"), count=count)
+    return TakeRequest(type="use", id=uuid4(), lot_id=lot_of(5, 0), count=count)
 
 
 # Stock
@@ -106,8 +106,8 @@ def test_home(browser: TestClient) -> None:
     assert text(found["Duck eggs"]) == "Duck eggs Pantry, 6 pieces 1 at home"
     assert text(found["Canned tomatoes"]) == "Canned tomatoes Cellar, Pantry, 2 products 7 at home"
     assert text(found["Spaghetti"]) == "Spaghetti Pantry, keep 4 2 at home"
-    assert found["Spaghetti"].count('href="#tall-box"') == 2
-    assert found["Spaghetti"].count('href="#tall-box-missing"') == 2
+    assert found["Spaghetti"].count('#tall-box"') == 2
+    assert found["Spaghetti"].count('#tall-box-missing"') == 2
     assert f'href="/parents/{TOMATOES}"' in found["Canned tomatoes"]
     assert "waiting" not in page.text
     assert "Ada" in page.text and "(administrator)" not in page.text
@@ -126,7 +126,7 @@ def test_use_soon(browser: TestClient, db: Connection) -> None:
         for number, days in ((8, -1), (9, 3)):
             db.execute(
                 update(schema.lots)
-                .where(schema.lots.c.id == demo_id(f"lot {number} 0"))
+                .where(schema.lots.c.id == lot_of(number, 0))
                 .values(expires_on=today + timedelta(days=days))
             )
     page = browser.get("/").text
@@ -238,14 +238,14 @@ def test_drawings_fit(shape: PackageShape) -> None:
 def test_drawings_exist(browser: TestClient) -> None:
     symbols = presentation.PACKAGES["shapes"].keys()
     assert symbols == {*PackageShape} - {"box"} | {"tall-box", "flat-box"}
-    for path in ("/", f"/parents/{TOMATOES}"):
-        page = browser.get(path).text
-        used = {*re.findall(r'<use href="#([a-z-]+)"', page)}
+    address = pages.static_file("packages.svg")
+    defined = {*re.findall(r'<(?:g|path) id="([a-z-]+)"', browser.get(address).text)}
+    assert defined == symbols | {f"{name}-missing" for name in symbols}
+    for path in ("/", f"/parents/{TOMATOES}", "/products/new"):
+        used = {*re.findall(r'<use href="([^#]+)#([a-z-]+)"', browser.get(path).text)}
         assert used
-        # Only what the page needs, as all of them together are large.
-        defined = {*re.findall(r'<(?:g|path) id="([a-z-]+)"', page)}
-        assert used <= defined
-        assert {name.removesuffix("-missing") for name in used} == defined & symbols
+        assert {file for file, _ in used} == {address}
+        assert {name for _, name in used} <= defined
     assert [d.colour for d in presentation.shelf(summary(0, 2, PackageShape.TIN))] == [None, None]
 
 
@@ -296,7 +296,7 @@ def test_minimum_as_an_amount(browser: TestClient, db: Connection) -> None:
     page = browser.get(f"/parents/{demo_id('Spaghetti')}").text
     assert "Keep at least 2.5 kg" in text(page)
     assert "not count" not in page
-    assert len(re.findall(r'href="#[a-z-]+-missing"', page)) == 3  # 2 boxes of 500 g are there
+    assert len(re.findall(r'#[a-z-]+-missing"', page)) == 3  # 2 boxes of 500 g are there
 
 
 def test_weights_of_items(browser: TestClient, db: Connection) -> None:
@@ -345,14 +345,14 @@ def test_parent_without_products(browser: TestClient, db: Connection) -> None:
     page = browser.get(f"/parents/{parent.id}").text
     assert "Rice Parent product 0 at home Keep at least 3" in text(page)
     assert "no products of this kind" in page
-    assert page.count('href="#other-missing"') == 3
+    assert page.count('#other-missing"') == 3
 
 
 # History
 
 
 def test_moves_say_where_things_went(browser: TestClient, db: Connection) -> None:
-    lot_id = demo_id("lot 3 0")
+    lot_id = lot_of(3, 0)
     move = MoveRequest(type="move", id=uuid4(), lot_id=lot_id, location_id=FREEZER, count=2)
     change(db, move)
     assert "Moved 2 Rauch Apple juice to Freezer" in text(browser.get("/history").text)
@@ -361,7 +361,7 @@ def test_moves_say_where_things_went(browser: TestClient, db: Connection) -> Non
 
 
 def test_new_dates_in_the_history(browser: TestClient, db: Connection) -> None:
-    lot_id = demo_id("lot 3 0")
+    lot_id = lot_of(3, 0)
     before = db.execute(select(lots.c.expires_on).where(lots.c.id == lot_id)).scalar_one()
     db.rollback()
     new = SetExpiryRequest(
@@ -383,7 +383,7 @@ def test_weights_in_the_history(browser: TestClient, db: Connection) -> None:
         changes = page.split('<ul class="changes">')[1]
         return text(changes.split("</li>")[0]).split(" Part of")[0]
 
-    frozen = demo_id("lot 11 2")
+    frozen = lot_of(11, 2)
     new = SetWeightRequest(type="set_weight", id=uuid4(), lot_id=frozen, weight=1200, count=1)
     change(db, new)
     assert latest() == "Changed the weight of 1 Bag of cherries to 1.2 kg"
@@ -428,7 +428,7 @@ def test_history(browser: TestClient, db: Connection) -> None:
 def test_deleted_parents_in_the_history(browser: TestClient, db: Connection) -> None:
     oil = demo_id("Olive oil")
     link = f'Part of <a href="/parents/{oil}">Olive oil</a>'
-    change(db, TakeRequest(type="use", id=uuid4(), lot_id=demo_id("lot 1 0"), count=1))
+    change(db, TakeRequest(type="use", id=uuid4(), lot_id=lot_of(1, 0), count=1))
     assert link in browser.get("/history").text
     delete_product(db, HOUSEHOLD_ID, demo_id("Monini Classico"))
     page = browser.get("/history")
@@ -569,6 +569,22 @@ def test_icons_equal_the_originals(app: FastAPI) -> None:
         login = stranger.get("/login").text
     for name in ("favicon.ico", "favicon.svg", "apple-touch-icon.png", "manifest.webmanifest"):
         assert f'href="/{name}"' in login
+
+
+def test_static_files(app: FastAPI, browser: TestClient) -> None:
+    """Sent once and compressed. The pages are not: see `static_files`."""
+    packed = {"Accept-Encoding": "gzip"}
+    address = pages.static_file("packages.svg")
+    first = browser.get(address, headers=packed)
+    assert first.headers["content-encoding"] == "gzip"
+    assert first.headers["vary"] == "Accept-Encoding"
+    assert "immutable" in first.headers["cache-control"]
+    assert first.content == (pages.STATIC / "packages.svg").read_bytes()
+    # Without the version it could be an old one.
+    assert "cache-control" not in browser.get("/static/packages.svg").headers
+    assert browser.get("/static/nothing.svg?v=1").status_code == 404
+    for path in ("/", "/put-in?q=tomato"):
+        assert "content-encoding" not in browser.get(path, headers=packed).headers
 
 
 @pytest.mark.parametrize(

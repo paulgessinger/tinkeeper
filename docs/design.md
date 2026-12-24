@@ -456,6 +456,7 @@ The login page has a button for passkeys and nothing else.
 - User verification (Face ID or similar) is required and checked by the server.
 - Challenges are signed by the server and expire after 10 minutes, so handing them out takes no memory. Only the used ones are remembered, because each works once.
 - Whatever decides who has access needs a passkey used in the last 10 minutes: adding or removing passkeys, links, roles and removing members. A stolen session alone is then not enough to get in for good or to lock people out. One that is stolen within these minutes is.
+- A session on the web lasts 30 days after signing in, however much it is used (proposed on 24 December 2026, before it was 12 hours). With 12 hours, somebody who has the pages on their phone signs in every day. A longer session does not decide who has access, because of the rule above. Whoever steals one can read and change the stock and the products for that long. With one of an administrator they can also change locations and the name of the household, end sessions and withdraw links. It is not extended while it is used, so a stolen one ends as well, and reading a page writes nothing. Whoever loses a phone can end its session on the account page, or an administrator can end all of them. The sessions of the apps stay at one year.
 - They are bound to the server's domain and do not survive a change of it. The domain has to be final before anyone is invited.
 - The public address is a setting. Passkeys, invite links and secure cookies use it, not what the request says.
 
@@ -487,7 +488,7 @@ Decided by the owner on 24 December 2026: everyone in the household can edit the
   - **Stock**: putting in, taking out, throwing away, moving, changing the date or weight, correcting the count, and undoing, from the page that shows it and from the history.
   - **Products**: a table of all of them, with a search and the filter "Unused". Creating, editing, merging and deleting, also several at once. Barcodes can be added, which looks them up, and removed.
   - **Put in**: one field for a name or a barcode. A barcode scanner that types works with it. It searches before it creates anything, as in "Adding without a barcode".
-  - **Inbox**: sorting out what was scanned and is not known.
+  - **Inbox**: sorting out what was scanned and is not known. All scans of a barcode are one entry, as in the app: they become the same product in the same place, and keep the expiry dates they were scanned with unless one is chosen for all. What is scanned after the page was opened waits for the next time.
 - **Household administrators**: locations, members and invites.
 - **Server administrators**: households, recovery links, state of the Open Food Facts copy and the button to update it.
 
@@ -497,13 +498,15 @@ Plain HTML from the server, no JavaScript build. Only the pages that use passkey
 - The corrected count is sent with the count that the page showed, so that the event stays relative and other changes made meanwhile are not lost.
 - A form with a mistake is shown again as it was typed, with what to correct. Everything in a form is stored, or nothing.
 - A form for editing only changes what was changed in it, compared with what it started with. What others changed since stays, and all other fields keep following Open Food Facts.
+- On the home screen of a phone the pages open without the browser around them. The list of pages is then at the bottom, as in the apps, instead of at the top. iPhones keep the cookies of the home screen apart from those of Safari, so one signs in there once more.
+- The package drawings are in one file, which browsers keep until it changes. With the drawings inside, the form for a product was 570 kB. Now it is 150 kB, and the drawings are 130 kB once.
+- Only files that are the same for everyone are compressed, not the pages. A page can show what is in its address next to what the household has. Another site could open it with its own guesses, and somebody who listens could tell from the compressed size which of them are right (BREACH). Compressing the pages would need protection against that, and they are small enough without.
 - What cannot be undone (deleting, merging, discarding a scan) or can change a product's name (removing a barcode) has a page of its own that asks first.
 
 Next, each on its own:
 
-1. **On the home screen of a phone**: a layout for it, and sessions longer than 12 hours. What decides who has access needs a recent passkey anyway.
-2. **Scanning with the camera** in the browser, on one page with a script. Safari has no detector for barcodes that is switched on, so it needs one in WebAssembly from this server, and a wider content security policy for this page only.
-3. **Without a connection**: only if it is missed.
+1. **Scanning with the camera** in the browser, on one page with a script. Safari has no detector for barcodes that is switched on, so it needs one in WebAssembly from this server, and a wider content security policy for this page only.
+2. **Without a connection**: only if it is missed.
 
 Reading expiry dates and labels stays in the iPhone app.
 

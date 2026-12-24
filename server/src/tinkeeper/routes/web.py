@@ -1,5 +1,6 @@
 """Web pages that show the stock, and the settings for administrators of the household."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Literal
@@ -17,7 +18,16 @@ from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.invites import Creator
 from tinkeeper.models import LocationCreate, Package, PackageLook, PackageShape, Product
-from tinkeeper.routes.pages import DONE, FROM_THIS_SITE, clean_name, go, link_page, page
+from tinkeeper.routes.pages import (
+    DONE,
+    FROM_THIS_SITE,
+    Changed,
+    clean_name,
+    confirmed,
+    go,
+    link_page,
+    page,
+)
 from tinkeeper.schema import events
 
 HISTORY_PAGE = 50
@@ -86,7 +96,7 @@ def parent_page(
     db: Db,
     session: WebSession,
     parent_id: UUID,
-    changed: UUID | None = None,
+    changed: Changed,
     done: str = "",
 ) -> Response:
     return show_parent(request, db, session, parent_id, changed=changed, done=DONE.get(done))
@@ -98,10 +108,10 @@ def show_parent(
     session: SignedIn,
     parent_id: UUID,
     problem: TinkeeperError | None = None,
-    changed: UUID | None = None,
+    changed: Sequence[UUID] = (),
     done: str | None = None,
 ) -> Response:
-    """``changed`` is the event to confirm, ``problem`` why something was not changed."""
+    """``changed`` are the events to confirm, ``problem`` why something was not changed."""
     detail = stock.get_parent(db, session.household_id, parent_id)
     in_parent = events.c.product_id.in_([product.id for product in detail.products])
     context: dict[str, object] = {
@@ -110,7 +120,7 @@ def show_parent(
         "names": {place.id: place.name for place in admin.list_locations(db, session.household_id)},
         "changes": stock.find_events(db, session.household_id, in_parent, LATEST_CHANGES),
         "today": today(),
-        "changed": stock.find_change(db, session.household_id, changed) if changed else None,
+        "changed": confirmed(db, session.household_id, changed),
         "problem": problem.message if problem else None,
         "done": done,
     }
@@ -122,8 +132,8 @@ def history_page(
     request: Request,
     db: Db,
     session: WebSession,
+    changed: Changed,
     before: UUID | None = None,
-    changed: UUID | None = None,
 ) -> Response:
     return show_history(request, db, session, before, changed)
 
@@ -133,7 +143,7 @@ def show_history(
     db: Connection,
     session: SignedIn,
     before: UUID | None = None,
-    changed: UUID | None = None,
+    changed: Sequence[UUID] = (),
     problem: TinkeeperError | None = None,
 ) -> Response:
     history = stock.get_history(db, session.household_id, before, HISTORY_PAGE)
@@ -142,7 +152,7 @@ def show_history(
         "next_before": history.next_before,
         "is_newest": before is None,
         "existing": set(products.all_product_ids(db, session.household_id)),
-        "changed": stock.find_change(db, session.household_id, changed) if changed else None,
+        "changed": confirmed(db, session.household_id, changed),
         "problem": problem.message if problem else None,
     }
     return page(request, "history.html", context, problem.status if problem else 200, session)

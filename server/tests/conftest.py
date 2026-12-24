@@ -2,7 +2,7 @@ from collections.abc import Generator
 from datetime import date, timedelta
 from pathlib import Path
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -19,6 +19,10 @@ from tinkeeper.schema import sessions
 
 TODAY = date(2026, 12, 22)
 TOKEN = "app-token-of-the-demo-user"
+
+
+def lot_of(number: int, index: int) -> UUID:
+    return demo.demo_lot(number, index, TODAY)
 
 
 @pytest.fixture(autouse=True)

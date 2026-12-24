@@ -1,17 +1,17 @@
 {% extends "base.html" %}
-{% from "packages.html" import symbols %}
 {% import "fields.html" as fields %}
 {% import "new_product_fields.html" as new %}
 {% block title %}Sort out – Tinkeeper{% endblock %}
 {% block content %}
-{{ symbols(choices|drawings_in) }}
+{% set item = scanned.first %}
 <h1>Sort out</h1>
 <p class="kind">{% if item.info and item.info.name %}<span class="name">{{ item.info.name }}</span><br>{% endif %}
-<span class="secondary">Barcode {{ item.code }}, scanned {{ "once" if item.scans == 1 else item.scans ~ " times" }} by {{ item.user_name }}</span></p>
+<span class="secondary">Barcode {{ item.code }}, {{ new.scanned_by(scanned) }}</span></p>
 {{ new.note(status) }}
 {{ fields.problem_note(problem) }}
 <form class="stacked product-form" method="post" action="/inbox/{{ item.id }}">
   {{ new.ids(form) }}
+  {{ new.items(scanned) }}
   {% if known %}
   <input type="hidden" name="into" value="{{ known.id }}">
   <p class="note">This is the barcode of <strong>{{ full_name(known) }}</strong>, part of <a href="/parents/{{ known.parent.id }}">{{ known.parent.name }}</a>.</p>
@@ -23,9 +23,15 @@
   <fieldset class="stacked">
     <legend>Put in</legend>
     {{ new.items_per_barcode(form) }}
-    {% if item.scans > 1 %}<p class="hint">It was scanned {{ item.scans }} times, and this many are put in for each.</p>{% endif %}
+    {% if scanned.scans > 1 %}<p class="hint">It was scanned {{ scanned.scans }} times, and this many are put in for each.</p>{% endif %}
     {{ fields.location(locations, form.location_id, usual=true) }}
+    {% if scanned.dates|length > 1 %}
+    <label class="check"><input type="checkbox" name="as_scanned" value="true"{% if form.as_scanned %} checked{% endif %} aria-describedby="dates-hint"> Keep the expiry dates as scanned</label>
+    <p class="hint" id="dates-hint">{% for day, scans in scanned.dates.items() %}{{ day|full_date if day else "no date" }} ({{ scans }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+    <div class="stacked if-one-date">{{ fields.expiry(form.expires_on, label="Expiry date of all of them") }}</div>
+    {% else %}
     {{ fields.expiry(form.expires_on) }}
+    {% endif %}
     {% if not known or asks_for_weight %}<div class="stacked{{ ' if-weighed' if not known }}">{{ fields.weight(form.weight) }}</div>{% endif %}
   </fieldset>
   <div class="actions">

@@ -1,10 +1,13 @@
 {% extends "base.html" %}
+{% import "new_product_fields.html" as new %}
 {% block title %}Discard – Tinkeeper{% endblock %}
 {% block content %}
+{% set item = scanned.first %}
 {% set name = item.info.name if item.info else none %}
 <h1>Discard {{ "“" ~ name ~ "”" if name else "this product" }}?</h1>
-<p>Barcode {{ item.code }}, scanned {{ "once" if item.scans == 1 else item.scans ~ " times" }} by {{ item.user_name }}. It is removed from the inbox and not added to the stock. This cannot be undone.</p>
+<p>Barcode {{ item.code }}, {{ new.scanned_by(scanned) }}. It is removed from the inbox and not added to the stock. This cannot be undone.</p>
 <form class="actions" method="post" action="/inbox/{{ item.id }}/discard">
+  {{ new.items(scanned) }}
   <button>Discard</button>
   <a class="button soft" href="/inbox">Cancel</a>
 </form>

@@ -1,23 +1,4 @@
-{% set paint = {
-  "body": "var(--body)", "label": "var(--label)", "detail": "var(--detail)",
-  "metal": "var(--metal)", "metalEdge": "var(--metal-edge)", "white": "#fff", "black": "#000",
-} %}
+{# The shapes are in a file of their own, which browsers keep: brand/packages.py generates it. #}
 {% macro package(drawing, scale=1) -%}
-<svg class="package {{ 'missing' if drawing.colour is none else drawing.colour }}" width="{{ drawing.width * scale }}" height="{{ drawing.height * scale }}" viewBox="0 0 {{ drawing.width }} {{ drawing.height }}" preserveAspectRatio="xMidYMax" aria-hidden="true" focusable="false"><use href="#{{ drawing.symbol }}{{ '-missing' if drawing.colour is none }}"/></svg>
+<svg class="package {{ 'missing' if drawing.colour is none else drawing.colour }}" width="{{ drawing.width * scale }}" height="{{ drawing.height * scale }}" viewBox="0 0 {{ drawing.width }} {{ drawing.height }}" preserveAspectRatio="xMidYMax" aria-hidden="true" focusable="false"><use href="{{ static_file("packages.svg") }}#{{ drawing.symbol }}{{ '-missing' if drawing.colour is none }}"/></svg>
 {%- endmacro %}
-
-{# The shapes that `used`, a list of drawings, needs. They come from packages.json, which
-   brand/packages.py generates. #}
-{% macro symbols(used) %}
-<svg class="symbols" width="0" height="0" aria-hidden="true" focusable="false"><defs>
-{% for name in used|map(attribute="symbol")|unique %}
-{% set shape = shapes[name] %}
-<g id="{{ name }}">
-{%- for part in shape.parts -%}
-<path d="{{ part.path }}" {% if part.stroke %}fill="none" stroke="{{ paint[part.color] }}" stroke-width="{{ part.stroke }}"{% if part.round %} stroke-linecap="round"{% endif %}{% else %}fill="{{ paint[part.color] }}"{% endif %}{% if part.opacity %} opacity="{{ part.opacity }}"{% endif %}/>
-{%- endfor -%}
-</g>
-<path id="{{ name }}-missing" d="{{ shape.missing }}"/>
-{% endfor %}
-</defs></svg>
-{% endmacro %}

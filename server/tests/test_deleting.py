@@ -7,6 +7,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from conftest import lot_of
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, func, insert, select, text, update
@@ -22,7 +23,7 @@ from tinkeeper.demo import CELLAR, FREEZER, FRIDGE, HOUSEHOLD_ID, PANTRY, demo_i
 from tinkeeper.openfoodfacts import SOURCE
 from tinkeeper.schema import barcodes, households, lots, parents, products, source_records
 
-OIL, OIL_PARENT, OIL_LOT = demo_id("Monini Classico"), demo_id("Olive oil"), demo_id("lot 1 0")
+OIL, OIL_PARENT, OIL_LOT = demo_id("Monini Classico"), demo_id("Olive oil"), lot_of(1, 0)
 """One bottle of the only product. The parent product has a minimum of 2."""
 MUTTI, CIRIO = demo_id("Mutti Peeled tomatoes"), demo_id("Cirio Chopped tomatoes")
 TOMATOES, EGGS = demo_id("Canned tomatoes"), demo_id("Eggs")
