@@ -24,13 +24,10 @@ import Testing
     @Test func keepsTheOneMostLikeAFront() async {
         await scan("9")
         #expect(session.takesPhotos)
-        #expect(session.wantsFront)
         for (likeness, seconds) in [(-1.0, 0.3), (0.2, 1), (-0.5, 1.5)] { session.photoTaken(photo(likeness, after: seconds)) }
         #expect(session.photos["9"]?.likeness == 0.2)
-        #expect(session.wantsFront)
         session.photoTaken(photo(1, after: 2))
         #expect(session.photos["9"]?.likeness == 1)
-        #expect(!session.wantsFront)
     }
 
     @Test func anotherScanBringsANewPhoto() async {
@@ -41,7 +38,6 @@ import Testing
         #expect(session.photos["9"]?.likeness == -1, "The newer one, as neither is a front")
         session.photoTaken(photo(1.4, after: 11))
         await scan("9", after: 20)
-        #expect(session.wantsFront)
         session.photoTaken(photo(-1, after: 20.3))
         #expect(session.photos["9"]?.likeness == 1.4, "The side with the barcode does not replace a front")
         session.photoTaken(photo(0.8, after: 21))
@@ -117,7 +113,6 @@ import Testing
         await scan("8", after: 5)
         #expect(session.photos["9"]?.likeness == -1)
         #expect(session.photos["8"]?.likeness == 1)
-        #expect(!session.wantsFront)
     }
 
     @Test func aFrontShownInTimeStays() async {

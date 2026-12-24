@@ -78,9 +78,9 @@ struct ProductFields: View {
         }
         row(.shape) {
             ShapeField(shape: $details.shape, look: details.look, productId: productId)
-        }
-        row(.look) {
             LookField(look: $details.look, shape: details.shape ?? .other, productId: productId)
+                // The outline has no colours.
+                .disabled(details.shape == nil)
         }
     }
 
@@ -271,53 +271,89 @@ struct ShapeField: View {
     }
 }
 
-/// The colours of a shape side by side, after the choice to leave it to the app.
+/// Opens the colours of a shape to choose from. The drawing next to it shows the current one.
 struct LookField: View {
     @Binding var look: PackageLook?
     let shape: PackageShape
     let productId: UUID
+    @State private var isChoosing = false
+    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        // Side by side unless the word is too long, as in German or in large print.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 4) { choices }
-            VStack(alignment: .leading, spacing: 4) { choices }
+        Button {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            isChoosing = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "paintpalette").foregroundStyle(Theme.ink)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
+            }
+            .accessibilityHidden(true)
+            .opacity(isEnabled ? 1 : 0.3)
+            // Its arrows stand below those of the unit
+            .padding(.trailing, 12)
+            .frame(minWidth: 60, minHeight: 44, alignment: .trailing)
+            .contentShape(.rect)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // The title of the row stands next to the first line: half of the height of a choice
-        .alignmentGuide(VerticalAlignment.center) { $0[.top] + 24 }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .contain)
+        .buttonStyle(.plain)
         .accessibilityLabel(.fieldLook)
+        .accessibilityValue(Text(value))
+        .popover(isPresented: $isChoosing) {
+            LookChooser(selection: look, shape: shape, productId: productId) {
+                look = $0
+                isChoosing = false
+            }
+            .presentationCompactAdaptation(.popover)
+        }
     }
 
-    @ViewBuilder private var choices: some View {
+    private var value: LocalizedStringResource {
+        guard let look, let index = shape.looks.firstIndex(of: look) else { return .fieldLookAuto }
+        return .fieldLookNumber(number: index + 1, count: shape.looks.count)
+    }
+}
+
+/// The colours of a shape, below the choice to leave it to the app.
+private struct LookChooser: View {
+    let selection: PackageLook?
+    let shape: PackageShape
+    let productId: UUID
+    let onChoose: (PackageLook?) -> Void
+
+    var body: some View {
         let looks = shape.looks
-        choice(nil, label: .fieldLookAuto) {
-            Text(.fieldLookAuto).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                .fixedSize()
-                .padding(.horizontal, 10)
-        }
-        // Four, as most shapes have that many colours. The two kinds of boxes get a line each.
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 4), count: 4), spacing: 4) {
-            ForEach(Array(looks.enumerated()), id: \.element) { index, look in
-                choice(look, label: .fieldLookNumber(number: index + 1, count: looks.count)) { drawing(look) }
+        // Most shapes have four colours. The two kinds of boxes get a line each.
+        let columns = looks.count.isMultiple(of: 4) ? 4 : 3
+        VStack(spacing: 4) {
+            choice(nil, label: .fieldLookAuto) {
+                HStack(spacing: 8) {
+                    drawing(nil)
+                    Text(.fieldLookAuto).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                }
+                .padding(.horizontal, 12)
+            }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: columns), spacing: 4) {
+                ForEach(Array(looks.enumerated()), id: \.element) { index, look in
+                    choice(look, label: .fieldLookNumber(number: index + 1, count: looks.count)) { drawing(look) }
+                }
             }
         }
-        .fixedSize(horizontal: true, vertical: false)
+        .padding(12)
+        .frame(width: 280)
     }
 
-    private func drawing(_ look: PackageLook) -> some View {
-        ShapeDrawing(shape: shape, look: look, productId: productId, size: CGSize(width: 34, height: 34))
+    private func drawing(_ look: PackageLook?) -> some View {
+        ShapeDrawing(shape: shape, look: look, productId: productId, size: CGSize(width: 42, height: 42))
     }
 
     private func choice(
         _ choice: PackageLook?, label: LocalizedStringResource, @ViewBuilder content: () -> some View
     ) -> some View {
-        let isOn = choice == look
-        return Button { look = choice } label: {
+        let isOn = choice == selection
+        return Button { onChoose(choice) } label: {
             content()
-                .frame(minWidth: 44, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: 60)
                 .background(isOn ? Theme.tint.opacity(0.14) : .clear, in: .rect(cornerRadius: 12))
                 .overlay { if isOn { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.tint, lineWidth: 2) } }
                 .contentShape(.rect)

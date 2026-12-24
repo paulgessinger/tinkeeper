@@ -100,11 +100,6 @@ final class ScanSession {
     }
     /// The camera should also take pictures of the package.
     var takesPhotos: Bool { taking.map { $0.row.needsPhoto != false } ?? false }
-    /// It is new, and the camera has not seen its front yet.
-    var wantsFront: Bool {
-        guard let taking else { return false }
-        return taking.row.needsPhoto == true && taking.photo?.isFront != true && taking.row.info?.name == nil
-    }
     /// How many products would have to be filled in at the end.
     var newProducts: Int { Set(rows.filter { !waitingItems(of: $0).isEmpty }.map(\.code)).count }
     /// To be offered for the last scan.
@@ -252,8 +247,6 @@ final class ScanSession {
         guard current.row.needsPhoto != false, !current.isOver(at: photo.takenAt) else { taking = nil; return }
         guard taking?.add(photo) == true else { return }
         keepPhoto()
-        guard photo.isFront, current.photo?.isFront != true, current.row.needsPhoto == true else { return }
-        report(.counted, String(localized: .scanPhotoFront), speech: .scanPhotoFront)
     }
 
     /// Only once it is known that it is needed, so that nothing is written for all other scans.

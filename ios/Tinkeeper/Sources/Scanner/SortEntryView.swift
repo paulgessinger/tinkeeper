@@ -87,7 +87,7 @@ struct SortEntryView: View {
         .scrollDisabled(!entry.isPrepared)
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
-        .safeAreaInset(edge: .bottom) { footer }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .navigationTitle(.scanNewProduct)
         .navigationSubtitle(position ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -504,14 +504,20 @@ struct SortEntryView: View {
     // MARK: Saving
 
     private var footer: some View {
-        VStack(spacing: 10) {
-            if let message = entry.message {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.attention)
-            } else if entry.code != nil, entry.parent != nil, !typeSize.isAccessibilitySize {
-                Text(.sortNextTime)
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
+        // The form scrolls behind it, so only the note and the button have a background.
+        VStack(spacing: 6) {
+            Group {
+                if let message = entry.message {
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.attention)
+                } else if entry.code != nil, entry.parent != nil, !typeSize.isAccessibilitySize {
+                    Text(.sortNextTime)
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(Theme.background, in: .rect(cornerRadius: 14))
             Button {
                 Task { if await model.save(entry) { onFinished() } }
             } label: {
@@ -522,12 +528,13 @@ struct SortEntryView: View {
             }
             .buttonStyle(PillStyle(kind: .tint, height: 52, isWide: true))
             .disabled(entry.isSaving || !entry.isPrepared || entry.problem != nil)
+            // Translucent while disabled
+            .background(Theme.background, in: .capsule)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, inset)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .background(Theme.background)
     }
 
     private var saveTitle: LocalizedStringResource {

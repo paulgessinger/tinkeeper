@@ -210,11 +210,10 @@ struct ScannerView: View {
     private var hint: LocalizedStringResource {
         if session.rows.isEmpty { return .scanNextFirst }
         if case .label = session.readingGoal { return .scanNextLabel }
-        if session.wantsFront { return .scanNextFront }
         return .scanNextThen
     }
 
-    private var showsHint: Bool { session.readingGoal != nil || session.wantsFront || session.rows.isEmpty && session.mode != .takeOut }
+    private var showsHint: Bool { session.readingGoal != nil || session.rows.isEmpty && session.mode != .takeOut }
 
     @ViewBuilder private var middle: some View {
         switch camera.state {
