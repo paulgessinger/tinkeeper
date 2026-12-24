@@ -32,7 +32,9 @@ final class PackagePhotos {
                 try? FileManager.default.removeItem(at: file)
                 continue
             }
-            photos[file.deletingPathExtension().lastPathComponent] = PackagePhoto(jpeg: jpeg, likeness: 0, takenAt: date)
+            // Taken for a front, so that only another front replaces it.
+            photos[file.deletingPathExtension().lastPathComponent] = PackagePhoto(
+                jpeg: jpeg, likeness: PackageFront.threshold, takenAt: date)
         }
     }
 

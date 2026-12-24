@@ -250,8 +250,8 @@ final class ScanSession {
         switch taking.row.needsPhoto {
         case nil: break
         case true?:
-            // It may have been scanned before.
-            guard photos[taking.row.code].map({ $0.likeness < photo.likeness }) ?? true else { return }
+            // After another scan the newer one counts, but the side with the barcode does not replace a front.
+            guard photo.isFront || photos[taking.row.code]?.isFront != true else { return }
             photos.save(photo, for: taking.row.code)
             photographed.insert(taking.row.code)
         case false?: self.taking = nil

@@ -33,6 +33,21 @@ import Testing
         #expect(!session.wantsFront)
     }
 
+    @Test func anotherScanBringsANewPhoto() async {
+        await scan("9")
+        session.photoTaken(photo(-0.2, after: 1))
+        await scan("9", after: 10)
+        session.photoTaken(photo(-1, after: 10.3))
+        #expect(session.photos["9"]?.likeness == -1, "The newer one, as neither is a front")
+        session.photoTaken(photo(1.4, after: 11))
+        await scan("9", after: 20)
+        #expect(session.wantsFront)
+        session.photoTaken(photo(-1, after: 20.3))
+        #expect(session.photos["9"]?.likeness == 1.4, "The side with the barcode does not replace a front")
+        session.photoTaken(photo(0.8, after: 21))
+        #expect(session.photos["9"]?.likeness == 0.8)
+    }
+
     @Test func aPhotoFromBeforeTheAnswerIsKept() async {
         session.scanned("9", at: start)
         session.photoTaken(photo(-1, after: 0.1))
