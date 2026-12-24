@@ -24,7 +24,7 @@ nonisolated struct CommandContent: Encodable {
     enum Kind: String, Encodable {
         case add, use, discard, move, setExpiry = "set_expiry", setWeight = "set_weight", correct, undo
         case addToInbox = "add_to_inbox", resolveInbox = "resolve_inbox", discardInbox = "discard_inbox"
-        case createLocation = "create_location"
+        case createLocation = "create_location", renameLocation = "rename_location", deleteLocation = "delete_location"
         case createParent = "create_parent", editParent = "edit_parent", deleteParent = "delete_parent"
         case mergeParent = "merge_parent"
         case createProduct = "create_product", editProduct = "edit_product", deleteProduct = "delete_product"

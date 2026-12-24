@@ -449,7 +449,7 @@ The JSON is in `api/README.md`, "Receipts". Every request that creates something
 - The way in is "Read a receipt" in its own section of the menu of the home screen. Its first page lists up to three receipts that are not finished, from `GET /api/v1/receipts`, to go on with one of them without another photo. It only shows when the server answers `GET /api/v1/receipts`, so an older server hides it. Debug builds always show it, to copy the recognized rows.
 - The photo comes from the document camera (VisionKit), which finds the edges of the paper and straightens it, or from the photo library.
 - A debug build shows the rows that were recognized and can copy them, to collect the layouts of other chains. Only text is copied, never the picture.
-- **Without a server** (the coming local mode, `plans/local-mode.md`) receipts are left out at first: matching needs the copy of Open Food Facts on the server. Matching against the household's own products alone could work on the phone later.
+- **Without a server** (`plans/local-mode.md`) receipts are left out at first: matching needs the copy of Open Food Facts on the server. Matching against the household's own products alone could work on the phone later.
 
 ## Login (proposed)
 
@@ -603,7 +603,7 @@ Not used: a text for zero, texts by device, several plurals in one text.
 
 ### Messages of the server
 
-The server only knows English. Its refusals have a code (`ErrorCode`), and the app has its own text for each. The check finds codes without one. The few that say nothing useful without the details of the server, such as `invalid_request`, are shown as "The server refused this: …" with its English message.
+The server only knows English. Its refusals have a code (`ErrorCode`), and the app has its own text for each. The check finds codes without one. The few that say nothing useful without the details of the server, such as `invalid_request`, are shown as "This was refused: …" with its English message.
 
 The web interface, including the page for signing in, stays English. A translation would need the texts of its templates in a catalog for Python, the language from the `Accept-Language` header, and texts by code for its errors. The names of the first locations (Pantry, Cellar, …) belong to the household and can be changed on the settings page.
 
@@ -651,7 +651,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 ### Requested
 
 - **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
-- **Using the app without a server**, with a database on the phone that can sync with a server later: planned in `plans/local-mode.md`.
+- **Using the app without a server**: works in the iPhone app. Syncing it with a server later is planned in `plans/local-mode.md`.
 
 ### Put off
 

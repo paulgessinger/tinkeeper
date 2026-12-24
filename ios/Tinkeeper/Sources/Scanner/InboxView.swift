@@ -93,6 +93,10 @@ struct InboxView: View {
         // Everything in this list comes from the inbox.
         guard let item = entry.items.first else { return "" }
         let date = item.createdAt.formatted(.dateTime.day().month(.abbreviated))
+        if item.userName.isEmpty {
+            return String(localized: entry.scans == 1
+                ? .sortScannedOnceHere(date: date) : .sortScannedTimesHere(count: entry.scans, date: date))
+        }
         return String(localized: entry.scans == 1
             ? .sortScannedOnce(user: item.userName, date: date)
             : .sortScannedTimes(count: entry.scans, user: item.userName, date: date))

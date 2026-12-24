@@ -39,6 +39,13 @@ targets:
       - path: ../brand/packages.json
         type: file
         buildPhase: resources
+      # Read by Licence. The second one is made with the rules.
+      - path: licences.json
+        type: file
+        buildPhase: resources
+      - path: ../rules/apps/build/ios/rust-licences.json
+        type: file
+        buildPhase: resources
       # Read by ExampleAPI, in debug builds only.
       - path: ../api/examples
         type: folder

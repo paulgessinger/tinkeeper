@@ -2,7 +2,7 @@ import Foundation
 import TinkeeperRules
 
 /// Answers from the database on this iPhone, with the same rules as the server. For using the app without one.
-actor LocalAPI: TinkeeperAPI {
+actor LocalAPI: LocationsAPI {
     private struct Open {
         let file: HouseholdFile
         let userId: UUID
@@ -21,6 +21,7 @@ actor LocalAPI: TinkeeperAPI {
     private let now: @Sendable () -> Date
     /// Opened by the first page that needs it, so that starting the app does not wait for it.
     private var open: Open?
+    private var isErased = false
 
     /// Starts a new household with these locations if there is none.
     init(
@@ -34,8 +35,8 @@ actor LocalAPI: TinkeeperAPI {
     }
 
     /// The names are from then on those of the household, whatever the language of the app.
-    static func standard() -> LocalAPI {
-        LocalAPI(firstLocations: [
+    static func standard(_ url: URL = HouseholdFile.standard) -> LocalAPI {
+        LocalAPI(url, firstLocations: [
             String(localized: .startPantry), String(localized: .startCellar), String(localized: .startFreezer),
             String(localized: .startFridge),
         ])
@@ -123,6 +124,14 @@ actor LocalAPI: TinkeeperAPI {
     func createLocation(_ location: Location) throws -> Location {
         let home = try change(CommandContent(type: .createLocation, locationId: location.id, name: location.name))
         return try read(home.location(id: location.id))
+    }
+
+    func renameLocation(_ location: Location) throws {
+        try change(CommandContent(type: .renameLocation, locationId: location.id, name: location.name))
+    }
+
+    func deleteLocation(_ id: UUID) throws {
+        try change(CommandContent(type: .deleteLocation, locationId: id))
     }
 
     func createParent(_ request: ParentCreate) throws -> ParentSummary {
@@ -275,7 +284,19 @@ actor LocalAPI: TinkeeperAPI {
 
     private var time: String { now().formatted(.iso8601) }
 
+    /// Deletes everything on this iPhone, for good. This cannot be used any more afterwards.
+    func erase() async throws {
+        // A page that still loads must not start a new household.
+        isErased = true
+        try open?.file.close()
+        open = nil
+        let folder = url.deletingLastPathComponent()
+        if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+        await source.removePictures()
+    }
+
     private func household() throws -> Open {
+        guard !isErased else { throw CancellationError() }
         if let open { return open }
         let file = try HouseholdFile(url)
         let opened = if let content = try file.load() {

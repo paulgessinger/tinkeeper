@@ -7,6 +7,9 @@ struct SignInView: View {
     @State private var server = SessionStore().server
     @State private var address = ""
     @State private var isEditing = false
+    /// Chosen instead of starting on this iPhone. Not asked again of who was signed in before.
+    @State private var usesServer = SessionStore().server != nil
+    @State private var isStarting = false
     @State private var isSigningIn = false
     @State private var problem: String?
     @FocusState private var isAddressFocused: Bool
@@ -42,6 +45,7 @@ struct SignInView: View {
         .onChange(of: model.suggestedServer, initial: true) { _, suggested in
             guard let suggested, !isSigningIn else { return }
             address = ServerAddress.display(suggested)
+            usesServer = true
             isEditing = true
             problem = nil
         }
@@ -56,56 +60,91 @@ struct SignInView: View {
                     .padding(12)
                     .background(.black.opacity(0.22), in: .rect(cornerRadius: 14))
             }
-            if asksForServer {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(.signinAddress).font(.subheadline.weight(.semibold))
-                    TextField(
-                        .signinAddress, text: $address,
-                        prompt: Text(verbatim: "tinkeeper.example.org").foregroundStyle(Theme.secondary))
-                        .textContentType(.URL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.continue)
-                        .focused($isAddressFocused)
-                        .onSubmit(signIn)
-                        .foregroundStyle(Color(hex: 0x15201B))
-                        .tint(Theme.brand)
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 52)
-                        .background(.white, in: .rect(cornerRadius: 26))
-                }
-            } else if let server {
-                VStack(spacing: 0) {
-                    Text(.signinOpens).foregroundStyle(Color(hex: 0xDCEBE5))
-                    Text(ServerAddress.display(server)).fontWeight(.semibold)
-                }
-                .font(.subheadline)
-                .multilineTextAlignment(.center)
-                .accessibilityElement(children: .combine)
-            }
-            Button(action: signIn) {
-                ZStack {
-                    Text(.signinButton).opacity(isSigningIn ? 0 : 1)
-                    if isSigningIn { ProgressView().tint(Theme.brand) }
-                }
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Theme.brand)
-                .frame(maxWidth: .infinity, minHeight: 56)
-                .background(.white.opacity(canSignIn ? 1 : 0.6), in: .capsule)
-            }
+            if usesServer { signingIn } else { starting }
+        }
+    }
+
+    @ViewBuilder private var starting: some View {
+        MainButton(title: .startHere, isBusy: isStarting, isEnabled: !isStarting, action: start)
+        Text(.startHereHint)
+            .font(.subheadline)
+            .foregroundStyle(Color(hex: 0xDCEBE5))
+            .multilineTextAlignment(.center)
+        Button(.startConnect) { show(server: true) }
+            .font(.body.weight(.semibold))
+            .largeButtonShape()
+            .overlay { Capsule().strokeBorder(.white.opacity(0.6), lineWidth: 1.5) }
+            .contentShape(.capsule)
             .buttonStyle(.plain)
-            .disabled(!canSignIn)
+            .padding(.top, 6)
+            .disabled(isStarting)
+    }
+
+    @ViewBuilder private var signingIn: some View {
+        if asksForServer {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(.signinAddress).font(.subheadline.weight(.semibold))
+                TextField(
+                    .signinAddress, text: $address,
+                    prompt: Text(verbatim: "tinkeeper.example.org").foregroundStyle(Theme.secondary))
+                    .textContentType(.URL)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.continue)
+                    .focused($isAddressFocused)
+                    .onSubmit(signIn)
+                    .foregroundStyle(Color(hex: 0x15201B))
+                    .tint(Theme.brand)
+                    .padding(.horizontal, 18)
+                    .frame(minHeight: 52)
+                    .background(.white, in: .rect(cornerRadius: 26))
+            }
+        } else if let server {
+            VStack(spacing: 0) {
+                Text(.signinOpens).foregroundStyle(Color(hex: 0xDCEBE5))
+                Text(ServerAddress.display(server)).fontWeight(.semibold)
+            }
+            .font(.subheadline)
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .combine)
+        }
+        MainButton(title: .signinButton, isBusy: isSigningIn, isEnabled: canSignIn, action: signIn)
+        VStack(spacing: 0) {
             if server != nil {
-                Button(isEditing ? .commonCancel : .signinOtherServer) {
+                link(isEditing ? .commonCancel : .signinOtherServer) {
                     isEditing.toggle()
                     isAddressFocused = isEditing
                     problem = nil
                 }
-                .font(.subheadline.weight(.medium))
-                .frame(minHeight: 44)
-                .buttonStyle(.plain)
-                .disabled(isSigningIn)
+            }
+            if server == nil || !isEditing { link(.startWithout) { show(server: false) } }
+        }
+    }
+
+    private func link(_ title: LocalizedStringResource, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.subheadline.weight(.medium))
+            .frame(minHeight: 44)
+            .buttonStyle(.plain)
+            .disabled(isSigningIn)
+    }
+
+    private func show(server: Bool) {
+        usesServer = server
+        isAddressFocused = false
+        problem = nil
+    }
+
+    private func start() {
+        problem = nil
+        isStarting = true
+        Task {
+            defer { isStarting = false }
+            do {
+                try await model.startWithoutServer()
+            } catch {
+                problem = model.report(error)
             }
         }
     }
@@ -141,6 +180,39 @@ struct SignInView: View {
                 problem = model.report(error) ?? String(localized: .signinFailed)
             }
         }
+    }
+}
+
+/// White on the green of the page
+private struct MainButton: View {
+    let title: LocalizedStringResource
+    let isBusy: Bool
+    let isEnabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Text(title).opacity(isBusy ? 0 : 1)
+                if isBusy { ProgressView().tint(Theme.brand) }
+            }
+            .font(.body.weight(.semibold))
+            .foregroundStyle(Theme.brand)
+            .largeButtonShape()
+            .background(.white.opacity(isEnabled ? 1 : 0.6), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+    }
+}
+
+private extension View {
+    /// Room for a second line, which large text needs.
+    func largeButtonShape() -> some View {
+        multilineTextAlignment(.center)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 56)
     }
 }
 

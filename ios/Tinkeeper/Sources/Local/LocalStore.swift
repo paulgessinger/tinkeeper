@@ -27,13 +27,16 @@ nonisolated struct LocalStore {
     }
 
     /// Next to ``LocalAPI``, which keeps everything else.
-    static func withoutServer(in root: URL = root) -> LocalStore? { open("no-server", in: root) }
+    static func withoutServer(in root: URL = root) -> LocalStore? {
+        // Scans that a server does not have yet stay, for signing in there again.
+        open("no-server", in: root, removesOthers: false)
+    }
 
     /// Removes what others have left behind, as it is not theirs any more.
-    private static func open(_ name: String, in root: URL) -> LocalStore? {
+    private static func open(_ name: String, in root: URL, removesOthers: Bool = true) -> LocalStore? {
         let manager = FileManager.default
         for other in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-        where other.lastPathComponent != name {
+        where removesOthers && other.lastPathComponent != name {
             try? manager.removeItem(at: other)
         }
         // Without it the app works as long as there is a connection.

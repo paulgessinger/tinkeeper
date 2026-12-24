@@ -107,6 +107,8 @@ nonisolated struct HouseholdFile: Sendable {
         try Self.explaining { try database.write(body) }
     }
 
+    func close() throws { try Self.explaining { try database.close() } }
+
     // MARK: Reading
 
     struct Content {

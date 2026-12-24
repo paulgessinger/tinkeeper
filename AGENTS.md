@@ -4,7 +4,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Reading expiry dates, the labels of weighed food, and photos of unknown products with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. The iPhone app also shows saved data and keeps scans without a connection. `docs/design.md`, "Next steps", lists what is planned and what was put off.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Reading expiry dates, the labels of weighed food, and photos of unknown products with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. The iPhone app also shows saved data and keeps scans without a connection, and can be used without a server, with everything on the phone. `docs/design.md`, "Next steps", lists what is planned and what was put off.
 
 The server can be put on the public internet, but has not been yet. `docs/plans/households.md` has the steps and says which are done.
 
@@ -27,7 +27,7 @@ The server can be put on the public internet, but has not been yet. `docs/plans/
 
 `TINKEEPER_SIMULATOR` picks the simulator (default iPhone 18 Pro). For one server test: `cd server && uv run pytest tests/test_barcodes.py -k normalise`.
 
-Debug builds skip signing in with launch arguments: `-examples YES` shows examples that never change, `-local YES` keeps a household on the phone, without a server, `-server <url> -token <token>` uses a token from `just dev-token` (needs `just demo` first). In the simulator, `-photo <file>` stands in for the camera when a new product is scanned.
+Debug builds skip signing in with launch arguments: `-examples YES` shows examples that never change, `-local YES` is the same as "Start on this iPhone", `-server <url> -token <token>` uses a token from `just dev-token` (needs `just demo` first). In the simulator, `-photo <file>` stands in for the camera when a new product is scanned.
 
 ## Design document
 
@@ -83,7 +83,8 @@ iOS:
 - The rules are the module `TinkeeperRules`, a target of its own with generated Swift. After changing `rules/`, run `just generate`.
 - Strict concurrency with `MainActor` as the default. Models and services are marked `nonisolated`.
 - Views get the `TinkeeperAPI` protocol, never a concrete client. Tests use Swift Testing.
-- `LocalAPI` answers from a database on the phone (`HouseholdFile.swift`, with GRDB), using the rules. Each change is stored as a command as well, in the format of `api/commands.md`. It asks Open Food Facts itself (`OpenFoodFacts.swift`), and tests must give it a transport that never reaches them. Not part of the app yet, see `docs/plans/local-mode.md`, step 2.
+- `LocalAPI` answers from a database on the phone (`HouseholdFile.swift`, with GRDB), using the rules. Each change is stored as a command as well, in the format of `api/commands.md`. It asks Open Food Facts itself (`OpenFoodFacts.swift`), and tests must give it a transport that never reaches them. Without a server it is the only copy, see `docs/plans/local-mode.md`. What only works there, such as changing locations, is in protocols that `ServerAPI` does not have (`LocationsAPI`).
+- The licences of code by others are in `ios/licences.json`, those of the Rust crates are collected by `rules/apps/licences.py`. A new Swift package has to be added by hand.
 - What else is kept on the phone is in `Sources/Local`: `OfflineCopy` is only a copy and can be lost, `ScanStore` holds scans the server does not have, `PackagePhotos` pictures of products that are not sorted out, which never leave the phone. A page loads with `PageLoader` and a `SavedPage`, which fall back to the copy.
 - Colours and the wide font come from `Design/Theme.swift`.
 - **Texts are never written in the code.** Add an entry to `Sources/Texts/Localizable.xcstrings`, in English and German, with a key such as `stock_put_in`, and use the symbol Xcode generates for it: `Text(.stockPutIn)`, or `String(localized: .eventAdded(count: 2, product: name))`. Placeholders are numbered and named, `%1$(count)lld` or `%2$(product)@`. Set `extractionState` to `manual`, or there is no symbol. Write whole sentences, use the German terms in `docs/design.md`, "Texts and languages", and run `just check-texts`.

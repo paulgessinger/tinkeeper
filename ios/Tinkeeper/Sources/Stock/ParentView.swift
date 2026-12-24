@@ -409,7 +409,7 @@ struct ParentView: View {
     }
 
     private func lastChangeDetail(_ event: StockEvent) -> some View {
-        Text("\(event.userName), \(event.createdAt.formatted(.dateTime.weekday().day().month()))")
+        Text(StockText.byline(event.userName, event.createdAt.formatted(.dateTime.weekday().day().month())))
             .font(.subheadline).foregroundStyle(Theme.secondary)
     }
 }

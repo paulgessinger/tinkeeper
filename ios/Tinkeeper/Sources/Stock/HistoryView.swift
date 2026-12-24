@@ -138,7 +138,7 @@ struct HistoryView: View {
 
     private func detail(_ event: StockEvent) -> String {
         let time = event.createdAt.formatted(date: .omitted, time: .shortened)
-        return "\(event.userName), \(time)" + (event.isUndone ? ", \(String(localized: .historyUndone))" : "")
+        return StockText.byline(event.userName, time) + (event.isUndone ? ", \(String(localized: .historyUndone))" : "")
     }
 
     private var more: some View {

@@ -194,6 +194,11 @@ nonisolated enum StockText {
         }
     }
 
+    /// Without a server, nobody has a name.
+    static func byline(_ name: String, _ detail: String) -> String {
+        name.isEmpty ? detail : "\(name), \(detail)"
+    }
+
     private static func signed(_ delta: Int) -> String {
         delta < 0 ? "−\(-delta)" : "+\(delta)"
     }
