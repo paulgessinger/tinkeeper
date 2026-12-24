@@ -1,8 +1,0 @@
-*
-!pyproject.toml
-!uv.lock
-!README.md
-!src
-!importer
-importer/target
-**/__pycache__

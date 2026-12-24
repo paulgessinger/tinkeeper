@@ -14,7 +14,7 @@ services:
   tinkeeper:
     <<: *common
     image: tinkeeper
-    build: .
+    build: {context: .., dockerfile: server/Dockerfile}
     environment:
       TINKEEPER_PUBLIC_URL: ${TINKEEPER_PUBLIC_URL:?set it in server/.env, see README.md}
       TZ: ${TZ:-Europe/Zurich}

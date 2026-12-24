@@ -57,9 +57,9 @@ importer:
   cargo build --release --locked
   cargo build --locked
 
-# Format, lint, type-check and test the server, and the program that fills the copy of Open Food Facts.
+# Format, lint, type-check and test the server, the rules, and the program that fills the copy of Open Food Facts.
 [working-directory: 'server']
-check-server: check-importer
+check-server: check-importer check-rules
   uv run ruff format
   uv run ruff check
   uv run pyright
@@ -72,6 +72,13 @@ check-importer:
   cargo clippy --quiet --locked --all-targets -- -D warnings
   cargo test --quiet --locked
   cargo build --quiet --locked
+
+# Format, lint and test the rules for stock and products, which the server uses.
+[working-directory: 'rules']
+check-rules:
+  cargo fmt --all
+  cargo clippy --quiet --locked --workspace --all-targets -- -D warnings
+  cargo test --quiet --locked
 
 [working-directory: 'ios']
 generate:

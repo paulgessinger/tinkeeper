@@ -1,6 +1,6 @@
 # Plan: using the app without a server, and syncing
 
-Status: proposed on 24 December 2026. The rules and the format of the commands are built and tested (`../../rules/README.md`, `../../api/commands.md`), but nothing uses them yet. The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
+Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The apps do not yet. The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
 
 ## Goal
 
@@ -52,10 +52,25 @@ It has no database, no network and no clock. Rows and a command go in, changed r
 | Barcodes, and converting Open Food Facts records | |
 
 - **On the phone**, the household is small enough to be kept in memory by the rules. The app loads it when it starts and saves the rows that each command changes. The tables only need an id, the kind and the row as JSON, so there is little to keep the same on both apps.
-- **On the server**, the household stays in memory too, together with its number (see "Syncing"). Each transaction starts by raising that number, which keeps two commands of a household apart, in place of the conditions in the statements of today. If the number is not the one in memory, the rows are loaded again. Of the history, only the events that a command is about are read: `household.rs` says which. How long this takes with a full household, and how much memory, has to be measured.
+- **On the server**, the household stays in memory too, together with its number (see "Syncing"). Each transaction starts by raising that number, which keeps two commands of a household apart, in place of the conditions in the statements of today. If the number is not the one in memory, the rows are loaded again. Of the history, only the events that a command is about are read: `household.rs` says which. How long this takes is below.
 - The household guard, the schema, the migrations and the way to PostgreSQL stay as they are.
 - `Models.swift`, `Models.kt` and `models.py` stay too, as the JSON is the same.
-- **Which colours a shape has** is needed by the rules, because a chosen `look` is dropped when the shape does not have it. `rules/src/drawings.rs` has a short list of the names, without the drawings. A test compares it with `brand/packages.json`, and `just drawings` should write it.
+- **Which colours a shape has** is needed by the rules, because a chosen `look` is dropped when the shape does not have it. `just drawings` writes a short list of the names to `rules/src/drawings.rs`, without the drawings.
+
+Measured on 24 December 2026 on a Mac (arm64), with 300 parent products, 600 products, 5,000 lots, of which 1,000 are not empty, and 10,000 events. Medians, without HTTP:
+
+| | Queries and rules in Python | Rules in Rust |
+|---|---|---|
+| Loading the household, after a start or a change by another process | – | 60 ms |
+| The stock | 40 ms | 2.3 ms |
+| All products | 37 ms | 10 ms |
+| The page of a parent product | 2.6 ms | 4.3 ms |
+| Searching | 47 ms | 1.4 ms |
+| Taking one out | 4.1 ms | 5.3 ms |
+| Memory of the server in Docker, after 100 requests, 8 at a time | 180 MB | 195 MB |
+| Docker image, compressed | 75.4 MB | 76.5 MB |
+
+Each further household of this size takes about 2 MB while it is in memory, and at most 20 are. Real ones are much smaller. The image has not been built for x86.
 
 *Not chosen:*
 
@@ -122,12 +137,12 @@ What is stored about food stays as it is: parent products, products, lots, event
 | `events` | `short`: how many of the items were gone already | An event without any changes is not shown in the history |
 | `events` | `price`, `currency`, `receipt_line_id` | Receipts |
 
-- **Everything that writes has to raise the number**: also the web pages, the settings and the refresh of Open Food Facts records. A write that forgets it never reaches the phones, so a test has to find those, like the household guard.
+- **Everything that writes has to raise the number**: also the web pages, the settings and the refresh of Open Food Facts records. A write that forgets it never reaches the phones, and the server goes on with the old rows in memory. The household guard finds those in the tests.
 - **No versions for single fields**: the last edit to arrive wins, so the order of arrival is enough.
 - Names and barcodes stay unique in the database, and counts cannot become negative. A phone may believe otherwise for a while, the server never does.
 - **On the phone**: the confirmed rows, the shown rows, the queue, the refused changes and the position. Rows are stored as JSON.
 
-The computed ids of lots and the prices are done, in migration 5. The rest comes in further migrations when the server uses the rules, so that nobody has to start with an empty database. Before the first real installation they can become one again.
+Done, in migrations 5 and 7: everything except what only syncing needs. That is `device_id` and `short` of the events, the results and the time of making in `commands` (only accepted commands are stored so far, and `apply` stores no refusals), and `changed` for Open Food Facts records. They come with step 3.
 
 ### Changes that overlap
 
@@ -222,7 +237,7 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 4. The iPhone app with a server | Uses the same database, connects and uploads, lists refused changes. `OfflineCopy` goes away |
 | 5. Android | The same with the same rules, when it is taken up again |
 
-- Of step 1, the rules, the format of the commands, the ids of lots and the prices are done. What is left is the rest of the data model and that the server uses the rules.
+- Step 1 is done.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup. The least that is enough for the iPhone takes about 700 MB on disk (150 MB to download), without what a build needs.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.
@@ -238,7 +253,4 @@ By the owner on 24 December 2026:
 - The app asks before it adds to a household that has something in it.
 - App Review is tried without a demo server first.
 - A late change that is not possible any more is resolved without asking where that is clear. Only the rest is listed for the person who made it.
-
-Still open:
-
-- Everybody may put things in and take them out, but only administrators may change locations, and only on the web. The rules do not know who is an administrator, so the server has to refuse those commands from phones. This also means that the locations of a phone need an administrator when it connects to a household.
+- Only administrators change locations, and only on the web, as before. When a phone connects to a household, its locations are matched to those that are there, and an administrator adds what is missing. The rules do not know who is an administrator, so the server refuses such commands from phones.
