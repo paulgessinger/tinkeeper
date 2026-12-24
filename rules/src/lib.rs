@@ -1,0 +1,14 @@
+//! What a change of the household does, and what follows from its rows: for the server and the
+//! apps. It has no database, no network and no clock. See `README.md`.
+
+pub mod apply;
+pub mod barcodes;
+pub mod command;
+mod drawings;
+pub mod household;
+mod items;
+pub mod looks;
+pub mod names;
+pub mod refusal;
+pub mod rows;
+pub mod views;
