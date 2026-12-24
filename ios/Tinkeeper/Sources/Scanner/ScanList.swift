@@ -290,7 +290,7 @@ private struct ScanRowView: View {
             ) { session.changeCount(of: row, by: $0) }
         case .lookingUp, .choosingLot:
             EmptyView()
-        case .failed, .asking, .notInStock, .shopInternal, .sorted, .deleted:
+        case .failed, .asking, .notInStock, .shopInternal, .sorted, .deleted, .whichLine, .fromReceipt:
             Button(.scanRemoveFromList, systemImage: "xmark") { session.remove(row) }
                 .labelStyle(.iconOnly)
                 .font(.footnote.weight(.bold))
@@ -325,6 +325,8 @@ private struct ScanRowView: View {
         case .deleted: return String(localized: .scanDeleted)
         case .choosingLot: return String(localized: .lotWhich)
         case .notInStock: return String(localized: .scanNotInStockHint)
+        case .whichLine: return String(localized: .scanWhichLine)
+        case .fromReceipt: return String(localized: .scanFromReceipt(count: row.receiptCount ?? 0))
         case .shopInternal:
             return ([String(localized: .scanShopOnly)] + ScanText.read(for: row)).joined(separator: ", ")
         case let .sorted(parent):
@@ -338,6 +340,7 @@ private struct ScanRowView: View {
         }
         var parts: [String] = []
         if row.direction == .takeOut { parts.append(String(localized: .scanTakenOut)) }
+        if row.receiptMark != nil { parts.append(String(localized: .scanTickedOff)) }
         if let total = row.expectedTotal {
             parts.append(String(localized: parts.isEmpty ? .scanNowFirst(count: total) : .scanNow(count: total)))
         }
@@ -375,12 +378,31 @@ private struct ScanRowView: View {
                 Button(.stockTakeOut, systemImage: "minus") { session.choose(.takeOut, for: row) }
                     .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet, height: 56, isWide: true))
             }
+        case .whichLine:
+            lineQuestion
+        case .fromReceipt:
+            Button(.scanOneMore, systemImage: "plus") { session.countBesidesReceipt(row) }
+                .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet))
         case .shopInternal where row.mode != .takeOut:
             Button(.scanAddByHand, systemImage: "square.and.pencil", action: onSort).buttonStyle(PillStyle(kind: .attention))
         case .shopInternal:
             Text(.scanShopOnlyHint).font(.subheadline).foregroundStyle(Theme.secondary)
         default:
             EmptyView()
+        }
+    }
+
+    /// The open lines of the receipt, and "Not on the receipt". Each answer is one tap.
+    @ViewBuilder private var lineQuestion: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(session.receipt?.openLines ?? []) { line in
+                Button { session.choose(line, for: row) } label: {
+                    Text(line.text).font(.subheadline.monospaced()).multilineTextAlignment(.leading)
+                }
+                .buttonStyle(PillStyle(kind: .attention))
+            }
+            Button(.scanNotOnReceipt) { session.countBesidesReceipt(row) }
+                .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet))
         }
     }
 

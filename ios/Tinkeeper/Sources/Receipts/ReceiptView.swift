@@ -1,3 +1,4 @@
+import Network
 import SwiftUI
 
 /// Screen 7: what was bought, in what to look at and what is ready to put in.
@@ -12,6 +13,9 @@ struct ReceiptView: View {
     }
 
     @State private var looking: Looking?
+    @State private var scanning: ReceiptScanning?
+    /// Scanning for a receipt is not kept on the phone, so it needs the server.
+    @State private var isOnline = true
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -19,6 +23,7 @@ struct ReceiptView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header(detail)
+                    if !model.toLookAt.isEmpty || !model.ready.isEmpty { scanButton(detail) }
                     if let problem = model.problem {
                         Text(problem).font(.subheadline).foregroundStyle(Theme.attention).padding(.top, 12)
                     }
@@ -35,6 +40,12 @@ struct ReceiptView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomButton }
             .sheet(item: $looking) { looking in
                 ReceiptLines(model: model, lines: looking.lines) { self.looking = nil }
+            }
+            .fullScreenCover(item: $scanning, onDismiss: scanned) { receipt in
+                ScannerView(api: model.api, receipt: receipt)
+            }
+            .task {
+                for await path in NWPathMonitor() { isOnline = path.status == .satisfied }
             }
         }
     }
@@ -58,6 +69,26 @@ struct ReceiptView: View {
             }
         }
         .padding(.top, 4)
+    }
+
+    /// For a large shop probably the fastest way: each package scanned ticks off its line.
+    private func scanButton(_ detail: ReceiptDetail) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(.receiptScanPackages, systemImage: "barcode.viewfinder") { scanning = ReceiptScanning(detail) }
+                .buttonStyle(PillStyle(kind: .raised, height: 50, isWide: true))
+                .disabled(!isOnline || model.isSending)
+            if !isOnline {
+                Text(.receiptScanNeedsConnection).font(.footnote).foregroundStyle(Theme.secondary)
+            }
+        }
+        .padding(.top, 16)
+    }
+
+    private func scanned() {
+        Task {
+            await model.reload()
+            app.stockChanged()
+        }
     }
 
     /// "Mon 21 Dec, 09:15"

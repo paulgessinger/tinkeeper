@@ -44,6 +44,8 @@ final class ScanSession {
     var parentOfNext: ParentSummary?
     /// Nil if nothing is kept on the phone.
     private let local: LocalStore?
+    /// The scanner was opened from a receipt: it only puts in, and ticks off its lines.
+    let receipt: ReceiptScanning?
     private var parents: [UUID: ParentSummary] = [:]
     /// Where the last scan went, until a date was read or refused for it.
     private var datedNext: ScanRow?
@@ -69,9 +71,14 @@ final class ScanSession {
     @ObservationIgnored private var listed: Set<String> = []
 
     /// Goes on with what is left from last time.
-    init(api: any TinkeeperAPI, local: LocalStore? = nil, parentOfNext: ParentSummary? = nil) {
+    init(
+        api: any TinkeeperAPI, local: LocalStore? = nil, parentOfNext: ParentSummary? = nil,
+        receipt: ReceiptScanning? = nil
+    ) {
         self.api = api
         self.local = local
+        self.receipt = receipt
+        if receipt != nil { mode = .putIn }
         photos = PackagePhotos(directory: local?.photos)
         self.parentOfNext = parentOfNext
         saved = local?.scans.load() ?? []
@@ -284,6 +291,29 @@ final class ScanSession {
         enqueue(row)
     }
 
+    /// The answer to ``ScanRow/Phase/whichLine``: it is this line, which is ticked off and remembered.
+    func choose(_ line: ReceiptLineDetail, for row: ScanRow) {
+        guard row.phase == .whichLine, let receipt, let product = row.product else { return }
+        tie(row, to: line, of: receipt, product: product)
+        row.phase = .lookingUp
+        enqueue(row)
+    }
+
+    /// The answer to ``ScanRow/Phase/whichLine`` or ``ScanRow/Phase/fromReceipt``: count it as usual.
+    func countBesidesReceipt(_ row: ScanRow) {
+        guard row.phase == .whichLine || row.phase == .fromReceipt else { return }
+        row.isBesidesReceipt = true
+        row.receiptCount = nil
+        row.phase = .lookingUp
+        enqueue(row)
+    }
+
+    private func tie(_ row: ScanRow, to line: ReceiptLineDetail, of receipt: ReceiptScanning, product: Product) {
+        row.receiptMark = receipt.mark(of: line)
+        row.receiptCount = line.count
+        receipt.tick(line, with: product)
+    }
+
     func choose(_ lot: Lot, for row: ScanRow) {
         guard row.phase == .choosingLot else { return }
         let (counted, rest) = take(from: lot, for: row)
@@ -490,7 +520,7 @@ final class ScanSession {
     /// Its product is gone, and its barcode free again. What is still open starts over as something unknown.
     private func markDeleted(_ row: ScanRow, _ lookup: BarcodeLookup) {
         switch row.phase {
-        case .asking, .waiting:
+        case .asking, .waiting, .whichLine, .fromReceipt:
             row.lookup = lookup
             row.product = nil
         case .choosingLot, .counting, .notInStock:
@@ -638,6 +668,19 @@ final class ScanSession {
     }
 
     private func putIn(_ row: ScanRow) async throws {
+        if let receipt, let product = row.product, row.receiptMark == nil, !row.isBesidesReceipt {
+            // Each line counts once: a further scan of it, or a scan of what is not on it, waits for an answer.
+            if let line = receipt.tickedLine(of: product) {
+                row.receiptCount = line.count
+                row.phase = .fromReceipt
+                return announce(.scanFromReceipt(count: line.count))
+            }
+            guard let line = receipt.line(for: product) else {
+                row.phase = .whichLine
+                return announce(.scanWhichLine)
+            }
+            tie(row, to: line, of: receipt, product: product)
+        }
         var place: ScanRow.Place?
         if let product = row.product {
             let parent = try await parent(product.parent.id)
@@ -650,7 +693,8 @@ final class ScanSession {
         let waitingExpiry = row.product == nil ? row.readDate : nil
         // A row whose location, date or weight was changed is about other items than this one. What is weighed never
         // shares one, as each of them has its own weight.
-        let same = row.canBeWeighed ? nil : rows.first {
+        // A row of a receipt line sends that line with its first "add", which another row may have sent already.
+        let same = row.canBeWeighed || row.receiptMark != nil ? nil : rows.first {
             $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id
                 && (row.product != nil || $0.code == row.code) && $0.target.place == place
                 && $0.target.waitingExpiry == waitingExpiry
@@ -753,6 +797,11 @@ final class ScanSession {
                 fail(row, error.localizedDescription)
                 return
             }
+        }
+        if let mark = row.receiptMark, row.storedCount == 0, row.target.count == 0 {
+            // Undone, which opened the line again.
+            receipt?.untick(mark.lineId)
+            row.receiptMark = nil
         }
         if row.leavesWhenEmpty, row.target.count == 0 {
             // Its changes stay, so that they can still be undone.

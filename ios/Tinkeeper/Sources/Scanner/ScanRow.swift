@@ -25,6 +25,12 @@ final class ScanRow: Identifiable {
         case sorted(String)
         /// Was counted, and its product was deleted since.
         case deleted
+        /// Scanned for a receipt, but it matches none of its open lines. Nothing goes into the stock before the
+        /// user says which line it is, or that it is not on the receipt.
+        case whichLine
+        /// Scanned for a receipt, whose line for this product was ticked off in this scanner already. Nothing is
+        /// added unless the user wants one more.
+        case fromReceipt
     }
 
     nonisolated struct Place: Codable, Equatable {
@@ -111,6 +117,13 @@ final class ScanRow: Identifiable {
     var leavesWhenEmpty = false
     /// How far it got is not known any more, so it is not sent without asking.
     var mayHaveBeenSent = false
+    /// The line of the receipt it was ticked off on, see ``ReceiptScanning``. Its first "add" marks the line.
+    var receiptMark: ReceiptMark?
+    /// The count of that line, which counts instead of the scans and of `itemsPerScan`. For ``Phase/fromReceipt``
+    /// what was put in already.
+    var receiptCount: Int?
+    /// Counted as usual although the scanner belongs to a receipt: one more, or not on it.
+    var isBesidesReceipt = false
 
     init(code: String, mode: ScanSession.Mode, scans: Int = 1) {
         self.code = code
@@ -128,14 +141,17 @@ final class ScanRow: Identifiable {
         switch phase {
         case .lookingUp, .failed, .shopInternal, .deleted: nil
         case .sorted: sortedParent
-        case .waiting, .asking, .choosingLot, .counting, .notInStock: product?.parent
+        case .waiting, .asking, .choosingLot, .counting, .notInStock, .whichLine, .fromReceipt: product?.parent
         }
     }
 
     var isUnknown: Bool { lookup != nil && product == nil }
     var info: ProductInfo? { product?.info ?? lookup?.info }
     /// How many items the scans so far stand for.
-    var scannedItems: Int { leftover ?? scans * (product == nil ? 1 : max(1, lookup?.itemsPerScan ?? 1)) }
+    var scannedItems: Int {
+        if receiptMark != nil, let receiptCount { return receiptCount }
+        return leftover ?? scans * (product == nil ? 1 : max(1, lookup?.itemsPerScan ?? 1))
+    }
 
     var storedCount: Int { stored.reduce(0) { $0 + $1.delta } }
     /// The total once everything is sent, so that it does not come and go with each change.
@@ -174,9 +190,9 @@ final class ScanRow: Identifiable {
     /// Something the user expects to happen has not happened yet.
     var isUnsent: Bool {
         switch phase {
-        case .lookingUp, .waiting, .failed, .asking, .choosingLot: true
+        case .lookingUp, .waiting, .failed, .asking, .choosingLot, .whichLine: true
         case .counting: !isUpToDate
-        case .notInStock, .shopInternal, .sorted, .deleted: false
+        case .notInStock, .shopInternal, .sorted, .deleted, .fromReceipt: false
         }
     }
 
@@ -189,7 +205,8 @@ final class ScanRow: Identifiable {
     var canBeRemoved: Bool {
         switch phase {
         case .lookingUp: false
-        case .waiting, .failed, .asking, .choosingLot, .notInStock, .shopInternal, .sorted, .deleted: true
+        case .waiting, .failed, .asking, .choosingLot, .notInStock, .shopInternal, .sorted, .deleted, .whichLine,
+             .fromReceipt: true
         case .counting: stored.isEmpty && (failure != nil || isUpToDate)
         }
     }
@@ -277,7 +294,7 @@ final class ScanRow: Identifiable {
             return .event(
                 .add(
                     id: UUID(), productId: product.id, locationId: place.locationId, expiresOn: place.expiresOn,
-                    weight: place.weight, count: count),
+                    weight: place.weight, count: count, receipt: stored.isEmpty ? receiptMark : nil),
                 delta: difference)
         }
         let lotId = direction == .takeOut ? lot?.id : stored.last?.lotId
