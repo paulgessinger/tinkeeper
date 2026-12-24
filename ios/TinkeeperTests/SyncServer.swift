@@ -13,6 +13,10 @@ actor SyncServer: HTTPTransport {
         case status(Int, headers: [String: String] = [:], code: String? = nil)
         /// Only this many of the commands are done in time.
         case slow(done: Int)
+        /// Somebody else is faster.
+        case overtaken(by: CommandContent, answerIsLost: Bool = false)
+        /// Says that it has done everything, but leaves out the last command.
+        case forgetful
         /// Does not understand the command after this many.
         case tooOld(done: Int)
     }
@@ -21,6 +25,7 @@ actor SyncServer: HTTPTransport {
     private var home: Household
     private var log: [(change: Int64, row: String)] = []
     private var results: [String: [String: Any]] = [:]
+    private var contents: [String: NSDictionary] = [:]
     /// Changes with a backup.
     private var database = UUID().uuidString
     private var phones: [String: UUID] = [:]
@@ -119,7 +124,10 @@ actor SyncServer: HTTPTransport {
         }
         let token = request.value(forHTTPHeaderField: "Authorization") ?? ""
         let answer = try sync(body, phone: phones[token, default: UUID()], failure)
-        if case .answerLost = failure { throw URLError(.networkConnectionLost) }
+        switch failure {
+        case .answerLost, .overtaken(_, answerIsLost: true): throw URLError(.networkConnectionLost)
+        default: break
+        }
         return try respond(200, JSONSerialization.data(withJSONObject: answer))
     }
 
@@ -130,12 +138,18 @@ actor SyncServer: HTTPTransport {
         case let .tooOld(done):
             needsUpdate = commands.count > done
             commands = Array(commands.prefix(done))
+        case let .overtaken(content, _): try make(content)
         default: break
         }
-        let results = try commands.map { command -> [String: Any] in
-            let id = command["id"] as! String
-            if let known = self.results[id] { return known }
+        let results = try commands.enumerated().map { index, command -> [String: Any] in
+            let id = command["id"] as! String, content = command["content"] as! NSDictionary
+            if let known = self.results[id] {
+                if contents[id] == content { return known }
+                return ["id": id, "refusal": ["code": "id_reused", "message": "This id was used for something else"]]
+            }
+            contents[id] = content
             var result: [String: Any] = ["id": id, "refusal": NSNull()]
+            if case .forgetful = failure, index == commands.count - 1 { return result }
             do {
                 try apply(Self.text(command))
             } catch let RulesError.Refused(_, code, message) {

@@ -137,7 +137,7 @@ extension LocalAPI {
             .replay(commands: server.commands, userId: userId, deviceId: server.deviceId)
     }
 
-    private func refusedChange(
+    func refusedChange(
         _ command: Command, _ refusal: SyncAnswer.Refusal, in home: Household
     ) throws -> RefusedChange {
         let content = command.content

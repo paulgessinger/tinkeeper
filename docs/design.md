@@ -332,6 +332,8 @@ Decided: without a connection the app shows what it had last, and all changes ca
 4. **Until the server has confirmed everything, the household on the iPhone stays complete and in use.** What is changed meanwhile is sent as well. "Do not connect" stops it at any point: everything stays on the iPhone, and what the server has got already stays there too.
 5. Then the app uses the server, and the household on the iPhone is deleted.
 
+**If the server does not have everything**, nothing is deleted. The app lists what the server has refused, and products of which it has another number. The person can stop ("Do not connect"), or finish without it after a question. If a matched location is deleted on the server before anything is there, it is matched again.
+
 So far this only works if the household on the server has no products. Otherwise the app says so and sends nothing.
 
 Two things make this safe:

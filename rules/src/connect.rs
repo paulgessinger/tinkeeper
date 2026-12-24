@@ -22,7 +22,7 @@ use crate::command::{
 use crate::household::Household;
 use crate::names;
 use crate::rows::{
-    InboxItem, Lot, LotRef, Parent, Product, ProductField, ProductInfo, Thing, Time,
+    InboxItem, Location, Lot, LotRef, Parent, Product, ProductField, ProductInfo, Thing, Time,
 };
 
 /// What each location of the phone becomes on the server.
@@ -46,6 +46,15 @@ pub struct Prepared {
     pub commands: Vec<Command>,
     /// Without it, `commands` only make what is there now.
     pub has_history: bool,
+}
+
+/// A product of which the server does not have as many as the phone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Difference {
+    pub product_id: Uuid,
+    pub name: String,
+    pub here: i64,
+    pub there: i64,
 }
 
 /// The most that one command can put in
@@ -85,16 +94,45 @@ impl Household {
         })
     }
 
-    /// The locations of this phone that need one on the server, which is also `Places`' keys.
-    /// `queue` has all commands of the phone.
+    /// Whether the server has what this phone has, once it has answered everything. Nothing is
+    /// said about products that others have changed the stock of meanwhile (`touched`): their
+    /// counts can be different, and nobody can tell which part of that was a mistake.
+    pub fn differences(&self, server: &Household, touched: &BTreeSet<Uuid>) -> Vec<Difference> {
+        // Another product with the same barcode can have been there first.
+        let now = |id: Uuid| server.current(Thing::Product, id);
+        let counts = |home: &Household| {
+            let mut counts = BTreeMap::new();
+            for lot in home.lots.values().filter(|lot| lot.count > 0) {
+                *counts.entry(now(lot.product_id)).or_insert(0) += lot.count;
+            }
+            counts
+        };
+        let (here, there) = (counts(self), counts(server));
+        let touched: BTreeSet<_> = touched.iter().map(|id| now(*id)).collect();
+        let ids: BTreeSet<_> = here.keys().chain(there.keys()).copied().collect();
+        let mut differences: Vec<_> = ids
+            .difference(&touched)
+            .filter(|id| here.get(id) != there.get(id))
+            .map(|id| {
+                let mine = self.products.values().find(|product| now(product.id) == *id);
+                let name = mine.map(|product| self.display_name(product));
+                let theirs = || server.products.get(id).map(|product| server.display_name(product));
+                Difference {
+                    product_id: *id,
+                    name: name.or_else(theirs).unwrap_or_default(),
+                    here: here.get(id).copied().unwrap_or(0),
+                    there: there.get(id).copied().unwrap_or(0),
+                }
+            })
+            .collect();
+        differences.sort_by_key(|it| (names::fold(&it.name), it.product_id));
+        differences
+    }
+
+    /// The locations of this phone that these commands need on the server. With all commands of
+    /// the phone, these are also `Places`' keys.
     pub fn places_to_match(&self, queue: &[Command], server: &Household) -> Vec<Place> {
-        let mut used = BTreeSet::new();
-        for command in queue {
-            with_locations(&command.content, &mut |id| {
-                used.insert(id);
-                id
-            });
-        }
+        let used = locations_of(queue);
         let mut places: Vec<_> = self
             .locations
             .values()
@@ -114,6 +152,11 @@ impl Household {
         places.sort_by_key(|place| (names::fold(&place.name), place.id));
         places
     }
+
+    /// Whether this server would refuse some of these because a location was deleted meanwhile.
+    pub fn lacks_locations_of(&self, commands: &[Command]) -> bool {
+        locations_of(commands).iter().any(|id| !self.locations.contains_key(id))
+    }
 }
 
 /// Barcodes that the server should look up before it gets the commands: a product goes by what is
@@ -130,6 +173,12 @@ pub fn codes(phone: &Household, queue: &[Command]) -> BTreeSet<String> {
 
 /// The commands to send. `phone` is what the phone shows, and `queue` are all its commands since
 /// `done`, which were prepared before. Of `server` only the locations and the records are used.
+///
+/// If the server lacks locations by now, all commands can be prepared again for others. Those that
+/// were done before keep their ids, and must not be sent again.
+///
+/// The server never forgets a refusal. `renaming` gives all commands other ids, always the same
+/// ones for the same `renaming`, for starting again with a server that has refused everything.
 pub fn prepare(
     phone: &Household,
     queue: &[Command],
@@ -137,19 +186,22 @@ pub fn prepare(
     server: &Household,
     places: &Places,
     now: Time,
+    renaming: Option<Uuid>,
 ) -> Prepared {
-    let Some(&anywhere) = places.values().next().or(server.locations.keys().next()) else {
+    let is_there = |id: &&Uuid| server.locations.contains_key(id);
+    let Some(&anywhere) = places.values().find(is_there).or(server.locations.keys().next()) else {
         return Prepared { commands: Vec::new(), has_history: true };
     };
     let trying = |done: &[Command]| {
-        let mut trial = Trial { phone, home: base(server), now, commands: Vec::new() };
+        let home = base(server, done);
+        let mut trial = Trial { phone, home, now, renaming, commands: Vec::new() };
         for command in done {
             trial.run(command);
         }
         trial
     };
     // One that was deleted on the phone can still be in old commands, but nothing was ever there.
-    let place = |id: Uuid| places.get(&id).copied().unwrap_or(anywhere);
+    let place = |id: Uuid| places.get(&id).filter(is_there).copied().unwrap_or(anywhere);
 
     let mut trial = trying(done);
     for command in queue {
@@ -160,7 +212,9 @@ pub fn prepare(
     }
     let seed = queue.last().or(done.last()).map_or(Uuid::nil(), |command| command.id);
     trial.keep_infos(seed);
-    if !done.is_empty() || trial.is_like_the_phone(&place) {
+    // Once something is there, the rest of it has to follow.
+    let has_started = !done.is_empty() || server.has_any_of(queue);
+    if has_started || trial.is_like_the_phone(&place) {
         return Prepared { commands: trial.commands, has_history: true };
     }
     // This should never happen. If it does, what is there now matters more than how it got there.
@@ -173,10 +227,12 @@ pub fn prepare(
     Prepared { commands: trial.commands, has_history: false }
 }
 
-/// The household on the server before the first command.
-fn base(server: &Household) -> Household {
+/// The household on the server before the first command. Some of its locations can be gone by now.
+fn base(server: &Household, done: &[Command]) -> Household {
+    let of_then = locations_of(done).into_iter().map(|id| Location { id, name: String::new() });
+    let of_then = of_then.map(|location| (location.id, location));
     Household {
-        locations: server.locations.clone(),
+        locations: of_then.chain(server.locations.clone()).collect(),
         records: server.records.clone(),
         ..Household::default()
     }
@@ -187,6 +243,7 @@ struct Trial<'a> {
     phone: &'a Household,
     home: Household,
     now: Time,
+    renaming: Option<Uuid>,
     commands: Vec<Command>,
 }
 
@@ -197,7 +254,14 @@ impl Trial<'_> {
         self.home.answer(command, &Sender { user_id: Uuid::nil(), device_id, now: self.now });
     }
 
-    fn add(&mut self, command: Command) {
+    fn add(&mut self, mut command: Command) {
+        if let Some(renaming) = &self.renaming {
+            let renamed = |id: Uuid| Uuid::new_v5(renaming, id.as_bytes());
+            command.id = renamed(command.id);
+            if let Content::Undo(undo) = &mut command.content {
+                undo.event_id = renamed(undo.event_id);
+            }
+        }
         self.run(&command);
         self.commands.push(command);
     }
@@ -413,6 +477,17 @@ fn checked(edits: ProductInfo) -> ProductInfo {
         }
     }
     right
+}
+
+fn locations_of(commands: &[Command]) -> BTreeSet<Uuid> {
+    let mut ids = BTreeSet::new();
+    for command in commands {
+        with_locations(&command.content, &mut |id| {
+            ids.insert(id);
+            id
+        });
+    }
+    ids
 }
 
 /// The same with other locations, or nothing if it is about the locations themselves.

@@ -77,11 +77,25 @@ extension Connecting {
 
     /// As the page suggests, or everything that is left to this one
     func matchSuggested(orTo fallback: String? = nil) async throws {
-        guard case let .matching(from, to) = step else { throw Unexpected(step: step, problem: problem) }
+        let (from, to) = try matching
         match(Dictionary(uniqueKeysWithValues: from.compactMap { place in
             (place.same ?? to.first { $0.name == fallback }?.id).map { (place.id, $0) }
         }))
         await settled()
+    }
+
+    var matching: ([PlaceToMatch], [Location]) {
+        get throws {
+            guard case let .matching(from, to) = step else { throw Unexpected(step: step, problem: problem) }
+            return (from, to)
+        }
+    }
+
+    var shortfall: Shortfall {
+        get throws {
+            guard case let .incomplete(shortfall) = step else { throw Unexpected(step: step, problem: problem) }
+            return shortfall
+        }
     }
 
     struct Unexpected: Error {
@@ -209,11 +223,13 @@ extension Connecting {
         let local = LocalStore.beside(server: SyncServer.url, user: server.userId.uuidString, in: phone.stores)
         let other = server.phone(at: local.household, version: Bundle.main.version), old = try phone.api
         let places = Dictionary(uniqueKeysWithValues: from.map { ($0.id, server.cellar) })
+        #expect(try await old.finishConnection(with: other.latest(), touched: [], refused: []) == .changed)
         let commands = try #require(try await old.prepare(for: other.latest(), places: places))
         #expect(try await other.take(commands))
         try await other.sync()
         if isNoted {
-            #expect(try await old.finishConnection())
+            let ending = try await old.finishConnection(with: other.current(), touched: other.touched(), refused: [])
+            #expect(ending == .finished)
             await #expect(throws: CancellationError.self, "Nothing can be changed in it any more") {
                 try await old.stock()
             }
@@ -258,13 +274,19 @@ extension Connecting {
     @Test func finishedOnAnotherPhone() async throws {
         try await phone.api.startConnection(to: SyncServer.url)
         try await phone.putIn(2, of: phone.addProduct("Eggs"))
-        let api = try phone.api
-        #expect(try await !api.finishConnection(), "Not everything was prepared")
-        _ = try await api.prepare(for: server.phone().latest(), places: [:])
-        #expect(try await !api.finishConnection(), "Nothing is prepared without a location")
+        let api = try phone.api, other = server.phone()
+        func finish() async throws -> Ending {
+            try await api.finishConnection(with: other.latest(), touched: [], refused: [])
+        }
+        #expect(try await finish() == .changed, "Not everything was prepared")
+        #expect(try await api.prepare(for: other.latest(), places: [:]) == nil)
+        #expect(try await finish() == .changed, "Nothing is prepared without a location")
         let cellar = try #require(await api.stock().locations.last?.id)
-        _ = try await api.prepare(for: server.phone().latest(), places: [cellar: server.cellar])
-        #expect(try await api.finishConnection())
+        let commands = try #require(try await api.prepare(for: other.latest(), places: [cellar: server.cellar]))
+        let ending = try await finish()
+        #expect(ending != .changed && ending != .finished, "Nothing was sent")
+        _ = try await other.take(commands)
+        #expect(try await finish() == .finished)
         await phone.restart()
         #expect(phone.model.api == nil)
         #expect(phone.store.server == SyncServer.url)
@@ -370,6 +392,234 @@ extension Connecting {
         #expect(to.map(\.id) == [server.pantry])
         try await connecting.matchSuggested(orTo: "Pantry")
         #expect(try await server.count() == 2)
+    }
+
+    /// Eggs in the pantry and jam in the cellar
+    private func addEggsAndJam() async throws -> (eggs: Product, jam: Product) {
+        let eggs = try await phone.addProduct("Eggs", at: "Pantry")
+        try await phone.putIn(2, of: eggs, at: "Pantry")
+        let jam = try await phone.addProduct("Jam", code: "4000000002741", at: "Cellar")
+        try await phone.putIn(3, of: jam, at: "Cellar")
+        return (eggs, jam)
+    }
+
+    private var deletedCellar: CommandContent { CommandContent(type: .deleteLocation, locationId: server.cellar) }
+
+    /// Days can be between the two parts.
+    @Test func aMatchedLocationIsDeletedInAPause() async throws {
+        let (_, jam) = try await addEggsAndJam()
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .slow(done: 3), .lost)
+        try await connecting.matchSuggested()
+        #expect(connecting.step == .sending(.changes(3, of: 6)))
+        await phone.leave()
+        try await server.make(deletedCellar)
+        try await phone.putIn(1, of: jam, at: "Cellar")
+        await phone.restart()
+
+        let next = try await phone.connect(with: session)
+        let (from, to) = try next.matching
+        #expect(from.map(\.name) == ["Cellar"], "The pantry is still there")
+        #expect(to.map(\.id) == [server.pantry])
+        // Leaving here changes nothing.
+        await phone.restart()
+        let last = try await phone.connect(with: session)
+        try await last.matchSuggested(orTo: "Pantry")
+        #expect(last.step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (6, 6))
+        #expect(try await phone.api.history(before: nil).events.count == 3)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+    }
+
+    /// Right between looking at what is there and sending
+    @Test(arguments: [false, true]) func theServerRefusesSome(isFinishedAnyway: Bool) async throws {
+        let (eggs, _) = try await addEggsAndJam()
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .overtaken(by: deletedCellar))
+        try await connecting.matchSuggested()
+        let shortfall = try connecting.shortfall
+        #expect(shortfall.refused.map(\.command.content.type) == [.createParent, .createProduct, .add])
+        #expect(shortfall.refused.map(\.name) == ["Jam", "Jam", "Jam"], "The server does not know it")
+        #expect(shortfall.differences.map(\.name) == ["Jam"])
+        #expect(shortfall.differences.map { [$0.here, $0.there] } == [[3, 0]])
+        #expect(try phone.api.isAlone)
+
+        // The app ends before anybody has decided.
+        await phone.restart()
+        #expect(try phone.api.isAlone)
+        #expect(phone.model.unfinishedServer == SyncServer.url)
+        #expect(try await phone.count() == 5)
+        try await phone.putIn(1, of: eggs, at: "Pantry")
+        let next = try await phone.connect(with: session)
+        #expect(next.step == .incomplete(shortfall))
+        #expect(try await server.count() == 3)
+        #expect(phone.hasHousehold)
+
+        if isFinishedAnyway {
+            next.finishAnyway()
+            await next.settled()
+            #expect(next.step == .finished(hasHistory: true, isComplete: false))
+            #expect(phone.isConnected)
+            #expect(try await phone.count() == 3)
+            let refused = try await phone.api.syncState().refused
+            #expect(refused == shortfall.refused)
+            #expect(refused.last?.inboxItem?.code == "4000000002741", "It can be sorted out again")
+        } else {
+            try await next.cancel()
+            phone.model.connecting = nil
+            await phone.restart()
+            #expect(phone.model.unfinishedServer == nil)
+            #expect(try await phone.count() == 6)
+        }
+    }
+
+    /// The counts are the same, as there is none of it.
+    @Test func aRefusalWithoutStockCountsToo() async throws {
+        _ = try await phone.putIn(2, of: phone.addProduct("Eggs", at: "Pantry"), at: "Pantry")
+        let cellar = try #require(await phone.api.stock().locations.first { $0.name == "Cellar" })
+        _ = try await phone.api.createParent(ParentCreate(id: UUID(), name: "Bread", defaultLocationId: cellar.id))
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .overtaken(by: deletedCellar))
+        try await connecting.matchSuggested()
+        #expect(try connecting.shortfall.refused.map(\.name) == ["Bread"])
+        #expect(try connecting.shortfall.differences.isEmpty)
+        #expect(phone.hasHousehold)
+    }
+
+    /// The server goes back to a backup from before that, and takes it the second time.
+    @Test func aRefusalIsTakenBack() async throws {
+        _ = try await addEggsAndJam()
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .slow(done: 3), .lost)
+        try await connecting.matchSuggested()
+        await server.backUp()
+        await server.fail(nil, .overtaken(by: deletedCellar))
+        // Right after the phone has looked what is there
+        connecting.goOn()
+        await connecting.settled()
+        #expect(try connecting.shortfall.refused.count == 3)
+        await server.restoreBackup()
+        connecting.goOn()
+        await connecting.settled()
+        #expect(connecting.step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (5, 5))
+        #expect(try await phone.api.syncState().refused.isEmpty)
+    }
+
+    /// Somebody was signed in here before, and a change of that time was refused.
+    @Test func anOlderRefusalDoesNotCount() async throws {
+        let local = LocalStore.beside(server: SyncServer.url, user: server.userId.uuidString, in: phone.stores)
+        let earlier = server.phone(at: local.household)
+        _ = try await earlier.stock()
+        await server.setUnreachable(true)
+        _ = try await earlier.createParent(ParentCreate(id: UUID(), name: "Bread", defaultLocationId: server.cellar))
+        await server.setUnreachable(false)
+        try await server.make(deletedCellar)
+        try await earlier.sync()
+        #expect(try await earlier.syncState().refused.count == 1)
+        try await earlier.close()
+
+        try await phone.putIn(2, of: phone.addProduct("Eggs", at: "Pantry"), at: "Pantry")
+        let connecting = try await phone.connect(with: session)
+        try await connecting.matchSuggested()
+        #expect(connecting.step == .finished(hasHistory: true))
+        #expect(try await phone.api.syncState().refused.map(\.name) == ["Bread"], "Still listed")
+    }
+
+    /// While some may be on their way, their ids stay the same, or they could count twice.
+    @Test func otherIdsOnlyOnceAllAreAnswered() async throws {
+        let jam = try await phone.addProduct("Jam", at: "Cellar")
+        for _ in 0..<110 { try await phone.putIn(1, of: jam, at: "Cellar") }
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .overtaken(by: deletedCellar), .lost)
+        try await connecting.matchSuggested()
+        #expect(connecting.step == .sending(.changes(100, of: 112)))
+        connecting.goOn()
+        await connecting.settled()
+        #expect(try await phone.api.connection()?.renaming == nil)
+        try await connecting.matchSuggested(orTo: "Pantry")
+        #expect(try await phone.api.connection()?.renaming != nil)
+        try await connecting.matchSuggested(orTo: "Pantry")
+        #expect(connecting.step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (110, 110))
+    }
+
+    /// Something else is refused after somebody has decided.
+    @Test func finishingAnywayIsOnlyForWhatWasShown() async throws {
+        let (eggs, _) = try await addEggsAndJam()
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .overtaken(by: deletedCellar))
+        try await connecting.matchSuggested()
+        let shortfall = try connecting.shortfall
+        try await phone.putIn(4, of: eggs, at: "Pantry")
+        await server.fail(nil, .forgetful)
+        connecting.finishAnyway()
+        await connecting.settled()
+        let more = try connecting.shortfall
+        #expect(more.refused == shortfall.refused)
+        #expect(more.differences.map(\.name) == ["Eggs", "Jam"])
+        #expect(phone.hasHousehold)
+        connecting.finishAnyway()
+        await connecting.settled()
+        #expect(phone.isConnected)
+    }
+
+    /// The answer with the refusals is lost, so the phone matches the location again. The server does not take the
+    /// same ids for that.
+    @Test func theRefusalIsLost() async throws {
+        _ = try await addEggsAndJam()
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .overtaken(by: deletedCellar, answerIsLost: true))
+        try await connecting.matchSuggested()
+        #expect(connecting.problem != nil)
+        await phone.restart()
+        let next = try await phone.connect(with: session)
+        try await next.matchSuggested(orTo: "Pantry")
+        let shortfall = try next.shortfall
+        #expect(shortfall.differences.map(\.name) == ["Jam"])
+        #expect(try await phone.count() == 5)
+    }
+
+    /// Then it has nothing, and everything can start again.
+    @Test func theServerRefusesEverything() async throws {
+        let jam = try await phone.addProduct("Jam", at: "Cellar")
+        let added = try await phone.putIn(3, of: jam, at: "Cellar")
+        _ = try await phone.api.send(.undo(id: UUID(), eventId: added.event.id))
+        try await phone.putIn(2, of: jam, at: "Cellar")
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .overtaken(by: deletedCellar))
+        try await connecting.matchSuggested()
+        try await connecting.matchSuggested(orTo: "Pantry")
+        #expect(connecting.step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (2, 2))
+        #expect(try await phone.api.history(before: nil).events.count == 3)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+    }
+
+    /// Nothing was refused, but it is not there.
+    @Test func theServerForgetsSomething() async throws {
+        let (_, jam) = try await addEggsAndJam()
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .forgetful)
+        try await connecting.matchSuggested()
+        #expect(connecting.step == .incomplete(Shortfall(
+            refused: [], differences: [.init(productId: jam.id, name: "Jam", here: 3, there: 0)])))
+        #expect(phone.hasHousehold)
+        #expect(try phone.api.isAlone)
+    }
+
+    /// What they did is not a mistake.
+    @Test func othersUseItMeanwhile() async throws {
+        let (eggs, _) = try await addEggsAndJam()
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .slow(done: 4), .lost)
+        try await connecting.matchSuggested()
+        let lot = try #require(await server.phone("other").parent(eggs.parent.id).products.first?.lots.first)
+        try await server.make(CommandContent(type: .use, lot: LotRef(lot), count: 1))
+        connecting.goOn()
+        await connecting.settled()
+        #expect(connecting.step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (4, 4))
     }
 
     /// It knows the first part, but not the second any more.

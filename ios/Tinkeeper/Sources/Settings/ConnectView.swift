@@ -9,6 +9,7 @@ struct ConnectView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var places: [UUID: UUID] = [:]
     @State private var asksToCancel = false
+    @State private var asksToFinish = false
     @State private var cancelProblem: String?
 
     var body: some View {
@@ -27,6 +28,11 @@ struct ConnectView: View {
             Button(.connectCancel, role: .destructive, action: cancel)
         } message: {
             Text(.connectCancelHint)
+        }
+        .confirmationDialog(.connectAnywayQuestion, isPresented: $asksToFinish, titleVisibility: .visible) {
+            Button(.connectAnyway, role: .destructive) { connecting.finishAnyway() }
+        } message: {
+            Text(.connectAnywayHint)
         }
         .alert(
             .connectCancelFailed, isPresented: Binding { cancelProblem != nil } set: { if !$0 { cancelProblem = nil } },
@@ -65,10 +71,12 @@ struct ConnectView: View {
                     ProgressView(value: Double(done), total: Double(all)) { Text(.connectChanges(done: done, all: all)) }
                 }
             }
-        case let .finished(hasHistory):
+        case let .incomplete(shortfall): incomplete(shortfall)
+        case let .finished(hasHistory, isComplete):
             ConnectMessage(
                 icon: "checkmark.circle", title: .connectFinished,
-                text: hasHistory ? .connectFinishedHint : .connectFinishedWithoutHistory
+                text: !isComplete ? .connectFinishedIncomplete
+                    : hasHistory ? .connectFinishedHint : .connectFinishedWithoutHistory
             ) {
                 Button(.commonDone) { dismiss() }.buttonStyle(PillStyle(kind: .tint, height: 50, isWide: true))
             }
@@ -123,6 +131,47 @@ struct ConnectView: View {
                 progress().monospacedDigit().tint(Theme.tint)
             }
         }
+    }
+
+    private func incomplete(_ shortfall: Shortfall) -> some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(.connectIncomplete, systemImage: "exclamationmark.triangle")
+                        .font(.headline)
+                        .foregroundStyle(Theme.attention)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(.connectIncompleteHint).foregroundStyle(Theme.secondary)
+                    if let problem = connecting.problem { Text(problem).foregroundStyle(Theme.attention) }
+                }
+            }
+            // The lists can be long.
+            Section {
+                Button(.connectAnyway) { asksToFinish = true }
+                Button(.connectCancel, role: .destructive) { asksToCancel = true }
+            }
+            if !shortfall.differences.isEmpty {
+                Section(.connectDifferences) {
+                    ForEach(shortfall.differences) { it in
+                        incomplete(Text(it.name), Text(.connectCounts(here: it.here, there: it.there)))
+                    }
+                }
+            }
+            if !shortfall.refused.isEmpty {
+                Section(.refusedTitle) {
+                    ForEach(shortfall.refused) { incomplete(Text($0.title), Text($0.reason)) }
+                }
+            }
+        }
+        .disabled(connecting.isBusy)
+    }
+
+    private func incomplete(_ what: Text, _ why: Text) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            what
+            why.font(.subheadline).foregroundStyle(Theme.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Matching the locations

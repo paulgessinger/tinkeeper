@@ -214,10 +214,16 @@ impl Household {
         Ok(self.0.has_any_of(&read_commands(&commands)?))
     }
 
-    /// The locations that need one on the server: `[{"id", "name", "count", "same"}]`, where `same`
-    /// is the one with the same name. `queue` has all commands of this phone.
+    /// The locations that these commands need on the server: `[{"id", "name", "count", "same"}]`,
+    /// where `same` is the one with the same name.
     pub fn places_to_match(&self, queue: Vec<String>, server: Arc<Household>) -> Result<String> {
         Ok(write(&self.0.places_to_match(&read_commands(&queue)?, &server.0)))
+    }
+
+    /// Whether the server that this comes from would refuse some of these commands because a
+    /// location was deleted meanwhile.
+    pub fn lacks_locations_of(&self, commands: Vec<String>) -> Result<bool> {
+        Ok(self.0.lacks_locations_of(&read_commands(&commands)?))
     }
 
     /// Barcodes for the server to look up before it gets the commands.
@@ -225,9 +231,17 @@ impl Household {
         Ok(connect::codes(&self.0, &read_commands(&queue)?).into_iter().collect())
     }
 
+    /// Products of which `server` does not have as many as this phone, once it has answered
+    /// everything: `[{"product_id", "name", "here", "there"}]`. Without those that others have
+    /// changed the stock of (`touched`).
+    pub fn differences(&self, server: Arc<Household>, touched: Vec<Uuid>) -> String {
+        write(&self.0.differences(&server.0, &touched.into_iter().collect()))
+    }
+
     /// Everything that is on this phone, for an empty household on a server, see `connect.rs`.
     /// `queue` are the commands since `done`, which were prepared before, and `places` says which
-    /// location of the server each one here becomes.
+    /// location of the server each one here becomes. `renaming` gives them other ids, for a server
+    /// that has refused all of them before.
     pub fn prepare(
         &self,
         queue: Vec<String>,
@@ -235,6 +249,7 @@ impl Household {
         server: Arc<Household>,
         places: HashMap<Uuid, Uuid>,
         now: &str,
+        renaming: Option<Uuid>,
     ) -> Result<Prepared> {
         let prepared = connect::prepare(
             &self.0,
@@ -243,6 +258,7 @@ impl Household {
             &server.0,
             &places.into_iter().collect(),
             now.parse().map_err(wrong)?,
+            renaming,
         );
         let commands = prepared.commands.iter().map(Command::write).collect();
         Ok(Prepared { commands, has_history: prepared.has_history })

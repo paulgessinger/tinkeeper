@@ -13,6 +13,8 @@ nonisolated struct Connection: Equatable {
     var places: [UUID: UUID] = [:]
     /// Otherwise only what is there now is sent.
     var hasHistory = true
+    /// See `prepare` in `rules/src/connect.rs`.
+    var renaming: UUID?
     /// The server has everything. The household here is out of date from then on.
     var isFinished = false
 }
@@ -35,6 +37,29 @@ nonisolated struct PlaceToMatch: Decodable, Equatable, Identifiable {
     let same: UUID?
 }
 
+/// What the server does not have, although it has answered everything.
+nonisolated struct Shortfall: Equatable {
+    /// Of a product that nobody else has touched
+    struct Difference: Decodable, Equatable, Identifiable {
+        let productId: UUID
+        let name: String
+        let here: Int
+        let there: Int
+        var id: UUID { productId }
+    }
+
+    var refused: [RefusedChange]
+    var differences: [Difference]
+}
+
+nonisolated enum Ending: Equatable {
+    /// From here on the household on this phone is not used any more, and can be deleted.
+    case finished
+    /// Something was changed on this phone that is not prepared.
+    case changed
+    case incomplete(Shortfall)
+}
+
 /// A barcode that this phone has looked up by itself.
 nonisolated struct OwnLookup {
     let code: String
@@ -54,8 +79,9 @@ extension LocalAPI {
 
     func connection() throws -> Connection? { try openFile().connection() }
 
-    /// What the server has decides how to go on.
-    func begin(at server: URL, with home: Household) throws -> Beginning {
+    /// What the server has decides how to go on. With `renames`, it has refused the commands before, and never forgets
+    /// that.
+    func begin(at server: URL, with home: Household, renames: Bool = false) throws -> Beginning {
         let file = try openFile()
         if try home.hasAnyOf(commands: file.prepared()) {
             // The same household can have another address by now.
@@ -65,21 +91,24 @@ extension LocalAPI {
         // Without any place in use, there is nothing here either.
         guard try home.isEmpty() || places(on: home).isEmpty else { return .occupied }
         // Nothing has arrived there, so everything can still be decided again.
-        try file.startConnection(to: server)
+        try file.startConnection(to: server, renaming: renames ? UUID() : file.connection()?.renaming)
         return .starts
     }
 
+    func hasArrived(on home: Household) throws -> Bool { try home.hasAnyOf(commands: openFile().prepared()) }
+
     func startConnection(to server: URL) throws { try openFile().startConnection(to: server) }
 
-    /// Those that were not matched before.
-    func placesToMatch(on server: Household) throws -> [PlaceToMatch] {
+    /// Those that were not matched before, or with one that is gone. What the server has answered (`settled`) needs
+    /// none.
+    func placesToMatch(on server: Household, settled: Set<UUID> = []) throws -> [PlaceToMatch] {
         let known = try openFile().connection()?.places ?? [:]
-        return try places(on: server).filter { known[$0.id] == nil }
+        return try places(on: server, settled: settled).filter { known[$0.id].flatMap(server.location) == nil }
     }
 
-    private func places(on server: Household) throws -> [PlaceToMatch] {
+    private func places(on server: Household, settled: Set<UUID> = []) throws -> [PlaceToMatch] {
         let open = try household()
-        return try read(open.home.placesToMatch(queue: open.file.commands(), server: server))
+        return try read(open.home.placesToMatch(queue: open.file.commands(without: settled), server: server))
     }
 
     /// Of what is not prepared yet. Afterwards it is too late.
@@ -89,19 +118,29 @@ extension LocalAPI {
     }
 
     /// Gives everything that was changed since the last time its final form, before any of it is sent. Returns all of
-    /// it, or nil if a location was used meanwhile that is not matched.
-    func prepare(for server: Household, places: [UUID: UUID]) throws -> [String]? {
+    /// it, or nil if a location is needed meanwhile that is not matched.
+    ///
+    /// If a location was deleted on the server that something still needs, all of it gets a new form. What the server
+    /// has answered (`settled`) is not sent again, so that does not matter.
+    func prepare(for server: Household, places: [UUID: UUID], settled: Set<UUID> = []) throws -> [String]? {
         let open = try household()
         guard let connection = try open.file.connection() else { throw Self.notFound }
-        let all = connection.places.merging(places) { old, _ in old }
-        guard try self.places(on: server).allSatisfy({ all[$0.id] != nil }) else { return nil }
-        let new = try open.file.unprepared(), done = try open.file.prepared()
+        var all = connection.places
+        for place in try placesToMatch(on: server, settled: settled) {
+            guard let there = places[place.id], server.location(id: there) != nil else { return nil }
+            all[place.id] = there
+        }
+        let startsOver = try connection.hasHistory
+            && server.lacksLocationsOf(commands: open.file.prepared(without: settled))
+        let new = try open.file.unprepared(all: startsOver), done = try startsOver ? [] : open.file.prepared()
         guard !new.commands.isEmpty else { return done }
         let prepared = try Self.asking {
-            try open.home.prepare(queue: new.commands, done: done, server: server, places: all, now: time)
+            try open.home.prepare(
+                queue: new.commands, done: done, server: server, places: all, now: time, renaming: connection.renaming)
         }
         try open.file.save(
-            prepared: identified(prepared.commands), until: new.until, places: all, hasHistory: prepared.hasHistory)
+            prepared: identified(prepared.commands), until: new.until, places: all, hasHistory: prepared.hasHistory,
+            startingOver: startsOver)
         return done + prepared.commands
     }
 
@@ -122,12 +161,32 @@ extension LocalAPI {
         }
     }
 
-    /// The server has everything. From here on this household is not used any more, and can be deleted. False if
-    /// something was changed that is not prepared.
-    func finishConnection() throws -> Bool {
-        guard try openFile().finishConnection(now: now()) else { return false }
+    /// Only if the `server` has everything, or if somebody has `accepted` what is missing. It has answered everything,
+    /// and `refused` some of it. `touched` are the products that others have changed the stock of.
+    func finishConnection(
+        with server: Household, touched: [UUID], refused: [RefusedChange], accepted: Shortfall? = nil
+    ) throws -> Ending {
+        let open = try household()
+        guard try open.file.unprepared().commands.isEmpty else { return .changed }
+        let shortfall = try Shortfall(
+            refused: refused.map { try named($0, in: open.home) },
+            differences: read(open.home.differences(server: server, touched: touched)))
+        guard shortfall.refused.isEmpty && shortfall.differences.isEmpty || shortfall == accepted else {
+            return .incomplete(shortfall)
+        }
+        guard try open.file.finishConnection(now: now()) else { return .changed }
         try close()
-        return true
+        return .finished
+    }
+
+    /// The server may not even have the product that this is about.
+    private func named(_ change: RefusedChange, in home: Household) throws -> RefusedChange {
+        let here = try refusedChange(change.command, change.refusal, in: home)
+        var named = change
+        named.name = here.name ?? change.name
+        named.otherName = here.otherName ?? change.otherName
+        if named.barcodes.isEmpty { named.barcodes = here.barcodes }
+        return named
     }
 
     func removeConnection() throws { try openFile().removeConnection() }
@@ -149,6 +208,26 @@ extension LocalAPI {
 
     /// The opposite, for those that the server has not answered. With `all`, the others can be taken again too.
     func withdraw(all: Bool = false) throws { try openFile().withdraw(all: all) }
+
+    /// Those of them that the server has answered
+    func settled() throws -> Set<UUID> { try openFile().settled() }
+
+    /// And refused
+    func refusedOfPhone() throws -> [RefusedChange] {
+        let file = try openFile(), ids = try file.settled()
+        return try file.refused().filter { ids.contains($0.id) }
+    }
+
+    /// Whether it has refused some, and none is on its way any more.
+    func wasRefused() throws -> Bool { try !refusedOfPhone().isEmpty && !openFile().isSending() }
+
+    /// With better names
+    func replace(_ refused: [RefusedChange]) throws {
+        for change in refused { try openFile().replace(refused: change) }
+    }
+
+    /// Products that others have put in or taken out
+    func touched() throws -> [UUID] { try openFile().touched() }
 
     /// For the names and pictures of what the server could not look up now.
     func keep(_ lookups: [OwnLookup]) throws { try openFile().keep(lookups) }
@@ -183,20 +262,21 @@ nonisolated extension HouseholdFile {
             return try Connection(
                 server: server,
                 places: JSONDecoder.tinkeeper.decode([UUID: UUID].self, from: Data(places.utf8)),
-                hasHistory: row["has_history"], isFinished: finishedAt != nil)
+                hasHistory: row["has_history"], renaming: (row["renaming"] as String?).flatMap(UUID.init),
+                isFinished: finishedAt != nil)
         }
     }
 
     /// Forgets another one.
-    func startConnection(to server: URL) throws {
+    func startConnection(to server: URL, renaming: UUID? = nil) throws {
         try write { db in
             try Self.removeConnection(db)
             try db.execute(
                 sql: """
-                    INSERT INTO connection (id, server, places, has_history, prepared_until)
-                    VALUES (1, ?, '[]', 1, 0)
+                    INSERT INTO connection (id, server, places, has_history, prepared_until, renaming)
+                    VALUES (1, ?, '[]', 1, 0, ?)
                     """,
-                arguments: [server.absoluteString])
+                arguments: [server.absoluteString, renaming?.key])
         }
     }
 
@@ -211,14 +291,24 @@ nonisolated extension HouseholdFile {
         try db.execute(sql: "DELETE FROM prepared")
     }
 
-    func prepared() throws -> [String] {
-        try read { try String.fetchAll($0, sql: "SELECT command FROM prepared ORDER BY position") }
+    func prepared(without ids: Set<UUID> = []) throws -> [String] { try commands(of: "prepared", without: ids) }
+
+    /// All of the queue, except for these.
+    func commands(without ids: Set<UUID>) throws -> [String] { try commands(of: "queue", without: ids) }
+
+    private func commands(of table: String, without ids: Set<UUID>) throws -> [String] {
+        try read { db in
+            try String.fetchAll(
+                db,
+                sql: "SELECT command FROM \(table) WHERE id NOT IN (SELECT value FROM json_each(?)) ORDER BY position",
+                arguments: [Self.json(ids.map(\.key))])
+        }
     }
 
-    /// The commands of the queue that are not prepared, and where they end.
-    func unprepared() throws -> (commands: [String], until: Int64) {
+    /// The commands of the queue that are not prepared, or `all` of them, and where they end.
+    func unprepared(all: Bool = false) throws -> (commands: [String], until: Int64) {
         try read { db in
-            let start = try Int64.fetchOne(db, sql: "SELECT prepared_until FROM connection") ?? 0
+            let start = try all ? 0 : Int64.fetchOne(db, sql: "SELECT prepared_until FROM connection") ?? 0
             let rows = try GRDB.Row.fetchAll(
                 db, sql: "SELECT position, command FROM queue WHERE position > ? ORDER BY position", arguments: [start])
             return (rows.map { $0["command"] }, rows.last?["position"] ?? start)
@@ -226,9 +316,11 @@ nonisolated extension HouseholdFile {
     }
 
     func save(
-        prepared: [(id: UUID, text: String)], until: Int64, places: [UUID: UUID], hasHistory: Bool
+        prepared: [(id: UUID, text: String)], until: Int64, places: [UUID: UUID], hasHistory: Bool,
+        startingOver: Bool = false
     ) throws {
         try write { db in
+            if startingOver { try db.execute(sql: "DELETE FROM prepared") }
             for command in prepared {
                 try db.execute(
                     sql: "INSERT INTO prepared (id, command) VALUES (?, ?)", arguments: [command.id.key, command.text])
@@ -279,7 +371,31 @@ nonisolated extension HouseholdFile {
                 try db.execute(
                     sql: "DELETE FROM \(table) WHERE id IN (SELECT value FROM json_each(?))", arguments: [waiting])
             }
-            if all { try db.execute(sql: "DELETE FROM imported") }
+            guard all else { return }
+            try db.execute(sql: "DELETE FROM refused WHERE id IN (SELECT id FROM imported)")
+            try db.execute(sql: "DELETE FROM imported")
+        }
+    }
+
+    func settled() throws -> Set<UUID> {
+        try read { db in
+            let sql = "SELECT id FROM imported WHERE id NOT IN (SELECT id FROM queue)"
+            return try Set(String.fetchAll(db, sql: sql).compactMap(UUID.init))
+        }
+    }
+
+    func isSending() throws -> Bool {
+        try read { db in
+            let sql = "SELECT EXISTS (SELECT 1 FROM imported WHERE id IN (SELECT id FROM queue))"
+            return try Bool.fetchOne(db, sql: sql) ?? false
+        }
+    }
+
+    /// Of the history, everything is there, and events have the ids of their commands.
+    func touched() throws -> [UUID] {
+        try read { db in
+            let sql = "SELECT DISTINCT product_id FROM events WHERE id NOT IN (SELECT id FROM imported)"
+            return try String.fetchAll(db, sql: sql).compactMap(UUID.init)
         }
     }
 

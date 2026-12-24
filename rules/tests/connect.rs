@@ -9,7 +9,7 @@ use random::{BARCODES, check, new_id, some_change, time};
 use serde_json::{Value, json};
 use tinkeeper_rules::apply::Sender;
 use tinkeeper_rules::command::Command;
-use tinkeeper_rules::connect::{Places, Prepared, codes, prepare};
+use tinkeeper_rules::connect::{Difference, Places, Prepared, codes, prepare};
 use tinkeeper_rules::household::Household;
 use tinkeeper_rules::rows::{Location, Product, ProductField, ProductInfo, Record, Row};
 use uuid::Uuid;
@@ -76,7 +76,7 @@ fn upload(server: &mut Household, prepared: &[Command]) {
 }
 
 fn all(phone: &Phone, server: &Household, places: &Places) -> Prepared {
-    prepare(&phone.home, &phone.queue, &[], server, places, time(100_000))
+    prepare(&phone.home, &phone.queue, &[], server, places, time(100_000), None)
 }
 
 fn infos(home: &Household) -> BTreeMap<Uuid, ProductInfo> {
@@ -283,14 +283,15 @@ fn it_is_the_same_there() {
         }
         let queue = &phone.queue[before..];
         let more =
-            prepare(&phone.home, queue, &first.commands, &base, &places, time(100_000)).commands;
+            prepare(&phone.home, queue, &first.commands, &base, &places, time(100_000), None)
+                .commands;
         let commands: Vec<_> = first.commands.into_iter().chain(more).collect();
         let ids: BTreeSet<_> = commands.iter().map(|command| command.id).collect();
         assert_eq!(ids.len(), commands.len());
         // Those that arrived before are sent again.
         upload(&mut server, &commands);
         check(&server);
-        let is_same = prepare(&phone.home, &[], &commands, &base, &places, time(100_000));
+        let is_same = prepare(&phone.home, &[], &commands, &base, &places, time(100_000), None);
         assert_eq!(is_same.commands, [], "seed {seed}");
 
         let stock = |home: &Household, places: &dyn Fn(Uuid) -> Uuid| {
@@ -302,6 +303,7 @@ fn it_is_the_same_there() {
             stock
         };
         assert_eq!(stock(&phone.home, &|id| places[&id]), stock(&server, &|id| id), "seed {seed}");
+        assert_eq!(phone.home.differences(&server, &BTreeSet::new()), []);
 
         for (id, here) in infos(&phone.home) {
             let there = &infos(&server)[&id];
@@ -331,4 +333,170 @@ fn it_is_the_same_there() {
     }
     println!("{merged_places} with merged places, {kept_names} edits, {empty_events} empty events");
     assert!(merged_places > 0 && kept_names > 0 && empty_events > 0);
+}
+
+/// A phone with eggs in the pantry and jam in the cellar
+fn eggs_and_jam() -> Phone {
+    let mut phone = Phone::default();
+    phone.must(json!({"type": "create_location", "location_id": id(1), "name": "Pantry"}));
+    phone.must(json!({"type": "create_location", "location_id": id(2), "name": "Cellar"}));
+    for (number, name, place) in [(10, "Eggs", 1), (20, "Jam", 2)] {
+        phone.must(json!({"type": "create_parent", "parent_id": id(number), "name": name,
+            "default_location_id": id(place)}));
+        phone.must(json!({
+            "type": "create_product", "product_id": id(number + 1), "parent_id": id(number)
+        }));
+        phone.must(json!({
+            "type": "add", "product_id": id(number + 1), "location_id": id(place), "count": 3
+        }));
+    }
+    phone
+}
+
+/// Without what would be refused, how many there are is only compared for what others left alone.
+#[test]
+fn differences_are_found() {
+    let phone = eggs_and_jam();
+    let mut server = server(&["Pantry", "Cellar"]);
+    let places = Places::from([(id(1), id(500)), (id(2), id(501))]);
+    let mut commands = all(&phone, &server, &places).commands;
+    commands.pop();
+    upload(&mut server, &commands);
+    let jam = Difference { product_id: id(21), name: "Jam".to_owned(), here: 3, there: 0 };
+    assert_eq!(phone.home.differences(&server, &BTreeSet::new()), [jam]);
+    assert_eq!(phone.home.differences(&server, &BTreeSet::from([id(21)])), []);
+}
+
+/// It has refused all of them, and does so for ever.
+#[test]
+fn starting_again_with_other_ids() {
+    let mut phone = eggs_and_jam();
+    let before = phone.home.clone();
+    let added = phone.queue.last().unwrap().id;
+    phone.must(json!({"type": "undo", "event_id": added}));
+    let mut server = server(&["Pantry", "Cellar", "Shed"]);
+    let shed = Places::from([(id(1), id(502)), (id(2), id(502))]);
+    let commands = all(&phone, &server, &shed).commands;
+    server.locations.remove(&id(502));
+    for command in commands {
+        server.answer(&command, &sender(100_000));
+    }
+    assert!(server.is_empty() && !server.has_any_of(&phone.queue));
+
+    let places = Places::from([(id(1), id(500)), (id(2), id(501))]);
+    let again = |home: &Household, queue: &[Command], done: &[Command], server: &Household| {
+        prepare(home, queue, done, server, &places, time(100_000), Some(id(9)))
+    };
+    let first = again(&before, &phone.queue[..8], &[], &server).commands;
+    let rest = again(&phone.home, &phone.queue[8..], &first, &server).commands;
+    let all = again(&phone.home, &phone.queue, &[], &server).commands;
+    assert_eq!([first.clone(), rest.clone()].concat(), all);
+    upload(&mut server, &first);
+    upload(&mut server, &rest);
+    check(&server);
+    assert_eq!(phone.home.differences(&server, &BTreeSet::new()), []);
+    assert!(server.events.values().any(|event| event.undoes.is_some()));
+}
+
+/// Sending stops for a while. Then some locations are gone, and others use the household as well.
+#[test]
+fn others_are_there_meanwhile() {
+    let rounds = std::env::var("ROUNDS").map_or(300, |rounds| rounds.parse().unwrap());
+    let (mut matched_again, mut refused, mut touched_some) = (0, 0, 0);
+    for seed in 0..rounds {
+        let mut rng = Rng::with_seed(seed);
+        let mut phone = Phone::default();
+        let mut second = 0;
+        let mut change = |phone: &mut Phone, rng: &mut Rng, count: i64| {
+            for _ in 0..count {
+                second += 1;
+                if let Some(content) = some_change(rng, &phone.home) {
+                    phone.send(new_id(rng), second, content);
+                }
+            }
+        };
+        let count = rng.i64(5..150);
+        change(&mut phone, &mut rng, count);
+        let mut server = server(&["Kitchen", "Shed", "Garage", "Pantry", "Cellar"]);
+        let there: Vec<_> = server.locations.keys().copied().collect();
+        let mut places: Places = phone
+            .home
+            .places_to_match(&phone.queue, &server)
+            .iter()
+            .map(|place| (place.id, *rng.choice(&there).unwrap()))
+            .collect();
+        let first = all(&phone, &server, &places).commands;
+        let done = rng.usize(0..=first.len());
+        let before = phone.queue.len();
+        upload(&mut server, &first[..done]);
+
+        // An administrator removes what is not used yet, with the web page, which asks at once.
+        for location_id in &there[..4] {
+            let content = json!({"type": "delete_location", "location_id": location_id});
+            let command =
+                json!({"id": new_id(&mut rng), "made_at": time(50_000), "content": content});
+            let command = Command::read(&command.to_string()).unwrap();
+            let _ = server.apply(&[command], &sender(50_000));
+        }
+        change(&mut phone, &mut rng, 10);
+
+        let answered: BTreeSet<_> = first[..done].iter().map(|command| command.id).collect();
+        let is_open = |command: &&Command| !answered.contains(&command.id);
+        let left: Vec<_> = phone.queue.iter().filter(is_open).cloned().collect();
+        let open: Vec<_> = first.iter().filter(is_open).cloned().collect();
+        let is_moved = server.lacks_locations_of(&open);
+        for place in phone.home.places_to_match(&left, &server) {
+            if places.get(&place.id).is_none_or(|id| !server.locations.contains_key(id)) {
+                let now: Vec<_> = server.locations.keys().copied().collect();
+                places.insert(place.id, *rng.choice(&now).unwrap());
+            }
+        }
+        matched_again += usize::from(is_moved);
+        let commands = if is_moved {
+            all(&phone, &server, &places).commands
+        } else {
+            let new = &phone.queue[before..];
+            let now = time(100_000);
+            let more = prepare(&phone.home, new, &first, &server, &places, now, None).commands;
+            [first.clone(), more].concat()
+        };
+        let mut open: Vec<_> = commands.iter().filter(is_open).cloned().collect();
+
+        // Nobody else is there, so nothing can go wrong.
+        let mut alone = server.clone();
+        upload(&mut alone, &open);
+        check(&alone);
+        assert_eq!(phone.home.differences(&alone, &BTreeSet::new()), [], "seed {seed}");
+
+        // Now with somebody else. If nothing is refused, nothing may look like a mistake.
+        let ours: BTreeSet<_> = commands.iter().map(|command| command.id).collect();
+        let mut was_refused = false;
+        let other = Sender { device_id: Some(id(3)), ..sender(100_000) };
+        while !open.is_empty() {
+            for command in open.drain(..rng.usize(1..=open.len())) {
+                was_refused |= server.answer(&command, &sender(100_000)).refusal.is_some();
+            }
+            if let Some(content) = some_change(&mut rng, &server) {
+                let command =
+                    json!({"id": new_id(&mut rng), "made_at": time(100_000), "content": content});
+                let _ = server.apply(&[Command::read(&command.to_string()).unwrap()], &other);
+            }
+        }
+        check(&server);
+        refused += usize::from(was_refused);
+        let touched: BTreeSet<_> = server
+            .events
+            .values()
+            .filter(|event| !ours.contains(&event.id))
+            .map(|event| event.product_id)
+            .collect();
+        touched_some += usize::from(!touched.is_empty());
+        if !was_refused {
+            assert_eq!(phone.home.differences(&server, &touched), [], "seed {seed}");
+        }
+    }
+    println!(
+        "{matched_again} matched again, {refused} refused, {touched_some} with changes of others"
+    );
+    assert!(matched_again > 0 && refused > 0 && touched_some > 0);
 }

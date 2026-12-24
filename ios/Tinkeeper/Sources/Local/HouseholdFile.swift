@@ -166,6 +166,8 @@ nonisolated struct HouseholdFile: Sendable {
                     has_history INTEGER NOT NULL,
                     -- The last command of the queue that is in `prepared`
                     prepared_until INTEGER NOT NULL,
+                    -- Makes other ids for the commands, for a server that has refused all of them before.
+                    renaming TEXT,
                     -- From then on the server has everything, and this file is not needed any more.
                     finished_at DATETIME
                 );
@@ -416,6 +418,10 @@ nonisolated struct HouseholdFile: Sendable {
             }
             for result in answer.results {
                 try db.execute(sql: "DELETE FROM queue WHERE id = ?", arguments: [result.id.key])
+                // With a backup, the server can think again.
+                if result.refusal == nil {
+                    try db.execute(sql: "DELETE FROM refused WHERE id = ?", arguments: [result.id.key])
+                }
             }
             for change in refused {
                 try db.execute(

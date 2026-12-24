@@ -529,6 +529,57 @@
         }
       }
     },
+    "connect_anyway" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem abschließen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish anyway"
+          }
+        }
+      }
+    },
+    "connect_anyway_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was hier steht, fehlt dann auf dem Server. Der Haushalt auf diesem iPhone, in dem es noch da ist, wird gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is listed here is then missing on the server. The household on this iPhone, which still has it, is deleted."
+          }
+        }
+      }
+    },
+    "connect_anyway_question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne das abschließen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish without this?"
+          }
+        }
+      }
+    },
     "connect_button" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -649,6 +700,40 @@
         }
       }
     },
+    "connect_counts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(here)lld auf diesem iPhone, %2$(there)lld auf dem Server"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(here)lld on this iPhone, %2$(there)lld on the server"
+          }
+        }
+      }
+    },
+    "connect_differences" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Anzahl"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Different numbers"
+          }
+        }
+      }
+    },
     "connect_finished" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -679,6 +764,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The server has everything now. Others in your household see it too."
+          }
+        }
+      }
+    },
+    "connect_finished_incomplete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat jetzt den Rest. Änderungen, die nicht geklappt haben, stehen bei deinem Vorrat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server has the rest now. Changes that did not work are listed with your stock."
           }
         }
       }
@@ -730,6 +832,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Everything on this iPhone moves to your household on this server, with the whole history. Until the server has all of it, it also stays on this iPhone."
+          }
+        }
+      }
+    },
+    "connect_incomplete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht alles ist angekommen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not everything arrived"
+          }
+        }
+      }
+    },
+    "connect_incomplete_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat manches nicht angenommen, zum Beispiel weil dort inzwischen etwas geändert wurde. Auf diesem iPhone ist noch alles da."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server did not accept some of it, for example because something was changed there meanwhile. Everything is still on this iPhone."
           }
         }
       }

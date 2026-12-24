@@ -13,7 +13,9 @@ final class Connecting: Identifiable {
         case occupied
         case matching([PlaceToMatch], [Location])
         case sending(Progress)
-        case finished(hasHistory: Bool)
+        /// The server has answered everything, but does not have all of it.
+        case incomplete(Shortfall)
+        case finished(hasHistory: Bool, isComplete: Bool = true)
     }
 
     enum Progress: Equatable {
@@ -67,6 +69,12 @@ final class Connecting: Identifiable {
     /// Once every location has one on the server
     func match(_ places: [UUID: UUID]) { start { try await self.run(places) } }
 
+    /// Without what the server does not have, which somebody has seen.
+    func finishAnyway() {
+        guard case let .incomplete(shortfall) = step else { return }
+        start { try await self.run(accepted: shortfall) }
+    }
+
     private func start(_ body: @escaping () async throws -> Void) {
         guard task == nil, login != nil else { return }
         (problem, isBusy) = (nil, true)
@@ -86,37 +94,54 @@ final class Connecting: Identifiable {
         }
     }
 
-    private func run(_ matched: [UUID: UUID] = [:]) async throws {
+    private func run(
+        _ matched: [UUID: UUID] = [:], accepted: Shortfall? = nil, isAgain: Bool = false
+    ) async throws {
         guard let login else { return }
         if step == .signingIn { step = .loading }
         let other = open(login)
+        let wasRefused = try await other.wasRefused()
         // Not sent before it is clear what is there.
         try await other.withdraw()
         let home = try await other.latest()
-        switch try await phone.begin(at: login.server, with: home) {
+        switch try await phone.begin(at: login.server, with: home, renames: wasRefused && accepted == nil) {
         case .occupied: return step = .occupied
         case .starts: try await other.withdraw(all: true)
         case .resumes: break
         }
         model.unfinishedServer = login.server
-        let places = try await phone.placesToMatch(on: home), locations = try await other.stock().locations
+        let places = try await phone.placesToMatch(on: home, settled: other.settled())
+        let locations = try await other.stock().locations
         let isMatched = places.allSatisfy { place in locations.contains { $0.id == matched[place.id] } }
         guard isMatched else { return step = .matching(places, locations) }
-        try await send(matched, to: other, login)
+        guard let ending = try await send(matched, to: other, login, accepted) else {
+            // A location that is new on this phone, or gone on the server
+            return try await run(matched)
+        }
+        guard case let .incomplete(shortfall) = ending else { return }
+        let hasArrived = try await phone.hasArrived(on: other.current())
+        if !isAgain, !hasArrived {
+            // Nothing of it is there, so it can start again.
+            return try await run(isAgain: true)
+        }
+        try await other.replace(shortfall.refused)
+        step = .incomplete(shortfall)
     }
 
-    private func send(_ places: [UUID: UUID], to other: LocalAPI, _ login: PendingLogin) async throws {
+    /// Nil if a location is needed that is not matched.
+    private func send(
+        _ places: [UUID: UUID], to other: LocalAPI, _ login: PendingLogin, _ accepted: Shortfall?
+    ) async throws -> Ending? {
         let codes = try await phone.codesToLookUp()
         for start in stride(from: 0, to: codes.count, by: 4) {
             step = .sending(.products(start, of: codes.count))
             try await other.ask(for: Array(codes[start..<min(start + 4, codes.count)]))
         }
-        var hasHistory = true
-        repeat {
-            guard let commands = try await phone.prepare(for: other.current(), places: places) else {
-                // A location that is new on this phone
-                return try await run(places)
-            }
+        var hasHistory = true, ending = Ending.changed
+        while ending == .changed {
+            guard let commands = try await phone.prepare(
+                for: other.current(), places: places, settled: other.settled())
+            else { return nil }
             while try await other.take(commands) {
                 try await showProgress(of: other, total: commands.count)
                 try await other.sync()
@@ -126,13 +151,17 @@ final class Connecting: Identifiable {
             model.local?.copyPhotos(to: store(login))
             hasHistory = try await phone.connection()?.hasHistory ?? true
             try Task.checkCancellation()
-        } while try await !phone.finishConnection()
+            ending = try await phone.finishConnection(
+                with: other.current(), touched: other.touched(), refused: other.refusedOfPhone(), accepted: accepted)
+        }
+        guard ending == .finished else { return ending }
         // From here on the household on this phone is out of date, so nothing may wait or fail.
         self.other = nil
         listening?.cancel()
         model.connected(login)
-        step = .finished(hasHistory: hasHistory)
+        step = .finished(hasHistory: hasHistory, isComplete: accepted == nil)
         try? await other.close()
+        return ending
     }
 
     private func open(_ login: PendingLogin) -> LocalAPI {

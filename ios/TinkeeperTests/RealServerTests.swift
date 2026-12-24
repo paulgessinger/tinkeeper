@@ -16,10 +16,17 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         func setUnreachable(_ isUnreachable: Bool) { self.isUnreachable = isUnreachable }
         func loseNextAnswer() { losesNextAnswer = true }
         func allow(_ requests: Int?) { left = requests }
+        /// Something that happens before the request to sync after this many others.
+        private var interruption: (after: Int, body: @Sendable () async throws -> Void)?
+        func interrupt(after: Int, _ body: @escaping @Sendable () async throws -> Void) { interruption = (after, body) }
 
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
             guard !isUnreachable, left != 0 else { throw URLError(.notConnectedToInternet) }
             left = left.map { $0 - 1 }
+            if let now = interruption, request.url?.path().hasSuffix("/sync") == true {
+                interruption = now.after == 0 ? nil : (now.after - 1, now.body)
+                if now.after == 0 { try await now.body() }
+            }
             let answer = try await ServerAPI.session.data(for: request)
             if losesNextAnswer {
                 losesNextAnswer = false
@@ -51,18 +58,40 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
 
     private let household = "Test \(UUID())"
 
+    /// Sends a form of the web interface.
+    private nonisolated static func post(
+        _ url: URL, _ form: [String: String] = [:], cookie: String? = nil
+    ) async throws -> HTTPURLResponse {
+        let server = try #require(realServer)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpShouldHandleCookies = false
+        request.setValue(server.absoluteString, forHTTPHeaderField: "Origin")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue(cookie, forHTTPHeaderField: "Cookie")
+        var body = URLComponents()
+        body.queryItems = form.map { .init(name: $0.key, value: $0.value) }
+        request.httpBody = body.percentEncodedQuery.map { Data($0.utf8) }
+        let (_, response) = try await URLSession.shared.data(for: request, delegate: NoRedirects())
+        return try #require(response as? HTTPURLResponse)
+    }
+
+    /// As an administrator does on the web
+    private nonisolated static func deleteLocation(_ id: UUID, in household: String) async throws {
+        let server = try #require(realServer)
+        let form = ["name": "Admin", "household": household, "is_admin": "true"]
+        let login = try await post(server.appending(path: "login"), form)
+        let cookie = try #require(login.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first)
+        let path = "settings/locations/\(id.uuidString.lowercased())/delete"
+        let answer = try await post(server.appending(path: path), cookie: String(cookie))
+        #expect(answer.value(forHTTPHeaderField: "Location")?.contains("location-deleted") == true)
+    }
+
     private func signIn(as name: String = "Demo") async throws -> Phone {
         let server = try #require(realServer)
         let attempt = LoginAttempt(server: server)
-        var request = URLRequest(url: attempt.url)
-        request.httpMethod = "POST"
-        request.setValue(server.absoluteString, forHTTPHeaderField: "Origin")
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        var form = URLComponents()
-        form.queryItems = [.init(name: "name", value: name), .init(name: "household", value: household)]
-        request.httpBody = form.percentEncodedQuery.map { Data($0.utf8) }
-        let (_, response) = try await URLSession.shared.data(for: request, delegate: NoRedirects())
-        let location = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location")
+        let response = try await Self.post(attempt.url, ["name": name, "household": household])
+        let location = response.value(forHTTPHeaderField: "Location")
         let callback = try #require(location.flatMap(URL.init))
         return Phone(session: try await ServerAPI(server: server, token: nil).exchange(attempt.exchange(for: callback)))
     }
@@ -369,6 +398,94 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         let extra = events.count - Self.events
         #expect(extra > 1)
         #expect(try await seen(other).counts == ["Large eggs": 84 + extra, "Tomatoes": 242])
+    }
+
+    /// A long history, and at its end something in the garage, which becomes the freezer
+    private func fillWithGarage(_ phone: PhoneWithoutServer) async throws -> Product {
+        try await fill(phone)
+        let skis = try await phone.addProduct("Ski wax", code: "4000000000013", at: "Garage")
+        try await phone.putIn(5, of: skis, at: "Garage")
+        return skis
+    }
+
+    /// The freezer for the garage, and the cellar for everything else that is not there
+    private func match(_ connecting: Connecting, garage: String) async throws -> UUID {
+        let (from, to) = try connecting.matching
+        let freezer = try #require(to.first { $0.name == garage }).id
+        let cellar = try #require(to.first { $0.name == "Cellar" }).id
+        connecting.match(Dictionary(uniqueKeysWithValues: from.map { place in
+            (place.id, place.name == "Garage" ? freezer : place.same ?? cellar)
+        }))
+        await connecting.settled()
+        return freezer
+    }
+
+    @Test func aMatchedLocationIsDeletedInAPause() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), phone = newPhone(login.line)
+        let wax = try await fillWithGarage(phone)
+        let connecting = try await phone.connect(to: server, with: login.session)
+        // One to look, and two with most of the history
+        let isInterrupted = Interrupted()
+        await login.line.interrupt(after: 3) {
+            await isInterrupted.set()
+            throw URLError(.networkConnectionLost)
+        }
+        let freezer = try await match(connecting, garage: "Freezer")
+        #expect(await isInterrupted.value)
+        #expect(connecting.problem != nil)
+        await phone.leave()
+        try await Self.deleteLocation(freezer, in: household)
+        try await phone.putIn(1, of: wax, at: "Garage")
+        let before = try await seen(phone.api)
+        await phone.restart()
+
+        let next = try await phone.connect(to: server, with: login.session)
+        #expect(try next.matching.0.map(\.name) == ["Garage"])
+        #expect(try !next.matching.1.contains { $0.id == freezer })
+        _ = try await match(next, garage: "Fridge")
+        #expect(next.step == .finished(hasHistory: true))
+        #expect(try await seen(phone.api) == before)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+        try await expectSame(phone.api, signIn().open())
+    }
+
+    private actor Interrupted {
+        var value = false
+        func set() { value = true }
+    }
+
+    /// An administrator is faster than the last part.
+    @Test func theServerRefusesSome() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), phone = newPhone(login.line)
+        _ = try await fillWithGarage(phone)
+        let before = try await seen(phone.api)
+        let connecting = try await phone.connect(to: server, with: login.session)
+        let freezer = try #require(try connecting.matching.1.first { $0.name == "Freezer" }).id
+        await login.line.interrupt(after: 2) { [household] in
+            try await Self.deleteLocation(freezer, in: household)
+        }
+        _ = try await match(connecting, garage: "Freezer")
+        let shortfall = try connecting.shortfall
+        #expect(shortfall.refused.map(\.command.content.type) == [.createParent, .createProduct, .add])
+        #expect(shortfall.differences.map(\.name) == ["Ski wax"])
+        #expect(shortfall.differences.map { [$0.here, $0.there] } == [[5, 0]])
+
+        await phone.restart()
+        #expect(!phone.isConnected)
+        #expect(try await seen(phone.api) == before)
+        let next = try await phone.connect(to: server, with: login.session)
+        #expect(next.step == .incomplete(shortfall))
+        #expect(phone.hasHousehold)
+        next.finishAnyway()
+        await next.settled()
+        #expect(next.step == .finished(hasHistory: true, isComplete: false))
+        #expect(try await phone.count() == 326)
+        // It goes to the inbox, and can be put in from there.
+        let added = try #require(try await phone.api.syncState().refused.last)
+        try await phone.api.sortOut(added)
+        #expect(try await phone.api.inbox().contains { $0.code == "4000000000013" && $0.scans == 5 })
     }
 
     @Test func aHouseholdThatIsInUseIsLeftAlone() async throws {
