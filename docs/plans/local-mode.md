@@ -35,7 +35,7 @@ Three things in one SQLite file:
 
 After each sync, in one transaction: write the new confirmed rows, remove the answered commands, make the shown tables a copy of the confirmed ones, and run the rest of the queue on them again. Copying everything sounds wasteful but is simple and cannot drift. Measured with SQLite on a Mac: about 10 ms for 300 parent products, 600 products and 5,000 lots, about 30 ms with 10,000 events as well. It has to be measured again on a phone.
 
-`OfflineCopy` goes away. Of `ScanStore`, only the questions that are not answered yet remain.
+`OfflineCopy` goes away. Of `ScanStore`, only the questions that are not answered yet remain. `PackagePhotos` stays as it is: the photos of unknown products never leave the phone, so they are not part of syncing.
 
 ## The rules in Rust
 
@@ -55,6 +55,7 @@ It has no database, no network and no clock. Rows and a command go in, changed r
 - **On the server**, Python reads the rows that a command is about, in the transaction that raises the number of the household (see "Syncing"). That number keeps two commands of a household apart, in place of the conditions in the statements of today. How long this takes with a full household has to be measured.
 - The household guard, the schema, the migrations and the way to PostgreSQL stay as they are.
 - `Models.swift`, `Models.kt` and `models.py` stay too, as the JSON is the same.
+- **Which colours a shape has** is needed by the rules, because a chosen `look` is dropped when the shape does not have it. `brand/packages.py` should write a short list of the names for them, without the drawings, so that there is still one source.
 
 *Not chosen:*
 
@@ -131,6 +132,7 @@ There is no real data yet, so the first migration can simply be replaced. This i
 | One moves an item or changes its date, the other takes it out | The same, as it is no longer in that lot |
 | Both change different fields of a product | Both count |
 | Both change the same field | The one that arrives last wins |
+| One changes the shape of a product, the other chooses its colour (`look`) | Both count if the shape has that colour. If not, the shape stays and the colour is automatic again, as today |
 | Both create a product with the same barcode | The second becomes the first. What was put into it counts |
 | Both create a parent product or location with the same name | The same |
 | One merges a parent product, the other changes it or puts something in | Stock goes to the other parent product. Edits of the one that is gone are dropped |
@@ -186,7 +188,7 @@ The guidelines ask to let people use an app without a login if accounts are not 
 
 It does not settle the server part. Guideline 2.1 wants a demo account and a running server for apps with a login. Ours has passkeys only, and a link that works once, for 7 days, which is not enough for several reviewers. Whether they insist on it when the app is usable without is not known.
 
-Decided by the owner: submit without a demo server first, and only set one up if Apple refuses. It needs another way to sign in, which is worked out separately and will be in `demo-login.md`.
+Decided by the owner: submit without a demo server first, and only set one up if Apple refuses. It needs another way to sign in, which is planned in `demo-login.md`. That plan also covers what Apple may ask about deleting accounts.
 
 ## Steps
 
