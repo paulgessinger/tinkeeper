@@ -129,6 +129,9 @@ def old_database(db: Connection, path: Path, revision: str) -> None:
             }
             random_ids = {lot_id: uuid4() for lot_id in db.scalars(select(lots.c.id))}
             for table in metadata.sorted_tables:
+                # Tables that came later, such as those of receipts.
+                if not inspect(old).has_table(table.name):
+                    continue
                 known = {column["name"] for column in inspect(old).get_columns(table.name)}
                 query = select(*(column for column in table.c if column.name in known))
                 if table.name in left_out:

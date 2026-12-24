@@ -419,9 +419,9 @@ A price belongs to the "add" event, not to the lot: a lot is unique by product, 
 
 Three tables, with `household_id` in every key, like all household tables:
 
-- **receipts**: id from the phone, chain, date, time, receipt number, currency, total, who read it and when. Unique by household, chain, date, time and number, so that the same receipt opens the one already read. A receipt is open while one of its item lines is.
-- **receipt_lines**: receipt, id from the phone, position, kind (`item`, `deposit`, `bag`), text, amount, count, unit price, grams, deposit, discount, and what became of it: nothing yet, `put_in` with the product and the "add" event, or `not_food`. "Later" leaves a line as it is and needs no state of its own.
-- **receipt_links**: chain and `receipts.link_key` of the line, which keeps the digits, to a child product. Made or replaced whenever a line is put in. A link to a deleted product is ignored.
+- **receipts**: id from the phone, chain, date, time, receipt number, currency, total, who read it and when. Chain, date, time and number together are its `same_key`, unique in the household and only set if all four are known, so that the same receipt opens the one already read. A receipt is open while one of its item lines is.
+- **receipt_lines**: receipt, id from the phone, position, kind (`item`, `deposit`, `bag`), text, amount, count, whether the count came from the deposit, unit price, grams, deposit, discount, `not_food`, and `event_id`, the "add" it was put in with. The add refers back to the line with `receipt_line_id` and marks it in the same transaction; undoing the add empties `event_id`, which opens the line again. "Later" leaves a line as it is and needs no state of its own.
+- **receipt_links**: `receipts.link_key` of chain and line, which keeps the digits, to a child product. Made or replaced whenever a line is put in. A link to a deleted product is ignored.
 
 The "add" event gets a price per item, a currency and the receipt line, as said under "Prices".
 

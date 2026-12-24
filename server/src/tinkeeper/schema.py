@@ -416,3 +416,72 @@ inbox = Table(
     _refers_to("events", "event_id"),
     CheckConstraint("scans > 0", name="scans"),
 )
+
+# What the phone read from a receipt, never the photo. See "Receipts" in docs/design.md.
+# `same_key` is chain, date, time and number together, and only set if all four are known:
+# the same receipt again opens the one already read.
+receipts = Table(
+    "receipts",
+    metadata,
+    _household(),
+    Column("id", Uuid, nullable=False),
+    Column("chain", String),
+    Column("date", Date),
+    Column("time", String),
+    Column("number", String),
+    Column("same_key", String),
+    Column("currency", String, nullable=False),
+    # In cents, as printed.
+    Column("total", Integer),
+    Column("user_id", Uuid, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False),
+    PrimaryKeyConstraint("household_id", "id"),
+    UniqueConstraint("household_id", "same_key"),
+    _refers_to("users", "user_id"),
+    Index("ix_receipts_created", "household_id", "created_at"),
+)
+
+# A line is open until it is put in (`event_id`, the "add", which also refers back to the
+# line) or is not food. Undoing the add empties `event_id` again. "Later" changes nothing.
+receipt_lines = Table(
+    "receipt_lines",
+    metadata,
+    _household(),
+    Column("id", Uuid, nullable=False),
+    Column("receipt_id", Uuid, nullable=False),
+    Column("position", Integer, nullable=False),
+    Column("kind", String, nullable=False),
+    Column("text", String, nullable=False),
+    # In cents, after discounts and without deposit. Returned bottles are negative.
+    Column("amount", Integer, nullable=False),
+    Column("count", Integer, nullable=False),
+    Column("count_from_deposit", Boolean, nullable=False),
+    Column("unit_price", Integer),
+    Column("grams", Integer),
+    Column("deposit", Integer, nullable=False),
+    Column("discount", Integer, nullable=False),
+    Column("not_food", Boolean, nullable=False),
+    Column("event_id", Uuid),
+    PrimaryKeyConstraint("household_id", "id"),
+    UniqueConstraint("household_id", "receipt_id", "position"),
+    UniqueConstraint("household_id", "event_id"),
+    _refers_to("receipts", "receipt_id"),
+    _refers_to("events", "event_id"),
+    CheckConstraint("kind IN ('item', 'deposit', 'bag')", name="kind"),
+    CheckConstraint("count > 0", name="count"),
+    CheckConstraint("grams > 0", name="grams"),
+    CheckConstraint("NOT (not_food AND event_id IS NOT NULL)", name="settled_once"),
+)
+
+# A line put in before, by `receipts.link_key` of chain and line, leads to that product. Made
+# or replaced whenever a line is put in. One to a deleted product is ignored.
+receipt_links = Table(
+    "receipt_links",
+    metadata,
+    _household(),
+    Column("key", String, nullable=False),
+    Column("product_id", Uuid, nullable=False),
+    Column("updated_at", UtcDateTime, nullable=False),
+    PrimaryKeyConstraint("household_id", "key"),
+    _refers_to("products", "product_id"),
+)
