@@ -42,11 +42,15 @@ struct ProductFields: View {
     var namePrompt: String?
     /// Offered where the user has something else.
     var lookedUp: ProductInfo?
+    /// Not where the name is a ``NameField`` above.
+    var showsName = true
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        row(.name) {
-            TextField(.fieldName, text: $details.name, prompt: namePrompt.map { Text($0) } ?? Text(.fieldNameAdd))
+        if showsName {
+            row(.name) {
+                TextField(.fieldName, text: $details.name, prompt: namePrompt.map { Text($0) } ?? Text(.fieldNameAdd))
+            }
         }
         row(.brand) {
             TextField(.fieldBrand, text: $details.brand, prompt: Text(.fieldBrandAdd))
@@ -70,26 +74,38 @@ struct ProductFields: View {
     private func row(_ field: ProductField, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             FieldRow(title: field.title) { HStack(spacing: 8, content: content) }
-            if let lookedUp, let text = text(field, of: lookedUp), !details.isSame(field, as: lookedUp) {
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-                layout {
-                    Text(.fieldLookedUp(value: text))
-                        .foregroundStyle(Theme.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(.fieldLookedUpUse) { details.use(field, from: lookedUp) }
-                        .buttonStyle(.borderless)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(Theme.tint)
-                        .frame(minWidth: 44, minHeight: 36, alignment: .trailing)
-                        .contentShape(.rect)
-                        .accessibilityLabel(.fieldLookedUpUseLabel(value: text))
-                }
-                .font(.footnote)
+            LookedUpValue(field: field, details: $details, lookedUp: lookedUp)
                 // Below the value
                 .padding(.leading, typeSize.isAccessibilitySize ? 0 : 82)
+        }
+    }
+}
+
+/// What Open Food Facts says about a field, with a button to use it. Nothing if the user has the same.
+private struct LookedUpValue: View {
+    let field: ProductField
+    @Binding var details: ProductDetails
+    let lookedUp: ProductInfo?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if let lookedUp, let text = text(field, of: lookedUp), !details.isSame(field, as: lookedUp) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+            layout {
+                Text(.fieldLookedUp(value: text))
+                    .foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(.fieldLookedUpUse) { details.use(field, from: lookedUp) }
+                    .buttonStyle(.borderless)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(Theme.tint)
+                    .frame(minWidth: 44, minHeight: 36, alignment: .trailing)
+                    .contentShape(.rect)
+                    .accessibilityLabel(.fieldLookedUpUseLabel(value: text))
             }
+            .font(.footnote)
         }
     }
 
@@ -100,6 +116,50 @@ struct ProductFields: View {
         case .size: info.size.map(StockText.size)
         case .shape: info.shape.map { PackageShape.name(of: $0) }
         case .categories, .picture: nil
+        }
+    }
+}
+
+/// The name of a product as a title that can be typed over. Long names wrap.
+struct NameField: View {
+    @Binding var details: ProductDetails
+    /// What it is called without a name.
+    var prompt: String?
+    var lookedUp: ProductInfo?
+    @FocusState private var isFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 8) {
+                TextField(
+                    .fieldName, text: $details.name, prompt: prompt.map { Text($0) } ?? Text(.fieldNameAdd), axis: .vertical)
+                    .font(.wide(.title2))
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
+                    .submitLabel(.done)
+                    .focused($isFocused)
+                    .accessibilityLabel(.fieldName)
+                // In the middle of the first line. Keeps its place while typing, so that the text does not wrap anew.
+                Text(verbatim: "M").font(.wide(.title2)).hidden()
+                    .overlay { Image(systemName: "pencil").font(.body.weight(.semibold)).foregroundStyle(Theme.tint) }
+                    .opacity(isFocused ? 0 : 1)
+                    .accessibilityHidden(true)
+            }
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+            .onTapGesture { isFocused = true }
+            LookedUpValue(field: .name, details: $details, lookedUp: lookedUp)
+        }
+        .onChange(of: details.name) { old, new in
+            // A field with several lines takes the return key as text.
+            guard new.contains(where: \.isNewline) else { return }
+            if new.filter({ !$0.isNewline }) == old {
+                details.name = old
+                isFocused = false
+            } else {
+                details.name = new.split(whereSeparator: \.isNewline).joined(separator: " ")
+            }
         }
     }
 }

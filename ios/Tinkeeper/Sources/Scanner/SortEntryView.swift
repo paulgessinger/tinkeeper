@@ -131,28 +131,35 @@ struct SortEntryView: View {
     // MARK: What it is
 
     private var isFound: Bool { entry.info != nil }
-    private var showsFields: Bool { (editsDetails || !isFound) && !entry.isProductFixed && entry.attachTo == nil }
+    private var canEdit: Bool { !entry.isProductFixed && entry.attachTo == nil }
+    private var showsFields: Bool { (editsDetails || !isFound) && canEdit }
 
     private var header: some View {
         HStack(alignment: .bottom, spacing: 22) {
             PackageView(shape: entry.details.shape ?? .other, productId: entry.product?.id ?? entry.newProductId, scale: 3.4)
                 .frame(minWidth: 72)
             VStack(alignment: .leading, spacing: 4) {
-                name
-                    .font(.wide(.title2))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
-                if !brandAndSize.isEmpty { Text(brandAndSize).foregroundStyle(Theme.ink) }
-                if let code = entry.code {
-                    Text(ScanText.barcode(code)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
+                if canEdit {
+                    NameField(details: $entry.details, prompt: parentAsName, lookedUp: entry.info)
+                } else {
+                    name
+                        .font(.wide(.title2))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
                 }
-                source.padding(.top, 6)
+                VStack(alignment: .leading, spacing: 4) {
+                    if !brandAndSize.isEmpty { Text(brandAndSize).foregroundStyle(Theme.ink) }
+                    if let code = entry.code {
+                        Text(ScanText.barcode(code)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
+                    }
+                    source.padding(.top, 6)
+                }
+                .accessibilityElement(children: .combine)
             }
             .padding(.bottom, 16)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, inset)
-        .accessibilityElement(children: .combine)
     }
 
     private var name: Text {
@@ -180,13 +187,13 @@ struct SortEntryView: View {
         if showsFields {
             FieldList {
                 ProductFields(
-                    details: $entry.details, productId: entry.newProductId, namePrompt: parentAsName, lookedUp: entry.info)
+                    details: $entry.details, productId: entry.newProductId, lookedUp: entry.info, showsName: false)
             }
             if let parentAsName {
                 Text(.productNameHint(parent: parentAsName))
                     .font(.footnote).foregroundStyle(Theme.secondary).padding(.top, 8)
             }
-        } else if !entry.isProductFixed, entry.attachTo == nil {
+        } else if canEdit {
             Button(.sortDetails) { editsDetails = true }
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Theme.tint)

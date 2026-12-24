@@ -261,7 +261,7 @@ Barcodes of eight digits starting with 2 are treated like all others, although t
 - Swiping a row to the left offers Take out and Discard, on the home screen and for each lot on the parent product's page. Both are for one item, and ask which one if there is a choice. Swiping far takes it out. On the home screen, swiping to the right opens the form for putting one in.
 - Items under "Use soon" stand side by side, so holding one opens a menu with the same choices.
 - In the scan list, swiping takes back what the row did: it discards what was put in, and puts back what was taken out. Counting down to 0 does the same. The row then leaves the list, and Undo brings it back. In the inbox it discards the product, after asking, because that cannot be undone.
-- New and existing products are edited with the same fields in the same order, and so are parent products. The package shape is chosen from the drawings, not from a list of names.
+- New and existing products are edited with the same fields in the same order, and so are parent products. In the form for a new product, the name is the title at the top, which can be typed over. The package shape is chosen from the drawings, not from a list of names.
 - Scanning out something that is not in stock changes nothing and says so.
 - Every change can be undone. Undo adds a reversing event and keeps the history.
 
