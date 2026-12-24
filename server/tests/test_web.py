@@ -106,8 +106,8 @@ def test_home(browser: TestClient) -> None:
     assert text(found["Duck eggs"]) == "Duck eggs Pantry, 6 pieces 1 at home"
     assert text(found["Canned tomatoes"]) == "Canned tomatoes Cellar, Pantry, 2 products 7 at home"
     assert text(found["Spaghetti"]) == "Spaghetti Pantry, keep 4 2 at home"
-    assert found["Spaghetti"].count('href="#tall-box"') == 2
-    assert found["Spaghetti"].count('href="#tall-box-missing"') == 2
+    assert found["Spaghetti"].count('#tall-box"') == 2
+    assert found["Spaghetti"].count('#tall-box-missing"') == 2
     assert f'href="/parents/{TOMATOES}"' in found["Canned tomatoes"]
     assert "waiting" not in page.text
     assert "Ada" in page.text and "(administrator)" not in page.text
@@ -238,14 +238,14 @@ def test_drawings_fit(shape: PackageShape) -> None:
 def test_drawings_exist(browser: TestClient) -> None:
     symbols = presentation.PACKAGES["shapes"].keys()
     assert symbols == {*PackageShape} - {"box"} | {"tall-box", "flat-box"}
-    for path in ("/", f"/parents/{TOMATOES}"):
-        page = browser.get(path).text
-        used = {*re.findall(r'<use href="#([a-z-]+)"', page)}
+    address = pages.static_file("packages.svg")
+    defined = {*re.findall(r'<(?:g|path) id="([a-z-]+)"', browser.get(address).text)}
+    assert defined == symbols | {f"{name}-missing" for name in symbols}
+    for path in ("/", f"/parents/{TOMATOES}", "/products/new"):
+        used = {*re.findall(r'<use href="([^#]+)#([a-z-]+)"', browser.get(path).text)}
         assert used
-        # Only what the page needs, as all of them together are large.
-        defined = {*re.findall(r'<(?:g|path) id="([a-z-]+)"', page)}
-        assert used <= defined
-        assert {name.removesuffix("-missing") for name in used} == defined & symbols
+        assert {file for file, _ in used} == {address}
+        assert {name for _, name in used} <= defined
     assert [d.colour for d in presentation.shelf(summary(0, 2, PackageShape.TIN))] == [None, None]
 
 
@@ -296,7 +296,7 @@ def test_minimum_as_an_amount(browser: TestClient, db: Connection) -> None:
     page = browser.get(f"/parents/{demo_id('Spaghetti')}").text
     assert "Keep at least 2.5 kg" in text(page)
     assert "not count" not in page
-    assert len(re.findall(r'href="#[a-z-]+-missing"', page)) == 3  # 2 boxes of 500 g are there
+    assert len(re.findall(r'#[a-z-]+-missing"', page)) == 3  # 2 boxes of 500 g are there
 
 
 def test_weights_of_items(browser: TestClient, db: Connection) -> None:
@@ -345,7 +345,7 @@ def test_parent_without_products(browser: TestClient, db: Connection) -> None:
     page = browser.get(f"/parents/{parent.id}").text
     assert "Rice Parent product 0 at home Keep at least 3" in text(page)
     assert "no products of this kind" in page
-    assert page.count('href="#other-missing"') == 3
+    assert page.count('#other-missing"') == 3
 
 
 # History
@@ -569,6 +569,22 @@ def test_icons_equal_the_originals(app: FastAPI) -> None:
         login = stranger.get("/login").text
     for name in ("favicon.ico", "favicon.svg", "apple-touch-icon.png", "manifest.webmanifest"):
         assert f'href="/{name}"' in login
+
+
+def test_static_files(app: FastAPI, browser: TestClient) -> None:
+    """Sent once and compressed. The pages are not: see `static_files`."""
+    packed = {"Accept-Encoding": "gzip"}
+    address = pages.static_file("packages.svg")
+    first = browser.get(address, headers=packed)
+    assert first.headers["content-encoding"] == "gzip"
+    assert first.headers["vary"] == "Accept-Encoding"
+    assert "immutable" in first.headers["cache-control"]
+    assert first.content == (pages.STATIC / "packages.svg").read_bytes()
+    # Without the version it could be an old one.
+    assert "cache-control" not in browser.get("/static/packages.svg").headers
+    assert browser.get("/static/nothing.svg?v=1").status_code == 404
+    for path in ("/", "/put-in?q=tomato"):
+        assert "content-encoding" not in browser.get(path, headers=packed).headers
 
 
 @pytest.mark.parametrize(

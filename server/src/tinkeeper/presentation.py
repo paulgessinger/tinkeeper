@@ -95,10 +95,6 @@ def look_value(look: PackageLook) -> str:
     return f"{look.drawing}/{look.palette}"
 
 
-def drawings_in(choices: list[ShapeChoice]) -> list[Drawing]:
-    return [drawing for choice in choices for _, drawing in choice.looks]
-
-
 def shape_choices(product_id: UUID, chosen: PackageLook | None) -> list[ShapeChoice]:
     """Every shape, and the colours it can have for this product."""
 

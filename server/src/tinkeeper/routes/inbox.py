@@ -1,9 +1,11 @@
 """Putting in something by name or barcode, new products, and sorting out unknown scans."""
 
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from typing import Annotated, Any
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from fastapi import APIRouter, Form, Request, Response
 from sqlalchemy import Connection
@@ -42,7 +44,16 @@ from tinkeeper.routes.forms import (
     read_weight,
     wrong,
 )
-from tinkeeper.routes.pages import DONE, FROM_THIS_SITE, clean_name, go, go_changed, page
+from tinkeeper.routes.pages import (
+    DONE,
+    FROM_THIS_SITE,
+    Changed,
+    clean_name,
+    confirmed,
+    go,
+    go_changed,
+    page,
+)
 
 router = APIRouter(include_in_schema=False)
 
@@ -405,9 +416,61 @@ def _form_context(
 # The inbox
 
 
+@dataclass(frozen=True)
+class Scanned:
+    """All that is waiting with the same barcode, which is sorted out together, as in the app."""
+
+    items: list[InboxItem]
+    """Oldest first, at least one."""
+
+    @property
+    def first(self) -> InboxItem:
+        return self.items[0]
+
+    @property
+    def scans(self) -> int:
+        return sum(item.scans for item in self.items)
+
+    @property
+    def people(self) -> str:
+        return ", ".join(dict.fromkeys(item.user_name for item in self.items))
+
+    @property
+    def location_id(self) -> UUID | None:
+        """Where it is put. The first that somebody chose, as they are the same product."""
+        return next((item.location_id for item in self.items if item.location_id), None)
+
+    @property
+    def dates(self) -> dict[date | None, int]:
+        """How often it was scanned with each expiry date, those without one last."""
+        scans: Counter[date | None] = Counter()
+        for item in self.items:
+            scans[item.expires_on] += item.scans
+        return dict(sorted(scans.items(), key=lambda entry: entry[0] or date.max))
+
+
+class SortForm(ProductForm):
+    items: list[UUID] = []
+    """What the form was shown for. What was scanned since has to wait."""
+    as_scanned: bool = False
+    """Everything keeps the expiry date it was scanned with."""
+
+    def resolve(self, item: InboxItem, product: Product, into: StockDraft) -> InboxResolve:
+        is_first = item.id == self.items[0]
+        expires_on = item.expires_on if self.as_scanned else read_date(into.expires_on)
+        return InboxResolve(
+            # One for each, but always the same ones, for when the form is sent again.
+            event_id=self.id if is_first else uuid5(self.id, str(item.id)),
+            product_id=product.id,
+            location_id=read_location(into.location_id),
+            expires_on=expires_on,
+            weight=read_weight(into.weight),
+        )
+
+
 @router.get("/inbox")
 def inbox_page(
-    request: Request, db: Db, session: WebSession, changed: UUID | None = None, done: str = ""
+    request: Request, db: Db, session: WebSession, changed: Changed, done: str = ""
 ) -> Response:
     return _inbox_page(request, db, session, changed=changed, done=DONE.get(done))
 
@@ -417,16 +480,16 @@ def _inbox_page(
     db: Connection,
     session: SignedIn,
     problem: TinkeeperError | None = None,
-    changed: UUID | None = None,
+    changed: Sequence[UUID] = (),
     done: str | None = None,
 ) -> Response:
     context: dict[str, object] = {
-        "items": [
-            (item, _drawing(item, _owner(db, session.household_id, item.code)))
-            for item in stock.list_inbox(db, session.household_id)
+        "entries": [
+            (scanned, _drawing(scanned.first, _owner(db, session.household_id, code)))
+            for code, scanned in _waiting(db, session.household_id).items()
         ],
         "names": {place.id: place.name for place in admin.list_locations(db, session.household_id)},
-        "changed": stock.find_change(db, session.household_id, changed) if changed else None,
+        "changed": confirmed(db, session.household_id, changed),
         "done": done,
         "problem": explain(problem) if problem else None,
     }
@@ -441,8 +504,32 @@ def _drawing(item: InboxItem, known: Product | None) -> presentation.Drawing:
     return presentation.draw(Package(product_id=item.id, shape=shape, count=1))
 
 
-def _is_waiting(db: Connection, household_id: UUID, item: InboxItem) -> bool:
-    return any(waiting.id == item.id for waiting in stock.list_inbox(db, household_id))
+def _waiting(db: Connection, household_id: UUID) -> dict[str, Scanned]:
+    """By barcode, in the order in which they were first scanned."""
+    result: dict[str, Scanned] = {}
+    for item in stock.list_inbox(db, household_id):
+        result.setdefault(item.code, Scanned([])).items.append(item)
+    return result
+
+
+def _waiting_with(db: Connection, household_id: UUID, item: InboxItem) -> Scanned | None:
+    """Unless the item itself is not waiting any more."""
+    scanned = _waiting(db, household_id).get(item.code)
+    return scanned if scanned and item.id in {other.id for other in scanned.items} else None
+
+
+def _still_waiting(db: Connection, household_id: UUID, items: list[InboxItem]) -> list[InboxItem]:
+    waiting = {item.id for item in stock.list_inbox(db, household_id)}
+    return [item for item in items if item.id in waiting]
+
+
+def _sent(db: Connection, household_id: UUID, item_id: UUID, sent: list[UUID]) -> list[InboxItem]:
+    """The items a form is about, also those that are not waiting any more."""
+    first = stock.get_inbox_item(db, household_id, item_id)
+    others = [stock.get_inbox_item(db, household_id, other) for other in dict.fromkeys(sent)]
+    if any(other.code != first.code for other in others):
+        raise TinkeeperError(ErrorCode.NOT_FOUND, "This scan does not exist")
+    return others or [first]
 
 
 def _sorted_out() -> TinkeeperError:
@@ -454,12 +541,15 @@ def sort_page(
     request: Request, db: Db, settings: AppSettings, session: WebSession, item_id: UUID
 ) -> Response:
     item = stock.get_inbox_item(db, session.household_id, item_id)
-    if not _is_waiting(db, session.household_id, item):
+    scanned = _waiting_with(db, session.household_id, item)
+    if not scanned:
         return _inbox_page(request, db, session, _sorted_out())
     lookup = products.look_up(db, session.household_id, settings, item.code)
-    form = _start(lookup, location_id=str(item.location_id or ""))
-    form.expires_on = str(item.expires_on or "")
-    return _sort_page(request, db, session, item, form, lookup)
+    form = SortForm(
+        **_start(lookup, location_id=str(scanned.location_id or "")).model_dump(),
+        as_scanned=True,
+    )
+    return _sort_page(request, db, session, scanned, form, lookup)
 
 
 @router.post("/inbox/{item_id}", dependencies=FROM_THIS_SITE)
@@ -468,46 +558,54 @@ def sort_out(
     db: Db,
     session: WebSession,
     item_id: UUID,
-    form: Annotated[ProductForm, Form()],
+    form: Annotated[SortForm, Form()],
 ) -> Response:
     household_id = session.household_id
-    item = stock.get_inbox_item(db, household_id, item_id)
+    items = _sent(db, household_id, item_id, form.items)
+    code = items[0].code
+    form.items = [item.id for item in items]
     try:
         with all_or_nothing(db):
-            checked = _check(db, household_id, form, item.code)
-            if not checked.sent_before and not _is_waiting(db, household_id, item):
-                raise _sorted_out()
+            checked = _check(db, household_id, form, code)
+            if not checked.sent_before and _still_waiting(db, household_id, items) != items:
+                raise TinkeeperError(
+                    ErrorCode.ALREADY_RESOLVED,
+                    "Some of these scans are not waiting any more. This is what is left.",
+                )
             product = _store(db, household_id, form, checked)
-            resolve = InboxResolve(
-                event_id=form.id,
-                product_id=product.id,
-                location_id=read_location(checked.stock.location_id),
-                expires_on=read_date(checked.stock.expires_on),
-                weight=read_weight(checked.stock.weight),
-            )
-            stock.resolve_inbox_item(db, household_id, session.user, item_id, resolve)
+            resolved = [form.resolve(item, product, checked.stock) for item in items]
+            for item, resolve in zip(items, resolved, strict=True):
+                stock.resolve_inbox_item(db, household_id, session.user, item.id, resolve)
     except TinkeeperError as error:
-        if error.code != ErrorCode.NOT_FOUND and not _is_waiting(db, household_id, item):
-            return _inbox_page(request, db, session, error)
-        return _sort_page(request, db, session, item, form, error=error)
+        if left := _still_waiting(db, household_id, items):
+            return _sort_page(request, db, session, Scanned(left), form, error=error)
+        if error.code == ErrorCode.ALREADY_RESOLVED:
+            error = _sorted_out()
+        return _inbox_page(request, db, session, error)
     others = stock.list_inbox(db, household_id)
-    return go_changed("/inbox" if others else f"/parents/{product.parent.id}", form.id)
+    path = "/inbox" if others else f"/parents/{product.parent.id}"
+    return go_changed(path, *(resolve.event_id for resolve in resolved))
 
 
 def _sort_page(
     request: Request,
     db: Connection,
     session: SignedIn,
-    item: InboxItem,
-    form: ProductForm,
+    scanned: Scanned,
+    form: SortForm,
     lookup: BarcodeLookup | None = None,
     error: TinkeeperError | None = None,
 ) -> Response:
     """If a product has the barcode by now, it can only be that one."""
     problem = None
     if error:
-        form, problem = _corrected(db, session.household_id, form, error)
-    known = products.look_up_here(db, session.household_id, item.code)
+        corrected, problem = _corrected(db, session.household_id, form, error)
+        form = form.model_copy(update=corrected.model_dump())
+    if form.as_scanned and len(scanned.dates) == 1:
+        # There is only a field for it.
+        form = form.model_copy(update={"expires_on": str(scanned.first.expires_on or "")})
+    code = scanned.first.code
+    known = products.look_up_here(db, session.household_id, code)
     owner = known.product if known else None
     if known and owner and form.into != str(owner.id):
         choice = {"into": str(owner.id), "items_per_scan": str(known.items_per_scan)}
@@ -517,7 +615,7 @@ def _sort_page(
                 "A product has this barcode by now. Send the form again to put these items in."
             )
     context = _form_context(db, session, form, lookup) | {
-        "item": item,
+        "scanned": scanned,
         "known": owner,
         "asks_for_weight": owner is not None
         and owner.info.size is None
@@ -530,15 +628,26 @@ def _sort_page(
 @router.get("/inbox/{item_id}/discard")
 def discard_page(request: Request, db: Db, session: WebSession, item_id: UUID) -> Response:
     item = stock.get_inbox_item(db, session.household_id, item_id)
-    if not _is_waiting(db, session.household_id, item):
+    scanned = _waiting_with(db, session.household_id, item)
+    if not scanned:
         return _inbox_page(request, db, session, _sorted_out())
-    return page(request, "discard_scan.html", {"item": item}, session=session)
+    return page(request, "discard_scan.html", {"scanned": scanned}, session=session)
 
 
 @router.post("/inbox/{item_id}/discard", dependencies=FROM_THIS_SITE)
-def discard(request: Request, db: Db, session: WebSession, item_id: UUID) -> Response:
+def discard(
+    request: Request,
+    db: Db,
+    session: WebSession,
+    item_id: UUID,
+    items: Annotated[list[UUID], Form(default_factory=list)],
+) -> Response:
+    discarded = _sent(db, session.household_id, item_id, items)
     try:
-        stock.discard_inbox_item(db, session.household_id, item_id)
+        with all_or_nothing(db):
+            for item in discarded:
+                stock.discard_inbox_item(db, session.household_id, item.id)
     except TinkeeperError as error:
         return _inbox_page(request, db, session, error)
-    return go("/inbox", "scan-discarded")
+    is_one = sum(item.scans for item in discarded) == 1
+    return go("/inbox", "scan-discarded" if is_one else "scans-discarded")

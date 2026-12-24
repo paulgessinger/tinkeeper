@@ -211,7 +211,10 @@ def build_flat():
                 "name": "Tinkeeper",
                 "short_name": "Tinkeeper",
                 "description": "Know what food you have at home.",
+                "lang": "en",
+                "id": "/",
                 "start_url": "/",
+                "scope": "/",
                 "display": "standalone",
                 "background_color": GREEN,
                 "theme_color": GREEN,
@@ -220,6 +223,7 @@ def build_flat():
                     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
                     {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
                 ],
+                "shortcuts": [{"name": "Put in", "url": "/put-in"}],
             },
             indent=2,
         )

@@ -1,9 +1,8 @@
 {% extends "base.html" %}
-{% from "packages.html" import package, symbols %}
+{% from "packages.html" import package %}
 {% from "changes.html" import change, confirmation, undo %}
 {% block title %}{{ parent.name }} – Tinkeeper{% endblock %}
 {% block content %}
-{{ symbols(parent|shelf + products|map(attribute="drawing")|list) }}
 {{ confirmation(changed, done, problem) }}
 <h1>{{ parent.name }}</h1>
 <p class="kind secondary">Parent product

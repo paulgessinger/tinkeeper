@@ -21,6 +21,9 @@
 {# After a redirect: what was just done, with a way back. #}
 {% macro confirmation(changed, done=none, problem=none, from_history=false) %}
 {% if problem %}<p class="error" role="alert">{{ problem }}</p>
-{% elif changed %}<div class="note with-action" role="status"><span>{{ change(changed) }}</span> {{ undo(changed, from_history) }}{% if changed.type == "add" and not from_history %} <a href="/put-in">Put in something else</a>{% endif %}</div>
+{% elif changed %}<div class="note" role="status">
+  {% for event in changed %}<div class="with-action"><span>{{ change(event) }}</span> {{ undo(event, from_history) }}{% if loop.last and event.type == "add" and not from_history %} <a href="/put-in">Put in something else</a>{% endif %}</div>
+  {% endfor %}
+</div>
 {% elif done %}<p class="note" role="status">{{ done }}</p>{% endif %}
 {% endmacro %}

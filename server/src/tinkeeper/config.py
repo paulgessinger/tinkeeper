@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     ios_app_url: HttpsUrl | None = None
     android_app_url: HttpsUrl | None = None
 
-    web_session_lifetime: timedelta = timedelta(hours=12)
+    web_session_lifetime: timedelta = timedelta(days=30)
     app_session_lifetime: timedelta = timedelta(days=365)
 
     @property

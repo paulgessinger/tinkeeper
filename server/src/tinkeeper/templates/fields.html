@@ -66,8 +66,8 @@
 <label class="check"><input type="checkbox" name="asks_for_weight" value="true"{% if draft.asks_for_weight %} checked{% endif %}> Ask for weight</label>
 {% endmacro %}
 
-{# A product's own details. `choices` comes from presentation.shape_choices, and the page needs
-   their symbols. `says` is what Open Food Facts has in edited fields, by field. #}
+{# A product's own details. `choices` comes from presentation.shape_choices.
+   `says` is what Open Food Facts has in edited fields, by field. #}
 {% macro source(says, field) %}{% if field in says %}<p class="hint">Open Food Facts says “{{ says[field] }}”.</p>{% endif %}{% endmacro %}
 {% macro product(draft, choices, name_hint=none, says={}) %}
 <label for="name">Name <span class="optional">optional</span></label>
