@@ -25,7 +25,7 @@ settings:
 packages:
   GRDB:
     url: https://github.com/groue/GRDB.swift
-    minorVersion: 7.12.1
+    exactVersion: 7.12.1
 targets:
   Tinkeeper:
     type: application

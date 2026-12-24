@@ -42,6 +42,8 @@ nonisolated struct CommandContent: Encodable {
     var expiresOn: LocalDate?
     var weight: Int?
     var count: Int?
+    var price: Price?
+    var receiptLineId: UUID?
     var delta: Int?
     var code: String?
     var scans: Int?
@@ -84,10 +86,10 @@ nonisolated extension CommandContent {
 
     static func event(_ request: EventRequest, lot: (UUID) throws -> LotRef) rethrows -> Self {
         switch request {
-        case let .add(_, productId, locationId, expiresOn, weight, count):
+        case let .add(_, productId, locationId, expiresOn, weight, count, receipt):
             Self(
                 type: .add, productId: productId, locationId: locationId, expiresOn: expiresOn, weight: weight,
-                count: count)
+                count: count, price: receipt?.price(of: count), receiptLineId: receipt?.lineId)
         case let .use(_, lotId, count): try Self(type: .use, lot: lot(lotId), count: count)
         case let .discard(_, lotId, count): try Self(type: .discard, lot: lot(lotId), count: count)
         case let .move(_, lotId, locationId, count):

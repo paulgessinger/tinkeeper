@@ -33,7 +33,7 @@ Three things in one SQLite file:
 | Queue | Commands that the server has not answered, in order, each with its id and time | All commands since the start |
 | Shown | What the pages read | Changed directly by each command |
 
-After each sync, in one transaction: write the new confirmed rows, remove the answered commands, make the shown tables a copy of the confirmed ones, and run the rest of the queue on them again. Copying everything sounds wasteful but is simple and cannot drift. Measured with SQLite on a Mac: about 10 ms for 300 parent products, 600 products and 5,000 lots, about 30 ms with 10,000 events as well. It has to be measured again on a phone.
+After each sync, in one transaction: write the new confirmed rows, remove the answered commands, make the shown tables a copy of the confirmed ones, and run the rest of the queue on them again. Copying everything sounds wasteful but is simple and cannot drift. Measured with SQLite on a Mac: about 10 ms for 300 parent products, 600 products and 5,000 lots, about 30 ms with 10,000 events as well. It has to be measured again on a phone. In the simulator, with 300 products, 4,800 lots and as many events: 18 ms to open it, 4 ms for each change, 140 ms for the list of all products.
 
 `OfflineCopy` goes away. Of `ScanStore`, only the questions that are not answered yet remain. `PackagePhotos` stays as it is: the photos of unknown products never leave the phone, so they are not part of syncing.
 
@@ -237,7 +237,7 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 4. The iPhone app with a server | Uses the same database, connects and uploads, lists refused changes. `OfflineCopy` goes away |
 | 5. Android | The same with the same rules, when it is taken up again |
 
-- Step 1 is done. Of step 2, the rules are in the iPhone app as a Swift module.
+- Step 1 is done. Of step 2, the rules are in the iPhone app as a Swift module, and `LocalAPI` answers from the database and writes the queue, but only debug builds can start it (`-local YES`). The tables for confirmed rows come with step 4.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup, about 700 MB on disk. In the app, the rules take 1.5 MB.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.

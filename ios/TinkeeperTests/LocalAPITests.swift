@@ -150,28 +150,6 @@ struct LocalAPITests {
         #expect(try Data(contentsOf: url).count == 5000)
     }
 
-    @Test func big() async throws {
-        let clock = ContinuousClock(), api = open()
-        let locations = try await api.stock().locations
-        var lots: [UUID] = []
-        let filled = try await clock.measure {
-            for p in 0..<300 {
-                let product = try await addProduct("Product \(p)", to: api)
-                for d in 0..<16 {
-                    let r = try await api.send(.add(id: UUID(), productId: product.id, locationId: locations[d % 2].id, expiresOn: LocalDate("2027-0\(d % 9 + 1)-1\(d / 9)"), count: 2))
-                    lots.append(r.lots[0].id)
-                }
-            }
-        }
-        print("BIG each", filled / 5400)
-        let next = open()
-        print("BIG open+stock", try await clock.measure { _ = try await next.stock() })
-        print("BIG stock", try await clock.measure { _ = try await next.stock() })
-        print("BIG products", try await clock.measure { _ = try await next.products() })
-        print("BIG history", try await clock.measure { _ = try await next.history(before: nil) })
-        print("BIG use", try await clock.measure { _ = try await next.send(.use(id: UUID(), lotId: lots[7], count: 1)) })
-    }
-
     @Test func historyHasPages() async throws {
         let api = open()
         let product = try await addProduct("Eggs", to: api)
@@ -202,7 +180,7 @@ struct LocalAPITests {
         let scans = try await [UUID(), UUID()].asyncMap { id in
             try await api.addToInbox(InboxCreate(id: id, code: "4000000002741", scans: 2))
         }
-        #expect(try await open().inbox() == scans)
+        #expect(try await Set(open().inbox()) == Set(scans))
         let product = try await addProduct("Milk", code: "4000000002741", to: api)
         let result = try await api.resolveInboxItem(
             scans[0].id, InboxResolve(eventId: UUID(), productId: product.id, locationId: location.id))

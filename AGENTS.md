@@ -27,7 +27,7 @@ The server can be put on the public internet, but has not been yet. `docs/plans/
 
 `TINKEEPER_SIMULATOR` picks the simulator (default iPhone 18 Pro). For one server test: `cd server && uv run pytest tests/test_barcodes.py -k normalise`.
 
-Debug builds skip signing in with launch arguments: `-examples YES` runs without a server, `-server <url> -token <token>` uses a token from `just dev-token` (needs `just demo` first). In the simulator, `-photo <file>` stands in for the camera when a new product is scanned.
+Debug builds skip signing in with launch arguments: `-examples YES` shows examples that never change, `-local YES` keeps a household on the phone, without a server, `-server <url> -token <token>` uses a token from `just dev-token` (needs `just demo` first). In the simulator, `-photo <file>` stands in for the camera when a new product is scanned.
 
 ## Design document
 
@@ -83,7 +83,8 @@ iOS:
 - The rules are the module `TinkeeperRules`, a target of its own with generated Swift. After changing `rules/`, run `just generate`.
 - Strict concurrency with `MainActor` as the default. Models and services are marked `nonisolated`.
 - Views get the `TinkeeperAPI` protocol, never a concrete client. Tests use Swift Testing.
-- What is kept on the phone is in `Sources/Local`: `OfflineCopy` is only a copy and can be lost, `ScanStore` holds scans the server does not have, `PackagePhotos` pictures of products that are not sorted out, which never leave the phone. A page loads with `PageLoader` and a `SavedPage`, which fall back to the copy.
+- `LocalAPI` answers from a database on the phone (`HouseholdFile.swift`, with GRDB), using the rules. Each change is stored as a command as well, in the format of `api/commands.md`. Not part of the app yet, see `docs/plans/local-mode.md`, step 2.
+- What else is kept on the phone is in `Sources/Local`: `OfflineCopy` is only a copy and can be lost, `ScanStore` holds scans the server does not have, `PackagePhotos` pictures of products that are not sorted out, which never leave the phone. A page loads with `PageLoader` and a `SavedPage`, which fall back to the copy.
 - Colours and the wide font come from `Design/Theme.swift`.
 - **Texts are never written in the code.** Add an entry to `Sources/Texts/Localizable.xcstrings`, in English and German, with a key such as `stock_put_in`, and use the symbol Xcode generates for it: `Text(.stockPutIn)`, or `String(localized: .eventAdded(count: 2, product: name))`. Placeholders are numbered and named, `%1$(count)lld` or `%2$(product)@`. Set `extractionState` to `manual`, or there is no symbol. Write whole sentences, use the German terms in `docs/design.md`, "Texts and languages", and run `just check-texts`.
 - Reading labels (`Scanner/ShopLabel.swift`, `LabelName.swift`) and the fronts of packages (`PackageFront.swift`, `PackageText.swift`) was measured on real photos. After changing its rules, measure again: `tools/label-reading/README.md`.
