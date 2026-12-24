@@ -31,9 +31,10 @@ from tinkeeper.db import (
     open_database,
     transaction,
 )
-from tinkeeper.models import AddRequest, User
+from tinkeeper.errors import TinkeeperError
+from tinkeeper.models import AddRequest, ParentCreate, TakeRequest, User
 from tinkeeper.schema import event_changes, events, lots, metadata, parents, products, users
-from tinkeeper.stock import record_event
+from tinkeeper.stock import create_parent, delete_parent, record_event
 
 
 def test_migrations_match_the_schema(db: Connection) -> None:
@@ -132,7 +133,7 @@ def _plain(column: Column[Any]) -> Column[Any]:
     return Column(column.name, column.type)
 
 
-@pytest.mark.parametrize("revision", ["households_0001", "households_0002"])
+@pytest.mark.parametrize("revision", ["households_0001", "households_0002", "households_0003"])
 def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision: str) -> None:
     path = tmp_path / "old.sqlite3"
     old_database(db, path, revision)
@@ -143,14 +144,19 @@ def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision
         test_migrations_have_the_same_checks(upgraded)
         test_migrations_match_the_schema(upgraded)
         test_migrations_have_the_same_columns_and_indexes(upgraded)
+        knew_weights = revision == "households_0003"
         for table in (parents, products, lots, events, event_changes):
-            # Without the parent product that asks for weights, which only the new one can store.
-            is_same = table.c.name != "Cherries" if table is parents else true()
+            # Without the parent product that asks for weights, which older ones cannot store.
+            is_weighed = table is parents and not knew_weights
+            is_same = table.c.name != "Cherries" if is_weighed else true()
             before = {repr(row) for row in db.execute(select(table).where(is_same))}
             after = {repr(row) for row in upgraded.execute(select(table).where(is_same))}
             assert after and after <= before, table.name
         assert set(upgraded.scalars(select(lots.c.weight))) == {0}
-        assert set(upgraded.scalars(select(parents.c.asks_for_weight))) == {False}
+        asking = parents.c.asks_for_weight
+        assert set(upgraded.scalars(select(asking))) == ({False, True} if knew_weights else {False})
+        for table in (parents, products):
+            assert set(upgraded.scalars(select(table.c.deleted_at))) == {None}
         upgraded.rollback()
 
         # What is there already still works: more of the same joins it, another weight does not.
@@ -167,6 +173,17 @@ def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision
             )
             result = record_event(upgraded, demo.HOUSEHOLD_ID, demo_user, add)
             assert [lot.count for lot in result.lots] == [count]
+
+        # Deleting works, and the name can be used again.
+        oil = demo.demo_id("Olive oil")
+        lot_id = demo.demo_id("lot 1 0")
+        use = TakeRequest(type="use", id=uuid4(), lot_id=lot_id, count=1)
+        record_event(upgraded, demo.HOUSEHOLD_ID, demo_user, use)
+        delete_parent(upgraded, demo.HOUSEHOLD_ID, oil)
+        again = ParentCreate(id=uuid4(), name="Olive oil", default_location_id=demo.PANTRY)
+        assert create_parent(upgraded, demo.HOUSEHOLD_ID, again).name == "Olive oil"
+        with pytest.raises(TinkeeperError, match="exists already"):
+            create_parent(upgraded, demo.HOUSEHOLD_ID, again.model_copy(update={"id": uuid4()}))
     engine.dispose()
 
 

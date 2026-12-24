@@ -30,7 +30,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - When an item is taken out, the app asks which one.
 - Every product has exactly one parent product.
 - Expiring items are shown on the home screen only. No notifications.
-- The first version needs a connection to the server. Offline changes may come later.
+- Without a connection, the app shows the stock as last loaded, and scans are kept on the phone until they can be sent. Other changes need the server.
 - Each parent product has a default location, which can be changed per item.
 - No shopping list for now.
 - Terms follow Grocy: parent products and child products, not groups.
@@ -108,7 +108,7 @@ What is weighed in the shop has another weight every time, so the weight belongs
 - Weights are whole grams. Volumes are not measured this way.
 - The weight is shown wherever the item is: on the parent's page, in the list for choosing which one to take, and in the history. Items are taken out whole.
 - "Change weight…" in the menu next to an item corrects it, also when part of it is gone. It works like a new expiry date and can be undone. A weight can also be added or removed.
-- If the parent product asks for weights, the scanner puts things in without one, like without a date, and offers to add it in the line of the scan.
+- If the parent product asks for weights, the scanner puts things in without one, like without a date, and offers to add it in the line of the scan. Each scan gets a line of its own, because each item has its own weight.
 
 ### Pieces in a package (decided)
 
@@ -132,7 +132,15 @@ The large number always counts items, as the drawings do. If the parent product 
 - Deleting a parent product also deletes its products. Their barcodes are free again, so scanning one starts over as with an unknown product. The name of a parent product can be used again too.
 - A parent product stays when its last product is deleted.
 - The history keeps the changes and the names, but they no longer lead to a page if the parent product is gone. Changes of deleted products cannot be undone.
-- The app asks first, as it cannot be undone.
+- The app asks first, as it cannot be undone. If somebody has added a product to the parent product since, nothing is deleted and the app says so.
+
+Proposed details, as built in the iPhone app:
+
+- Selecting a parent product includes its products. Selecting all its products does not include the parent product.
+- What is still at home cannot be selected, and the page says why. "Select all" and the selection only cover what the search and the filter show, so nothing hidden is deleted.
+- If some of several cannot be deleted, the others are. The app names what stayed and why, and keeps it selected.
+- If the answer of the server is lost, the app tries once more and then stops, and says that the item may have been deleted already.
+- In the scan list, a line of a deleted product says so and leads nowhere.
 
 ### Merging parent products (proposed)
 
@@ -270,18 +278,92 @@ Decided: the order is barcode, date, next barcode, with no tap in between. The d
 
 ### Connection
 
-The app needs the server for every change. If sending fails, the item stays in the scan list and can be sent again.
+Decided: without a connection the app shows saved data, and scans are kept for later. The details are proposed, and only the iPhone app does this so far:
 
-Two things are included from the start, because they are cheap now and are what offline use would build on:
+- **Saved data**: the stock, the pages of all parent products, which also make up the list of all products, and the newest page of the history. After the stock has loaded, the app loads the pages that have changed in the background, and all of them once a day. Saved data is shown when the server cannot be reached or takes longer than half a second, always with the time it is from.
+- **Scans** wait in the scan list, with their direction, number and expiry date, which can still be changed. Products of the household have their names; whether anything else is known only turns out later. Which item to take out is also asked later.
+- They are sent when the scanner is open and the connection is back, or the next time it is opened. The home screen says how many are waiting.
+- Unfinished scans are saved before anything is sent, with the ids of their requests, so that ending the app at any point neither loses them nor counts them twice. If an update of the app cannot read how far a scan got, it asks again what to do with it and says that it may have been sent. Questions not yet answered are lost if the scanner is closed, after a warning.
+- All of this belongs to one user of one server. Signing out deletes it, after asking if scans are waiting. If the session ends by itself it stays, until somebody else signs in.
+- **All other changes** need the server: using, moving, editing and deleting on the pages, and sorting out unknown products.
+
+Two things make this safe, and are what more offline changes would build on:
 
 - Each event has an id created on the phone, so sending it twice does not count it twice.
 - Events say "add 2" rather than "set to 5", so changes made by two people at once both count.
 
-Adding offline use later would mean keeping the stock and unsent events on the phone. The server and the API would not change.
+Making all changes offline would mean that the phone works out the stock itself, shows changes that are not sent, and handles those the server refuses later. The server records when a change arrives, not when it was made, so the history would need another field for that.
 
 ### API versions
 
 There will be two apps, and people do not update at the same time. Changes within `/api/v1` therefore have to work with apps that are already installed: new fields are optional, and nothing is removed or renamed.
+
+New values of a field that exists, such as another type of event, break this today: both apps then refuse the whole answer. Until they skip what they do not know, the server and all phones are updated together. This has to be solved before others are invited.
+
+## Receipts (proposed)
+
+A photo of a receipt becomes a list of what was bought, to go through one line at a time. It is for putting away shopping without scanning every item, and for checking that nothing was forgotten.
+
+Decided by the owner on 23 December 2026:
+
+- No outside service. The text is recognized on the phone; matching is done by the server, without any model.
+- The server keeps what was read from a receipt, not the picture, so that someone else in the household can finish it.
+- Prices are kept.
+- The iPhone app comes first.
+
+### Reading
+
+- The phone recognizes the text with `RecognizeDocumentsRequest`, which keeps rows and columns, so the price column can be told apart from the names.
+- A parser per chain (REWE, Lidl, Aldi, Edeka, Migros, Coop, Carrefour…) and a general fallback turn it into the shop, date and time, the receipt number, the lines and the total. A line is an item when it ends in a price and a tax letter (`6,39 A`). Lines for deposit, bags, discounts and payment are left out; a discount is taken off the line above it.
+- Counts come from lines such as `2 Stk x 1,29`. A deposit line is a hint as well: `PFAND 0,48` after a drink is most likely six bottles at 0,08.
+- If the lines do not add up to the total, the list says so, as a line was probably missed.
+- The same receipt again (same shop, date, time and receipt number) opens the one already read.
+
+### Matching
+
+Each line is matched in this order, and the first that finds something wins:
+
+1. **Remembered links**: chain and line text, after folding, lead to a child product. They belong to the household and are made whenever a line is confirmed or corrected. After a few receipts most lines should be found here.
+2. **The household's own products**, by brand and name. There are only a few hundred, so this is done in Python, like `search_parents`, and needs no SQL of SQLite's own.
+3. **Open Food Facts**, with a full-text index (FTS5) in the copy's own file, built during the daily import. SQLite's own SQL is acceptable there, as the copy can be rebuilt at any time. Choosing a suggestion brings its barcode, picture and size, as if it had been scanned.
+
+Receipts shorten words anywhere and write umlauts out, so both the line and the names are folded the same way (ö → oe, ä → ae, ü → ue, ß → ss, case) and every word of the line is matched as the start of a word. A test on the copy's German barcodes found "REWE Bio passierte Tomaten" from `REWE BIO TOM.PASS.`, but not Barilla's spaghetti, whose barcodes are Italian: filtering the copy by barcode country is wrong. It would need the countries where a product is sold, which the copy does not keep yet.
+
+A receipt rarely says which size or variety it was, so Open Food Facts gives a short list to choose from, not an answer.
+
+### Confidence
+
+Each line shows one of four levels, not a percentage, as the scores of a full-text search are not probabilities:
+
+| Level | When | Default |
+|---|---|---|
+| Sure | A remembered link | Ticked |
+| Likely | Exactly one strong match among the household's products | Ticked, marked |
+| Guess | Several candidates, or only Open Food Facts | Not ticked |
+| Unknown | Nothing found | Not ticked |
+
+### The list
+
+Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), also as `mockups/7-receipt.png` and `mockups/8-receipt-line.png`.
+
+- The top shows the shop, place, date and time, and whether the lines add up to the total.
+- The list has two parts: "To look at" (Guess and Unknown, not ticked, each with a Look button) and "Ready to put in" (Sure and Likely, ticked, each with the count to change).
+- Each row shows the receipt text, small and in a fixed-width font, with the level next to it, above the product with its drawing, name and size. Under the name are the parent product, the location and the price. Counting down to 0 or swiping removes a line, as in the scan list.
+- One button puts in everything ticked at once, "Put in 7 lines", and then opens the rest.
+- The rest are shown one at a time (screen 8):
+  - At the top, the line as it was printed, with the deposit line under it if there is one, so that the count can be checked.
+  - The best three candidates, each saying where it comes from: "Yours" with its parent product and stock, or "Open Food Facts, new for you". One is chosen with a tap.
+  - A search field, already filled in with the line.
+  - The count, with where it came from ("6 bottles, from the deposit of 0,48 €") and the price per item; the location, from the parent product's default.
+  - **Scan the package**, "Not food" and "Later". Scanning settles the line for certain and brings the barcode. "Later" moves the line to the inbox, as text without a barcode.
+- The choice is remembered for this chain, so that the line is Sure next time.
+- Scanning normally while a receipt is open ticks off the line it belongs to and remembers the link. For a large shop this is probably the fastest way: the receipt then mostly makes sure nothing is missing.
+- Each line put in is one "add" event, with an id from the phone, at the parent's default location, and can be undone. Receipts have no expiry dates; they can be added in the list afterwards, by typing or with the camera.
+- An unfinished receipt stays open on the server until every line is done.
+
+### Prices
+
+A price belongs to the "add" event, not to the lot: a lot is unique by product, location and date, so two purchases at different prices often end up in the same lot. The event stores the price per item (the line's amount divided by its count) and the currency, and refers to the receipt line it came from. A lot's price, where one is wanted, is worked out from its "add" events. Items put in by scanning have no price. What prices are shown, and where, is still open.
 
 ## Login (proposed)
 
@@ -400,13 +482,15 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 | Parent product | Produkttyp | "Neuer Produkttyp". Decided |
 | (Child) product | Produkt | |
 | Part of … | Gehört zu … | |
-| Item | Artikel | "Stück" as the unit of a minimum |
+| Item | Artikel | |
+| Piece (in a package) | Stück | Also as the unit of a minimum |
 | Stock | Vorrat | Not "Bestand", which sounds like a warehouse. Decided |
 | At home | Zu Hause | |
 | Put in | Einräumen | |
 | Take out, use | Entnehmen | One word for both. Decided |
 | Discard (stock) | Wegwerfen | Decided |
 | Discard (a scan) | Verwerfen | Nothing is thrown away here. Decided |
+| Delete (for good) | Löschen | Only for products and parent products, which are gone afterwards |
 | Move | Verschieben | |
 | Correct | Korrigieren | |
 | Location | Ort | |
@@ -425,12 +509,14 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
-- **The list of all products, and deleting**, after that.
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces are also only in the iPhone app so far. On hold by the owner.
+- **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
+- **Saved data without a connection in the Android app**, and keeping scans once it has a scanner. See "Connection".
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, the list of all products and deleting are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 
 ### Requested
 
 - **Choosing the colour of a package**, such as yellow for a bunch of bananas. Today the product's id picks one of the shape's palettes, so it is chance. Proposed: the form for a product shows the drawing in each palette of the chosen shape, below the shapes, and "Automatic" as now. The name of the palette is stored as a local edit, and dropped when a shape is chosen that does not have it. For boxes it also settles whether the box is tall or flat, which the id decides too.
+- **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
 
 ### Put off
 
@@ -446,5 +532,5 @@ Described above or worth doing, but not built:
 
 - The Android app and the web interface in German.
 - Offering to rename a parent when a second product joins it.
-- Offline use.
+- Making all changes without a connection, not only scans.
 - Trying the app with VoiceOver and with Reduce Motion.

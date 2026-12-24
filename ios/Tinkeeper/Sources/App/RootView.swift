@@ -1,3 +1,4 @@
+import Network
 import SwiftUI
 
 struct RootView: View {
@@ -27,6 +28,7 @@ private struct MainView: View {
     @State private var page = Page.stock
     @State private var scan: Scan?
     @State private var isSorting = false
+    @Environment(\.scenePhase) private var scenePhase
 
     init(api: any TinkeeperAPI, model: AppModel) {
         self.api = api
@@ -37,13 +39,15 @@ private struct MainView: View {
     var body: some View {
         TabView(selection: $page) {
             Tab(.tabStock, systemImage: "square.stack.3d.up", value: .stock) {
-                StockView(api: api, onOpenInbox: { isSorting = true }, onScan: { scan = Scan(parent: $0) })
+                StockView(
+                    api: api, onOpenInbox: { isSorting = true }, onOpenScanner: { scan = Scan() },
+                    onScan: { scan = Scan(parent: $0) })
             }
             Tab(.historyTitle, systemImage: "clock", value: .history) {
                 HistoryView(api: api, onScan: { scan = Scan(parent: $0) })
             }
             Tab(.settingsTitle, systemImage: "slider.horizontal.3", value: .settings) {
-                SettingsView(api: api)
+                SettingsView(api: api, onScan: { scan = Scan(parent: $0) })
             }
             Tab(.tabScan, systemImage: "barcode.viewfinder", value: .scan, role: .prominent) {
                 Color.clear
@@ -56,16 +60,22 @@ private struct MainView: View {
             scan = Scan()
             page = old
         }
-        .stockChangeProblem(changes, isEnabled: scan == nil)
+        .stockChangeProblem(changes, isEnabled: scan == nil && !isSorting)
         .fullScreenCover(item: $scan) {
             model.stockChanged()
         } content: {
-            ScannerView(api: api, parentOfNext: $0.parent)
+            ScannerView(api: api, local: model.local, parentOfNext: $0.parent)
         }
         .sheet(isPresented: $isSorting) {
             model.stockChanged()
         } content: {
             InboxView(api: api)
+        }
+        .task {
+            for await _ in NWPathMonitor().dropFirst() { model.connectionMayBeBack() }
+        }
+        .onChange(of: scenePhase) { _, new in
+            if new == .active { model.connectionMayBeBack() }
         }
         // Also for what is shown over the tabs.
         .environment(changes)

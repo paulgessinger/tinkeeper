@@ -221,6 +221,8 @@ private func event(
         #expect(StockText.minimum(Minimum(value: 4, unit: .items)) == "4")
         #expect(StockText.minimum(Minimum(value: 2000, unit: .gram)) == "2 kg")
         #expect(StockText.minimum(Minimum(value: 500, unit: .millilitre)) == "500 ml")
+        #expect(StockText.minimum(Minimum(value: 12, unit: .pieces)) == "12 pieces")
+        #expect(StockText.minimum(Minimum(value: 1, unit: .pieces)) == "1 piece")
     }
 
     @Test func moves() {
@@ -246,6 +248,67 @@ private func event(
         #expect(dated(.undo, nil) == "Removed the date of 2 Jam again")
     }
 
+    @Test func newWeights() {
+        func weighed(_ type: StockEvent.Kind, _ weight: Int?, count: Int = 1) -> String {
+            var event = event(type, delta: 0)
+            event.weighed = StockEvent.Weighed(count: count, weight: weight)
+            return StockText.sentence(for: event)
+        }
+        #expect(weighed(.setWeight, 250) == "Changed the weight of 1 Jam to 250 g")
+        #expect(weighed(.setWeight, 1250, count: 2) == "Changed the weight of 2 Jam to 1.25 kg each")
+        #expect(weighed(.setWeight, nil) == "Removed the weight of 1 Jam")
+        #expect(weighed(.undo, 500) == "Changed the weight of 1 Jam back to 500 g")
+        #expect(weighed(.undo, nil) == "Removed the weight of 1 Jam again")
+        #expect(StockText.sentence(for: event(.setWeight, delta: 0)) == "Changed the weight of Jam")
+    }
+
+    @Test func weightOfWhatWasPutInOrTakenOut() {
+        func sentence(_ type: StockEvent.Kind, _ delta: Int) -> String {
+            var event = event(type, delta: delta)
+            event.weight = 500
+            return StockText.sentence(for: event)
+        }
+        #expect(sentence(.add, 1) == "Put in 1 Jam, 500 g")
+        #expect(sentence(.add, 2) == "Put in 2 Jam, 500 g each")
+        #expect(sentence(.use, -1) == "Used 1 Jam, 500 g")
+        #expect(sentence(.undo, 1) == "Undid a change: +1 Jam, 500 g")
+    }
+
+    /// What says too little without the total.
+    @Test func totals() {
+        var cherries = parent("Cherries", count: 2)
+        cherries.total = Size(value: 980, unit: .gram)
+        #expect(StockText.total(of: cherries) == nil, "Not weighed, so it is like any other")
+        cherries.asksForWeight = true
+        #expect(StockText.total(of: cherries) == "980 g")
+        #expect(StockText.label(for: cherries, locations: []) == "Cherries, 2, 980 g")
+        cherries.total = nil
+        #expect(StockText.total(of: cherries) == nil)
+
+        var eggs = parent("Eggs", count: 3)
+        eggs.total = Size(value: 18, unit: .pieces)
+        #expect(StockText.total(of: eggs) == "18 pieces")
+    }
+
+    @Test func notCounted() {
+        func text(_ unit: Minimum.Unit, asksForWeight: Bool = false) -> String? {
+            var parent = parent("Cherries", count: 3)
+            parent.minimum = Minimum(value: 1000, unit: unit)
+            parent.uncounted = 1
+            parent.asksForWeight = asksForWeight
+            return StockText.uncounted(in: parent)
+        }
+        #expect(text(.items) == nil)
+        #expect(text(.gram) == String(localized: .stockUncountedWeight(count: 1)))
+        #expect(text(.gram, asksForWeight: true) == String(localized: .stockUncountedUnweighed(count: 1)))
+        #expect(text(.pieces) == String(localized: .stockUncountedPieces(count: 1)))
+        let pieces = Minimum(value: 12, unit: .pieces), weight = Minimum(value: 1000, unit: .gram)
+        #expect(String(localized: StockText.notCounted(weight, asksForWeight: true))
+            == "Without a weight it will not count towards the minimum of 1 kg.")
+        #expect(String(localized: StockText.notCounted(pieces, asksForWeight: true)).contains("12 pieces"))
+        #expect(String(localized: StockText.sizeWanted(pieces, asksForWeight: false)).contains("size in pieces"))
+    }
+
     @Test func parentLabels() throws {
         let products = try ExampleAPI.load("parent", as: ParentDetail.self).products
         #expect(String(localized: StockText.parentLabel(of: products)) == "Parent product of 2 products")
@@ -263,13 +326,25 @@ private func event(
     @Test func sizes() throws {
         #expect(StockText.size(Size(value: 400, unit: .gram)) == "400 g")
         #expect(StockText.size(Size(value: 1000, unit: .millilitre)) == "1 l")
+        #expect(StockText.size(Size(value: 1234, unit: .gram)) == "1.234 kg")
+        #expect(StockText.size(Size(value: 1, unit: .pieces)) == "1 piece")
+        #expect(StockText.size(Size(value: 6, unit: .pieces)) == "6 pieces")
+        #expect(StockText.size(Size(value: 1200, unit: .pieces)) == "1,200 pieces")
+    }
 
-        var products = try ExampleAPI.load("parent", as: ParentDetail.self).products
-        #expect(StockText.totalSize(of: products) == Size(value: 2800, unit: .gram))
-        products[0].info.size = nil
-        #expect(StockText.totalSize(of: products) == nil)
-        products[0].count = 0
-        #expect(StockText.totalSize(of: products) == Size(value: 1200, unit: .gram))
+    /// Items that only differ in their weight.
+    @Test func weightsOfLots() throws {
+        var product = try ExampleAPI.load("parent", as: ParentDetail.self).products[0]
+        func lot(_ weight: Int?, _ count: Int = 1) -> Lot {
+            Lot(id: UUID(), productId: product.id, locationId: UUID(), expiresOn: nil, weight: weight, count: count)
+        }
+        product.info.size = nil
+        product.lots = [lot(nil)]
+        #expect(StockText.weight(of: product.lots[0], in: product) == nil)
+        product.lots = [lot(500), lot(480, 2), lot(nil)]
+        #expect(product.lots.map { StockText.weight(of: $0, in: product) } == ["500 g", "480 g each", "not weighed"])
+        product.info.size = Size(value: 400, unit: .gram)
+        #expect(product.lots.map { StockText.weight(of: $0, in: product) } == ["500 g", "480 g each", nil])
     }
 
     @Test func brandIsNotRepeated() throws {
@@ -311,6 +386,9 @@ private func event(
         #expect(event(.use, delta: -1).canBeUndone)
         #expect(!event(.undo, delta: 1).canBeUndone)
         #expect(!event(.use, delta: -1, undoneBy: UUID()).canBeUndone)
+        var deleted = event(.use, delta: -1)
+        deleted.parentDeleted = true
+        #expect(!deleted.canBeUndone)
     }
 }
 
@@ -372,6 +450,18 @@ private func event(
         #expect(draft.update.edits.size == nil)
     }
 
+    @Test func pieces() throws {
+        var draft = try ProductDraft(product())
+        draft.details.unit = .pieces
+        draft.details.size = "6"
+        #expect(draft.update.edits.size == Size(value: 6, unit: .pieces))
+        for wrong in ["6,5", "0", "10001"] {
+            draft.details.size = wrong
+            #expect(!draft.canSave, "\(wrong)")
+        }
+        #expect(ProductDetails(ProductInfo(size: Size(value: 1200, unit: .pieces))).size == "1200")
+    }
+
     @Test func sizeHasToBeANumber() throws {
         var draft = try ProductDraft(product())
         draft.details.size = "much"
@@ -385,6 +475,7 @@ private func event(
 @Suite struct MinimumDraftTests {
     @Test(arguments: [
         Minimum(value: 4, unit: .items), Minimum(value: 1500, unit: .gram), Minimum(value: 750, unit: .millilitre),
+        Minimum(value: 1200, unit: .pieces),
     ])
     func keepsWhatIsThere(minimum: Minimum) {
         #expect(MinimumDraft(minimum).minimum == minimum)
@@ -411,5 +502,10 @@ private func event(
         #expect(!weight.counts(Size(value: 500, unit: .millilitre)))
         #expect(!weight.counts(nil))
         #expect(Minimum(value: 2, unit: .items).counts(nil))
+        #expect(weight.counts(nil, weight: 500))
+        let pieces = Minimum(value: 12, unit: .pieces)
+        #expect(pieces.counts(Size(value: 6, unit: .pieces)))
+        #expect(!pieces.counts(Size(value: 500, unit: .gram)))
+        #expect(!pieces.counts(nil, weight: 500))
     }
 }

@@ -15,6 +15,7 @@ nonisolated extension ParentRoute {
 struct StockView: View {
     let api: any TinkeeperAPI
     var onOpenInbox: () -> Void = {}
+    var onOpenScanner: () -> Void = {}
     /// Leads to the scanner, for a new product of this parent product.
     var onScan: (ParentSummary) -> Void = { _ in }
 
@@ -125,6 +126,7 @@ struct StockView: View {
         .showsTabBar(isHome)
         .animation(.default, value: isHome)
         .onChange(of: path) { isLeavingPage = false }
+        .onChange(of: changes.deletedParents) { path.removeAll { changes.deletedParents.contains($0.id) } }
     }
 
     private func addSheet(_ start: AddByHand.Start) -> some View {
@@ -139,7 +141,8 @@ struct StockView: View {
     }
 
     private func load() async {
-        await stock.load(model) { try await api.stock() }
+        await stock.load(model, .stock) { try await api.stock() }
+        if stock.notice == nil { model.refreshCopy() }
         if let stock = stock.value {
             filter = StockList.valid(filter, in: stock)
             hasUseSoon = !stock.useSoon.isEmpty
@@ -150,7 +153,7 @@ struct StockView: View {
         let query = trimmedQuery
         guard !query.isEmpty else { return found = PageLoader() }
         do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-        await found.load(model) { try await api.parents(matching: query) }
+        await found.load(model, .search(query)) { try await api.parents(matching: query) }
     }
 
     // MARK: Content
@@ -176,17 +179,24 @@ struct StockView: View {
 
     @ViewBuilder private func content(_ stock: Stock) -> some View {
         let isHomeList = trimmedQuery.isEmpty
-        let parents = isHomeList ? StockList.parents(in: stock, filter: filter, order: order) : results(in: stock)
+        // What was deleted goes at once, also if the stock cannot be loaded again.
+        let parents = (isHomeList ? StockList.parents(in: stock, filter: filter, order: order) : results(in: stock))
+            .filter { !changes.deletedParents.contains($0.id) }
         LazyVStack(alignment: .leading, spacing: 0) {
-            if let problem = self.stock.problem {
-                RefreshProblem(message: problem) { await load() }
+            if let notice = self.stock.notice {
+                PageNoticeView(notice: notice) { await load() }
             }
             if isHomeList {
                 if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon) }
-                if stock.inboxCount > 0 { inbox(stock.inboxCount) }
+                if model.unsentScans > 0 {
+                    waiting(.stockScansUnsent(count: model.unsentScans), icon: "barcode.viewfinder", action: onOpenScanner)
+                }
+                if stock.inboxCount > 0 {
+                    waiting(.stockInbox(count: stock.inboxCount), icon: "tray.full", action: onOpenInbox)
+                }
                 if !parents.isEmpty || filter != .all { filters(stock) }
-            } else if let problem = found.problem {
-                RefreshProblem(message: problem) { await search() }
+            } else if self.stock.notice == nil, let notice = found.notice {
+                PageNoticeView(notice: notice) { await search() }
             }
             // One list for both, so that a row found by searching moves up instead of being replaced.
             rows(parents, in: stock)
@@ -293,28 +303,14 @@ struct StockView: View {
     }
 
     private func chip(_ title: String, _ value: StockList.Filter) -> some View {
-        let isOn = filter == value
-        return Button {
-            filter = value
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(isOn ? Theme.background : Theme.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(isOn ? Theme.ink : Theme.fill, in: .capsule)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        FilterChip(title: title, isOn: filter == value) { filter = value }
     }
 
-    private func inbox(_ count: Int) -> some View {
-        Button(action: onOpenInbox) {
+    private func waiting(_ text: LocalizedStringResource, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: "tray.full").foregroundStyle(Theme.tint).accessibilityHidden(true)
-                Text(.stockInbox(count: count))
+                Image(systemName: icon).foregroundStyle(Theme.tint).accessibilityHidden(true)
+                Text(text)
                     .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
@@ -433,7 +429,8 @@ struct StockRow: View {
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Theme.ink)
                         .lineLimit(isStacked ? 4 : 2)
-                    subtitle.contentTransition(.opacity).font(.subheadline).lineLimit(isStacked ? 4 : 2)
+                    // The minimum stands last, and has to stay visible after two places and a total.
+                    subtitle.contentTransition(.opacity).font(.subheadline).lineLimit(isStacked ? 5 : 3)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -475,7 +472,7 @@ struct StockRow: View {
 
     private var subtitle: Text {
         let known = (StockText.names(of: StockList.locations(of: parent), in: locations)
-            + [StockText.productCount(of: parent)].compactMap(\.self)).joined(separator: ", ")
+            + [StockText.productCount(of: parent), StockText.total(of: parent)].compactMap(\.self)).joined(separator: ", ")
         let start = Text(known).foregroundStyle(Theme.secondary)
         guard parent.isLow, let minimum = parent.minimum else { return start }
         let keep = Text(.stockKeep(minimum: StockText.minimum(minimum))).foregroundStyle(Theme.attention).fontWeight(.semibold)
@@ -549,6 +546,12 @@ private struct UseSoonShelf: View {
                 .multilineTextAlignment(.leading)
                 .padding(.top, 4)
                 .padding(.trailing, 10)
+            if let weight = lot.weight {
+                Text(verbatim: StockText.weight(weight, count: lot.count))
+                    .font(.footnote)
+                    .foregroundStyle(Theme.secondary)
+                    .padding(.trailing, 10)
+            }
         }
         .frame(width: itemWidth, alignment: .leading)
         .contentShape(.rect)
@@ -558,16 +561,16 @@ private struct UseSoonShelf: View {
 }
 
 /// The page still shows what was loaded before.
-struct RefreshProblem: View {
-    let message: String
+struct PageNoticeView: View {
+    let notice: PageNotice
     let retry: () async -> Void
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(Theme.attention)
+            Image(systemName: isProblem ? "exclamationmark.triangle" : "wifi.slash")
+                .foregroundStyle(isProblem ? Theme.attention : Theme.secondary)
                 .accessibilityHidden(true)
-            Text(.commonOutdated(reason: message))
+            Text(text)
                 .font(.footnote)
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -583,6 +586,16 @@ struct RefreshProblem: View {
         .background(Theme.fill, in: .rect(cornerRadius: 16))
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
+    }
+
+    private var isProblem: Bool { if case .problem = notice { true } else { false } }
+
+    private var text: LocalizedStringResource {
+        switch notice {
+        case let .problem(reason): .commonOutdated(reason: reason)
+        case let .old(date, isOffline: true): .commonOfflineAsOf(date: StockText.moment(date))
+        case let .old(date, isOffline: false): .commonAsOf(date: StockText.moment(date))
+        }
     }
 }
 

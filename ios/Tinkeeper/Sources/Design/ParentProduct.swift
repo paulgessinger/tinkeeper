@@ -63,14 +63,19 @@ struct ParentProductLabel: View {
     }
 }
 
-/// "Part of Olive oil ›", which leads to the page of the parent product.
+/// "Part of Olive oil ›", which leads to the page of the parent product. Without the arrow if there is none.
 struct PartOfLabel: View {
     let parent: String
+    var hasPage = true
 
     var body: some View {
+        if hasPage { link } else { Text(.parentPartOf(parent: parent)).font(.subheadline).foregroundStyle(Theme.secondary) }
+    }
+
+    private var link: some View {
         let arrow = Text(Image(systemName: "chevron.right")).font(.caption2.weight(.bold)).foregroundStyle(Theme.tint)
         // A space that does not break, so that the arrow is never alone on a line.
-        Text("\(Text(Self.sentence(parent: parent)))\u{2060}\u{00A0}\u{2060}\(arrow)")
+        return Text("\(Text(Self.sentence(parent: parent)))\u{2060}\u{00A0}\u{2060}\(arrow)")
             .font(.subheadline)
             .foregroundStyle(Theme.secondary)
             .multilineTextAlignment(.leading)

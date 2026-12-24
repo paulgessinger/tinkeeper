@@ -197,7 +197,7 @@ struct AmountField: View {
         TextField(title, text: $text, prompt: prompt.map { Text($0) })
             .keyboardType(.decimalPad)
             .onChange(of: amount, initial: true) {
-                if Self.parse(text) != amount { text = amount.map(Self.format) ?? "" }
+                if Self.parse(text) != amount { text = amount.map { Self.format($0) } ?? "" }
             }
             .onChange(of: text) { amount = Self.parse(text) }
     }
@@ -207,8 +207,8 @@ struct AmountField: View {
         return value
     }
 
-    nonisolated static func format(_ amount: Double) -> String {
-        amount.formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
+    nonisolated static func format(_ amount: Double, locale: Locale = .current) -> String {
+        amount.formatted(.number.precision(.fractionLength(0...3)).grouping(.never).locale(locale))
     }
 }
 

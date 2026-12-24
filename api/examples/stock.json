@@ -354,6 +354,7 @@
       },
       "shape": "bag",
       "expires_on": "2026-12-24",
+      "weight": null,
       "count": 1
     },
     {
@@ -365,6 +366,7 @@
       },
       "shape": "tray",
       "expires_on": "2026-12-28",
+      "weight": null,
       "count": 1
     },
     {
@@ -376,6 +378,7 @@
       },
       "shape": "tin",
       "expires_on": "2027-01-02",
+      "weight": null,
       "count": 2
     }
   ],

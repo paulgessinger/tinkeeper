@@ -18,6 +18,7 @@ struct ParentView: View {
         case correct(Lot, String)
         case move(Lot, String)
         case expiry(Lot, String)
+        case weight(Lot, String)
         case merge(ParentSummary)
 
         var id: String {
@@ -28,6 +29,7 @@ struct ParentView: View {
             case let .correct(lot, _): "correct \(lot.id)"
             case let .move(lot, _): "move \(lot.id)"
             case let .expiry(lot, _): "expiry \(lot.id)"
+            case let .weight(lot, _): "weight \(lot.id)"
             case .merge: "merge"
             }
         }
@@ -48,6 +50,7 @@ struct ParentView: View {
     /// To be opened once the sheet has gone.
     @State private var scansFor: ParentSummary?
     @State private var isSlow = false
+    @State private var deletion = DeletionDialog()
 
     private var name: String { page.value?.parent.name ?? route.name }
 
@@ -113,6 +116,7 @@ struct ParentView: View {
             case let .correct(lot, name): CorrectCountSheet(lot: lot, name: name)
             case let .move(lot, name): MoveSheet(lot: lot, name: name, locations: locations)
             case let .expiry(lot, name): LotExpirySheet(lot: lot, name: name)
+            case let .weight(lot, name): LotWeightSheet(lot: lot, name: name)
             case let .merge(parent): MergeSheet(api: api, parent: parent) { merged = $0 }
             }
         }
@@ -123,10 +127,13 @@ struct ParentView: View {
         } content: {
             chooser
         }
+        .deletes($deletion)
     }
 
     private func load() async {
-        await page.load(model) { try await api.parent(route.id) }
+        // It closes now, and should not change before it has gone.
+        if page.value != nil, changes.deletedParents.contains(route.id) { return }
+        await page.load(model, .parent(route.id)) { try await api.parent(route.id) }
     }
 
     private func use(_ lot: Lot) {
@@ -151,6 +158,21 @@ struct ParentView: View {
                             }
                         }
                     }
+                    Section {
+                        if !detail.products.isEmpty {
+                            Menu(.deleteProduct, systemImage: "trash") {
+                                ForEach(detail.products) { product in
+                                    Button(StockText.title(of: product), role: .destructive) {
+                                        deletion.ask([Deletable(product)])
+                                    }
+                                }
+                            }
+                        }
+                        Button(.deleteParent, systemImage: "trash", role: .destructive) {
+                            deletion.ask([Deletable(detail.parent)])
+                        }
+                    }
+                    .disabled(changes.isSending)
                 }
             }
             .tint(Theme.ink)
@@ -219,8 +241,12 @@ struct ParentView: View {
     private func takeOutHint(_ lots: [LotChoice]) -> String {
         guard let first = lots.first else { return String(localized: .parentNoneAtHome) }
         if lots.count > 1 { return String(localized: .parentChooseWhich) }
-        guard let date = first.lot.expiresOn else { return StockText.name(of: first.product) }
-        return String(localized: .expiresOn(date: date.date.formatted(.dateTime.day().month().year())))
+        let expiry = first.lot.expiresOn.map {
+            String(localized: .expiresOn(date: $0.date.formatted(.dateTime.day().month().year())))
+        }
+        // Of the one item that is taken.
+        return [expiry ?? StockText.name(of: first.product), first.lot.weight.map { StockText.weight($0) }]
+            .compactMap(\.self).joined(separator: ", ")
     }
 
     private var chooser: some View {
@@ -234,8 +260,8 @@ struct ParentView: View {
 
     @ViewBuilder private func content(_ detail: ParentDetail) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let problem = page.problem {
-                RefreshProblem(message: problem) { await load() }
+            if let notice = page.notice {
+                PageNoticeView(notice: notice) { await load() }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(detail.parent.name)
@@ -243,7 +269,7 @@ struct ParentView: View {
                     .foregroundStyle(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 ParentProductLabel(title: StockText.parentLabel(of: detail.products))
-                if let total = StockText.totalSize(of: detail.products), detail.parent.count > 1 {
+                if let total = detail.parent.total, detail.parent.count > 1 {
                     Text(.parentTotalSize(size: StockText.size(total))).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
             }
@@ -260,7 +286,7 @@ struct ParentView: View {
                     .padding(.top, 26)
             }
             ForEach(products(of: detail)) { product in
-                section(product).padding(.top, product.id == products(of: detail).first?.id ? 10 : 20)
+                section(product, of: detail.parent).padding(.top, product.id == products(of: detail).first?.id ? 10 : 20)
             }
             if detail.products.isEmpty {
                 Text(.parentNoProducts)
@@ -313,7 +339,7 @@ struct ParentView: View {
             minimum.map { .parentLabel(count: parent.count, minimum: $0) } ?? .countAtHome(count: parent.count))
     }
 
-    private func section(_ product: Product) -> some View {
+    private func section(_ product: Product, of parent: ParentSummary) -> some View {
         let art = PackageArt(shape: product.info.shape ?? .other, productId: product.id)
         return VStack(spacing: 0) {
             Button {
@@ -342,13 +368,18 @@ struct ParentView: View {
             .accessibilityElement(children: .combine)
             .accessibilityHint(.productEditHint)
             ForEach(LotChoice.all(in: [product])) { choice in
+                let weight = StockText.weight(of: choice.lot, in: product)
+                // Also in the sheets, as the product may have others that weigh something else.
+                let name = [StockText.name(of: product), weight].compactMap(\.self).joined(separator: ", ")
                 LotRow(
                     lot: choice.lot, place: StockText.names(of: [choice.lot.locationId], in: locations).first ?? "",
+                    weight: weight, canBeWeighed: parent.asksForWeight || choice.lot.weight != nil,
                     onUse: { use(choice.lot) },
                     onDiscard: { changes.perform(.discard(id: UUID(), lotId: choice.lot.id, count: $0)) },
-                    onMove: { editor = .move(choice.lot, StockText.name(of: product)) },
-                    onExpiry: { editor = .expiry(choice.lot, StockText.name(of: product)) },
-                    onCorrect: { editor = .correct(choice.lot, StockText.name(of: product)) })
+                    onMove: { editor = .move(choice.lot, name) },
+                    onExpiry: { editor = .expiry(choice.lot, name) },
+                    onWeight: { editor = .weight(choice.lot, StockText.name(of: product)) },
+                    onCorrect: { editor = .correct(choice.lot, name) })
                     .padding(.leading, textSize.isAccessibilitySize ? 0 : 42)
                     .background(Theme.background)
                     .removalSwipes { changes.perform($0.one(of: choice.lot)) }
@@ -503,22 +534,31 @@ private struct MinimumMark: View {
 private struct LotRow: View {
     let lot: Lot
     let place: String
+    let weight: String?
+    let canBeWeighed: Bool
     let onUse: () -> Void
     let onDiscard: (Int) -> Void
     let onMove: () -> Void
     let onExpiry: () -> Void
+    let onWeight: () -> Void
     let onCorrect: () -> Void
 
     @Environment(StockChanges.self) private var changes
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
+        // Next to very large text, the button would leave too little room for a weight or a date.
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
         VStack(spacing: 0) {
             Rectangle().fill(Theme.hairline).frame(height: 1)
-            HStack(spacing: 8) {
+            layout {
                 Menu {
                     Button(.lotMove, systemImage: "arrow.right", action: onMove)
                     Button(lot.expiresOn == nil ? .lotAddDate : .lotChangeDate, systemImage: "calendar", action: onExpiry)
+                    if canBeWeighed {
+                        Button(lot.weight == nil ? .lotAddWeight : .lotChangeWeight, systemImage: "scalemass", action: onWeight)
+                    }
                     Button(.stockDiscardOne, systemImage: "trash") { onDiscard(1) }
                     if lot.count > 1 {
                         Button(.stockDiscardAll(count: lot.count), systemImage: "trash") { onDiscard(lot.count) }
@@ -530,7 +570,7 @@ private struct LotRow: View {
                 .buttonStyle(.plain)
                 .allowsHitTesting(!changes.isSending)
                 .accessibilityLabel(label)
-                .accessibilityHint(.lotHint)
+                .accessibilityHint(canBeWeighed ? .lotHintWeighed : .lotHint)
                 Button(action: onUse) {
                     Text(.lotUse)
                         .font(.subheadline.weight(.semibold))
@@ -547,6 +587,7 @@ private struct LotRow: View {
                 .allowsHitTesting(!changes.isSending)
                 .accessibilityLabel(.lotUseOne(lot: label))
             }
+            .padding(.bottom, textSize.isAccessibilitySize ? 10 : 0)
         }
     }
 
@@ -560,7 +601,14 @@ private struct LotRow: View {
                     HStack(spacing: 8) { facts }.lineLimit(1)
                     HStack(spacing: 8) {
                         count
-                        VStack(alignment: .leading, spacing: 0) { location; expiry }
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 8) { location; weighed }.lineLimit(1)
+                            expiry
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        count
+                        VStack(alignment: .leading, spacing: 0) { location; weighed; expiry }
                     }
                 }
             }
@@ -578,6 +626,7 @@ private struct LotRow: View {
     @ViewBuilder private var facts: some View {
         count
         location.frame(minWidth: 66, alignment: .leading)
+        weighed
         expiry
     }
 
@@ -591,6 +640,10 @@ private struct LotRow: View {
 
     private var location: some View { Text(place).foregroundStyle(Theme.secondary) }
 
+    @ViewBuilder private var weighed: some View {
+        if let weight { Text(weight).foregroundStyle(lot.weight == nil ? Theme.secondary : Theme.ink) }
+    }
+
     @ViewBuilder private var expiry: some View {
         if let date = lot.expiresOn {
             Text(.lotBy(date: date.date.formatted(.dateTime.day().month().year())))
@@ -602,7 +655,7 @@ private struct LotRow: View {
         let date = lot.expiresOn.map {
             String(localized: .lotUseBy(date: $0.date.formatted(.dateTime.day().month(.wide).year())))
         }
-        return ["\(lot.count)", place, date].compactMap(\.self).joined(separator: ", ")
+        return ["\(lot.count)", place, weight, date].compactMap(\.self).joined(separator: ", ")
     }
 }
 
@@ -629,6 +682,9 @@ struct ParentSheet: View {
                 }
         }
         .stockChangeProblem(changes)
+        .onChange(of: changes.deletedParents) { _, deleted in
+            if deleted.contains(route.id) { dismiss() }
+        }
     }
 }
 

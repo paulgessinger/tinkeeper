@@ -5,6 +5,7 @@ struct ScanList: View {
     let session: ScanSession
     let isFinishing: Bool
     let onExpiry: (ScanRow) -> Void
+    let onWeight: (ScanRow) -> Void
     let onSort: (ScanRow) -> Void
     let onParent: (ParentRef) -> Void
     let onDone: () -> Void
@@ -23,6 +24,8 @@ struct ScanList: View {
         let isEmpty: Bool
         let hasDate: Bool
         let wantsExpiry: Bool
+        let hasWeight: Bool
+        let wantsWeight: Bool
         let failure: String?
         let notice: String?
 
@@ -33,6 +36,8 @@ struct ScanList: View {
             isEmpty = row.target.count == 0
             hasDate = row.expiresOn != nil
             wantsExpiry = row.wantsExpiry
+            hasWeight = row.weight != nil
+            wantsWeight = row.wantsWeight
             failure = row.failure
             notice = row.notice
         }
@@ -41,6 +46,7 @@ struct ScanList: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if session.isOffline || session.hasWaitingRows { offline }
             if session.rows.isEmpty {
                 ContentUnavailableView(
                     .scanEmpty, systemImage: "barcode.viewfinder", description: Text(session.mode.hint))
@@ -50,7 +56,8 @@ struct ScanList: View {
                         ForEach(session.rows) { row in
                             ScanRowView(
                                 row: row, session: session, isOpen: row.id == openRow,
-                                onExpiry: { onExpiry(row) }, onSort: { onSort(row) }, onParent: onParent,
+                                onExpiry: { onExpiry(row) }, onWeight: { onWeight(row) }, onSort: { onSort(row) },
+                                onParent: onParent,
                                 onOpen: { opened = openRow == row.id ? nil : row.id })
                                 .background(Theme.background)
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -92,6 +99,27 @@ struct ScanList: View {
     }
 
     private func discardIcon(_ row: ScanRow) -> String { putsBack(row) ? "arrow.uturn.backward" : "trash" }
+
+    private var offline: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "wifi.slash").foregroundStyle(Theme.secondary).accessibilityHidden(true)
+            Text(.scanOfflineHint)
+                .font(.footnote)
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(.scanSendNow) { session.sendAllAgain() }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.tint)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .disabled(!session.hasWaitingRows)
+        }
+        .padding(.horizontal, 16)
+        .background(Theme.fill, in: .rect(cornerRadius: 16))
+        .padding(.horizontal, 20)
+        .padding(.bottom, 6)
+    }
 
     private var header: some View {
         let layout = typeSize.isAccessibilitySize
@@ -139,6 +167,7 @@ private struct ScanRowView: View {
     let session: ScanSession
     let isOpen: Bool
     let onExpiry: () -> Void
+    let onWeight: () -> Void
     let onSort: () -> Void
     let onParent: (ParentRef) -> Void
     let onOpen: () -> Void
@@ -156,7 +185,7 @@ private struct ScanRowView: View {
                 if let notice = row.notice {
                     Label(notice, systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Theme.attention)
                 }
-                if row.phase == .counting { details }
+                if row.phase == .counting || row.phase == .waiting { details }
             }
         }
         .padding(.leading, 20)
@@ -208,7 +237,7 @@ private struct ScanRowView: View {
             .background {
                 Button(action: onOpen) { Color.clear.contentShape(.rect) }
                     .buttonStyle(.plain)
-                    .allowsHitTesting(row.phase == .counting)
+                    .allowsHitTesting(row.phase == .counting || row.phase == .waiting)
                     .accessibilityLabel([ScanText.title(of: row), subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
             }
             .task(id: isBusy) {
@@ -229,13 +258,21 @@ private struct ScanRowView: View {
         switch row.phase {
         case .counting:
             CountStepper(
-                count: row.target.count, label: .scanCountLabel(product: ScanText.title(of: row)), canAdd: row.canAddMore,
+                count: row.target.count,
+                label: .scanCountLabel(
+                    product: [ScanText.title(of: row), ScanText.weight(of: row)].compactMap(\.self).joined(separator: ", ")),
+                canAdd: row.canAddMore,
                 canTakeAway: row.canTakeAway, fill: isOpen ? Theme.background : Theme.fill,
                 lastIcon: row.direction == .takeOut ? "arrow.uturn.backward" : "trash"
             ) { session.changeCount(of: row, by: $0) }
+        case .waiting:
+            CountStepper(
+                count: row.waitingCount, label: .scanCountLabel(product: ScanText.title(of: row)),
+                fill: isOpen ? Theme.background : Theme.fill, lastIcon: "trash"
+            ) { session.changeCount(of: row, by: $0) }
         case .lookingUp, .choosingLot:
             EmptyView()
-        case .failed, .asking, .notInStock, .shopInternal, .sorted:
+        case .failed, .asking, .notInStock, .shopInternal, .sorted, .deleted:
             Button(.scanRemoveFromList, systemImage: "xmark") { session.remove(row) }
                 .labelStyle(.iconOnly)
                 .font(.footnote.weight(.bold))
@@ -258,18 +295,24 @@ private struct ScanRowView: View {
         switch row.phase {
         case .lookingUp: return String(localized: .scanLookingUp)
         case .failed: return String(localized: .scanNotStored)
+        case .waiting:
+            var parts = [String(localized: row.direction == .takeOut ? .scanWaitingTakeOut : .scanWaitingPutIn)]
+            if row.scannedItems != row.waitingCount { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
+            return parts.joined(separator: ", ")
         case .asking:
-            var parts = row.product == nil ? [String(localized: .scanNewProduct)] : []
+            var parts = row.isUnknown ? [String(localized: .scanNewProduct)] : []
             if row.scannedItems > 1 { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
             if let date = row.readDate { parts.append(ScanText.date(date)) }
             return parts.joined(separator: ", ")
+        case .deleted: return String(localized: .scanDeleted)
         case .choosingLot: return String(localized: .lotWhich)
         case .notInStock: return String(localized: .scanNotInStockHint)
         case .shopInternal:
             return [String(localized: .scanShopOnly), row.readDate.map(ScanText.date)].compactMap(\.self).joined(separator: ", ")
         case let .sorted(parent):
             if parent.isEmpty { return String(localized: .scanRemoved) }
-            return String(localized: row.parent == nil ? .scanAddedTo(parent: parent) : .scanAdded)
+            return [String(localized: row.parent == nil ? .scanAddedTo(parent: parent) : .scanAdded), ScanText.weight(of: row)]
+                .compactMap(\.self).joined(separator: ", ")
         case .counting: break
         }
         guard row.product != nil else {
@@ -281,8 +324,9 @@ private struct ScanRowView: View {
             parts.append(String(localized: parts.isEmpty ? .scanNowFirst(count: total) : .scanNow(count: total)))
         }
         if !isOpen || row.direction == .takeOut {
-            let place = row.target.place ?? row.lot.map { .init(locationId: $0.locationId, expiresOn: $0.expiresOn) }
+            let place = row.target.place ?? row.lot.map { .init($0) }
             if let name = session.name(ofLocation: place?.locationId) { parts.append(name) }
+            if let weight = ScanText.weight(of: row) { parts.append(weight) }
             if let date = place?.expiresOn { parts.append(ScanText.date(date)) }
         }
         return parts.joined(separator: ", ")
@@ -294,7 +338,7 @@ private struct ScanRowView: View {
 
     private var isMissing: Bool {
         switch row.phase {
-        case .failed, .notInStock: true
+        case .failed, .notInStock, .deleted: true
         case .counting: row.failure != nil || row.target.count == 0
         default: false
         }
@@ -353,9 +397,11 @@ private struct ScanRowView: View {
         return .scanPartlyStoredReason(stored: row.storedCount, count: row.target.count, reason: reason)
     }
 
-    /// Location and date, or what an unknown product needs.
+    /// Location, date and weight, or what an unknown product needs.
     @ViewBuilder private var details: some View {
-        if row.isUnknown {
+        if row.phase == .waiting {
+            if row.direction == .putIn, isOpen || row.readDate != nil || row.wantsExpiry { expiryButton(row.readDate) }
+        } else if row.isUnknown {
             if row.target.count > 0 {
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
@@ -364,20 +410,20 @@ private struct ScanRowView: View {
                     if isOpen || row.expiresOn != nil { expiryButton(row.expiresOn) }
                 }
             }
-        } else if let place = row.target.place, row.target.count > 0, isOpen || row.wantsExpiry {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 0) { locationMenu(place); expiryChoices(place) }
-            } else {
-                // The date goes below the location where both do not fit.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { locationMenu(place); expiryChoices(place) }
-                    VStack(alignment: .leading, spacing: 0) {
-                        locationMenu(place)
-                        HStack(spacing: 8) { expiryChoices(place) }
-                    }
-                }
+        } else if let place = row.target.place, row.target.count > 0, isOpen || row.wantsExpiry || row.wantsWeight {
+            ChipLayout {
+                locationMenu(place)
+                if isOpen || row.wantsExpiry { choices { expiryChoices(place) } }
+                if row.wantsWeight || isOpen && (row.canBeWeighed || place.weight != nil) { choices { weightChoices(place) } }
             }
         }
+    }
+
+    /// They stay together, also where they go to the next line.
+    private func choices(@ViewBuilder _ content: () -> some View) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout(content)
     }
 
     @ViewBuilder private func locationMenu(_ place: ScanRow.Place) -> some View {
@@ -410,9 +456,24 @@ private struct ScanRowView: View {
         .accessibilityValue(date.map(ScanText.date) ?? String(localized: .fieldExpiryDateNone))
     }
 
+    @ViewBuilder private func weightChoices(_ place: ScanRow.Place) -> some View {
+        let weight = ScanText.weight(of: row)
+        Button(action: onWeight) {
+            chip(weight ?? String(localized: .scanAddWeight), isPrompt: row.wantsWeight)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(.fieldWeight)
+        .accessibilityValue(weight ?? String(localized: .lotNotWeighed))
+        if row.wantsWeight {
+            Button { session.setWeight(of: row, to: nil) } label: { chip(String(localized: .scanNoWeight)) }.buttonStyle(.plain)
+        }
+    }
+
     private func location(_ place: ScanRow.Place) -> Binding<UUID> {
         Binding { place.locationId } set: { new in
-            session.setPlace(of: row, to: .init(locationId: new, expiresOn: place.expiresOn))
+            var changed = place
+            changed.locationId = new
+            session.setPlace(of: row, to: changed)
         }
     }
 
@@ -426,5 +487,39 @@ private struct ScanRowView: View {
             .overlay { if !isPrompt { Capsule().strokeBorder(Theme.hairline) } }
             .padding(.vertical, 7)
             .contentShape(.rect)
+    }
+}
+
+/// From left to right, and on to the next line where there is no room.
+private struct ChipLayout: Layout {
+    private let spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = frames(of: subviews, in: proposal.width ?? .infinity)
+        return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(of: subviews, in: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
+        }
+    }
+
+    private func frames(of subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        var corner = CGPoint.zero, lineHeight: CGFloat = 0
+        return subviews.map { subview in
+            var size = subview.sizeThatFits(.unspecified)
+            if size.width > width { size = subview.sizeThatFits(.init(width: width, height: nil)) }
+            // With some tolerance, as the width may be the sum of the same numbers.
+            if corner.x > 0, corner.x + size.width > width + 0.5 {
+                corner = CGPoint(x: 0, y: corner.y + lineHeight)
+                lineHeight = 0
+            }
+            defer {
+                corner.x += size.width + spacing
+                lineHeight = max(lineHeight, size.height)
+            }
+            return CGRect(origin: corner, size: size)
+        }
     }
 }

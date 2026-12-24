@@ -27,6 +27,7 @@ from tinkeeper.models import (
     ParentUpdate,
     Product,
     ProductCreate,
+    ProductList,
     ProductUpdate,
     Session,
     Stock,
@@ -86,9 +87,26 @@ def update_parent(
     return stock.update_parent(db, session.household_id, parent_id, body)
 
 
+@router.delete("/parents/{parent_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_parent(
+    db: Db,
+    session: ApiSession,
+    parent_id: UUID,
+    product_count: Annotated[int | None, Query(ge=0)] = None,
+) -> None:
+    """With its products. Refused with ``still_in_stock`` if one of them is at home, and with
+    ``products_changed`` if there are not ``product_count`` of them."""
+    stock.delete_parent(db, session.household_id, parent_id, product_count)
+
+
 @router.post("/parents/{parent_id}/merge")
 def merge_parent(db: Db, session: ApiSession, parent_id: UUID, body: ParentMerge) -> ParentSummary:
     return stock.merge_parent(db, session.household_id, parent_id, body)
+
+
+@router.get("/products")
+def list_products(db: Db, session: ApiSession) -> ProductList:
+    return stock.list_products(db, session.household_id)
 
 
 @router.post("/products")
@@ -99,6 +117,12 @@ def create_product(db: Db, session: ApiSession, body: ProductCreate) -> Product:
 @router.patch("/products/{product_id}")
 def update_product(db: Db, session: ApiSession, product_id: UUID, body: ProductUpdate) -> Product:
     return products.update_product(db, session.household_id, product_id, body)
+
+
+@router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_product(db: Db, session: ApiSession, product_id: UUID) -> None:
+    """Refused with ``still_in_stock`` if it is at home. Its parent product stays."""
+    products.delete_product(db, session.household_id, product_id)
 
 
 @router.post("/products/{product_id}/barcodes")

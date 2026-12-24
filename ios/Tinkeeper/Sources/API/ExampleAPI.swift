@@ -25,7 +25,8 @@ nonisolated struct ExampleAPI: TinkeeperAPI {
         ParentSummary(
             id: request.id, name: request.name, count: 0, minimum: request.minimum,
             isLow: request.minimum != nil, defaultLocationId: request.defaultLocationId,
-            asksForExpiry: request.asksForExpiry, locationIds: [], nextExpiry: nil, packages: [])
+            asksForExpiry: request.asksForExpiry, asksForWeight: request.asksForWeight, locationIds: [], nextExpiry: nil,
+            packages: [])
     }
 
     func updateParent(_ id: UUID, _ request: ParentUpdate) async throws -> ParentSummary {
@@ -34,10 +35,15 @@ nonisolated struct ExampleAPI: TinkeeperAPI {
         parent.minimum = request.minimum
         parent.defaultLocationId = request.defaultLocationId
         parent.asksForExpiry = request.asksForExpiry
+        parent.asksForWeight = request.asksForWeight
         return parent
     }
 
     func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary { try await parent(id).parent }
+
+    func products() async throws -> ProductList { try Self.load("products") }
+    func deleteParent(_ id: UUID, productCount: Int) async throws {}
+    func deleteProduct(_ id: UUID) async throws {}
 
     func createProduct(_ request: ProductCreate) async throws -> Product {
         Product(

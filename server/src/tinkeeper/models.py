@@ -313,6 +313,19 @@ class ProductUpdate(Request):
     )
 
 
+class ParentProducts(Response):
+    parent: ParentSummary
+    products: list[Product] = Field(description="All of them, also those that are not at home now")
+
+
+class ProductList(Response):
+    """Everything there is, also what Home hides."""
+
+    parents: list[ParentProducts] = Field(
+        description="All parent products by name, also those without products"
+    )
+
+
 class ParentDetail(Response):
     parent: ParentSummary
     products: list[Product]
@@ -325,6 +338,7 @@ class ExpiringLot(Response):
     parent: ParentRef
     shape: PackageShape
     expires_on: date
+    weight: int | None = Field(description="Of one item, in grams. None if it was not weighed")
     count: int
 
 
@@ -444,6 +458,9 @@ class Event(Response):
     product_id: UUID
     product_name: str
     parent: ParentRef
+    parent_deleted: bool = Field(
+        description="Then there is no page to open. The names are those from before"
+    )
     delta: int = Field(description="Change of the product's count, negative when taken out")
     moved: Moved | None = Field(description="Only for a move and for undoing one")
     dated: Dated | None = Field(description="Only for a new expiry date and for undoing one")

@@ -1,8 +1,10 @@
-"""Refuses statements that could touch the data of another household.
+"""Refuses statements that could touch the data of another household, or what was deleted.
 
 Every household table in a statement has to be tied to one household: by comparing its
 ``household_id`` with a value, or with that of another table that is tied to one. Inserts are
 not checked, because the column cannot be empty.
+
+Every table with ``deleted_at`` has to be limited to what is not deleted.
 """
 
 import sys
@@ -13,12 +15,18 @@ from typing import Any, cast
 
 from sqlalchemy import BindParameter, Engine, event
 from sqlalchemy.sql import operators
-from sqlalchemy.sql.elements import BinaryExpression, BooleanClauseList, ColumnClause, Grouping
+from sqlalchemy.sql.elements import (
+    BinaryExpression,
+    BooleanClauseList,
+    ColumnClause,
+    Grouping,
+    Null,
+)
 from sqlalchemy.sql.selectable import Alias, FromClause, Join, Select, TableClause
 from sqlalchemy.sql.visitors import Visitable
 
 import tinkeeper
-from tinkeeper.schema import ALL_HOUSEHOLDS
+from tinkeeper.schema import ALL_HOUSEHOLDS, WITH_DELETED
 
 SOURCE = str(Path(tinkeeper.__file__).parent)
 MIGRATIONS = str(Path(SOURCE) / "migrations")
@@ -29,24 +37,30 @@ class Unscoped(AssertionError):
     pass
 
 
+class FindsDeleted(AssertionError):
+    pass
+
+
 def check(statement: Any) -> None:
     if not isinstance(statement, Visitable) or ALL_HOUSEHOLDS.items() <= _options(statement):
         return
-    _walk(statement, frozenset())
+    _walk(statement, frozenset(), WITH_DELETED.items() <= _options(statement))
 
 
 def _options(statement: Any) -> Any:
     return statement.get_execution_options().items()
 
 
-def _walk(element: Any, outer: frozenset[FromClause]) -> None:
+def _walk(element: Any, outer: frozenset[FromClause], with_deleted: bool) -> None:
     tables, conditions = _parts(element)
     # A subquery can refer to tables around it, which are checked there.
     own = (tables - outer) or tables
     if own:
         _check_tables(element, own, conditions, outer)
+        if not with_deleted:
+            _check_deleted(element, own, conditions)
     for child in element.get_children():
-        _walk(child, outer | tables)
+        _walk(child, outer | tables, with_deleted)
 
 
 def _parts(element: Any) -> tuple[frozenset[FromClause], list[Any]]:
@@ -107,6 +121,21 @@ def _check_tables(
     if waiting:
         names = ", ".join(sorted(str(table) for table in waiting))
         raise Unscoped(f"Not limited to one household: {names}\n{element}")
+
+
+def _check_deleted(element: Any, tables: frozenset[FromClause], conditions: list[Any]) -> None:
+    left_out = {
+        cast(Any, condition).left.table
+        for condition in conditions
+        if isinstance(condition, BinaryExpression)
+        and condition.operator is operators.is_
+        and isinstance(cast(Any, condition).right, Null)
+        and getattr(cast(Any, condition).left, "name", None) == "deleted_at"
+    }
+    finds = {table for table in tables if "deleted_at" in table.c} - left_out
+    if finds:
+        names = ", ".join(sorted(str(table) for table in finds))
+        raise FindsDeleted(f"Also finds what was deleted: {names}\n{element}")
 
 
 def _is_household(side: Any) -> bool:

@@ -4,7 +4,8 @@ import Foundation
 // snake_case. Every type here is checked against `api/examples` in ContractTests.
 
 nonisolated struct Size: Codable, Hashable {
-    enum Unit: String, Codable { case gram = "g", millilitre = "ml" }
+    /// Pieces are whole numbers, such as the eggs in a box.
+    enum Unit: String, Codable { case gram = "g", millilitre = "ml", pieces }
 
     var value: Double
     var unit: Unit
@@ -53,7 +54,7 @@ nonisolated struct Package: Codable, Hashable {
 
 /// How much should always be at home.
 nonisolated struct Minimum: Codable, Hashable {
-    enum Unit: String, Codable { case items, gram = "g", millilitre = "ml" }
+    enum Unit: String, Codable { case items, gram = "g", millilitre = "ml", pieces }
 
     var value: Double
     var unit: Unit
@@ -68,16 +69,24 @@ nonisolated struct ParentSummary: Codable, Hashable, Identifiable {
     var minimum: Minimum?
     /// What counts towards the minimum, in its unit.
     var held: Double?
-    /// Items at home that do not count, because no size of that kind is known.
+    /// Items at home that do not count, because no weight or size of that kind is known.
     var uncounted = 0
+    /// What all items at home hold together. Nil without any, or if it is not known for all of them.
+    var total: Size?
     var isLow: Bool
     var defaultLocationId: UUID
     var asksForExpiry: Bool
+    var asksForWeight = false
     var locationIds: [UUID]
     var nextExpiry: LocalDate?
     var packages: [Package]
     /// What to draw for the part that is missing.
     var missing: Package?
+}
+
+nonisolated extension ParentSummary {
+    /// Not of products with a size, as their items are all the same.
+    func asksForWeight(ofSize size: Size?) -> Bool { asksForWeight && size == nil }
 }
 
 nonisolated struct ParentCreate: Codable, Hashable {
@@ -86,6 +95,7 @@ nonisolated struct ParentCreate: Codable, Hashable {
     var defaultLocationId: UUID
     var minimum: Minimum?
     var asksForExpiry = false
+    var asksForWeight = false
 }
 
 nonisolated struct ParentUpdate: Codable, Hashable {
@@ -93,6 +103,7 @@ nonisolated struct ParentUpdate: Codable, Hashable {
     var defaultLocationId: UUID
     var minimum: Minimum?
     var asksForExpiry: Bool
+    var asksForWeight: Bool
 
     /// The server wants every field, including an absent minimum.
     func encode(to encoder: any Encoder) throws {
@@ -101,6 +112,7 @@ nonisolated struct ParentUpdate: Codable, Hashable {
         try container.encode(defaultLocationId, forKey: .defaultLocationId)
         try container.encode(minimum, forKey: .minimum)
         try container.encode(asksForExpiry, forKey: .asksForExpiry)
+        try container.encode(asksForWeight, forKey: .asksForWeight)
     }
 }
 
@@ -113,6 +125,8 @@ nonisolated struct Lot: Codable, Hashable, Identifiable {
     let productId: UUID
     var locationId: UUID
     var expiresOn: LocalDate?
+    /// Of one item, in grams. Nil if it was not weighed.
+    var weight: Int?
     var count: Int
 }
 
@@ -157,12 +171,27 @@ nonisolated struct ParentDetail: Codable, Hashable {
     var lastEvent: StockEvent?
 }
 
+nonisolated struct ParentProducts: Codable, Hashable, Identifiable {
+    var parent: ParentSummary
+    /// All of them, also those that are not at home now.
+    var products: [Product]
+
+    var id: UUID { parent.id }
+}
+
+nonisolated struct ProductList: Codable, Hashable {
+    /// By name, also those without products.
+    var parents: [ParentProducts]
+}
+
 nonisolated struct ExpiringLot: Codable, Hashable, Identifiable {
     let lotId: UUID
     let productId: UUID
     var parent: ParentRef
     var shape: PackageShape
     var expiresOn: LocalDate
+    /// Of one item, in grams.
+    var weight: Int?
     var count: Int
 
     var id: UUID { lotId }
@@ -176,35 +205,39 @@ nonisolated struct Stock: Codable, Hashable {
 }
 
 /// A change to send. Keep the same `id` when sending it again, so that it counts once.
-nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
-    case add(id: UUID, productId: UUID, locationId: UUID, expiresOn: LocalDate?, count: Int)
+nonisolated enum EventRequest: Codable, Hashable, Identifiable {
+    case add(id: UUID, productId: UUID, locationId: UUID, expiresOn: LocalDate?, weight: Int? = nil, count: Int)
     case use(id: UUID, lotId: UUID, count: Int)
     case discard(id: UUID, lotId: UUID, count: Int)
     case move(id: UUID, lotId: UUID, locationId: UUID, count: Int)
     case setExpiry(id: UUID, lotId: UUID, expiresOn: LocalDate?, count: Int)
+    /// Of one item, in grams.
+    case setWeight(id: UUID, lotId: UUID, weight: Int?, count: Int)
     case correct(id: UUID, lotId: UUID, delta: Int)
     case undo(id: UUID, eventId: UUID)
 
     var id: UUID {
         switch self {
-        case let .add(id, _, _, _, _), let .use(id, _, _), let .discard(id, _, _),
-             let .move(id, _, _, _), let .setExpiry(id, _, _, _), let .correct(id, _, _), let .undo(id, _): id
+        case let .add(id, _, _, _, _, _), let .use(id, _, _), let .discard(id, _, _),
+             let .move(id, _, _, _), let .setExpiry(id, _, _, _), let .setWeight(id, _, _, _), let .correct(id, _, _),
+             let .undo(id, _): id
         }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case type, id, productId, locationId, expiresOn, count, lotId, delta, eventId
+        case type, id, productId, locationId, expiresOn, weight, count, lotId, delta, eventId
     }
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         switch self {
-        case let .add(_, productId, locationId, expiresOn, count):
+        case let .add(_, productId, locationId, expiresOn, weight, count):
             try container.encode("add", forKey: .type)
             try container.encode(productId, forKey: .productId)
             try container.encode(locationId, forKey: .locationId)
             try container.encode(expiresOn, forKey: .expiresOn)
+            try container.encode(weight, forKey: .weight)
             try container.encode(count, forKey: .count)
         case let .use(_, lotId, count), let .discard(_, lotId, count):
             let isUse = if case .use = self { true } else { false }
@@ -221,6 +254,11 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
             try container.encode(lotId, forKey: .lotId)
             try container.encode(expiresOn, forKey: .expiresOn)
             try container.encode(count, forKey: .count)
+        case let .setWeight(_, lotId, weight, count):
+            try container.encode("set_weight", forKey: .type)
+            try container.encode(lotId, forKey: .lotId)
+            try container.encode(weight, forKey: .weight)
+            try container.encode(count, forKey: .count)
         case let .correct(_, lotId, delta):
             try container.encode("correct", forKey: .type)
             try container.encode(lotId, forKey: .lotId)
@@ -230,10 +268,35 @@ nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
             try container.encode(eventId, forKey: .eventId)
         }
     }
+
+    /// Only for requests saved on the phone. The server never sends them.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        func value<T: Decodable>(_ key: CodingKeys) throws -> T { try container.decode(T.self, forKey: key) }
+        let id: UUID = try value(.id)
+        let expiresOn = try container.decodeIfPresent(LocalDate.self, forKey: .expiresOn)
+        let weight = try container.decodeIfPresent(Int.self, forKey: .weight)
+        self = switch try value(.type) as StockEvent.Kind {
+        case .add:
+            try .add(
+                id: id, productId: value(.productId), locationId: value(.locationId), expiresOn: expiresOn,
+                weight: weight, count: value(.count))
+        case .use: try .use(id: id, lotId: value(.lotId), count: value(.count))
+        case .discard: try .discard(id: id, lotId: value(.lotId), count: value(.count))
+        case .move:
+            try .move(id: id, lotId: value(.lotId), locationId: value(.locationId), count: value(.count))
+        case .setExpiry: try .setExpiry(id: id, lotId: value(.lotId), expiresOn: expiresOn, count: value(.count))
+        case .setWeight: try .setWeight(id: id, lotId: value(.lotId), weight: weight, count: value(.count))
+        case .correct: try .correct(id: id, lotId: value(.lotId), delta: value(.delta))
+        case .undo: try .undo(id: id, eventId: value(.eventId))
+        }
+    }
 }
 
 nonisolated struct StockEvent: Codable, Hashable, Identifiable {
-    enum Kind: String, Codable { case add, use, discard, move, setExpiry = "set_expiry", correct, undo }
+    enum Kind: String, Codable {
+        case add, use, discard, move, setExpiry = "set_expiry", setWeight = "set_weight", correct, undo
+    }
 
     struct Moved: Codable, Hashable {
         let count: Int
@@ -247,16 +310,28 @@ nonisolated struct StockEvent: Codable, Hashable, Identifiable {
         let expiresOn: LocalDate?
     }
 
+    struct Weighed: Codable, Hashable {
+        let count: Int
+        /// What one of them weighs now, in grams.
+        let weight: Int?
+    }
+
     let id: UUID
     let type: Kind
     let productId: UUID
     let productName: String
     let parent: ParentRef
+    /// Then there is no page to open.
+    var parentDeleted = false
     let delta: Int
     /// Only for a move and for undoing one.
     var moved: Moved?
     /// Only for a new expiry date and for undoing one.
     var dated: Dated?
+    /// Only for a new weight and for undoing one.
+    var weighed: Weighed?
+    /// Of one item, in grams, if it was weighed. Only for items added, taken out or corrected, and for undoing that.
+    var weight: Int?
     let userName: String
     let createdAt: Date
     let undoes: UUID?
@@ -313,6 +388,8 @@ nonisolated struct InboxResolve: Codable, Hashable {
     var productId: UUID
     var locationId: UUID
     var expiresOn: LocalDate?
+    /// Of one item, in grams.
+    var weight: Int?
 }
 
 nonisolated struct User: Codable, Hashable, Identifiable {

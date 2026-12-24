@@ -4,10 +4,10 @@ from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 from uuid import UUID
 
-from sqlalchemy import JSON, Connection, Row, delete, func, insert, select, update
+from sqlalchemy import JSON, Connection, Row, Table, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from tinkeeper import offcopy, openfoodfacts
@@ -29,7 +29,9 @@ from tinkeeper.models import (
     ProductUpdate,
 )
 from tinkeeper.schema import (
+    WITH_DELETED,
     barcodes,
+    ever_in_household,
     in_household,
     lots,
     one,
@@ -69,16 +71,26 @@ def stored_info(db: Connection, codes: Collection[str]) -> dict[str, ProductInfo
 
 
 def get_products(
-    db: Connection, household_id: UUID, product_ids: Collection[UUID]
+    db: Connection, household_id: UUID, product_ids: Collection[UUID], *, with_deleted: bool = False
 ) -> list[Product]:
-    """In the order given. Only reads what is stored here, never asks a source."""
-    parent_of = {
-        row.id: ParentRef(id=row.parent_id, name=row.parent_name)
-        for row in db.execute(
-            select(products.c.id, products.c.parent_id, parents.c.name.label("parent_name"))
-            .join_from(products, parents)
-            .where(in_household(products, household_id), products.c.id.in_(product_ids))
+    """In the order given. Only reads what is stored here, never asks a source.
+
+    Deleted ones do not exist, except for the history.
+    """
+    query = (
+        select(products.c.id, products.c.parent_id, parents.c.name.label("parent_name"))
+        .join_from(products, parents)
+        .where(products.c.id.in_(product_ids))
+    )
+    if with_deleted:
+        query = query.where(ever_in_household(products, household_id))
+        query = query.execution_options(**WITH_DELETED)
+    else:
+        query = query.where(
+            in_household(products, household_id), in_household(parents, household_id)
         )
+    parent_of = {
+        row.id: ParentRef(id=row.parent_id, name=row.parent_name) for row in db.execute(query)
     }
     barcodes_of: defaultdict[UUID, list[Barcode]] = defaultdict(list)
     for row in db.execute(
@@ -113,7 +125,7 @@ def get_products(
     for product_id in product_ids:
         parent = parent_of.get(product_id)
         if parent is None:
-            raise TinkeeperError(ErrorCode.NOT_FOUND, "This product does not exist")
+            _no_product()
         codes = barcodes_of[product_id]
         source = source_of.get(codes[0].code) if codes else None
         edits = edits_of[product_id]
@@ -153,7 +165,7 @@ def create_product(db: Connection, household_id: UUID, request: ProductCreate) -
     edits = _edits(request.edits)
     barcode = _checked(request.barcode) if request.barcode else None
     with transaction(db):
-        _require_parent(db, household_id, request.parent_id)
+        require_parent(db, household_id, request.parent_id)
         try:
             with db.begin_nested():
                 db.execute(
@@ -165,7 +177,8 @@ def create_product(db: Connection, household_id: UUID, request: ProductCreate) -
                     )
                 )
         except IntegrityError:
-            # Sent again. The product may have been changed since, so do not compare it.
+            # Sent again. The product may have been changed since, so do not compare it. If it
+            # was deleted, it is not found.
             return get_products(db, household_id, [request.id])[0]
         _store_edits(db, household_id, request.id, edits)
         if barcode:
@@ -183,9 +196,9 @@ def update_product(
             ErrorCode.INVALID_REQUEST, "A field can only be set, cleared or reset, not several"
         )
     with transaction(db):
-        _require_product(db, household_id, product_id)
+        require_product(db, household_id, product_id)
         if request.parent_id is not None:
-            _require_parent(db, household_id, request.parent_id)
+            require_parent(db, household_id, request.parent_id)
             db.execute(
                 update(products)
                 .where(one(products, household_id, product_id))
@@ -205,33 +218,101 @@ def update_product(
 
 def rename_product(db: Connection, household_id: UUID, product_id: UUID, name: str) -> None:
     """Within the caller's transaction."""
+    _replace_edits(db, household_id, product_id, {ProductField.NAME.value: name})
+
+
+def _replace_edits(
+    db: Connection, household_id: UUID, product_id: UUID, edits: Mapping[str, Any]
+) -> None:
     db.execute(
         delete(product_edits).where(
             in_household(product_edits, household_id),
             product_edits.c.product_id == product_id,
-            product_edits.c.field == ProductField.NAME,
+            product_edits.c.field.in_(edits),
         )
     )
-    _store_edits(db, household_id, product_id, {ProductField.NAME.value: name})
+    _store_edits(db, household_id, product_id, edits)
+
+
+def delete_product(db: Connection, household_id: UUID, product_id: UUID) -> None:
+    """Sent again, nothing changes."""
+    with transaction(db):
+        if hold(db, products, household_id, product_id):
+            mark_deleted(db, household_id, [product_id])
+        elif not was_there(db, products, household_id, product_id):
+            _no_product()
+
+
+def mark_deleted(db: Connection, household_id: UUID, product_ids: Collection[UUID]) -> None:
+    """All of them or none, within the caller's transaction, which has to ``hold`` them.
+
+    Lots and events refer to them, so they stay. Their barcodes are free again.
+    """
+    for product in get_products(db, household_id, product_ids):
+        # What the history shows. The barcode's record is out of reach afterwards, and the
+        # parent product can get another name.
+        shown = {ProductField.NAME.value: product.display_name}
+        if product.info.brand is not None:
+            shown[ProductField.BRAND.value] = product.info.brand
+        _replace_edits(db, household_id, product.id, shown)
+    db.execute(
+        delete(barcodes).where(
+            in_household(barcodes, household_id), barcodes.c.product_id.in_(product_ids)
+        )
+    )
+    at_home = select(lots.c.id).where(
+        lots.c.household_id == products.c.household_id,
+        lots.c.product_id == products.c.id,
+        lots.c.count > 0,
+    )
+    deleted = db.execute(
+        update(products)
+        .where(
+            in_household(products, household_id),
+            products.c.id.in_(product_ids),
+            ~at_home.exists(),
+        )
+        .values(deleted_at=now())
+    )
+    if deleted.rowcount != len(product_ids):
+        raise TinkeeperError(ErrorCode.STILL_IN_STOCK, "There is still something of it at home")
 
 
 def add_barcode(db: Connection, household_id: UUID, product_id: UUID, barcode: Barcode) -> Product:
     """Adding a barcode the product already has updates ``items_per_scan``."""
     barcode = _checked(barcode)
     with transaction(db):
-        _require_product(db, household_id, product_id)
+        require_product(db, household_id, product_id)
         _store_barcode(db, household_id, product_id, barcode)
         return get_products(db, household_id, [product_id])[0]
 
 
-def _require_parent(db: Connection, household_id: UUID, parent_id: UUID) -> None:
-    if db.scalar(select(parents.c.id).where(one(parents, household_id, parent_id))) is None:
+def hold(db: Connection, table: Table, household_id: UUID, row_id: UUID) -> bool:
+    """Whether this product or parent product exists. If so, nobody can delete it before the
+    transaction ends, also with a database that allows several writers. SQLite ignores FOR
+    UPDATE and does not need it."""
+    this = select(table.c.id).where(one(table, household_id, row_id))
+    return db.scalar(this.with_for_update()) is not None
+
+
+def was_there(db: Connection, table: Table, household_id: UUID, row_id: UUID) -> bool:
+    """Whether this product or parent product exists or was deleted."""
+    this = select(table.c.id).where(ever_in_household(table, household_id), table.c.id == row_id)
+    return db.scalar(this.execution_options(**WITH_DELETED)) is not None
+
+
+def require_parent(db: Connection, household_id: UUID, parent_id: UUID) -> None:
+    if not hold(db, parents, household_id, parent_id):
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This parent product does not exist")
 
 
-def _require_product(db: Connection, household_id: UUID, product_id: UUID) -> None:
-    if db.scalar(select(products.c.id).where(one(products, household_id, product_id))) is None:
-        raise TinkeeperError(ErrorCode.NOT_FOUND, "This product does not exist")
+def require_product(db: Connection, household_id: UUID, product_id: UUID) -> None:
+    if not hold(db, products, household_id, product_id):
+        _no_product()
+
+
+def _no_product() -> NoReturn:
+    raise TinkeeperError(ErrorCode.NOT_FOUND, "This product does not exist")
 
 
 def _edits(info: ProductInfo) -> dict[str, Any]:

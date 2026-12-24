@@ -2,15 +2,29 @@ import SwiftUI
 
 struct SettingsView: View {
     let api: any TinkeeperAPI
+    /// Leads to the scanner, for a new product of this parent product.
+    var onScan: (ParentSummary) -> Void = { _ in }
+
+    private enum Page: Hashable { case products, parent(ParentRoute) }
 
     @Environment(AppModel.self) private var model
+    @Environment(StockChanges.self) private var changes
+    @State private var path: [Page] = []
+    @State private var isLeavingPage = false
+    /// For the pages of parent products.
+    @State private var locations: [Location] = []
     @State private var user = PageLoader<User>()
     @State private var isSigningOut = false
+    @State private var asksToSignOut = false
     @State private var signOutProblem: String?
 
+    /// Also while going back to it.
+    private var isSettings: Bool { path.isEmpty || (isLeavingPage && path.count == 1) }
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
+                Section { NavigationLink(.productsTitle, value: Page.products) }
                 Section(.settingsAccount) {
                     LabeledContent(.settingsSignedInAs) {
                         if let user = user.value {
@@ -32,7 +46,16 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Button(.settingsSignOut, role: .destructive, action: signOut).disabled(isSigningOut)
+                    Button(.settingsSignOut, role: .destructive) {
+                        if model.unsentScans > 0 { asksToSignOut = true } else { signOut() }
+                    }
+                    .disabled(isSigningOut)
+                    .confirmationDialog(
+                        .settingsSignOutScans(count: model.unsentScans), isPresented: $asksToSignOut,
+                        titleVisibility: .visible
+                    ) {
+                        Button(.settingsSignOut, role: .destructive, action: signOut)
+                    }
                 }
                 Section {
                     Link(destination: URL(string: "https://world.openfoodfacts.org")!) { Text(verbatim: "Open Food Facts") }
@@ -70,11 +93,34 @@ struct SettingsView: View {
             } message: { problem in
                 Text(.settingsSignOutFailedHint(reason: problem))
             }
+            .navigationDestination(for: Page.self) { page in
+                destination(page).onLeaving { isLeavingPage = $0 && path.last == page }
+            }
+        }
+        // Not hidden by the pages themselves, for the same reason as in ``StockView``.
+        .showsTabBar(isSettings)
+        .animation(.default, value: isSettings)
+        .onChange(of: path) { isLeavingPage = false }
+        .onChange(of: changes.deletedParents) { _, deleted in
+            path.removeAll { if case let .parent(route) = $0 { deleted.contains(route.id) } else { false } }
+        }
+    }
+
+    @ViewBuilder private func destination(_ page: Page) -> some View {
+        switch page {
+        case .products:
+            ProductsView(api: api) { path.append(.parent($0)) }
+        case let .parent(route):
+            ParentView(
+                api: api, route: route, locations: locations, onScan: onScan,
+                onMerged: { path = [.products, .parent(ParentRoute($0))] })
+                .id(route)
+                .task { await model.loadLocations(from: api) { locations = $0 } }
         }
     }
 
     private func load() async {
-        await user.load(model) { try await api.me() }
+        await user.load(model, .user) { try await api.me() }
     }
 
     private func signOut() {

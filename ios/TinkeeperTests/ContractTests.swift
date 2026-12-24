@@ -7,6 +7,7 @@ import Testing
     @Test func responses() throws {
         try roundTrip("stock", Stock.self)
         try roundTrip("parent", ParentDetail.self)
+        try roundTrip("products", ProductList.self)
         try roundTrip("history", History.self)
         try roundTrip("inbox", [InboxItem].self)
         try roundTrip("lookup-known", BarcodeLookup.self)
@@ -29,6 +30,11 @@ import Testing
             EventRequest.add(
                 id: id(add["id"]), productId: id(add["product_id"]), locationId: id(add["location_id"]),
                 expiresOn: nil, count: 1), encodesAs: "request-add")
+        // The examples have no weight here, and nulls are left out when comparing.
+        let weighed = EventRequest.add(
+            id: UUID(), productId: UUID(), locationId: UUID(), expiresOn: nil, weight: 500, count: 1)
+        let sent = try JSONSerialization.jsonObject(with: JSONEncoder.tinkeeper.encode(weighed)) as? [String: Any]
+        #expect(sent?["weight"] as? Int == 500)
         try expect(EventRequest.use(id: id(use["id"]), lotId: id(use["lot_id"]), count: 1), encodesAs: "request-use")
         try expect(
             EventRequest.correct(id: id(correct["id"]), lotId: id(correct["lot_id"]), delta: -1),
@@ -43,6 +49,10 @@ import Testing
             EventRequest.setExpiry(
                 id: id(expiry["id"]), lotId: id(expiry["lot_id"]), expiresOn: LocalDate("2027-12-01"), count: 2),
             encodesAs: "request-set-expiry")
+        let weight = try fields("request-set-weight")
+        try expect(
+            EventRequest.setWeight(id: id(weight["id"]), lotId: id(weight["lot_id"]), weight: 380, count: 2),
+            encodesAs: "request-set-weight")
         try expect(
             EventRequest.undo(id: id(undo["id"]), eventId: id(undo["event_id"])), encodesAs: "request-undo")
     }

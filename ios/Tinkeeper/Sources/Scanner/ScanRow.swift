@@ -4,10 +4,13 @@ import Observation
 /// One line of the scan list. ``ScanSession`` changes it, the views only read it.
 @Observable
 final class ScanRow: Identifiable {
-    enum Direction { case putIn, takeOut }
+    nonisolated enum Direction: String, Codable { case putIn, takeOut }
 
     enum Phase: Equatable {
         case lookingUp
+        /// There is no connection. Kept on the phone and looked up later. What is known of the product comes from
+        /// the ``OfflineCopy``.
+        case waiting
         /// Could not be looked up. Nothing was sent.
         case failed(String)
         /// Put in or take out?
@@ -20,15 +23,19 @@ final class ScanRow: Identifiable {
         case shopInternal
         /// Was unknown and has been sorted out since. Says where it went.
         case sorted(String)
+        /// Was counted, and its product was deleted since.
+        case deleted
     }
 
-    struct Place: Equatable {
+    nonisolated struct Place: Codable, Equatable {
         var locationId: UUID
         var expiresOn: LocalDate?
+        /// Of one item, in grams.
+        var weight: Int?
     }
 
     /// What the user wants. The server's state follows it step by step.
-    struct Target: Equatable {
+    nonisolated struct Target: Codable, Equatable {
         var count = 0
         /// Only for known products being put in.
         var place: Place?
@@ -37,14 +44,14 @@ final class ScanRow: Identifiable {
     }
 
     /// An event, or an inbox item, that the server has and that has not been undone.
-    struct Stored: Equatable {
+    nonisolated struct Stored: Codable, Equatable {
         let id: UUID
         /// Change to the row's count, so taking out is positive in a "take out" row.
         let delta: Int
         var lotId: UUID?
     }
 
-    enum Step: Equatable {
+    nonisolated enum Step: Codable, Equatable {
         case event(EventRequest, delta: Int)
         case enterInbox(InboxCreate)
         case leaveInbox(UUID)
@@ -62,15 +69,21 @@ final class ScanRow: Identifiable {
     var direction: Direction?
     var scans: Int
     /// Items one lot could not cover, to be taken from another.
-    @ObservationIgnored var leftover: Int?
+    var leftover: Int?
     var lookup: BarcodeLookup?
     var needsLookup = true
+    /// Nothing was said about this scan yet.
+    @ObservationIgnored var isNew = true
 
     var product: Product?
     var target = Target()
     /// The one being taken from.
     var lot: Lot?
     var asksForExpiry = false
+    /// Whether its items can have a weight, which depends on the parent product and the size.
+    var canBeWeighed = false
+    /// Until there is a weight, or the user does not want to give one.
+    var asksForWeight = false
     /// Read from the package before it was put in.
     var readDate: LocalDate?
     /// The parent product's total, as of the last answer.
@@ -83,6 +96,7 @@ final class ScanRow: Identifiable {
     /// Where it went once it was sorted out.
     var sortedProductId: UUID?
     var sortedParent: ParentRef?
+    var sortedWeight: Int?
     /// Being sent, or failed. Sent again unchanged, because it may have arrived.
     var pending: Step?
     /// The server refused `pending`, so it certainly has no effect.
@@ -91,6 +105,8 @@ final class ScanRow: Identifiable {
     /// Why a change was taken back.
     var notice: String?
     var leavesWhenEmpty = false
+    /// How far it got is not known any more, so it is not sent without asking.
+    var mayHaveBeenSent = false
 
     init(code: String, mode: ScanSession.Mode, scans: Int = 1) {
         self.code = code
@@ -106,9 +122,9 @@ final class ScanRow: Identifiable {
     /// What it is part of, once that is known.
     var parent: ParentRef? {
         switch phase {
-        case .lookingUp, .failed, .shopInternal: nil
+        case .lookingUp, .failed, .shopInternal, .deleted: nil
         case .sorted: sortedParent
-        case .asking, .choosingLot, .counting, .notInStock: product?.parent
+        case .waiting, .asking, .choosingLot, .counting, .notInStock: product?.parent
         }
     }
 
@@ -134,19 +150,29 @@ final class ScanRow: Identifiable {
             && (stored.isEmpty || (storedPlace == target.place && storedWaitingExpiry == target.waitingExpiry))
     }
 
-    var isCounted: Bool {
+    /// How many items it stands for in the list.
+    var itemCount: Int {
         switch phase {
-        case .counting, .sorted: true
-        default: false
+        case .counting, .sorted, .deleted: target.count
+        case .waiting: scannedItems
+        default: 0
         }
     }
+
+    /// What can be changed while waiting: scans, or the items left over from a pack.
+    var waitingCount: Int { leftover ?? scans }
+
+    /// Can be sent later, with nothing left to decide for now.
+    var canWait: Bool { phase == .waiting || (phase == .counting && !wasRefused && !isUpToDate) }
+    /// Could not be sent because there is no connection.
+    var isHeldBack: Bool { phase == .waiting || (canWait && failure != nil) }
 
     /// Something the user expects to happen has not happened yet.
     var isUnsent: Bool {
         switch phase {
-        case .lookingUp, .failed, .asking, .choosingLot: true
+        case .lookingUp, .waiting, .failed, .asking, .choosingLot: true
         case .counting: !isUpToDate
-        case .notInStock, .shopInternal, .sorted: false
+        case .notInStock, .shopInternal, .sorted, .deleted: false
         }
     }
 
@@ -159,7 +185,7 @@ final class ScanRow: Identifiable {
     var canBeRemoved: Bool {
         switch phase {
         case .lookingUp: false
-        case .failed, .asking, .choosingLot, .notInStock, .shopInternal, .sorted: true
+        case .waiting, .failed, .asking, .choosingLot, .notInStock, .shopInternal, .sorted, .deleted: true
         case .counting: stored.isEmpty && (failure != nil || isUpToDate)
         }
     }
@@ -174,10 +200,13 @@ final class ScanRow: Identifiable {
     var canTakeAway: Bool { phase == .counting && failure == nil && target.count > 0 }
     var expiresOn: LocalDate? { target.place?.expiresOn ?? target.waitingExpiry ?? lot?.expiresOn ?? readDate }
 
+    /// Of one of them, in grams.
+    var weight: Int? { target.place?.weight ?? lot?.weight ?? sortedWeight }
+
     /// Whether a date the camera sees next is meant for it.
     var canGetDate: Bool {
         switch phase {
-        case .lookingUp, .asking: direction != .takeOut && readDate == nil
+        case .lookingUp, .waiting, .asking: direction != .takeOut && readDate == nil
         case .counting: direction == .putIn && target.count > 0 && expiresOn == nil
         // For the form.
         case .shopInternal: mode != .takeOut && readDate == nil
@@ -185,7 +214,14 @@ final class ScanRow: Identifiable {
         }
     }
 
-    var wantsExpiry: Bool { phase == .counting && direction == .putIn && asksForExpiry && target.count > 0 }
+    var wantsExpiry: Bool {
+        guard direction == .putIn, asksForExpiry else { return false }
+        return phase == .counting ? target.count > 0 : phase == .waiting && readDate == nil
+    }
+
+    var wantsWeight: Bool {
+        phase == .counting && direction == .putIn && canBeWeighed && asksForWeight && target.count > 0
+    }
 
     /// The next thing to send, or nil if the server has what the user wants.
     ///
@@ -210,13 +246,130 @@ final class ScanRow: Identifiable {
         let isAdding = (difference > 0) == (direction == .putIn)
         let count = abs(difference)
         if isAdding {
-            let place = direction == .putIn ? target.place : lot.map { Place(locationId: $0.locationId, expiresOn: $0.expiresOn) }
+            let place = direction == .putIn ? target.place : lot.map { Place($0) }
             guard let place else { return nil }
             return .event(
-                .add(id: UUID(), productId: product.id, locationId: place.locationId, expiresOn: place.expiresOn, count: count),
+                .add(
+                    id: UUID(), productId: product.id, locationId: place.locationId, expiresOn: place.expiresOn,
+                    weight: place.weight, count: count),
                 delta: difference)
         }
         let lotId = direction == .takeOut ? lot?.id : stored.last?.lotId
         return lotId.map { .event(.use(id: UUID(), lotId: $0, count: count), delta: difference) }
+    }
+}
+
+extension ScanRow.Place {
+    init(_ lot: Lot) { self.init(locationId: lot.locationId, expiresOn: lot.expiresOn, weight: lot.weight) }
+}
+
+/// A ``ScanRow`` that is not finished, as kept on the phone.
+nonisolated struct SavedScan: Codable, Equatable {
+    var code: String
+    var mode: ScanSession.Mode
+    var direction: ScanRow.Direction?
+    var scans: Int
+    var leftover: Int?
+    var readDate: LocalDate?
+    var lookup: BarcodeLookup?
+    var product: Product?
+    var mayHaveBeenSent = false
+    /// Nil if it has to be looked up again, and nothing of it was sent.
+    var progress: Progress?
+
+    struct Progress: Codable, Equatable {
+        var target: ScanRow.Target
+        var lot: Lot?
+        var asksForExpiry: Bool
+        /// Not in what older versions of the app have written.
+        var canBeWeighed: Bool?
+        var asksForWeight: Bool?
+        var stored: [ScanRow.Stored]
+        var storedPlace: ScanRow.Place?
+        var storedWaitingExpiry: LocalDate?
+        var inboxItems: [InboxItem]
+        var pending: ScanRow.Step?
+        var leavesWhenEmpty: Bool
+    }
+
+    /// The part that is read even if the rest cannot be, because another version of the app has written it.
+    /// Keep these names, or read the old ones too.
+    struct Essentials: Decodable {
+        /// Nil if nothing is left to do.
+        let scan: SavedScan?
+
+        private enum CodingKeys: String, CodingKey {
+            case code, mode, direction, scans, leftover, readDate, mayHaveBeenSent, progress
+        }
+
+        private struct Counts: Decodable {
+            struct Target: Decodable { let count: Int }
+            struct Stored: Decodable { let delta: Int }
+
+            let target: Target
+            let stored: [Stored]
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            var scan = SavedScan(
+                code: try container.decode(String.self, forKey: .code),
+                mode: (try? container.decode(ScanSession.Mode.self, forKey: .mode)) ?? .ask,
+                direction: try? container.decode(ScanRow.Direction.self, forKey: .direction),
+                scans: (try? container.decode(Int.self, forKey: .scans)) ?? 1,
+                leftover: try? container.decode(Int.self, forKey: .leftover),
+                readDate: try? container.decode(LocalDate.self, forKey: .readDate),
+                mayHaveBeenSent: (try? container.decode(Bool.self, forKey: .mayHaveBeenSent)) ?? false)
+            if container.contains(.progress), (try? container.decodeNil(forKey: .progress)) != true {
+                // The last request may have arrived, and its id cannot be relied on. So the user has to decide.
+                scan.direction = nil
+                scan.mayHaveBeenSent = true
+                if let counts = try? container.decode(Counts.self, forKey: .progress) {
+                    let open = counts.target.count - counts.stored.reduce(0) { $0 + $1.delta }
+                    guard open > 0 else { self.scan = nil; return }
+                    scan.leftover = open
+                }
+            }
+            self.scan = scan
+        }
+    }
+}
+
+extension ScanRow {
+    var saved: SavedScan {
+        let progress = phase != .counting ? nil : SavedScan.Progress(
+            target: target, lot: lot, asksForExpiry: asksForExpiry, canBeWeighed: canBeWeighed,
+            asksForWeight: asksForWeight, stored: stored, storedPlace: storedPlace,
+            storedWaitingExpiry: storedWaitingExpiry, inboxItems: inboxItems, pending: pending,
+            leavesWhenEmpty: leavesWhenEmpty)
+        return SavedScan(
+            code: code, mode: mode, direction: direction, scans: scans, leftover: leftover, readDate: readDate,
+            lookup: lookup, product: product, mayHaveBeenSent: mayHaveBeenSent, progress: progress)
+    }
+
+    convenience init(_ saved: SavedScan) {
+        self.init(code: saved.code, mode: saved.mode, scans: saved.scans)
+        direction = saved.direction
+        leftover = saved.leftover
+        readDate = saved.readDate
+        lookup = saved.lookup
+        product = saved.product
+        isNew = false
+        mayHaveBeenSent = saved.mayHaveBeenSent
+        if mayHaveBeenSent { notice = String(localized: .scanMaybeSent) }
+        guard let progress = saved.progress else { return }
+        phase = .counting
+        needsLookup = false
+        target = progress.target
+        lot = progress.lot
+        asksForExpiry = progress.asksForExpiry
+        canBeWeighed = progress.canBeWeighed ?? false
+        asksForWeight = progress.asksForWeight ?? false
+        stored = progress.stored
+        storedPlace = progress.storedPlace
+        storedWaitingExpiry = progress.storedWaitingExpiry
+        inboxItems = progress.inboxItems
+        pending = progress.pending
+        leavesWhenEmpty = progress.leavesWhenEmpty
     }
 }

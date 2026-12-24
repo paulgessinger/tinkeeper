@@ -15,13 +15,22 @@ final class AppModel {
     /// From a link of the server's page for new members. Only filled in, never signed in to by itself.
     private(set) var suggestedServer: URL?
 
+    /// Nil if nothing is kept on the phone, as with examples.
+    private(set) var local: LocalStore?
+    /// Scans kept on the phone because they could not be sent.
+    private(set) var unsentScans = 0
+    @ObservationIgnored private var isOffline = false
+    @ObservationIgnored private var refresh: Task<Void, Never>?
+
     /// Nil if sessions are not kept, as with launch arguments.
     @ObservationIgnored private let store: SessionStore?
 
-    init(api: (any TinkeeperAPI)? = nil, server: URL? = nil, store: SessionStore? = nil) {
+    init(api: (any TinkeeperAPI)? = nil, server: URL? = nil, store: SessionStore? = nil, local: LocalStore? = nil) {
         self.api = api
         self.server = server
         self.store = store
+        self.local = local
+        countScans()
     }
 
     func signedIn(with api: any TinkeeperAPI) {
@@ -34,6 +43,8 @@ final class AppModel {
     func signedIn(to server: URL, with session: Session) throws {
         try store?.save(session, for: server)
         self.server = server
+        local = .open(server: server, user: session.user.id.uuidString)
+        countScans()
         signedIn(with: ServerAPI(server: server, token: session.token))
     }
 
@@ -43,8 +54,14 @@ final class AppModel {
         suggestedServer = server
     }
 
-    func signedOut() {
+    /// `keepsScans` if the same user is likely to come back.
+    func signedOut(keepsScans: Bool = false) {
         api = nil
+        refresh?.cancel()
+        refresh = nil
+        if !keepsScans { local?.remove() }
+        local = nil
+        countScans()
         guard let server else { return }
         self.server = nil
         // Without it the app would start with a session that no longer works, which the
@@ -59,16 +76,49 @@ final class AppModel {
         if error is CancellationError { return nil }
         if error as? APIError == .signedOut {
             if api != nil {
-                signedOut()
+                signedOut(keepsScans: true)
                 signInNotice = String(localized: .signinEnded)
             }
             return nil
         }
+        if (error as? APIError)?.isUnreachable == true { isOffline = true }
         return error.localizedDescription
     }
 
     func stockChanged() {
         stockRevision += 1
+        countScans()
+    }
+
+    /// For pages that need no more than the names of the places. First those saved on the phone, if there are any.
+    func loadLocations(from api: any TinkeeperAPI, _ use: ([Location]) -> Void) async {
+        if let stock = await local?.copy.stock?.value { use(stock.locations) }
+        if let stock = try? await api.stock() { use(stock.locations) }
+    }
+
+    // MARK: Without a connection
+
+    func reachedServer() {
+        isOffline = false
+    }
+
+    /// The network is another one, or the app was opened again. Pages that could not be loaded try again.
+    func connectionMayBeBack() {
+        if isOffline { stockChanged() }
+    }
+
+    /// Saves everything that can be shown without a connection. Only loads what has changed.
+    func refreshCopy() {
+        guard let api, let copy = local?.copy, refresh == nil else { return }
+        refresh = Task {
+            // Tried again after the next change. Pages say themselves if there is a problem.
+            try? await copy.refresh(from: api)
+            if !Task.isCancelled { refresh = nil }
+        }
+    }
+
+    private func countScans() {
+        unsentScans = local?.scans.load().count ?? 0
     }
 
     /// Debug builds can skip signing in with these launch arguments:
@@ -79,7 +129,8 @@ final class AppModel {
         if arguments["examples"] as? String == "YES" { return AppModel(api: ExampleAPI()) }
         if let server = (arguments["server"] as? String).flatMap({ URL(string: $0) }),
            let token = arguments["token"] as? String {
-            return AppModel(api: ServerAPI(server: server, token: token), server: server)
+            return AppModel(
+                api: ServerAPI(server: server, token: token), server: server, local: .open(server: server, user: token))
         }
         #endif
         return restored(from: SessionStore())
@@ -88,6 +139,8 @@ final class AppModel {
     static func restored(from store: SessionStore, now: Date = .now) -> AppModel {
         guard let server = store.server, let session = try? store.session(for: server),
               session.expiresAt > now else { return AppModel(store: store) }
-        return AppModel(api: ServerAPI(server: server, token: session.token), server: server, store: store)
+        return AppModel(
+            api: ServerAPI(server: server, token: session.token), server: server, store: store,
+            local: .open(server: server, user: session.user.id.uuidString))
     }
 }

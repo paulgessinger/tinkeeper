@@ -34,6 +34,12 @@ nonisolated enum ScannedCode {
         return checkDigit(for: all.dropLast()) == all.last
     }
 
+    /// The form the server stores barcodes in.
+    static func normalised(_ code: String) -> String {
+        if code.count == 14, code.first == "0" { return String(code.dropFirst()) }
+        return code.count == 12 ? "0" + code : code
+    }
+
     private static func digits(_ code: String) -> [Int]? {
         guard code.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return code.compactMap(\.wholeNumberValue)

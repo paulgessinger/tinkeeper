@@ -56,6 +56,12 @@ nonisolated struct ServerAPI: TinkeeperAPI {
         try await call("POST", "parents/\(id)/merge", body: request)
     }
 
+    func products() async throws -> ProductList { try await call("GET", "products") }
+    func deleteParent(_ id: UUID, productCount: Int) async throws {
+        _ = try await perform("DELETE", "parents/\(id)", query: [URLQueryItem(name: "product_count", value: "\(productCount)")])
+    }
+    func deleteProduct(_ id: UUID) async throws { _ = try await perform("DELETE", "products/\(id)") }
+
     func createProduct(_ request: ProductCreate) async throws -> Product {
         try await call("POST", "products", body: request)
     }

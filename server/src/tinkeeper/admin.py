@@ -18,7 +18,9 @@ from tinkeeper.models import User
 from tinkeeper.names import fold
 from tinkeeper.schema import (
     ALL_HOUSEHOLDS,
+    WITH_DELETED,
     dev_users,
+    ever_in_household,
     households,
     in_household,
     inbox,
@@ -310,7 +312,8 @@ def delete_household(db: Connection, household_id: UUID) -> None:
             db.execute(delete(table).where(table.c.user_id.in_(people)))
         for table in reversed(metadata.sorted_tables):
             if "household_id" in table.c:
-                db.execute(delete(table).where(in_household(table, household_id)))
+                everything = delete(table).where(ever_in_household(table, household_id))
+                db.execute(everything.execution_options(**WITH_DELETED))
         if db.execute(delete(households).where(households.c.id == household_id)).rowcount != 1:
             raise TinkeeperError(ErrorCode.NOT_FOUND, "This household does not exist")
 
