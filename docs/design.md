@@ -401,11 +401,12 @@ Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), al
 - One button puts in everything ticked at once, "Put in 7 lines", and then opens the rest.
 - The rest are shown one at a time (screen 8):
   - At the top, the line as it was printed, with the deposit line under it if there is one, so that the count can be checked.
-  - The best three candidates, each saying where it comes from: "Yours" with its parent product and stock, or "Open Food Facts, new for you". One is chosen with a tap.
+  - The best three candidates, each saying where it comes from: "Yours" with its parent product and stock, or "Open Food Facts, new for you". One is chosen with a tap. Each shows its package, its shape guessed from the categories as for a scan; only "Not found" has the empty dashed outline.
+  - For a candidate from Open Food Facts, the parent product it goes into, suggested as when sorting out a scan and changed with a tap. Choosing the candidate and "Put in 6" is then enough: the line does not go through sorting out.
   - A search field, already filled in with the line.
   - The count, with where it came from ("6 bottles, from the deposit of 0,48 €") and the price per item; the location, from the parent product's default.
-  - **Scan the package**, "Not food" and "Later". Scanning settles the line for certain and brings the barcode. "Later" leaves the line open on the receipt.
-  - A line that is not found, and food that has no barcode, use "Adding without a barcode": the name field is filled in with the line, written normally (`BANANE CHIQUITA` becomes "Banane Chiquita") to be corrected, and lists the parent products that match, with "New product: …" below them. The form gets the count, price and weight from the line.
+  - **Scan the package**, "Not food" and "Later". Scanning settles the line for certain and brings the barcode: one of the household's products is put in at once, a code that is new for the household becomes the chosen candidate, as one from Open Food Facts. "Later" leaves the line open on the receipt.
+  - A line that is not found, and food that has no barcode, use "Adding without a barcode": the name field is filled in with the line, written normally (`BANANE CHIQUITA` becomes "Banane Chiquita") to be corrected, and lists the parent products that match, with "New product: …" below them. The form gets the count, price and weight from the line, and its "add" carries the line, so that the server marks it in the same transaction.
 - The choice is remembered for this chain, so that the line is Sure next time.
 - Scanning normally while a receipt is open ticks off the line it belongs to and remembers the link. For a large shop this is probably the fastest way: the receipt then mostly makes sure nothing is missing.
 - Each line put in is one "add" event, with an id from the phone, at the parent's default location, and can be undone. Receipts have no expiry dates; they can be added in the list afterwards, by typing or with the camera.
@@ -415,7 +416,7 @@ Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), al
 
 A price belongs to the "add" event, not to the lot: a lot is unique by product, location and date, so two purchases at different prices often end up in the same lot. The event stores the price per item (the line's amount divided by its count) and the currency, and refers to the receipt line it came from. A lot's price, where one is wanted, is worked out from its "add" events. Items put in by scanning have no price. What prices are shown, and where, is still open.
 
-### Storage (proposed)
+### Storage
 
 Three tables, with `household_id` in every key, like all household tables:
 
@@ -425,20 +426,21 @@ Three tables, with `household_id` in every key, like all household tables:
 
 The "add" event gets a price per item, a currency and the receipt line, as said under "Prices".
 
-### Routes (proposed)
+### Routes
 
 The JSON is in `api/README.md`, "Receipts". Every request that creates something has an id from the phone, as elsewhere.
 
 - `POST /api/v1/receipts`: what the phone read. The server matches the lines and answers with the receipt and, for each item line, its level and up to three candidates. Sending it again, or the same receipt with another id, returns the one already stored, with `already_read`.
 - `GET /api/v1/receipts`: the open receipts of the household, newest first, for the home screen.
 - `GET /api/v1/receipts/{id}`: one receipt as it is now, matched again for the lines that are still open.
-- `POST /api/v1/receipts/{id}/put-in`: one or more lines, each with an event id, the product, location, count and weight. Each becomes one "add" event with the price, and a remembered link. A product from Open Food Facts is created first, with its barcode, as when sorting out a scan.
+- `POST /api/v1/receipts/{id}/put-in`: one or more lines, each with an event id, the product, location, count and weight. Each becomes one "add" event with the price, and a remembered link. For a product the household does not have yet, the line also has its barcode and parent product, and the server creates it with that product id in the same transaction, from the copy of Open Food Facts. This is the only way for such a candidate.
+- An "add" event may carry `receipt_line_id` and the price, as adding without a barcode does; it marks the line in the same transaction. A line that is done already refuses it with `line_done`, and the add is not made.
 - `POST /api/v1/receipts/{id}/lines/{line_id}/not-food` and `DELETE` of the same: "Not food", and back.
 - Undoing the "add" of a line opens the line again.
 
 ### In the iPhone app
 
-- The way in is "Read a receipt" in the menu of the home screen. It only shows while the server can do it; until then only in debug builds.
+- The way in is "Read a receipt" in its own section of the menu of the home screen. It only shows when the server answers `GET /api/v1/receipts`, so an older server hides it. Debug builds always show it, to copy the recognized rows.
 - The photo comes from the document camera (VisionKit), which finds the edges of the paper and straightens it, or from the photo library.
 - A debug build shows the rows that were recognized and can copy them, to collect the layouts of other chains. Only text is copied, never the picture.
 - **Without a server** (the coming local mode, `plans/local-mode.md`) receipts are left out at first: matching needs the copy of Open Food Facts on the server. Matching against the household's own products alone could work on the phone later.

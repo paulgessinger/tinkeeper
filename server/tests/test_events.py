@@ -488,15 +488,20 @@ def test_undo_reverses_every_change_or_none(client: TestClient, db: Connection) 
 
 
 def test_prices_belong_to_the_event(client: TestClient, db: Connection) -> None:
-    line = uuid4()
+    from test_receipt_store import line, read, receipt
+
+    lines = read(client, receipt(*(line("BARILLA SPAGH.NR5", 129) for _ in range(3))))["lines"]
     prices = ({"value": 1.29, "currency": "EUR"}, {"value": 0, "currency": "CHF"}, None)
-    requests = [add(price=price, receipt_line_id=str(line)) for price in prices]
+    requests = [
+        add(price=price, receipt_line_id=printed["id"])
+        for price, printed in zip(prices, lines, strict=True)
+    ]
     responses = [client.post("/api/v1/events", json=request) for request in requests]
     assert [response.status_code for response in responses] == [200] * 3
     (lot,) = responses[-1].json()["lots"]
     assert lot["count"] == 3
 
-    stored = select(events.c.price, events.c.currency).where(events.c.receipt_line_id == line)
+    stored = select(events.c.price, events.c.currency).where(events.c.receipt_line_id.is_not(None))
     assert db.execute(stored.order_by(events.c.seq)).all() == [
         (1.29, "EUR"),
         (0, "CHF"),

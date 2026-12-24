@@ -18,6 +18,7 @@ class ErrorCode(StrEnum):
     NAME_TAKEN = "name_taken"
     BARCODE_TAKEN = "barcode_taken"
     ALREADY_RESOLVED = "already_resolved"
+    LINE_DONE = "line_done"
     LOGIN_FAILED = "login_failed"
     INTERNAL = "internal"
 

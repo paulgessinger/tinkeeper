@@ -439,7 +439,7 @@ def look_up(db: Connection, household_id: UUID, settings: Settings, code: str) -
         code,
         LookupStatus.FOUND,
         info=info,
-        suggested_parent=_suggest_parent(db, household_id, info),
+        suggested_parent=suggest_parent(db, household_id, info),
     )
 
 
@@ -569,7 +569,7 @@ def _store_record(db: Connection, code: str, payload: dict[str, Any] | None) -> 
             db.execute(change)
 
 
-def _suggest_parent(db: Connection, household_id: UUID, info: ProductInfo) -> ParentRef | None:
+def suggest_parent(db: Connection, household_id: UUID, info: ProductInfo) -> ParentRef | None:
     """Only a clear match, because a wrong suggestion is easily accepted."""
     categories = info.categories or []
     # The product's name first, then the most specific category.

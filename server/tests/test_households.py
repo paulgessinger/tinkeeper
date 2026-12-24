@@ -99,6 +99,21 @@ def waiting(client: TestClient) -> None:
     assert client.post("/api/v1/inbox", json=body).status_code == 200
 
 
+RECEIPT = demo_id("receipt")
+LINE = demo_id("receipt line")
+
+
+def receipt_of(receipt_id: UUID | str, line_id: UUID | str) -> dict[str, Any]:
+    line = {"id": str(line_id), "kind": "item", "text": "COOP EIER", "amount": 329}
+    return {"id": str(receipt_id), "currency": "EUR", "lines": [line]}
+
+
+@pytest.fixture
+def receipt_read(client: TestClient) -> None:
+    """A receipt of the demo household."""
+    assert client.post("/api/v1/receipts", json=receipt_of(RECEIPT, LINE)).status_code == 200
+
+
 @pytest.fixture
 def invited(db: Connection) -> None:
     """A link to join the demo household."""
@@ -133,6 +148,8 @@ class Neighbour:
         self.lot = added["lots"][0]["id"]
         self.waiting = str(uuid4())
         self.post("inbox", {"id": self.waiting, "code": EGGS_CODE, "scans": 1})
+        self.receipt, self.line = str(uuid4()), str(uuid4())
+        self.post("receipts", receipt_of(self.receipt, self.line))
 
     @property
     def parent_values(self) -> dict[str, Any]:
@@ -145,6 +162,16 @@ class Neighbour:
     def event(self, kind: str, **values: object) -> dict[str, Any]:
         values = {"location_id": self.location} | values if kind == "add" else values
         return {"type": kind, "id": str(uuid4())} | values
+
+    def put_in(self, **values: object) -> dict[str, Any]:
+        line = {
+            "line_id": self.line,
+            "event_id": str(uuid4()),
+            "product_id": self.product,
+            "location_id": self.location,
+            "count": 1,
+        }
+        return {"lines": [line | values]}
 
     def form(self, **values: str) -> dict[str, str]:
         """For a page that changes the stock."""
@@ -266,6 +293,32 @@ CASES: list[Case] = [
         lambda n, i: {"event_id": str(uuid4()), "product_id": n.product, "location_id": i},
     ),
     ("DELETE", A + "/inbox/{id}", WAITING, nothing),
+    (
+        "POST",
+        A + "/events",
+        LINE,
+        lambda n, i: n.event("add", product_id=n.product, count=1, receipt_line_id=i),
+    ),
+    ("GET", A + "/receipts/{id}", RECEIPT, nothing),
+    ("POST", A + "/receipts/{id}/put-in", RECEIPT, lambda n, i: n.put_in()),
+    ("POST", A + "/receipts/{own_receipt}/put-in", LINE, lambda n, i: n.put_in(line_id=i)),
+    (
+        "POST",
+        A + "/receipts/{own_receipt}/put-in",
+        EGGS_PRODUCT,
+        lambda n, i: n.put_in(product_id=i),
+    ),
+    ("POST", A + "/receipts/{own_receipt}/put-in", PANTRY, lambda n, i: n.put_in(location_id=i)),
+    (
+        "POST",
+        A + "/receipts/{own_receipt}/put-in",
+        EGGS,
+        lambda n, i: n.put_in(product_id=str(uuid4()), code="96385074", parent_id=i),
+    ),
+    ("POST", A + "/receipts/{id}/lines/{own_line}/not-food", RECEIPT, nothing),
+    ("POST", A + "/receipts/{own_receipt}/lines/{id}/not-food", LINE, nothing),
+    ("DELETE", A + "/receipts/{id}/lines/{own_line}/not-food", RECEIPT, nothing),
+    ("DELETE", A + "/receipts/{own_receipt}/lines/{id}/not-food", LINE, nothing),
     ("GET", "/parents/{id}", EGGS, nothing),
     ("GET", "/products/{id}/add", EGGS_PRODUCT, nothing),
     ("POST", "/products/{id}/add", EGGS_PRODUCT, lambda n, i: n.form(location_id=n.location)),
@@ -347,6 +400,8 @@ WITHOUT_IDS = {
     ("GET", A + "/parents"),
     ("GET", A + "/products"),
     ("GET", A + "/inbox"),
+    ("POST", A + "/receipts"),
+    ("GET", A + "/receipts"),
     ("POST", A + "/locations"),
     # Barcodes and pictures are the same for everyone, see test_barcodes_of_other_households
     ("GET", A + "/barcodes/{}"),
@@ -406,13 +461,16 @@ def test_every_route_is_considered() -> None:
     assert tested | WITHOUT_IDS == routes, "Add new routes to CASES or WITHOUT_IDS"
 
 
-@pytest.mark.usefixtures("waiting", "invited")
+@pytest.mark.usefixtures("waiting", "invited", "receipt_read")
 @pytest.mark.parametrize("case", CASES, ids=lambda case: f"{case[0]} {case[1]} {case[2]}")
 def test_things_of_others_do_not_exist(case: Case, neighbour: Neighbour, db: Connection) -> None:
     method, path, other_id, body_for = case
 
     def send(some_id: str) -> tuple[int, str]:
-        own = {f"own_{n}": getattr(neighbour, n) for n in ("parent", "product", "waiting", "lot")}
+        own = {
+            f"own_{n}": getattr(neighbour, n)
+            for n in ("parent", "product", "waiting", "lot", "receipt", "line")
+        }
         url = path.format(id=some_id, **own)
         kind = "json" if url.startswith(A) else "data"
         response = neighbour.client.request(method, url, **{kind: body_for(neighbour, some_id)})
