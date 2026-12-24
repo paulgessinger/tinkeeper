@@ -75,7 +75,7 @@ struct ReceiptView: View {
     private func scanButton(_ detail: ReceiptDetail) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Button(.receiptScanPackages, systemImage: "barcode.viewfinder") { scanning = ReceiptScanning(detail) }
-                .buttonStyle(PillStyle(kind: .raised, height: 50, isWide: true))
+                .buttonStyle(PillStyle(height: 50, isWide: true))
                 .disabled(!isOnline || model.isSending)
             if !isOnline {
                 Text(.receiptScanNeedsConnection).font(.footnote).foregroundStyle(Theme.secondary)
