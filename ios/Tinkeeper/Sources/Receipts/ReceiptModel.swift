@@ -29,9 +29,6 @@ final class ReceiptModel {
     private(set) var counts: [UUID: Int] = [:]
     /// Counted down to 0 in the list, which moves them to the lines to look at.
     private(set) var unticked: Set<UUID> = []
-    /// Put in with adding without a barcode or sorting out, which this version cannot tell the server yet. By the
-    /// name it was put in as.
-    private(set) var settledHere: [UUID: String] = [:]
     private(set) var isSending = false
     /// What went wrong the last time something was sent.
     var problem: String?
@@ -42,11 +39,12 @@ final class ReceiptModel {
     }
 
     /// Whether the way into receipts shows: only where the server can match them, and in debug builds for the rows.
-    static func isAvailable(with api: any TinkeeperAPI) -> Bool {
+    static func isAvailable(with api: any TinkeeperAPI) async -> Bool {
         #if DEBUG
-        true
+        return true
         #else
-        api is any ReceiptsAPI
+        guard let receipts = api as? any ReceiptsAPI else { return false }
+        return await receipts.canReadReceipts()
         #endif
     }
 
@@ -67,6 +65,8 @@ final class ReceiptModel {
         self.receipt = receipt
         guard let receipts else { return phase = .read }
         do {
+            // A server older than receipts. A debug build then only shows the rows.
+            guard await receipts.canReadReceipts() else { return phase = .read }
             async let detail = receipts.readReceipt(ReceiptCreate(receipt))
             async let products = api.products()
             async let stock = api.stock()
@@ -83,14 +83,14 @@ final class ReceiptModel {
 
     /// Back to taking the photo.
     func startOver() {
-        (phase, rows, receipt, detail, counts, unticked, settledHere, problem) = (.choosing, [], nil, nil, [:], [], [:], nil)
+        (phase, rows, receipt, detail, counts, unticked, problem) = (.choosing, [], nil, nil, [:], [], nil)
     }
 
     // MARK: The lines
 
     var items: [ReceiptLineDetail] { detail?.items ?? [] }
 
-    func isOpen(_ line: ReceiptLineDetail) -> Bool { line.state == nil && settledHere[line.id] == nil }
+    func isOpen(_ line: ReceiptLineDetail) -> Bool { line.state == nil }
 
     /// Sure and Likely, ticked to be put in together.
     var ready: [ReceiptLineDetail] {
@@ -103,7 +103,7 @@ final class ReceiptModel {
         return items.filter { isOpen($0) && !ready.contains($0.id) }
     }
 
-    var done: [ReceiptLineDetail] { items.filter { $0.state == .putIn || settledHere[$0.id] != nil } }
+    var done: [ReceiptLineDetail] { items.filter { $0.state == .putIn } }
     var notFood: [ReceiptLineDetail] { items.filter { $0.state == .notFood } }
 
     /// The best candidate, if it is one of the household's products.
@@ -156,15 +156,29 @@ final class ReceiptModel {
             weight: line.grams, expiresOn: nil)]))
     }
 
+    /// A product that is new for the household, created in this parent product as when sorting out a scan.
+    @discardableResult
+    func putIn(_ line: ReceiptLineDetail, new found: FoundProduct, in parent: UUID, location: UUID, count: Int) async -> Bool {
+        await send(ReceiptPutIn(lines: [ReceiptPutIn.Line(
+            lineId: line.id, eventId: UUID(), productId: UUID(), code: found.code, parentId: parent, locationId: location,
+            count: count, weight: line.grams, expiresOn: nil)]))
+    }
+
+    /// What adding without a barcode sends with its "add", so that the server marks the line.
+    func mark(of line: ReceiptLineDetail) -> ReceiptMark? {
+        detail.map { ReceiptMark(lineId: line.id, amount: line.amount, currency: $0.currency.rawValue) }
+    }
+
+    /// After the line was put in elsewhere, such as by adding without a barcode.
+    func reload() async {
+        guard let receipts, let detail else { return }
+        _ = await sending { try await receipts.receipt(detail.id) }
+    }
+
     @discardableResult
     func setNotFood(_ isNotFood: Bool, _ line: ReceiptLineDetail) async -> Bool {
         guard let receipts, let detail else { return false }
         return await sending { try await receipts.setNotFood(isNotFood, line: line.id, on: detail.id) }
-    }
-
-    /// Put in with adding without a barcode, or by sorting out a barcode. B2 lets that event carry the line.
-    func settled(_ line: ReceiptLineDetail, as name: String) {
-        settledHere[line.id] = name
     }
 
     private func send(_ request: ReceiptPutIn) async -> Bool {

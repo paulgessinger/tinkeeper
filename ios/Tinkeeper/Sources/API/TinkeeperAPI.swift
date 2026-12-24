@@ -82,6 +82,7 @@ nonisolated enum APIError: LocalizedError, Equatable {
         case "cannot_undo": .errorCannotUndo
         case "name_taken": .errorNameTaken
         case "barcode_taken": .errorBarcodeTaken
+        case "line_done": .errorLineDone
         case "already_resolved": .scanAlreadySorted
         case "login_failed": .signinFailed
         case "internal": .errorInternal

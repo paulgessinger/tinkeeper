@@ -46,41 +46,53 @@ private struct ReceiptLineView: View {
     let line: ReceiptLineDetail
     let next: () -> Void
 
+    /// The server's, with a scanned barcode in front.
+    @State private var candidates: [ReceiptCandidate]
     /// What is put in if nothing else is chosen.
     @State private var chosen: Int?
+    /// Of a product that is new for the household. Suggested as when sorting out a scan.
+    @State private var parent: ParentRef?
     @State private var count: Int
     @State private var location: UUID?
     @State private var isScanning = false
     @State private var adding = false
-    @State private var sorting: Sorting?
+    @State private var choosesParent = false
     @Environment(AppModel.self) private var app
-
-    private struct Sorting: Identifiable {
-        let id = UUID()
-        let model: SortingModel
-    }
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(model: ReceiptModel, line: ReceiptLineDetail, next: @escaping () -> Void) {
         self.model = model
         self.line = line
         self.next = next
+        _candidates = State(initialValue: line.candidates)
         _chosen = State(initialValue: line.candidates.isEmpty ? nil : 0)
+        _parent = State(initialValue: line.candidates.first?.found?.suggestedParent)
         _count = State(initialValue: model.count(of: line))
         _location = State(initialValue: line.candidates.first?.product.flatMap(model.location(for:)) ?? model.locations.first?.id)
     }
 
     private var currency: Currency { model.detail?.currency ?? .euro }
-    private var candidate: ReceiptCandidate? { chosen.flatMap { line.candidates.indices.contains($0) ? line.candidates[$0] : nil } }
+    private var candidate: ReceiptCandidate? { chosen.flatMap { candidates.indices.contains($0) ? candidates[$0] : nil } }
+
+    private var canPutIn: Bool {
+        guard let candidate, location != nil, !model.isSending else { return false }
+        return candidate.product != nil || parent != nil
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 paper
                 question.padding(.top, 18)
-                candidates.padding(.top, 10)
+                candidateList.padding(.top, 10)
+                if candidate?.found != nil { parentRow.padding(.top, 14) }
                 searchField.padding(.top, 14)
                 countRow.padding(.top, 22)
                 locationChips.padding(.top, 18)
+                if typeSize.isAccessibilitySize {
+                    // At these sizes the buttons would cover most of the page.
+                    VStack(spacing: 8) { scanButton; notFoodButton }.padding(.top, 22)
+                }
                 if let problem = model.problem {
                     Text(problem).font(.subheadline).foregroundStyle(Theme.attention).padding(.top, 12)
                 }
@@ -96,23 +108,22 @@ private struct ReceiptLineView: View {
             }
         }
         .sheet(isPresented: $adding) {
-            // The form for adding without a barcode, filled in from the line.
+            // The form for adding without a barcode, filled in from the line. Its "add" marks the line.
             AddSheet(
                 api: model.api, start: .search, count: count, weight: line.grams,
-                query: ReceiptText.name(of: line.text), locations: model.locations,
-                onAdded: { added in
-                    model.settled(line, as: StockText.title(of: added.product))
-                    next()
+                query: ReceiptText.name(of: line.text), receipt: model.mark(of: line), locations: model.locations,
+                onAdded: { _ in
+                    Task {
+                        await model.reload()
+                        next()
+                    }
                 })
         }
-        .sheet(item: $sorting) { sorting in
-            SortingFlow(model: sorting.model) {
-                self.sorting = nil
-                if let entry = sorting.model.entries.first, entry.state == .done {
-                    model.settled(line, as: entry.product.map(StockText.title(of:)) ?? entry.parentName ?? line.text)
-                    app.stockChanged()
-                    next()
-                }
+        .sheet(isPresented: $choosesParent) {
+            ParentPicker(chosenId: parent?.id, search: model.api.parents(matching:), newName: { $0 }) {
+                parent = ParentRef(id: $0.id, name: $0.name)
+            } create: { name in
+                Task { await createParent(named: name) }
             }
         }
     }
@@ -139,20 +150,33 @@ private struct ReceiptLineView: View {
         .padding(.top, 8)
     }
 
+    /// Text and amount side by side, or the amount below where the text needs the width.
     private func printed(_ text: String, _ amount: String?, isMain: Bool) -> some View {
-        HStack {
-            Text(text)
-            Spacer()
-            if let amount { Text(amount) }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(text)
+                Spacer()
+                if let amount { Text(amount) }
+            }
+            VStack(alignment: .leading) {
+                Text(text)
+                if let amount { Text(amount).frame(maxWidth: .infinity, alignment: .trailing) }
+            }
         }
         .font(.body.monospaced())
         .foregroundStyle(isMain ? Theme.ink : Theme.secondary)
     }
 
     @ViewBuilder private var question: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let level = line.level { LevelBadge(level: level) }
-            Text(questionText).font(.subheadline).foregroundStyle(Theme.secondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let level = line.level { LevelBadge(level: level) }
+                Text(questionText).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                if let level = line.level { LevelBadge(level: level) }
+                Text(questionText).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
         }
     }
 
@@ -165,13 +189,10 @@ private struct ReceiptLineView: View {
         }
     }
 
-    private var candidates: some View {
+    private var candidateList: some View {
         VStack(spacing: 0) {
-            ForEach(Array(line.candidates.enumerated()), id: \.offset) { index, candidate in
-                Button {
-                    chosen = index
-                    if let product = candidate.product, let location = model.location(for: product) { self.location = location }
-                } label: {
+            ForEach(Array(candidates.enumerated()), id: \.offset) { index, candidate in
+                Button { choose(index) } label: {
                     candidateRow(candidate, isChosen: chosen == index)
                 }
                 .buttonStyle(.plain)
@@ -181,16 +202,16 @@ private struct ReceiptLineView: View {
         .padding(.horizontal, -20)
     }
 
+    private func choose(_ index: Int) {
+        chosen = index
+        let candidate = candidates[index]
+        if let product = candidate.product, let location = model.location(for: product) { self.location = location }
+        parent = candidate.found?.suggestedParent
+    }
+
     private func candidateRow(_ candidate: ReceiptCandidate, isChosen: Bool) -> some View {
         HStack(spacing: 14) {
-            Group {
-                if let product = candidate.product {
-                    PackageView(shape: product.info.shape ?? .other, look: product.info.look, productId: product.id)
-                } else {
-                    PackageView(shape: .other, look: nil, productId: line.id)
-                }
-            }
-            .frame(width: 30, height: 44)
+            ReceiptPackage(candidate: candidate, lineId: line.id).frame(width: 30, height: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(ReceiptText.title(of: candidate) ?? "").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(source(of: candidate)).font(.subheadline).foregroundStyle(Theme.secondary)
@@ -210,8 +231,33 @@ private struct ReceiptLineView: View {
     }
 
     private func source(of candidate: ReceiptCandidate) -> String {
-        guard let product = candidate.product else { return String(localized: .receiptFromOpenFoodFacts) }
-        return String(localized: .receiptYours(parent: product.parent.name, count: product.count))
+        if let product = candidate.product {
+            return String(localized: .receiptYours(parent: product.parent.name, count: product.count))
+        }
+        if candidate.found?.info == ProductInfo() { return String(localized: .receiptScannedNew) }
+        return String(localized: .receiptFromOpenFoodFacts)
+    }
+
+    /// Where a new product belongs, suggested as when sorting out a scan.
+    private var parentRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ParentProductLabel(title: parent != nil && parent == candidate?.found?.suggestedParent
+                ? .sortSuggestedParent : .parentProduct)
+            if let parent {
+                Button { choosesParent = true } label: {
+                    HStack {
+                        Text(parent.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Spacer()
+                        Text(.receiptChangeParent).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.tint)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button(.sortChooseParent, systemImage: "magnifyingglass") { choosesParent = true }
+                    .buttonStyle(PillStyle(kind: .attention, height: 44))
+            }
+        }
     }
 
     /// Leads to adding without a barcode, with the line in the search.
@@ -231,19 +277,28 @@ private struct ReceiptLineView: View {
     }
 
     private var countRow: some View {
-        HStack(spacing: 14) {
-            CountStepper(count: count, minimum: 1) { count += $0 }
-            VStack(alignment: .leading, spacing: 2) {
-                if line.countFromDeposit, let deposit = model.depositText(of: line) {
-                    Text(.receiptCountFromDeposit(count: line.count, deposit: deposit))
-                }
-                if count > 1 {
-                    Text(.receiptEach(price: ReceiptText.money(ReceiptText.each(line.amount, count: count), currency)))
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(Theme.secondary)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) { stepper; countNotes }
+            VStack(alignment: .leading, spacing: 8) { stepper; countNotes }
         }
+    }
+
+    private var stepper: some View {
+        CountStepper(count: count, minimum: 1) { count += $0 }.fixedSize()
+    }
+
+    private var countNotes: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if line.countFromDeposit, let deposit = model.depositText(of: line) {
+                Text(.receiptCountFromDeposit(count: line.count, deposit: deposit))
+            }
+            if count > 1 {
+                Text(.receiptEach(price: ReceiptText.money(ReceiptText.each(line.amount, count: count), currency)))
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(Theme.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var locationChips: some View {
@@ -258,19 +313,16 @@ private struct ReceiptLineView: View {
 
     private var buttons: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Button { isScanning = true } label: {
-                    Label(.receiptScanPackage, systemImage: "barcode.viewfinder")
+            if !typeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { scanButton; notFoodButton }
+                    VStack(spacing: 8) { scanButton; notFoodButton }
                 }
-                .buttonStyle(PillStyle(height: 50, isWide: true))
-                Button(.receiptNotFood) {
-                    Task { if await model.setNotFood(true, line) { next() } }
-                }
-                .buttonStyle(PillStyle(height: 50))
             }
             Button(.receiptPutInCount(count: count)) { Task { await putIn() } }
                 .buttonStyle(PillStyle(kind: .tint, height: 56, isWide: true))
-                .disabled(candidate == nil || location == nil || model.isSending)
+                .disabled(!canPutIn)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .disabled(model.isSending)
         .padding(.horizontal, 20)
@@ -279,47 +331,86 @@ private struct ReceiptLineView: View {
         .background(Theme.background.opacity(0.9))
     }
 
+    private var scanButton: some View {
+        Button { isScanning = true } label: {
+            Label(.receiptScanPackage, systemImage: "barcode.viewfinder")
+        }
+        .buttonStyle(PillStyle(height: 50, isWide: true))
+    }
+
+    private var notFoodButton: some View {
+        Button(.receiptNotFood) {
+            Task { if await model.setNotFood(true, line) { next() } }
+        }
+        .buttonStyle(PillStyle(height: 50, isWide: true))
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     // MARK: Actions
 
     private func putIn() async {
         guard let candidate, let location else { return }
+        var isDone = false
         if let product = candidate.product {
-            if await model.putIn(line, product: product, location: location, count: count) {
-                app.stockChanged()
-                next()
-            }
-        } else if let found = candidate.found {
-            // New for the household: sorted out like a scan, which brings the barcode.
-            await sortOut(found.code)
+            isDone = await model.putIn(line, product: product, location: location, count: count)
+        } else if let found = candidate.found, let parent {
+            isDone = await model.putIn(line, new: found, in: parent.id, location: location, count: count)
+        }
+        if isDone {
+            app.stockChanged()
+            next()
         }
     }
 
-    /// Settles the line for certain: a product of the household is put in, a new one is sorted out.
+    /// Settles the line for certain: a product of the household is put in, a new one becomes the choice.
     private func scanned(_ code: String) async {
         do {
             let lookup = try await model.api.lookUp(code)
-            if lookup.status == .known, let product = lookup.product {
-                let location = model.location(for: product) ?? location
-                guard let location else { return }
+            switch lookup.status {
+            case .known:
+                guard let product = lookup.product, let location = model.location(for: product) ?? location else { return }
                 if await model.putIn(line, product: product, location: location, count: count) {
                     app.stockChanged()
                     next()
                 }
-            } else {
-                await sortOut(lookup.code)
+            case .found, .notFound, .unavailable:
+                let found = FoundProduct(
+                    code: lookup.code, info: lookup.info ?? ProductInfo(), suggestedParent: lookup.suggestedParent)
+                candidates.removeAll { $0.found?.code == found.code }
+                candidates.insert(ReceiptCandidate(found: found), at: 0)
+                choose(0)
+            case .shopInternal:
+                // Only means something in one shop, so it cannot be kept.
+                adding = true
             }
         } catch {
             model.problem = error.localizedDescription
         }
     }
 
-    private func sortOut(_ code: String) async {
+    private func createParent(named name: String) async {
+        guard let location = location ?? model.locations.first?.id else { return }
         do {
-            let item = try await model.api.addToInbox(InboxCreate(
-                id: UUID(), code: code, scans: count, locationId: location, expiresOn: nil))
-            sorting = Sorting(model: SortingModel(api: model.api, scanned: [item], locations: model.locations))
+            let created = try await model.api.createParent(ParentCreate(id: UUID(), name: name, defaultLocationId: location))
+            parent = ParentRef(id: created.id, name: created.name)
         } catch {
             model.problem = error.localizedDescription
+        }
+    }
+}
+
+/// A product's package, guessed from Open Food Facts for one that is new. Dashed where nothing was found.
+struct ReceiptPackage: View {
+    let candidate: ReceiptCandidate?
+    let lineId: UUID
+
+    var body: some View {
+        if let product = candidate?.product {
+            PackageView(shape: product.info.shape ?? .other, look: product.info.look, productId: product.id)
+        } else if let found = candidate?.found {
+            PackageView(shape: found.info.shape ?? .other, look: found.info.look, productId: lineId)
+        } else {
+            PackageView(shape: .other, look: nil, productId: lineId, isMissing: true)
         }
     }
 }

@@ -39,9 +39,30 @@ extension ExampleAPI: ReceiptsAPI {
     private static let links = ["monini classico": "Classico"]
     /// What the copy of Open Food Facts would find.
     private static let found = [
-        FoundProduct(code: "9000000000001", brand: "Gösser", name: "Natur Radler", quantity: "0,5 l"),
-        FoundProduct(code: "9000000000002", brand: "Gösser", name: "Märzen", quantity: "0,5 l"),
+        FoundProduct(
+            code: "9000000000001",
+            info: ProductInfo(name: "Natur Radler", brand: "Gösser", size: Size(value: 500, unit: .millilitre), shape: .beer)),
+        FoundProduct(
+            code: "9000000000002",
+            info: ProductInfo(name: "Märzen", brand: "Gösser", size: Size(value: 500, unit: .millilitre), shape: .beer)),
     ]
+
+    func canReadReceipts() async -> Bool { true }
+
+    /// What adding without a barcode sends for a line.
+    static func mark(_ event: EventRequest) {
+        guard case let .add(id, productId, _, _, _, _, receipt?) = event else { return }
+        for (receiptId, detail) in receipts.withLock({ $0 }) {
+            guard let index = detail.lines.firstIndex(where: { $0.id == receipt.lineId }) else { continue }
+            receipts.withLock {
+                $0[receiptId]?.lines[index].state = .putIn
+                $0[receiptId]?.lines[index].productId = productId
+                $0[receiptId]?.lines[index].eventId = id
+                $0[receiptId]?.lines[index].level = nil
+                $0[receiptId]?.lines[index].candidates = []
+            }
+        }
+    }
 
     func readReceipt(_ request: ReceiptCreate) async throws -> ReceiptDetail {
         let products = try await self.products().parents.flatMap(\.products)
@@ -77,6 +98,10 @@ extension ExampleAPI: ReceiptsAPI {
                 detail.lines[index].productId = line.productId
                 detail.lines[index].eventId = line.eventId
                 detail.lines[index].count = line.count
+                detail.lines[index].level = nil
+                detail.lines[index].candidates = detail.lines[index].candidates.filter {
+                    $0.product?.id == line.productId || ($0.found != nil && $0.found?.code == line.code)
+                }
             }
         }
     }
@@ -108,7 +133,7 @@ extension ExampleAPI: ReceiptsAPI {
         var candidates = own.prefix(3).map { ReceiptCandidate(product: $0.0) }
         if strong.count == 1 { return (.likely, candidates) }
         if strong.isEmpty {
-            let more = found.filter { score(wanted, [$0.brand, $0.name]) >= 0.5 }
+            let more = found.filter { score(wanted, [$0.info.brand, $0.info.name]) >= 0.5 }
             candidates += more.prefix(3 - candidates.count).map { ReceiptCandidate(found: $0) }
         }
         return (candidates.isEmpty ? .unknown : .guess, candidates)

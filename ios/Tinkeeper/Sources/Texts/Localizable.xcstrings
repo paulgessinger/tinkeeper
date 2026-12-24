@@ -1374,6 +1374,23 @@
         }
       }
     },
+    "error_line_done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Zeile wurde schon eingeräumt oder weggelassen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This line was put in or left out already."
+          }
+        }
+      }
+    },
     "error_name_taken" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4447,6 +4464,24 @@
         }
       }
     },
+    "receipt_change_parent" : {
+      "comment" : "Button next to the parent product a new product goes into. Short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change"
+          }
+        }
+      }
+    },
     "receipt_choose_photo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5195,6 +5230,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scan the package"
+          }
+        }
+      }
+    },
+    "receipt_scanned_new" : {
+      "comment" : "Under a product whose barcode was scanned for a line, when nothing is known about it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gescannt, neu für euch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanned, new for you"
           }
         }
       }

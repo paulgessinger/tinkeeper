@@ -21,7 +21,7 @@ from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, HOUSEHOLD_ID, PANTRY, USER_ID, demo_id
 from tinkeeper.households import create_household
-from tinkeeper.routes import account, api, changes, server, signin, web
+from tinkeeper.routes import account, api, changes, scan, server, signin, web
 from tinkeeper.routes import inbox as inbox_pages
 from tinkeeper.routes import products as product_pages
 from tinkeeper.schema import (
@@ -99,6 +99,21 @@ def waiting(client: TestClient) -> None:
     assert client.post("/api/v1/inbox", json=body).status_code == 200
 
 
+RECEIPT = demo_id("receipt")
+LINE = demo_id("receipt line")
+
+
+def receipt_of(receipt_id: UUID | str, line_id: UUID | str) -> dict[str, Any]:
+    line = {"id": str(line_id), "kind": "item", "text": "COOP EIER", "amount": 329}
+    return {"id": str(receipt_id), "currency": "EUR", "lines": [line]}
+
+
+@pytest.fixture
+def receipt_read(client: TestClient) -> None:
+    """A receipt of the demo household."""
+    assert client.post("/api/v1/receipts", json=receipt_of(RECEIPT, LINE)).status_code == 200
+
+
 @pytest.fixture
 def invited(db: Connection) -> None:
     """A link to join the demo household."""
@@ -133,6 +148,8 @@ class Neighbour:
         self.lot = added["lots"][0]["id"]
         self.waiting = str(uuid4())
         self.post("inbox", {"id": self.waiting, "code": EGGS_CODE, "scans": 1})
+        self.receipt, self.line = str(uuid4()), str(uuid4())
+        self.post("receipts", receipt_of(self.receipt, self.line))
 
     @property
     def parent_values(self) -> dict[str, Any]:
@@ -145,6 +162,16 @@ class Neighbour:
     def event(self, kind: str, **values: object) -> dict[str, Any]:
         values = {"location_id": self.location} | values if kind == "add" else values
         return {"type": kind, "id": str(uuid4())} | values
+
+    def put_in(self, **values: object) -> dict[str, Any]:
+        line = {
+            "line_id": self.line,
+            "event_id": str(uuid4()),
+            "product_id": self.product,
+            "location_id": self.location,
+            "count": 1,
+        }
+        return {"lines": [line | values]}
 
     def form(self, **values: str) -> dict[str, str]:
         """For a page that changes the stock."""
@@ -266,6 +293,32 @@ CASES: list[Case] = [
         lambda n, i: {"event_id": str(uuid4()), "product_id": n.product, "location_id": i},
     ),
     ("DELETE", A + "/inbox/{id}", WAITING, nothing),
+    (
+        "POST",
+        A + "/events",
+        LINE,
+        lambda n, i: n.event("add", product_id=n.product, count=1, receipt_line_id=i),
+    ),
+    ("GET", A + "/receipts/{id}", RECEIPT, nothing),
+    ("POST", A + "/receipts/{id}/put-in", RECEIPT, lambda n, i: n.put_in()),
+    ("POST", A + "/receipts/{own_receipt}/put-in", LINE, lambda n, i: n.put_in(line_id=i)),
+    (
+        "POST",
+        A + "/receipts/{own_receipt}/put-in",
+        EGGS_PRODUCT,
+        lambda n, i: n.put_in(product_id=i),
+    ),
+    ("POST", A + "/receipts/{own_receipt}/put-in", PANTRY, lambda n, i: n.put_in(location_id=i)),
+    (
+        "POST",
+        A + "/receipts/{own_receipt}/put-in",
+        EGGS,
+        lambda n, i: n.put_in(product_id=str(uuid4()), code="96385074", parent_id=i),
+    ),
+    ("POST", A + "/receipts/{id}/lines/{own_line}/not-food", RECEIPT, nothing),
+    ("POST", A + "/receipts/{own_receipt}/lines/{id}/not-food", LINE, nothing),
+    ("DELETE", A + "/receipts/{id}/lines/{own_line}/not-food", RECEIPT, nothing),
+    ("DELETE", A + "/receipts/{own_receipt}/lines/{id}/not-food", LINE, nothing),
     ("GET", "/parents/{id}", EGGS, nothing),
     ("GET", "/products/{id}/add", EGGS_PRODUCT, nothing),
     ("POST", "/products/{id}/add", EGGS_PRODUCT, lambda n, i: n.form(location_id=n.location)),
@@ -329,6 +382,15 @@ CASES: list[Case] = [
     ("POST", "/inbox/{own_waiting}/discard", WAITING, lambda n, i: {"items": i}),
     ("GET", "/?location={id}", PANTRY, nothing),
     ("GET", "/history?before={id}", EVENT, nothing),
+    (
+        "POST",
+        "/scan",
+        LOT,
+        lambda n, i: n.form(code=EGGS_CODE, mode="take_out", lot_id=i),
+    ),
+    ("POST", "/scan/{id}/undo", EVENT, nothing),
+    ("POST", "/scan/{id}/undo", WAITING, nothing),
+    ("POST", "/scan/{id}/expiry", EVENT, lambda n, i: {"expires_on": "2027-05-01"}),
     ("POST", "/settings/locations/{id}", PANTRY, lambda n, i: {"name": "Mine"}),
     ("POST", "/settings/locations/{id}/delete", CELLAR, nothing),
     ("POST", "/settings/users/{id}/end-sessions", USER_ID, nothing),
@@ -347,6 +409,8 @@ WITHOUT_IDS = {
     ("GET", A + "/parents"),
     ("GET", A + "/products"),
     ("GET", A + "/inbox"),
+    ("POST", A + "/receipts"),
+    ("GET", A + "/receipts"),
     ("POST", A + "/locations"),
     # Barcodes and pictures are the same for everyone, see test_barcodes_of_other_households
     ("GET", A + "/barcodes/{}"),
@@ -356,6 +420,8 @@ WITHOUT_IDS = {
     # Web pages: routes/inbox.py
     ("GET", "/put-in"),
     ("GET", "/inbox"),
+    # Web pages: routes/scan.py
+    ("GET", "/scan"),
     ("GET", "/login"),
     ("POST", "/login"),
     ("GET", "/confirm"),
@@ -396,7 +462,17 @@ def without_names(path: str) -> str:
 def test_every_route_is_considered() -> None:
     routes = {
         (method, without_names(route.path))
-        for part in (api, signin, web, changes, product_pages, inbox_pages, account, server)
+        for part in (
+            api,
+            signin,
+            web,
+            changes,
+            product_pages,
+            inbox_pages,
+            scan,
+            account,
+            server,
+        )
         for route in part.router.routes
         if isinstance(route, APIRoute) and route.path.strip("/") not in web.ICON_TYPES
         for method in route.methods or ()
@@ -406,13 +482,16 @@ def test_every_route_is_considered() -> None:
     assert tested | WITHOUT_IDS == routes, "Add new routes to CASES or WITHOUT_IDS"
 
 
-@pytest.mark.usefixtures("waiting", "invited")
+@pytest.mark.usefixtures("waiting", "invited", "receipt_read")
 @pytest.mark.parametrize("case", CASES, ids=lambda case: f"{case[0]} {case[1]} {case[2]}")
 def test_things_of_others_do_not_exist(case: Case, neighbour: Neighbour, db: Connection) -> None:
     method, path, other_id, body_for = case
 
     def send(some_id: str) -> tuple[int, str]:
-        own = {f"own_{n}": getattr(neighbour, n) for n in ("parent", "product", "waiting", "lot")}
+        own = {
+            f"own_{n}": getattr(neighbour, n)
+            for n in ("parent", "product", "waiting", "lot", "receipt", "line")
+        }
         url = path.format(id=some_id, **own)
         kind = "json" if url.startswith(A) else "data"
         response = neighbour.client.request(method, url, **{kind: body_for(neighbour, some_id)})

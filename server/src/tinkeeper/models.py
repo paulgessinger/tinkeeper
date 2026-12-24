@@ -593,6 +593,159 @@ class InboxResolve(Request):
     weight: Weight | None = Field(default=None, description="Of one item, in grams")
 
 
+# Receipts, see "Receipts" in docs/design.md
+
+
+class Chain(StrEnum):
+    REWE = "REWE"
+    LIDL = "Lidl"
+    ALDI = "Aldi"
+    EDEKA = "Edeka"
+    PENNY = "Penny"
+    NETTO = "Netto"
+    KAUFLAND = "Kaufland"
+    MIGROS = "Migros"
+    COOP = "Coop"
+    DENNER = "Denner"
+    CARREFOUR = "Carrefour"
+    SPAR = "Spar"
+    BILLA = "Billa"
+    HOFER = "Hofer"
+
+
+class ReceiptLineKind(StrEnum):
+    ITEM = "item"
+    DEPOSIT = "deposit"
+    """Deposit that does not follow an item, and returned bottles."""
+    BAG = "bag"
+
+
+type Day = date
+"""For fields named ``date``, which would hide the type."""
+type Cents = Annotated[int, Field(ge=-10_000_000, le=10_000_000)]
+type ReceiptText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class ReceiptLineCreate(Request):
+    id: UUID
+    kind: ReceiptLineKind
+    text: ReceiptText = Field(description="As printed, without the amount")
+    amount: Cents = Field(description="After discounts, without deposit")
+    count: Count = 1
+    count_from_deposit: bool = Field(
+        default=False, description="Guessed from the deposit, as the line does not say it"
+    )
+    unit_price: Cents | None = None
+    grams: Weight | None = Field(default=None, description="Of weighed food")
+    deposit: Cents = Field(default=0, description="Printed right after the item")
+    discount: Cents = 0
+
+
+class ReceiptCreate(Request):
+    """What the phone read. Never the photo."""
+
+    id: UUID
+    chain: Chain | None = None
+    date: Day | None = None
+    time: Annotated[str, StringConstraints(pattern=r"^\d{1,2}:\d{2}$")] | None = None
+    number: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None = None
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+    total: Cents | None = None
+    lines: Annotated[list[ReceiptLineCreate], Field(min_length=1, max_length=300)]
+
+
+class MatchLevel(StrEnum):
+    SURE = "sure"
+    LIKELY = "likely"
+    GUESS = "guess"
+    UNKNOWN = "unknown"
+
+
+class ReceiptLineState(StrEnum):
+    PUT_IN = "put_in"
+    NOT_FOOD = "not_food"
+
+
+class FoundProduct(Response):
+    """A product of Open Food Facts that the household does not have yet."""
+
+    code: str
+    info: ProductInfo
+    suggested_parent: ParentRef | None
+
+
+class ReceiptCandidate(Response):
+    """One of the household's products, or one of Open Food Facts."""
+
+    product: Product | None
+    found: FoundProduct | None
+
+
+class ReceiptLineDetail(Response):
+    id: UUID
+    kind: ReceiptLineKind
+    text: str
+    amount: int
+    count: int
+    count_from_deposit: bool
+    unit_price: int | None
+    grams: int | None
+    deposit: int
+    discount: int
+    state: ReceiptLineState | None = Field(description="Nil while open")
+    level: MatchLevel | None = Field(description="Only for open items")
+    candidates: list[ReceiptCandidate] = Field(description="Best first, at most three")
+    product_id: UUID | None = Field(description="What it was put in as")
+    event_id: UUID | None
+
+
+class ReceiptDetail(Response):
+    id: UUID
+    chain: Chain | None
+    date: Day | None
+    time: str | None
+    number: str | None
+    currency: str
+    total: int | None
+    already_read: bool = Field(description="It was sent before, maybe with another id")
+    adds_up: bool | None = Field(description="Nil without a total")
+    lines: list[ReceiptLineDetail]
+
+
+class ReceiptSummary(Response):
+    id: UUID
+    chain: Chain | None
+    date: Day | None
+    time: str | None
+    open_count: int = Field(description="Item lines not put in and not marked as not food")
+    created_at: AwareDatetime
+
+
+class ReceiptPutInLine(Request):
+    """An existing product, or with ``code`` a new one from Open Food Facts, created with this
+    id in ``parent_id``, as sorting out a scan would."""
+
+    line_id: UUID
+    event_id: UUID
+    product_id: UUID
+    code: str | None = None
+    parent_id: UUID | None = None
+    location_id: UUID
+    count: Count
+    weight: Weight | None = Field(default=None, description="Of one item, in grams")
+    expires_on: ExpiryDate | None = None
+
+    @model_validator(mode="after")
+    def _new_has_parent(self) -> Self:
+        if (self.code is None) != (self.parent_id is None):
+            raise ValueError("A new product needs both its barcode and its parent product")
+        return self
+
+
+class ReceiptPutIn(Request):
+    lines: Annotated[list[ReceiptPutInLine], Field(min_length=1, max_length=300)]
+
+
 # Users
 
 

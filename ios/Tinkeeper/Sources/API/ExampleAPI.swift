@@ -66,7 +66,10 @@ nonisolated struct ExampleAPI: TinkeeperAPI {
     }
 
     func picture(at path: String) async throws -> Data { throw APIError.unexpectedResponse(status: 404) }
-    func send(_ event: EventRequest) async throws -> EventResult { try Self.load("event-result") }
+    func send(_ event: EventRequest) async throws -> EventResult {
+        Self.mark(event)
+        return try Self.load("event-result")
+    }
     func history(before: UUID?) async throws -> History { try Self.load("history") }
     func inbox() async throws -> [InboxItem] { try Self.load("inbox") }
     func addToInbox(_ request: InboxCreate) async throws -> InboxItem {

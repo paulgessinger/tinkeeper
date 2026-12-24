@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Scan – Tinkeeper{% endblock %}
+{% block scripts %}
+  <script src="{{ static_file("zxing/reader.js") }}" defer></script>
+  <script src="{{ static_file("scan.js") }}" type="module"></script>
+{% endblock %}
+{% block content %}
+<h1>Scan</h1>
+<form id="scan" method="post" action="/scan">
+  <input type="hidden" name="id" value="{{ new_id() }}">
+  <fieldset class="modes">
+    <legend class="hidden">What to do with what is scanned</legend>
+    {% for value, label in [("ask", "Ask"), ("put_in", "Put in"), ("take_out", "Take out")] %}
+    <label><input type="radio" name="mode" value="{{ value }}" autocomplete="off"{% if value == mode %} checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </fieldset>
+  <noscript><p class="note">The camera only works with JavaScript. Without it you can type the barcode.</p></noscript>
+  <div id="camera" class="camera" data-reader="{{ static_file("zxing/zxing_reader.wasm") }}" hidden>
+    <video playsinline muted aria-label="Picture of the camera"></video>
+    <button type="button" class="soft" id="light" aria-pressed="false" hidden>Light</button>
+  </div>
+  <div id="camera-note" class="note" hidden><p></p><button type="button" class="soft">Try again</button></div>
+  <p id="status" role="status"></p>
+  <label for="code">Or type the barcode</label>
+  <div class="inline">
+    <input id="code" name="code" maxlength="60" inputmode="numeric" autocomplete="off" required aria-describedby="code-hint">
+    <button class="soft">Enter</button>
+  </div>
+  <p class="hint" id="code-hint">A handheld barcode scanner works here, too.</p>
+</form>
+<section aria-labelledby="scanned">
+  <h2 id="scanned">Scanned</h2>
+  <ul class="rows scans" id="rows">
+{% include "scan_rows.html" %}
+  </ul>
+</section>
+<p class="secondary">The barcodes are read on this device. No pictures are sent. <a href="{{ static_file("zxing/LICENSES.txt") }}">Licenses of the barcode reader</a></p>
+{% endblock %}

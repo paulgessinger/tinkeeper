@@ -9,7 +9,7 @@ lines and names are folded the same way, and each word of a line is looked for a
 word. ``fold`` has to do what ``fold`` in ``server/importer/src/names.rs`` does, which made the
 index of the copy.
 
-There are no tables for receipts yet. Remembered links come in as an argument.
+The tables are used by ``receipt_store``; remembered links come in here as an argument.
 """
 
 import re

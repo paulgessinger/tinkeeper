@@ -1087,6 +1087,292 @@
           }
         }
       }
+    },
+    "/api/v1/receipts": {
+      "get": {
+        "summary": "List Receipts",
+        "operationId": "list_receipts_api_v1_receipts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReceiptSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Receipts Api V1 Receipts Get"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "Read Receipt",
+        "operationId": "read_receipt_api_v1_receipts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/receipts/{receipt_id}": {
+      "get": {
+        "summary": "Get Receipt",
+        "operationId": "get_receipt_api_v1_receipts__receipt_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "receipt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Receipt Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client Error"
+          }
+        }
+      }
+    },
+    "/api/v1/receipts/{receipt_id}/put-in": {
+      "post": {
+        "summary": "Put In Receipt Lines",
+        "operationId": "put_in_receipt_lines_api_v1_receipts__receipt_id__put_in_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "receipt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Receipt Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptPutIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client Error"
+          }
+        }
+      }
+    },
+    "/api/v1/receipts/{receipt_id}/lines/{line_id}/not-food": {
+      "post": {
+        "summary": "Mark Not Food",
+        "operationId": "mark_not_food_api_v1_receipts__receipt_id__lines__line_id__not_food_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "receipt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Receipt Id"
+            }
+          },
+          {
+            "name": "line_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Line Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client Error"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Unmark Not Food",
+        "operationId": "unmark_not_food_api_v1_receipts__receipt_id__lines__line_id__not_food_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "receipt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Receipt Id"
+            }
+          },
+          {
+            "name": "line_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Line Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDetail"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Client Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1247,6 +1533,31 @@
         ],
         "title": "BarcodeLookup"
       },
+      "Cents": {
+        "type": "integer",
+        "maximum": 10000000.0,
+        "minimum": -10000000.0
+      },
+      "Chain": {
+        "type": "string",
+        "enum": [
+          "REWE",
+          "Lidl",
+          "Aldi",
+          "Edeka",
+          "Penny",
+          "Netto",
+          "Kaufland",
+          "Migros",
+          "Coop",
+          "Denner",
+          "Carrefour",
+          "Spar",
+          "Billa",
+          "Hofer"
+        ],
+        "title": "Chain"
+      },
       "CorrectRequest": {
         "properties": {
           "type": {
@@ -1314,6 +1625,10 @@
         ],
         "title": "Dated"
       },
+      "Day": {
+        "type": "string",
+        "format": "date"
+      },
       "ErrorCode": {
         "type": "string",
         "enum": [
@@ -1331,6 +1646,7 @@
           "name_taken",
           "barcode_taken",
           "already_resolved",
+          "line_done",
           "login_failed",
           "internal"
         ],
@@ -1612,6 +1928,35 @@
         "format": "date",
         "ge": "2000-01-01",
         "lt": "2200-01-01"
+      },
+      "FoundProduct": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "info": {
+            "$ref": "#/components/schemas/ProductInfo"
+          },
+          "suggested_parent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ParentRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "info",
+          "suggested_parent"
+        ],
+        "title": "FoundProduct",
+        "description": "A product of Open Food Facts that the household does not have yet."
       },
       "History": {
         "properties": {
@@ -1938,6 +2283,16 @@
           "count"
         ],
         "title": "Lot"
+      },
+      "MatchLevel": {
+        "type": "string",
+        "enum": [
+          "sure",
+          "likely",
+          "guess",
+          "unknown"
+        ],
+        "title": "MatchLevel"
       },
       "Minimum": {
         "properties": {
@@ -2762,6 +3117,610 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ProductUpdate"
+      },
+      "ReceiptCandidate": {
+        "properties": {
+          "product": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Product"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "found": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FoundProduct"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "product",
+          "found"
+        ],
+        "title": "ReceiptCandidate",
+        "description": "One of the household's products, or one of Open Food Facts."
+      },
+      "ReceiptCreate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "chain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Chain"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,2}:\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cents"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineCreate"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "currency",
+          "lines"
+        ],
+        "title": "ReceiptCreate",
+        "description": "What the phone read. Never the photo."
+      },
+      "ReceiptDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "chain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Chain"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "already_read": {
+            "type": "boolean",
+            "title": "Already Read",
+            "description": "It was sent before, maybe with another id"
+          },
+          "adds_up": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adds Up",
+            "description": "Nil without a total"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineDetail"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "chain",
+          "date",
+          "time",
+          "number",
+          "currency",
+          "total",
+          "already_read",
+          "adds_up",
+          "lines"
+        ],
+        "title": "ReceiptDetail"
+      },
+      "ReceiptLineCreate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReceiptLineKind"
+          },
+          "text": {
+            "$ref": "#/components/schemas/ReceiptText",
+            "description": "As printed, without the amount"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Cents",
+            "description": "After discounts, without deposit"
+          },
+          "count": {
+            "$ref": "#/components/schemas/Count",
+            "default": 1
+          },
+          "count_from_deposit": {
+            "type": "boolean",
+            "title": "Count From Deposit",
+            "description": "Guessed from the deposit, as the line does not say it",
+            "default": false
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Cents"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grams": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weight"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of weighed food"
+          },
+          "deposit": {
+            "$ref": "#/components/schemas/Cents",
+            "description": "Printed right after the item",
+            "default": 0
+          },
+          "discount": {
+            "$ref": "#/components/schemas/Cents",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "amount"
+        ],
+        "title": "ReceiptLineCreate"
+      },
+      "ReceiptLineDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReceiptLineKind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "count_from_deposit": {
+            "type": "boolean",
+            "title": "Count From Deposit"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "grams": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grams"
+          },
+          "deposit": {
+            "type": "integer",
+            "title": "Deposit"
+          },
+          "discount": {
+            "type": "integer",
+            "title": "Discount"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptLineState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nil while open"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchLevel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for open items"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptCandidate"
+            },
+            "type": "array",
+            "title": "Candidates",
+            "description": "Best first, at most three"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id",
+            "description": "What it was put in as"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "amount",
+          "count",
+          "count_from_deposit",
+          "unit_price",
+          "grams",
+          "deposit",
+          "discount",
+          "state",
+          "level",
+          "candidates",
+          "product_id",
+          "event_id"
+        ],
+        "title": "ReceiptLineDetail"
+      },
+      "ReceiptLineKind": {
+        "type": "string",
+        "enum": [
+          "item",
+          "deposit",
+          "bag"
+        ],
+        "title": "ReceiptLineKind"
+      },
+      "ReceiptLineState": {
+        "type": "string",
+        "enum": [
+          "put_in",
+          "not_food"
+        ],
+        "title": "ReceiptLineState"
+      },
+      "ReceiptPutIn": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptPutInLine"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "title": "ReceiptPutIn"
+      },
+      "ReceiptPutInLine": {
+        "properties": {
+          "line_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Line Id"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Product Id"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "location_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Location Id"
+          },
+          "count": {
+            "$ref": "#/components/schemas/Count"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Weight"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of one item, in grams"
+          },
+          "expires_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpiryDate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "line_id",
+          "event_id",
+          "product_id",
+          "location_id",
+          "count"
+        ],
+        "title": "ReceiptPutInLine",
+        "description": "An existing product, or with ``code`` a new one from Open Food Facts, created with this\nid in ``parent_id``, as sorting out a scan would."
+      },
+      "ReceiptSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "chain": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Chain"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Day"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "open_count": {
+            "type": "integer",
+            "title": "Open Count",
+            "description": "Item lines not put in and not marked as not food"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "chain",
+          "date",
+          "time",
+          "open_count",
+          "created_at"
+        ],
+        "title": "ReceiptSummary"
+      },
+      "ReceiptText": {
+        "type": "string",
+        "maxLength": 200
       },
       "Session": {
         "properties": {

@@ -36,6 +36,7 @@ from tinkeeper.db import changed_households, is_writing, transaction
 from tinkeeper.errors import ErrorCode, LocationInUse, TinkeeperError
 from tinkeeper.models import ParentDetail
 from tinkeeper.openfoodfacts import SOURCE, to_product_info
+from tinkeeper.receipt_marks import put_in_receipt_line, reopen_receipt_line
 from tinkeeper.schema import (
     ALL_HOUSEHOLDS,
     WITH_DELETED,
@@ -402,6 +403,12 @@ def _store_event(db: Connection, household_id: UUID, event: Json, number: int) -
         for change in event["changes"]
     ]
     db.execute(insert(event_changes), changes)
+    # The line of a receipt belongs to its "add", see "Receipts" in docs/design.md.
+    if event["type"] == "add" and event.get("receipt_line_id"):
+        line_id, event_id = UUID(event["receipt_line_id"]), UUID(event["id"])
+        put_in_receipt_line(db, household_id, line_id, event_id, UUID(event["product_id"]))
+    if event["type"] == "undo" and event.get("undoes"):
+        reopen_receipt_line(db, household_id, UUID(event["undoes"]))
 
 
 def _values(table: Table, household_id: UUID, row: Json, number: int) -> Json:

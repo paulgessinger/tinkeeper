@@ -14,6 +14,8 @@ struct AddStockPage: View {
     private let hasReadDate: Bool
     /// From a shop's label.
     private let readWeight: Int?
+    /// The line of a receipt that this puts in.
+    private let receipt: ReceiptMark?
 
     @State private var id = UUID()
     @State private var productId: UUID?
@@ -25,7 +27,7 @@ struct AddStockPage: View {
 
     init(
         detail: ParentDetail, locations: [Location], count: Int = 1, expiresOn: LocalDate? = nil, readWeight: Int? = nil,
-        isPushed: Bool = false, onScan: (() -> Void)?, onNewProduct: @escaping () -> Void, onSaved: @escaping (AddedItems) -> Void,
+        receipt: ReceiptMark? = nil, isPushed: Bool = false, onScan: (() -> Void)?, onNewProduct: @escaping () -> Void, onSaved: @escaping (AddedItems) -> Void,
         close: @escaping () -> Void
     ) {
         self.detail = detail
@@ -37,6 +39,7 @@ struct AddStockPage: View {
         self.close = close
         hasReadDate = expiresOn != nil
         self.readWeight = readWeight
+        self.receipt = receipt
         _weight = State(initialValue: WeightDraft(readWeight))
         _productId = State(initialValue: detail.products.count == 1 ? detail.products[0].id : nil)
         _count = State(initialValue: count)
@@ -57,7 +60,7 @@ struct AddStockPage: View {
         guard let productId, !hasDate || date != nil, !asksForWeight || !weight.isInvalid else { return nil }
         return .add(
             id: id, productId: productId, locationId: locationId, expiresOn: hasDate ? date : nil,
-            weight: asksForWeight ? weight.grams : nil, count: count)
+            weight: asksForWeight ? weight.grams : nil, count: count, receipt: receipt)
     }
 
     /// The minimum, if what is put in would not count towards it.
@@ -135,7 +138,7 @@ struct AddStockPage: View {
     }
 
     private func saved(_ request: EventRequest) {
-        guard case let .add(_, productId, _, _, weight, count) = request,
+        guard case let .add(_, productId, _, _, weight, count, _) = request,
               let product = detail.products.first(where: { $0.id == productId }) else { return }
         onSaved(AddedItems(product: product, count: count, weight: weight))
     }

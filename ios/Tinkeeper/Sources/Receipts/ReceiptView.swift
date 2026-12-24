@@ -106,9 +106,12 @@ struct ReceiptView: View {
                         Text(.receiptThenLookAt(count: others)).font(.subheadline)
                     }
                 }
+                .multilineTextAlignment(.center)
                 .padding(.vertical, 8)
             }
             .buttonStyle(PillStyle(kind: .tint, height: 64, isWide: true))
+            // It stays over the list, which needs the room more.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             .disabled(model.isSending)
             .padding(.horizontal, 20)
             .padding(.bottom, 4)
@@ -132,59 +135,79 @@ private struct ReceiptRow: View {
     private var isReady: Bool { model.ready.contains { $0.id == line.id } }
     private var isDone: Bool { !model.isOpen(line) }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(spacing: 12) {
-            tick
-            picture.frame(width: 34, height: 44)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+        Group {
+            if typeSize.isAccessibilitySize {
+                // Too wide for one row: the text gets the full width, between the pictures and the action.
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        tick
+                        picture.frame(width: 34, height: 44)
+                        if model.isOpen(line), let level = line.level { LevelBadge(level: level) }
+                    }
                     Text(line.text)
                         .font(.caption.monospaced())
                         .foregroundStyle(Theme.secondary)
-                        .lineLimit(1)
-                    if model.isOpen(line), let level = line.level { LevelBadge(level: level) }
+                        .fixedSize(horizontal: false, vertical: true)
+                    texts
+                    action
                 }
-                Text(title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(line.level == .unknown && !isDone ? Theme.secondary : Theme.ink)
-                    .lineLimit(2)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.secondary)
-                    .lineLimit(2)
+            } else {
+                HStack(spacing: 12) {
+                    tick
+                    picture.frame(width: 34, height: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(line.text)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(Theme.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if model.isOpen(line), let level = line.level { LevelBadge(level: level).layoutPriority(1) }
+                        }
+                        texts
+                    }
+                    Spacer(minLength: 0)
+                    action
+                }
             }
-            Spacer(minLength: 0)
-            action
         }
         .padding(.vertical, 10)
         .accessibilityElement(children: .combine)
     }
 
+    @ViewBuilder private var texts: some View {
+        Text(title)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(line.level == .unknown && !isDone ? Theme.secondary : Theme.ink)
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+        Text(subtitle)
+            .font(.subheadline)
+            .foregroundStyle(Theme.secondary)
+            .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+    }
+
     @ViewBuilder private var tick: some View {
-        let isOn = isReady || line.state == .putIn || model.settledHere[line.id] != nil
+        let isOn = isReady || line.state == .putIn
         Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
             .font(.system(size: 26))
             .foregroundStyle(isOn ? Theme.tint : Theme.shelf)
             .accessibilityHidden(true)
     }
 
-    @ViewBuilder private var picture: some View {
-        if let product = shownProduct {
-            PackageView(shape: product.info.shape ?? .other, look: product.info.look, productId: product.id)
-        } else {
-            PackageView(shape: .other, look: nil, productId: line.id, isMissing: true)
-        }
+    private var picture: some View {
+        ReceiptPackage(candidate: line.level == .unknown ? nil : line.candidates.first, lineId: line.id)
     }
 
     private var shownProduct: Product? {
-        if let id = line.productId { return line.candidates.compactMap(\.product).first { $0.id == id } ?? model.product(of: line) }
-        return line.level == .unknown ? nil : model.product(of: line)
+        line.level == .unknown ? nil : model.product(of: line)
     }
 
     private var title: String {
-        if let name = model.settledHere[line.id] { return name }
         if let product = shownProduct { return StockText.title(of: product) }
         if let first = line.candidates.first, let title = ReceiptText.title(of: first) { return title }
+        if isDone { return ReceiptText.name(of: line.text) }
         return String(localized: .receiptNotFound)
     }
 
@@ -267,8 +290,8 @@ nonisolated extension ReceiptText {
     static func title(of candidate: ReceiptCandidate) -> String? {
         if let product = candidate.product { return StockText.title(of: product) }
         guard let found = candidate.found else { return nil }
-        let name = [found.brand, found.name].compactMap(\.self).joined(separator: " ")
-        let title = [name, found.quantity].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
+        let name = [found.info.brand, found.info.name].compactMap(\.self).joined(separator: " ")
+        let title = [name, found.info.size.map(StockText.size)].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
         return title.isEmpty ? found.code : title
     }
 }

@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 from fastapi.responses import FileResponse
 
-from tinkeeper import auth, products, stock
+from tinkeeper import auth, products, receipt_store, stock
 from tinkeeper.auth import ApiSession, BearerToken
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.models import (
@@ -29,6 +29,10 @@ from tinkeeper.models import (
     ProductCreate,
     ProductList,
     ProductUpdate,
+    ReceiptCreate,
+    ReceiptDetail,
+    ReceiptPutIn,
+    ReceiptSummary,
     Session,
     Stock,
     User,
@@ -175,3 +179,47 @@ def resolve_inbox_item(
 @router.delete("/inbox/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def discard_inbox_item(db: Db, session: ApiSession, item_id: UUID) -> None:
     stock.discard_inbox_item(db, session.household_id, item_id)
+
+
+@router.post("/receipts")
+def read_receipt(
+    db: Db, session: ApiSession, settings: AppSettings, body: ReceiptCreate
+) -> ReceiptDetail:
+    return receipt_store.read_receipt(db, session.household_id, session.user, settings, body)
+
+
+@router.get("/receipts")
+def list_receipts(db: Db, session: ApiSession) -> list[ReceiptSummary]:
+    return receipt_store.list_open(db, session.household_id)
+
+
+@router.get("/receipts/{receipt_id}")
+def get_receipt(
+    db: Db, session: ApiSession, settings: AppSettings, receipt_id: UUID
+) -> ReceiptDetail:
+    return receipt_store.get_receipt(db, session.household_id, settings, receipt_id)
+
+
+@router.post("/receipts/{receipt_id}/put-in")
+def put_in_receipt_lines(
+    db: Db, session: ApiSession, settings: AppSettings, receipt_id: UUID, body: ReceiptPutIn
+) -> ReceiptDetail:
+    return receipt_store.put_in(db, session.household_id, session.user, settings, receipt_id, body)
+
+
+@router.post("/receipts/{receipt_id}/lines/{line_id}/not-food")
+def mark_not_food(
+    db: Db, session: ApiSession, settings: AppSettings, receipt_id: UUID, line_id: UUID
+) -> ReceiptDetail:
+    return receipt_store.set_not_food(
+        db, session.household_id, settings, receipt_id, line_id, not_food=True
+    )
+
+
+@router.delete("/receipts/{receipt_id}/lines/{line_id}/not-food")
+def unmark_not_food(
+    db: Db, session: ApiSession, settings: AppSettings, receipt_id: UUID, line_id: UUID
+) -> ReceiptDetail:
+    return receipt_store.set_not_food(
+        db, session.household_id, settings, receipt_id, line_id, not_food=False
+    )

@@ -30,9 +30,9 @@ To change the contract: change the models, run `just openapi`, update the exampl
 - **Shop-internal barcodes** cannot be stored on a product or in the inbox (`invalid_barcode`).
 - **`unavailable`** means that the product database could not be asked. The app treats the item like an unknown one; its information may appear in the inbox later.
 
-## Receipts (proposed, not built yet)
+## Receipts
 
-See "Receipts" in `docs/design.md`. Not in `openapi.json` or `examples/` until the server has the routes; the iPhone app has the types in `Receipts/ReceiptsAPI.swift` and answers them with example data. Amounts are whole cents, weights whole grams, levels `sure`, `likely`, `guess` or `unknown`.
+See "Receipts" in `docs/design.md`. The routes are in `openapi.json`; the iPhone app has the types in `Receipts/ReceiptsAPI.swift` and, in debug builds, answers them with example data. An older server answers `GET /api/v1/receipts` with 404, and the apps then hide receipts. Amounts are whole cents, weights whole grams, levels `sure`, `likely`, `guess` or `unknown`.
 
 `POST /api/v1/receipts`, what the phone read:
 
@@ -57,22 +57,33 @@ The answer, also of `GET /api/v1/receipts/{id}` and of the changes below, is the
   "lines": [{
     "id": "…", "state": null, "level": "guess", "product_id": null, "event_id": null,
     "candidates": [
-      {"product": null, "found": {"code": "9000000000001", "brand": "Gösser", "name": "Natur Radler", "quantity": "0,5 l"}},
+      {"product": null, "found": {"code": "9000000000001",
+        "info": {"…": "a ProductInfo, as for a scan, with shape and size"},
+        "suggested_parent": {"id": "…", "name": "Beer"}}},
       {"product": {"…": "a Product, as GET /products has it"}, "found": null}
     ]
   }]
 }
 ```
 
-`state` is `null` while a line is open, `put_in` or `not_food`. Only item lines have a level and candidates. `GET /api/v1/receipts` returns the open ones without their lines.
+`state` is `null` while a line is open, `put_in` or `not_food`. Only open item lines have a level and candidates; a line that was put in has its product as the only candidate, while it is not deleted. `GET /api/v1/receipts` returns the open ones without their lines.
 
 `POST /api/v1/receipts/{id}/put-in`:
 
 ```json
-{"lines": [{"line_id": "…", "event_id": "…", "product_id": "…", "location_id": "…", "count": 6, "weight": null, "expires_on": null}]}
+{"lines": [{"line_id": "…", "event_id": "…", "product_id": "…", "code": null, "parent_id": null,
+            "location_id": "…", "count": 6, "weight": null, "expires_on": null}]}
 ```
 
-Each line becomes an `add` with that event id, and the price per item is the line's amount divided by `count`. Sending it again has no further effect, as with events. A line that was put in already is refused with `already_resolved`. `POST` and `DELETE /api/v1/receipts/{id}/lines/{line_id}/not-food` mark a line and take it back.
+Each line becomes an `add` with that event id, and the price per item is the line's amount divided by `count`, not rounded (6,39 / 6). Sending it again has no further effect, as with events. `code` and `parent_id` come together, for a product the household does not have yet: it is created with `product_id`, that barcode and what the copy of Open Food Facts knows. A line that is done already is refused with `line_done`.
+
+An `add` event can also mark a line, as adding without a barcode does:
+
+```json
+{"type": "add", "…": "…", "receipt_line_id": "…", "price": {"value": 1.065, "currency": "EUR"}}
+```
+
+Undoing it opens the line again. `POST` and `DELETE /api/v1/receipts/{id}/lines/{line_id}/not-food` mark a line and take it back.
 
 ## Signing in
 

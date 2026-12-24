@@ -312,7 +312,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         let index: Int
         let delta: Int
         switch event {
-        case let .add(_, productId, locationId, expiresOn, weight, count):
+        case let .add(_, productId, locationId, expiresOn, weight, count, _):
             if let known = lots.firstIndex(where: {
                 $0.productId == productId && $0.locationId == locationId && $0.expiresOn == expiresOn
                     && $0.weight == weight

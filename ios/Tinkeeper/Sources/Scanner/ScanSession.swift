@@ -785,7 +785,7 @@ final class ScanSession {
         case let .event(.undo(_, eventId), _):
             row.stored.removeAll { $0.id == eventId }
         case let .event(request, delta):
-            if case let .add(_, _, locationId, expiresOn, weight, _) = request, row.direction == .putIn {
+            if case let .add(_, _, locationId, expiresOn, weight, _, _) = request, row.direction == .putIn {
                 row.storedPlace = .init(locationId: locationId, expiresOn: expiresOn, weight: weight)
             }
             row.stored.append(.init(id: request.id, delta: delta, lotId: lotId))
