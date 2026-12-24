@@ -106,9 +106,11 @@ def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[st
     """Products whose brand or name has words that start with these, best first, for the lines of
     receipts. The words are folded like ``receipts.fold`` does, which matches the index.
 
-    If none has all of them, the last ones are left out one by one: receipts add sizes and
-    varieties at the end. Empty without a complete copy.
+    Words of one letter are left out: they match too much, and slowly. If no product has all the
+    others, the last ones are left out one by one: receipts add sizes and varieties at the end.
+    Products without a name are not found. Empty without a complete copy.
     """
+    words = [word for word in words if len(word) > 1 and '"' not in word]
     with _reading(settings) as db:
         if (
             not db
@@ -116,13 +118,14 @@ def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[st
         ):
             return []
         for end in range(len(words), 0, -1):
-            query = " ".join(f'"{word}"*' for word in words[:end] if '"' not in word)
+            query = " ".join(f'"{word}"*' for word in words[:end])
             try:
                 rows = db.execute(
-                    """SELECT code, name, name_en, brands, quantity FROM (
-                        SELECT rowid, bm25(names, 2.0, 1.0) AS rank FROM names
-                        WHERE names MATCH ? ORDER BY rank LIMIT ?
-                    ) AS found JOIN products ON products.id = found.rowid ORDER BY rank""",
+                    f"""SELECT code, name, name_en, brands, quantity FROM (
+                        SELECT rowid, rank FROM names WHERE names MATCH ? ORDER BY rank
+                        LIMIT {_SEARCHED}
+                    ) AS found JOIN products ON products.id = found.rowid
+                    WHERE coalesce(name, name_en) IS NOT NULL ORDER BY rank LIMIT ?""",
                     (query, limit),
                 ).fetchall()
             except sqlite3.OperationalError as error:
@@ -132,6 +135,10 @@ def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[st
             if rows:
                 return [dict(row) for row in rows]
     return []
+
+
+_SEARCHED = 30
+"""Best matches that are looked at, of which those without a name are left out."""
 
 
 def _payload(row: sqlite3.Row) -> dict[str, Any]:
