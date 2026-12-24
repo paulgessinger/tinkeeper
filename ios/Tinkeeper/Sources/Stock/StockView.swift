@@ -44,6 +44,7 @@ struct StockView: View {
     /// To be opened once the sheet has gone.
     @State private var scansFor: ParentSummary?
     @State private var isAsking = false
+    @State private var isReadingReceipt = false
     @State private var stock = PageLoader<Stock>()
     @State private var found = PageLoader<[ParentSummary]>()
     @State private var filter = StockList.Filter.all
@@ -100,6 +101,7 @@ struct StockView: View {
                 case let .addNew(name): addSheet(.named(name))
                 }
             }
+            .sheet(isPresented: $isReadingReceipt) { ReceiptFlow(api: api) }
             .navigationDestination(for: ParentRoute.self) { route in
                 ParentView(
                     api: api, route: route, locations: stock.value?.locations ?? [], onScan: onScan,
@@ -165,6 +167,10 @@ struct StockView: View {
                 Menu(.stockSort, systemImage: "line.3.horizontal.decrease") {
                     Picker(.stockSortBy, selection: $order) {
                         ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
+                    }
+                    // Only where the server can match the lines, see "Receipts" in the design.
+                    if ReceiptModel.isAvailable(with: api) {
+                        Button(.receiptTitle, systemImage: "receipt") { isReadingReceipt = true }
                     }
                 }
                 .tint(Theme.ink)

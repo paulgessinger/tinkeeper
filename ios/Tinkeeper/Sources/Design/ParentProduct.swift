@@ -138,6 +138,8 @@ struct ParentSearch: View {
     let hint: LocalizedStringResource
     /// Something to look for, which is typed by tapping it.
     var suggestion: String?
+    /// Typed in already, such as the line of a receipt.
+    var initialQuery: String?
     let search: (String) async throws -> [ParentSummary]
     /// The name for something new, given what was typed. Nil if there is none to offer.
     let newName: (String) -> String?
@@ -148,6 +150,7 @@ struct ParentSearch: View {
     let create: (String) -> Void
 
     @State private var query = ""
+    @State private var hasAppeared = false
     @State private var results: [ParentSummary]?
     @State private var failure: String?
     @State private var attempt = 0
@@ -188,6 +191,10 @@ struct ParentSearch: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: .parentNameExample)
+        .onAppear {
+            if !hasAppeared, let initialQuery { query = initialQuery }
+            hasAppeared = true
+        }
         .task(id: "\(attempt) \(query)") {
             if results != nil, (try? await Task.sleep(for: .milliseconds(200))) == nil { return }
             do {

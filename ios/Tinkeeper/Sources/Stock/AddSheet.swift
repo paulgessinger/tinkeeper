@@ -14,6 +14,8 @@ struct AddSheet: View {
     /// The lines of a shop's label, and the name found in them.
     private let labelText: [String]
     @State private var nameOnLabel: String?
+    /// Typed into the search already.
+    private let query: String?
     /// Leads to the scanner, for another product of this parent product. Called before the sheet closes, so whoever
     /// shows it has to wait until it is gone. Nil where that makes no sense.
     private let onScan: ((ParentSummary) -> Void)?
@@ -25,11 +27,12 @@ struct AddSheet: View {
 
     init(
         api: any TinkeeperAPI, start: AddByHand.Start, count: Int = 1, expiresOn: LocalDate? = nil, weight: Int? = nil,
-        labelText: [String] = [], locations: [Location], onScan: ((ParentSummary) -> Void)? = nil, onAdded: @escaping (AddedItems) -> Void = { _ in }
+        labelText: [String] = [], query: String? = nil, locations: [Location], onScan: ((ParentSummary) -> Void)? = nil, onAdded: @escaping (AddedItems) -> Void = { _ in }
     ) {
         _model = State(initialValue: AddByHand(
             api: api, start: start, count: count, expiresOn: expiresOn, weight: weight, locations: locations))
         self.labelText = labelText
+        self.query = query
         self.onScan = onScan
         self.onAdded = onAdded
     }
@@ -53,7 +56,7 @@ struct AddSheet: View {
 
     private var search: some View {
         ParentSearch(
-            hint: .addSearchHint, suggestion: nameOnLabel, search: model.api.parents(matching:), newName: { $0.isEmpty ? nil : $0 },
+            hint: .addSearchHint, suggestion: nameOnLabel, initialQuery: query, search: model.api.parents(matching:), newName: { $0.isEmpty ? nil : $0 },
             newTitle: { .addNewNamed(name: $0) }, offersNewLast: true, choose: model.choose,
             create: model.addNewProduct(named:))
             .task {
