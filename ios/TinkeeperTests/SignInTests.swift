@@ -133,15 +133,42 @@ import Testing
         let (store, _) = try store()
         let model = AppModel(store: store)
         try model.signedIn(to: server, with: session(expires: .now + 1000))
-        let next = AppModel.restored(from: store)
+        let next = AppModel.restored(from: store, household: household)
         #expect(next.api != nil)
         #expect(next.server == server)
     }
 
+    private let household = URL.temporaryDirectory.appending(path: "SessionTests-\(UUID())/household.sqlite")
+
     @Test func expiredSessionIsNotUsed() throws {
         let (store, _) = try store()
         try store.save(session(expires: .now - 1), for: server)
-        #expect(AppModel.restored(from: store).api == nil)
+        #expect(AppModel.restored(from: store, household: household).api == nil)
+    }
+
+    @Test func startsWithoutAServer() async throws {
+        let (store, _) = try store()
+        let model = AppModel(store: store)
+        try await model.startWithoutServer(.standard(household))
+        #expect(model.api is LocalAPI)
+        #expect(model.copy == nil)
+
+        let next = AppModel.restored(from: store, household: household)
+        let api = try #require(next.api as? LocalAPI)
+        #expect(try await api.stock().locations.map(\.name) == ["Cellar", "Freezer", "Fridge", "Pantry"])
+        #expect(next.server == nil)
+
+        try await next.eraseHousehold(api)
+        #expect(next.api == nil)
+        #expect(AppModel.restored(from: store, household: household).api == nil)
+    }
+
+    @Test func aProblemWithStartingIsShown() async throws {
+        let model = AppModel()
+        await #expect(throws: (any Error).self) {
+            try await model.startWithoutServer(.standard(URL(filePath: "/nowhere/household.sqlite")))
+        }
+        #expect(model.api == nil)
     }
 
     @Test func signingOutForgetsTheSessionButNotTheServer() throws {
@@ -157,7 +184,7 @@ import Testing
 
     @Test func otherErrorsAreForTheUser() {
         let model = AppModel(api: ExampleAPI())
-        #expect(model.report(APIError.rejected(code: "x", message: "Too bad")) == "The server refused this: Too bad")
+        #expect(model.report(APIError.rejected(code: "x", message: "Too bad")) == "This was refused: Too bad")
         #expect(model.report(CancellationError()) == nil)
         #expect(model.api != nil)
     }

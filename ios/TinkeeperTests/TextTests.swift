@@ -10,6 +10,11 @@ import Testing
         return String(localized: text)
     }
 
+    @Test func nobodyHasANameWithoutAServer() {
+        #expect(StockText.byline("Demo", "10:00") == "Demo, 10:00")
+        #expect(StockText.byline("", "10:00") == "10:00")
+    }
+
     @Test func testsAreInEnglish() {
         #expect(String(localized: .stockPutIn) == "Put in")
         #expect(Locale.current.identifier == "en_US")
@@ -54,7 +59,7 @@ import Testing
     @Test func errorsAreTranslatedByTheirCode() {
         let error = APIError.rejected(code: "not_enough_stock", message: "From the server")
         #expect(error.localizedDescription == "There are not that many left.")
-        #expect(APIError.rejected(code: "new", message: "Why").localizedDescription == "The server refused this: Why")
+        #expect(APIError.rejected(code: "new", message: "Why").localizedDescription == "This was refused: Why")
     }
 
     @Test func permissionTexts() throws {

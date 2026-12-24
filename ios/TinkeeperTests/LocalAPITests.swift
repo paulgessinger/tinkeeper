@@ -217,6 +217,42 @@ struct LocalAPITests {
         #expect(try await open().products().parents.first?.products.isEmpty == true)
     }
 
+    @Test func changesLocations() async throws {
+        let api = open()
+        let freezer = try await api.createLocation(Location(id: UUID(), name: "Freezer"))
+        try await api.renameLocation(Location(id: freezer.id, name: "Ice box"))
+        #expect(try await open().stock().locations.map(\.name) == ["Cellar", "Ice box", "Pantry"])
+        try await api.deleteLocation(freezer.id)
+        #expect(try await open().stock().locations.map(\.name) == ["Cellar", "Pantry"])
+
+        let eggs = try await addParent("Eggs", to: api)
+        let used = try #require(eggs.defaultLocationId)
+        let error = try await #require(throws: APIError.self) { try await api.deleteLocation(used) }
+        #expect(error.localizedDescription.hasPrefix("This location is in use"))
+        await #expect(throws: APIError.self) { try await api.renameLocation(Location(id: used, name: "pantry")) }
+        #expect(try queue().suffix(4).map(\.content.type)
+            == ["create_location", "rename_location", "delete_location", "create_parent"])
+    }
+
+    @Test func erasesEverything() async throws {
+        let api = open()
+        _ = try await addProduct("Eggs", to: api)
+        try await api.erase()
+        #expect(!LocalAPI.exists(at: url))
+        // What still loads must not start a new one.
+        await #expect(throws: CancellationError.self) { try await api.stock() }
+        #expect(!LocalAPI.exists(at: url))
+        #expect(try await open().stock().parents.isEmpty)
+    }
+
+    @Test func isPartOfTheBackup() async throws {
+        #expect(HouseholdFile.standard.path.hasPrefix(URL.applicationSupportDirectory.path))
+        _ = try await open().stock()
+        for place in [url, url.deletingLastPathComponent()] {
+            #expect(try place.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == false)
+        }
+    }
+
     @Test func asksOpenFoodFactsOnce() async throws {
         let server = FakeOpenFoodFacts(.product(#"{"product_name": "Cola", "quantity": "330 ml"}"#), .notFound)
         let api = open(asking: server)

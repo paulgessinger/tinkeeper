@@ -41,6 +41,20 @@ final class AppModel {
         suggestedServer = nil
     }
 
+    /// Starts a new household on this iPhone, or goes on with the one that is there.
+    func startWithoutServer(_ api: LocalAPI = .standard()) async throws {
+        _ = try await api.stock()
+        local = .withoutServer()
+        countScans()
+        signedIn(with: api)
+    }
+
+    /// Deletes the household on this iPhone, which may be the only copy.
+    func eraseHousehold(_ api: LocalAPI) async throws {
+        try await api.erase()
+        signedOut()
+    }
+
     /// Keeps the session, so that the next launch starts signed in.
     func signedIn(to server: URL, with session: Session) throws {
         try store?.save(session, for: server)
@@ -139,9 +153,13 @@ final class AppModel {
         return restored(from: SessionStore())
     }
 
-    static func restored(from store: SessionStore, now: Date = .now) -> AppModel {
-        guard let server = store.server, let session = try? store.session(for: server),
-              session.expiresAt > now else { return AppModel(store: store) }
+    static func restored(
+        from store: SessionStore, household: URL = HouseholdFile.standard, now: Date = .now
+    ) -> AppModel {
+        guard let server = store.server, let session = try? store.session(for: server), session.expiresAt > now else {
+            guard LocalAPI.exists(at: household) else { return AppModel(store: store) }
+            return AppModel(api: LocalAPI.standard(household), store: store, local: .withoutServer())
+        }
         return AppModel(
             api: ServerAPI(server: server, token: session.token), server: server, store: store,
             local: .open(server: server, user: session.user.id.uuidString))

@@ -104,6 +104,8 @@ actor OpenFoodFacts {
         return answer.body
     }
 
+    func removePictures() { try? FileManager.default.removeItem(at: pictures) }
+
     private func load(_ url: URL) async throws -> Answer {
         var request = URLRequest(url: url)
         // They want to know which apps ask.

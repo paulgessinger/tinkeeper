@@ -40,6 +40,13 @@ nonisolated protocol TinkeeperAPI: Sendable {
     func discardInboxItem(_ id: UUID) async throws
 }
 
+/// With a server, only its administrators change locations, on the web.
+nonisolated protocol LocationsAPI: TinkeeperAPI {
+    func renameLocation(_ location: Location) async throws
+    /// Only possible if it was never used.
+    func deleteLocation(_ id: UUID) async throws
+}
+
 nonisolated enum APIError: LocalizedError, Equatable {
     /// The server said no. `code` is one of the server's `ErrorCode` values.
     case rejected(code: String, message: String)
@@ -81,6 +88,8 @@ nonisolated enum APIError: LocalizedError, Equatable {
         case "already_undone": .errorAlreadyUndone
         case "cannot_undo": .errorCannotUndo
         case "name_taken": .errorNameTaken
+        // Only the rules on the phone say this so far.
+        case "location_in_use": .errorLocationInUse
         case "barcode_taken": .errorBarcodeTaken
         case "line_done": .errorLineDone
         case "already_resolved": .scanAlreadySorted

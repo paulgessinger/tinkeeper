@@ -1391,6 +1391,23 @@
         }
       }
     },
+    "error_location_in_use" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Ort wird verwendet oder kommt im Verlauf vor und bleibt deshalb. Du kannst ihn umbenennen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This location is in use or part of the history, so it stays. You can rename it."
+          }
+        }
+      }
+    },
     "error_name_taken" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1477,19 +1494,19 @@
       }
     },
     "error_refused" : {
-      "comment" : "For errors the app does not know. The reason comes from the server, in English.",
+      "comment" : "By the server, or by the rules on the phone. The reason is always in English",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Server hat das abgelehnt: %1$(reason)@"
+            "value" : "Das wurde abgelehnt: %1$(reason)@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The server refused this: %1$(reason)@"
+            "value" : "This was refused: %1$(reason)@"
           }
         }
       }
@@ -2616,6 +2633,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yesterday"
+          }
+        }
+      }
+    },
+    "location_add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ort hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add location"
+          }
+        }
+      }
+    },
+    "location_example" : {
+      "comment" : "Inside the empty field for the name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Beispiel Kellerregal"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Such as Basement"
+          }
+        }
+      }
+    },
+    "location_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf einen Ort, um ihn umzubenennen, oder wische, um ihn zu löschen. Orte, die schon benutzt wurden, bleiben, weil der Verlauf sie braucht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a location to rename it, or swipe to delete it. Locations that were used stay, because the history needs them."
+          }
+        }
+      }
+    },
+    "location_new" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Ort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New location"
+          }
+        }
+      }
+    },
+    "location_not_deleted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Ort wurde nicht gelöscht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The location was not deleted"
+          }
+        }
+      }
+    },
+    "location_rename" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ort umbenennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename location"
+          }
+        }
+      }
+    },
+    "locations_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locations"
           }
         }
       }
@@ -6909,6 +7046,24 @@
         }
       }
     },
+    "settings_data_asked" : {
+      "comment" : "Only without a server",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du etwas Neues scannst, fragt dieses iPhone bei Open Food Facts nach. Dort sieht man den Barcode und die Internetadresse dieses iPhones."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you scan something new, this iPhone asks Open Food Facts about it. They see the barcode and the internet address of this iPhone."
+          }
+        }
+      }
+    },
     "settings_data_hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6943,6 +7098,91 @@
         }
       }
     },
+    "settings_erase" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Daten löschen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete all data…"
+          }
+        }
+      }
+    },
+    "settings_erase_confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete everything"
+          }
+        }
+      }
+    },
+    "settings_erase_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Daten wurden nicht gelöscht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The data was not deleted"
+          }
+        }
+      }
+    },
+    "settings_erase_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorrat, Produkte, Orte und Verlauf werden gelöscht. Das lässt sich nicht rückgängig machen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stock, products, locations and history are deleted. This cannot be undone."
+          }
+        }
+      }
+    },
+    "settings_erase_question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Daten auf diesem iPhone löschen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete all data on this iPhone?"
+          }
+        }
+      }
+    },
     "settings_example_data" : {
       "comment" : "In place of the address of a server.",
       "extractionState" : "manual",
@@ -6957,6 +7197,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Example data"
+          }
+        }
+      }
+    },
+    "settings_kept_on" : {
+      "comment" : "Followed by: this iPhone",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speicherort"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept on"
+          }
+        }
+      }
+    },
+    "settings_licences" : {
+      "comment" : "Of code by others in the app",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lizenzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licences"
           }
         }
       }
@@ -7105,6 +7381,41 @@
         }
       }
     },
+    "settings_this_phone" : {
+      "comment" : "Where the data is kept",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses iPhone"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This iPhone"
+          }
+        }
+      }
+    },
+    "settings_this_phone_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Vorrat ist nur auf diesem iPhone und in seinen Backups gespeichert, zum Beispiel in iCloud. Wenn du die App löschst, wird er auch gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your stock is only on this iPhone and in its backups, for example in iCloud. If you delete the app, it is deleted too."
+          }
+        }
+      }
+    },
     "settings_title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7153,6 +7464,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version"
+          }
+        }
+      }
+    },
+    "settings_your_data" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Daten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your data"
           }
         }
       }
@@ -9307,6 +9635,24 @@
         }
       }
     },
+    "sort_scanned_once_here" : {
+      "comment" : "Without a server, where nobody has a name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einmal gescannt, %1$(date)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanned once, %1$(date)@"
+          }
+        }
+      }
+    },
     "sort_scanned_times" : {
       "comment" : "Only for two or more.",
       "extractionState" : "manual",
@@ -9321,6 +9667,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scanned %1$(count)lld times by %2$(user)@, %3$(date)@"
+          }
+        }
+      }
+    },
+    "sort_scanned_times_here" : {
+      "comment" : "Without a server, where nobody has a name",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld-mal gescannt, %2$(date)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanned %1$(count)lld times, %2$(date)@"
           }
         }
       }
@@ -9462,6 +9826,24 @@
         }
       }
     },
+    "start_connect" : {
+      "comment" : "Button of the first page",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit einem Server verbinden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to a server"
+          }
+        }
+      }
+    },
     "start_freezer" : {
       "comment" : "One of the first locations of a new household.",
       "extractionState" : "manual",
@@ -9498,6 +9880,41 @@
         }
       }
     },
+    "start_here" : {
+      "comment" : "Button of the first page: without a server",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem iPhone starten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start on this iPhone"
+          }
+        }
+      }
+    },
+    "start_here_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Konto. Dein Vorrat wird nur auf diesem iPhone gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No account needed. Your stock is only kept on this iPhone."
+          }
+        }
+      }
+    },
     "start_pantry" : {
       "comment" : "One of the first locations of a new household.",
       "extractionState" : "manual",
@@ -9512,6 +9929,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pantry"
+          }
+        }
+      }
+    },
+    "start_without" : {
+      "comment" : "Leads from signing in back to the first page",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Server verwenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use without a server"
           }
         }
       }

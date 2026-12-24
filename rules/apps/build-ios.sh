@@ -48,6 +48,7 @@ mv "$new/TinkeeperRulesFFI.h" "$new/headers/"
 mv "$new/TinkeeperRulesFFI.modulemap" "$new/headers/module.modulemap"
 xcodebuild -create-xcframework "${libraries[@]}" -output "$new/TinkeeperRulesFFI.xcframework" >/dev/null
 rm -r "$new/headers"
+python3 apps/licences.py "$cargo" "${targets[0]}" "$(dirname "$RUSTC")/../share/doc/rust/licenses" >"$new/rust-licences.json"
 echo "$state" >"$new/state"
 rm -rf "$out"
 mv "$new" "$out"
