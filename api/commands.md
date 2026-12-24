@@ -10,6 +10,8 @@ Phones send them with `POST /api/v1/sync`, see "Syncing" in `README.md`. The iPh
 - A new field is optional, and leaving it out means what it meant before.
 - Examples in `commands.json` are added, but never changed.
 
+A household that a phone brings along is sent as these commands, with their ids and times, from the first one on. Before, the phone puts in the ids of the server's locations and leaves out the commands that change locations, because the server refuses those from phones. As several locations can become one, a `move` can lead to where the items are already, which does nothing. The phone adds an `edit_product` for what it knows about a product and the server does not. `rules/src/connect.rs` does this.
+
 ## One command
 
 ```json

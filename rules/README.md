@@ -14,6 +14,7 @@ It has no database, no network and no clock. Rows and commands go in, changed ro
 | `rows.rs` | What is stored, and sent to the phones |
 | `household.rs` | All rows of a household in memory, and which of them have to be loaded |
 | `apply.rs` | Runs commands. Locations, products and inbox |
+| `connect.rs` | Takes a household from a phone to an empty one on a server: which locations have to be matched, and the commands as that server gets them |
 | `items.rs` | Runs commands that change the stock |
 | `views.rs` | From rows to the JSON of the API |
 | `names.rs`, `barcodes.rs`, `looks.rs` | Comparing names, checking barcodes, which colours a shape has |
@@ -22,7 +23,7 @@ It has no database, no network and no clock. Rows and commands go in, changed ro
 | `apps/` | The library for the apps, see below |
 | `python/` | The library as a Python module, `tinkeeper_rules`. `tinkeeper_rules.pyi` describes it |
 
-Matching two households is planned to be here too, but is not written.
+Matching a household from a phone with one that already has something in it is planned to be here too, but is not written.
 
 ## On the server
 
@@ -53,6 +54,7 @@ Kotlin has not been built yet.
 | `commands.rs` | The format. Its examples in `commands.json` may never change |
 | `python.rs` | Random commands of one person do the same as in the Python code before, with every page compared at the end |
 | `late.rs` | Every case of the table, and the ways in which it could go wrong |
+| `connect.rs` | Takes households with random changes to a server, where some of their locations become the same one, and in several parts. Counts and the history have to stay |
 | `phones.rs` | Two to four phones and a server, with random commands and lost answers. All have to end up with the same rows, and each lot has to be the sum of its changes. Also checks that `Household::needed` says all that has to be loaded for a command |
 
 `python.json` was recorded from `stock.py`, `products.py` and `admin.py` at commit `080cebe`. It is only right for the rules of that time: when a rule changes on purpose, remove the steps that show the old one. Five households are kept, with every kind of result. 640 more, with 77,000 commands, were compared once.

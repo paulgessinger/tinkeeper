@@ -4,6 +4,7 @@
 pub mod apply;
 pub mod barcodes;
 pub mod command;
+pub mod connect;
 mod drawings;
 pub mod household;
 mod items;

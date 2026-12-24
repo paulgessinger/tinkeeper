@@ -3,7 +3,7 @@
 //!
 //! A `Household` never changes, so any thread can use it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Display;
 use std::sync::Arc;
 
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tinkeeper_rules::apply::Sender;
 use tinkeeper_rules::command::{Command, Content};
+use tinkeeper_rules::connect;
 use tinkeeper_rules::household::{Answered, Household as Rows};
 use tinkeeper_rules::openfoodfacts;
 use tinkeeper_rules::refusal::Refusal;
@@ -57,6 +58,15 @@ pub struct Replayed {
     pub household: Arc<Household>,
     /// What is different from the rows of the server. If one is there several times, the last counts.
     pub rows: Vec<String>,
+}
+
+/// Commands for a server that the phone was not connected to before.
+#[derive(uniffi::Record)]
+pub struct Prepared {
+    /// To send after those that were prepared before
+    pub commands: Vec<String>,
+    /// Without it, they only make what is there now.
+    pub has_history: bool,
 }
 
 /// A command that was done before.
@@ -192,6 +202,50 @@ impl Household {
         let (shown, answers) = self.0.replay(&read_commands(&commands)?, user_id, device_id);
         let rows = answers.iter().flat_map(|answer| &answer.rows).map(write).collect();
         Ok(Replayed { household: Arc::new(Self(shown)), rows })
+    }
+
+    /// Nothing that somebody has entered. The locations are there from the start.
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether the server that this comes from has done some of these commands before.
+    pub fn has_any_of(&self, commands: Vec<String>) -> Result<bool> {
+        Ok(self.0.has_any_of(&read_commands(&commands)?))
+    }
+
+    /// The locations that need one on the server: `[{"id", "name", "count", "same"}]`, where `same`
+    /// is the one with the same name. `queue` has all commands of this phone.
+    pub fn places_to_match(&self, queue: Vec<String>, server: Arc<Household>) -> Result<String> {
+        Ok(write(&self.0.places_to_match(&read_commands(&queue)?, &server.0)))
+    }
+
+    /// Barcodes for the server to look up before it gets the commands.
+    pub fn codes_to_look_up(&self, queue: Vec<String>) -> Result<Vec<String>> {
+        Ok(connect::codes(&self.0, &read_commands(&queue)?).into_iter().collect())
+    }
+
+    /// Everything that is on this phone, for an empty household on a server, see `connect.rs`.
+    /// `queue` are the commands since `done`, which were prepared before, and `places` says which
+    /// location of the server each one here becomes.
+    pub fn prepare(
+        &self,
+        queue: Vec<String>,
+        done: Vec<String>,
+        server: Arc<Household>,
+        places: HashMap<Uuid, Uuid>,
+        now: &str,
+    ) -> Result<Prepared> {
+        let prepared = connect::prepare(
+            &self.0,
+            &read_commands(&queue)?,
+            &read_commands(&done)?,
+            &server.0,
+            &places.into_iter().collect(),
+            now.parse().map_err(wrong)?,
+        );
+        let commands = prepared.commands.iter().map(Command::write).collect();
+        Ok(Prepared { commands, has_history: prepared.has_history })
     }
 
     pub fn location(&self, id: Uuid) -> Option<String> {

@@ -813,7 +813,7 @@ fn checked_minimum(minimum: Option<Minimum>) -> Result<Option<Minimum>, Refusal>
     Ok(minimum)
 }
 
-fn checked_edits(edits: &ProductInfo) -> Result<ProductInfo, Refusal> {
+pub(crate) fn checked_edits(edits: &ProductInfo) -> Result<ProductInfo, Refusal> {
     if edits.picture.is_some() {
         return Err(Refusal::invalid("The picture cannot be edited"));
     }
