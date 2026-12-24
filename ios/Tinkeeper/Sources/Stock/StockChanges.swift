@@ -135,7 +135,7 @@ final class StockChanges {
 
     private func forget(_ items: [Deletable]) async {
         let parents = Set(items.filter(\.isParent).map(\.id)), products = Set(items.filter { !$0.isParent }.map(\.id))
-        await model.local?.copy.remove(parents: parents, products: products)
+        await model.copy?.remove(parents: parents, products: products)
         deletedParents.formUnion(parents)
         deletedProducts.formUnion(products)
         // Instead of an offer to undo a change of what is gone.

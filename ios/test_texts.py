@@ -85,6 +85,7 @@ class CodeTests(unittest.TestCase):
             'Text("\\(count)")',
             'Text("\\(name)\\u{00A0}\\(arrow)")',
             'let place = /"Two words"/',
+            'try db.execute(sql: "DELETE FROM queue")',
             '#if DEBUG\nText("Save")\n#endif',
             '#Preview {\n    Text("Save")\n}',
         ):

@@ -17,6 +17,8 @@ final class AppModel {
 
     /// Nil if nothing is kept on the phone, as with examples.
     private(set) var local: LocalStore?
+    /// Of what the server says. Without a server there is nothing to copy.
+    var copy: OfflineCopy? { api is LocalAPI ? nil : local?.copy }
     /// Scans kept on the phone because they could not be sent.
     private(set) var unsentScans = 0
     @ObservationIgnored private var isOffline = false
@@ -92,7 +94,7 @@ final class AppModel {
 
     /// For pages that need no more than the names of the places. First those saved on the phone, if there are any.
     func loadLocations(from api: any TinkeeperAPI, _ use: ([Location]) -> Void) async {
-        if let stock = await local?.copy.stock?.value { use(stock.locations) }
+        if let stock = await copy?.stock?.value { use(stock.locations) }
         if let stock = try? await api.stock() { use(stock.locations) }
     }
 
@@ -109,7 +111,7 @@ final class AppModel {
 
     /// Saves everything that can be shown without a connection. Only loads what has changed.
     func refreshCopy() {
-        guard let api, let copy = local?.copy, refresh == nil else { return }
+        guard let api, let copy, refresh == nil else { return }
         refresh = Task {
             // Tried again after the next change. Pages say themselves if there is a problem.
             try? await copy.refresh(from: api)
@@ -122,11 +124,12 @@ final class AppModel {
     }
 
     /// Debug builds can skip signing in with these launch arguments:
-    /// `-examples YES`, or `-server <url> -token <token>`.
+    /// `-examples YES`, `-local YES`, or `-server <url> -token <token>`.
     static func atLaunch() -> AppModel {
         #if DEBUG
         let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
         if arguments["examples"] as? String == "YES" { return AppModel(api: ExampleAPI()) }
+        if arguments["local"] as? String == "YES" { return AppModel(api: LocalAPI.standard(), local: .withoutServer()) }
         if let server = (arguments["server"] as? String).flatMap({ URL(string: $0) }),
            let token = arguments["token"] as? String {
             return AppModel(

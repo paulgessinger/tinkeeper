@@ -20,10 +20,17 @@ nonisolated struct LocalStore {
         photos = directory.appending(path: "photos", directoryHint: .isDirectory)
     }
 
-    /// Removes what others have left behind, as it is not theirs any more. `user` is anything that tells users apart.
+    /// `user` is anything that tells users apart.
     static func open(server: URL, user: String, in root: URL = root) -> LocalStore? {
         let digest = SHA256.hash(data: Data("\(server.absoluteString) \(user)".utf8))
-        let name = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        return open(digest.prefix(16).map { String(format: "%02x", $0) }.joined(), in: root)
+    }
+
+    /// Next to ``LocalAPI``, which keeps everything else.
+    static func withoutServer(in root: URL = root) -> LocalStore? { open("no-server", in: root) }
+
+    /// Removes what others have left behind, as it is not theirs any more.
+    private static func open(_ name: String, in root: URL) -> LocalStore? {
         let manager = FileManager.default
         for other in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         where other.lastPathComponent != name {

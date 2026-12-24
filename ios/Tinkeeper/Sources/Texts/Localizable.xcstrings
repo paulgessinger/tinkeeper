@@ -1511,6 +1511,24 @@
         }
       }
     },
+    "error_storage" : {
+      "comment" : "The reason comes from the database, in English, such as that the disk is full.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Daten auf diesem iPhone lassen sich nicht lesen oder ändern (%1$(reason)@)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The data on this iPhone cannot be read or changed (%1$(reason)@)."
+          }
+        }
+      }
+    },
     "error_unexpected" : {
       "comment" : "The status is a number, such as 502.",
       "extractionState" : "manual",
@@ -9369,6 +9387,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$(count)lld at home, will be %2$(total)lld"
+          }
+        }
+      }
+    },
+    "start_cellar" : {
+      "comment" : "One of the first locations of a new household.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keller"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cellar"
+          }
+        }
+      }
+    },
+    "start_freezer" : {
+      "comment" : "One of the first locations of a new household.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tiefkühler"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freezer"
+          }
+        }
+      }
+    },
+    "start_fridge" : {
+      "comment" : "One of the first locations of a new household.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kühlschrank"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fridge"
+          }
+        }
+      }
+    },
+    "start_pantry" : {
+      "comment" : "One of the first locations of a new household.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorratskammer"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantry"
           }
         }
       }

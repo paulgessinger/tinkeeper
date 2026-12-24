@@ -70,7 +70,7 @@ final class PageLoader<Value: Codable & Sendable> {
     func load(_ model: AppModel, _ page: SavedPage<Value>, _ fetch: @escaping () async throws -> Value) async {
         latest += 1
         let current = latest
-        let copy = model.local?.copy
+        let copy = model.copy
         // Pull to refresh cancels its task as soon as the page redraws, which must not stop this.
         await Task {
             let standIn = Task {
