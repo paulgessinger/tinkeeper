@@ -32,6 +32,7 @@ final class ReceiptModel {
     /// Barcodes new for the household, scanned for a line in the scanner. Each is the line's chosen candidate.
     private(set) var scannedNew: [UUID: FoundProduct] = [:]
     private(set) var isSending = false
+    private var madeParents: Set<UUID> = []
     /// Receipts with lines still to put in, to go on with one of them.
     private(set) var openReceipts: [ReceiptSummary] = []
     /// What went wrong the last time something was sent.
@@ -225,6 +226,20 @@ final class ReceiptModel {
         await send(ReceiptPutIn(lines: [ReceiptPutIn.Line(
             lineId: line.id, eventId: UUID(), productId: UUID(), code: found.code, parentId: parent, locationId: location,
             count: count, weight: line.grams, expiresOn: nil)]))
+    }
+
+    /// A parent product named on a line's page, created once the line is put in, so that the location it is put
+    /// in becomes its default, and nothing is left empty when the line is not. Once, also if putting in fails.
+    func createParent(_ parent: ParentRef, at location: UUID) async -> Bool {
+        guard !madeParents.contains(parent.id) else { return true }
+        do {
+            _ = try await api.createParent(ParentCreate(id: parent.id, name: parent.name, defaultLocationId: location))
+            madeParents.insert(parent.id)
+            return true
+        } catch {
+            problem = error.localizedDescription
+            return false
+        }
     }
 
     /// What adding without a barcode sends with its "add", so that the server marks the line.

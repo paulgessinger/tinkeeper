@@ -80,6 +80,17 @@ import Testing
         #expect(model.scanning()?.found[banana.id] == nil)
     }
 
+    /// A parent product named on a line's page is created where the line is put in, and only once.
+    @Test func aNewParentGetsTheLocationItIsPutIn() async {
+        let api = FakeAPI()
+        let model = ReceiptModel(api: api, kept: kept)
+        let parent = ParentRef(id: UUID(), name: "Passata")
+        let pantry = UUID()
+        #expect(await model.createParent(parent, at: pantry))
+        #expect(await model.createParent(parent, at: pantry))
+        #expect(api.parentRequests.map(\.defaultLocationId) == [pantry])
+    }
+
     @Test func barcodesScannedForLinesStayWhenTheReceiptIsClosed() async throws {
         let model = try await read()
         let banana = try line("BANANE", in: model)
