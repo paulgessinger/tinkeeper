@@ -3973,6 +3973,18 @@
           "position": {
             "$ref": "#/components/schemas/SyncPosition",
             "description": "After these rows"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id",
+            "description": "Whoever is signed in, and has sent the commands"
+          },
+          "device_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Device Id",
+            "description": "What the events of this phone have as their `device_id`"
           }
         },
         "type": "object",
@@ -3981,7 +3993,9 @@
           "needs_update",
           "starts_over",
           "rows",
-          "position"
+          "position",
+          "user_id",
+          "device_id"
         ],
         "title": "SyncAnswer"
       },

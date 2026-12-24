@@ -50,6 +50,8 @@ def sync(db: Connection, session: SignedIn, request: SyncRequest) -> SyncAnswer:
         starts_over=starts_over,
         rows=rows,
         position=position,
+        user_id=session.user.id,
+        device_id=session.session_id,
     )
 
 

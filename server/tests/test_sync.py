@@ -110,6 +110,8 @@ def test_only_what_is_new(phone: Phone, other: Phone, db: Connection) -> None:
         "starts_over": False,
         "rows": [],
         "position": before,
+        "user_id": str(USER_ID),
+        "device_id": str(phone.id),
     }
     other.sync()
     command_id = other.make(add(2))

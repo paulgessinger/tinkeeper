@@ -839,3 +839,5 @@ class SyncAnswer(Response):
         description="With `table` and `row`, as in `rules/src/rows.rs`"
     )
     position: SyncPosition = Field(description="After these rows")
+    user_id: UUID = Field(description="Whoever is signed in, and has sent the commands")
+    device_id: UUID = Field(description="What the events of this phone have as their `device_id`")

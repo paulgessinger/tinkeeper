@@ -34,7 +34,7 @@ To change the contract: change the models, run `just openapi`, update the exampl
 
 ## Syncing
 
-`POST /api/v1/sync` sends the changes of a phone and gets those of everybody else. No app uses it yet. For an app that has the rows of the household and runs the rules itself (`rules/`), it takes the place of all requests about stock and products. `examples/request-sync.json` and `sync.json` belong together.
+`POST /api/v1/sync` sends the changes of a phone and gets those of everybody else. The iPhone app uses it for everything that it can do without a connection. For an app that has the rows of the household and runs the rules itself (`rules/`), it takes the place of all requests about stock and products. `examples/request-sync.json` and `sync.json` belong together.
 
 ```json
 {"position": {"change": 812, "id": "…", "after": null}, "commands": ["…"]}
@@ -45,7 +45,7 @@ To change the contract: change the models, run `just openapi`, update the exampl
 - `results` has one for each command that was done or refused, from the first one on. A refusal is final, and does not stop the commands after it.
 - **Those without a result are sent again**, in the next request. If the server took too long, there are fewer results than commands. If `needs_update` is true, the first of them is from a newer app, and it makes no sense to send it before the server was updated.
 - Sending a command again gives the same result and has no further effect. So a phone removes commands from its queue only when it has the answer, together with taking over the rows.
-- Whoever sends, and from which phone, is known from the session. Commands cannot say it.
+- Whoever sends, and from which phone, is known from the session. Commands cannot say it. The answer has both as `user_id` and `device_id`, which a phone needs to run its queue on the new rows with the same result.
 
 **Rows** are all that changed since the position, also by the commands of this request: `{"table": "lot", "row": {…}}`. `rules/src/rows.rs` describes them.
 

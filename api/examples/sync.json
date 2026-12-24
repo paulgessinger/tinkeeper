@@ -111,7 +111,8 @@
         "type": "use",
         "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
         "user_id": "a6897c53-de59-5542-9f63-9239534db626",
-        "device_id": "f57360aa-f733-5818-b255-151f4aecec8c",
+        "user_id": "a6897c53-de59-5542-9f63-9239534db626",
+  "device_id": "f57360aa-f733-5818-b255-151f4aecec8c",
         "undoes": null,
         "changes": [
           {
@@ -154,5 +155,7 @@
     "change": 815,
     "id": "6005f8ee-7b9b-5f06-b743-7fa6b57d9689",
     "after": null
-  }
+  },
+  "user_id": "a6897c53-de59-5542-9f63-9239534db626",
+  "device_id": "f57360aa-f733-5818-b255-151f4aecec8c"
 }
