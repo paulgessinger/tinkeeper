@@ -80,6 +80,8 @@ households = Table(
     Column("id", Uuid, primary_key=True),
     Column("name", String, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
+    # Goes up with every change of its stock and products, see `rules.py`
+    Column("change", BigInteger, nullable=False, default=0),
 )
 
 
@@ -113,6 +115,11 @@ def _household() -> Column[UUID]:
     return Column("household_id", Uuid, nullable=False)
 
 
+def _changed() -> Column[int]:
+    """The number of the household when the row was last changed."""
+    return Column("changed", BigInteger, nullable=False, default=0)
+
+
 def _refers_to(table: str, column: str, target: str = "id") -> ForeignKeyConstraint:
     """To something in the same household."""
     return ForeignKeyConstraint(
@@ -134,7 +141,9 @@ users = Table(
     Column("is_server_admin", Boolean, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
     Column("removed_at", UtcDateTime),
+    _changed(),
     UniqueConstraint("household_id", "id"),
+    Index("ix_users_changed", "household_id", "changed"),
     CheckConstraint("removed_at IS NULL OR NOT is_server_admin", name="server_admin"),
 )
 
@@ -212,8 +221,10 @@ locations = Table(
     Column("id", Uuid, nullable=False),
     Column("name", String, nullable=False),
     Column("name_key", String, nullable=False),
+    _changed(),
     PrimaryKeyConstraint("household_id", "id"),
     UniqueConstraint("household_id", "name_key"),
+    Index("ix_locations_changed", "household_id", "changed"),
 )
 
 parents = Table(
@@ -230,7 +241,9 @@ parents = Table(
     Column("minimum_value", Float),
     Column("minimum_unit", String),
     Column("deleted_at", UtcDateTime),
+    _changed(),
     PrimaryKeyConstraint("household_id", "id"),
+    Index("ix_parents_changed", "household_id", "changed"),
     _refers_to("locations", "default_location_id"),
     CheckConstraint("minimum_value > 0", name="minimum_value"),
     CheckConstraint("minimum_unit IN ('items', 'g', 'ml', 'pieces')", name="minimum_unit"),
@@ -258,7 +271,10 @@ products = Table(
     Column("created_at", UtcDateTime, nullable=False),
     # Always set if its parent product is deleted
     Column("deleted_at", UtcDateTime),
+    # Also when its barcodes or edits change
+    _changed(),
     PrimaryKeyConstraint("household_id", "id"),
+    Index("ix_products_changed", "household_id", "changed"),
     _refers_to("parents", "parent_id"),
     Index("ix_products_parent", "household_id", "parent_id"),
 )
@@ -315,7 +331,9 @@ lots = Table(
     # Of one item, in grams. 0 if it was not weighed: a NULL would need two more indexes.
     Column("weight", Integer, nullable=False, default=0),
     Column("count", Integer, nullable=False),
+    _changed(),
     PrimaryKeyConstraint("household_id", "id"),
+    Index("ix_lots_changed", "household_id", "changed"),
     UniqueConstraint("household_id", "product_id", "location_id", "expires_on", "weight"),
     _refers_to("products", "product_id"),
     _refers_to("locations", "location_id"),
@@ -346,7 +364,36 @@ def id_of_lot(
     return uuid5(_LOTS, f"{product_id}/{location_id}/{expires_on or ''}/{weight or 0}")
 
 
-# `request` is the request as received, to tell a resent event from a reused id.
+# Those that came with an id, to tell one that is sent again from a reused id. `content` is in the
+# format of `api/commands.md`.
+commands = Table(
+    "commands",
+    metadata,
+    _household(),
+    Column("id", Uuid, nullable=False),
+    Column("user_id", Uuid, nullable=False),
+    Column("content", JSON, nullable=False),
+    Column("created_at", UtcDateTime, nullable=False),
+    PrimaryKeyConstraint("household_id", "id"),
+    _refers_to("users", "user_id"),
+)
+
+# What was removed, and what it became: the parent product it was merged into. Nothing for a
+# location. Deleted products and parent products are not here, they have `deleted_at`.
+gone = Table(
+    "gone",
+    metadata,
+    _household(),
+    Column("thing", String, nullable=False),
+    Column("id", Uuid, nullable=False),
+    Column("became", Uuid),
+    _changed(),
+    PrimaryKeyConstraint("household_id", "thing", "id"),
+    Index("ix_gone_changed", "household_id", "changed"),
+    CheckConstraint("thing IN ('location', 'parent', 'product')", name="thing"),
+)
+
+# The id is that of its command. The history is in the order of `made_at`, `changed` and `id`.
 events = Table(
     "events",
     metadata,
@@ -357,12 +404,14 @@ events = Table(
     Column("product_id", Uuid, nullable=False),
     Column("user_id", Uuid, nullable=False),
     Column("undoes", Uuid),
-    Column("request", JSON, nullable=False),
     # What one item cost. Here and not in the lot, where purchases at several prices can end up.
     Column("price", Float),
     Column("currency", String),
     Column("receipt_line_id", Uuid),
+    # When somebody made it, and when it was stored
+    Column("made_at", UtcDateTime, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
+    _changed(),
     UniqueConstraint("household_id", "id"),
     UniqueConstraint("household_id", "undoes"),
     _refers_to("products", "product_id"),
@@ -375,8 +424,9 @@ events = Table(
     CheckConstraint("(type = 'undo') = (undoes IS NOT NULL)", name="undo"),
     CheckConstraint("price >= 0", name="price_value"),
     CheckConstraint("(price IS NULL) = (currency IS NULL)", name="price"),
-    Index("ix_events_household", "household_id", "seq"),
-    Index("ix_events_product", "household_id", "product_id", "seq"),
+    Index("ix_events_household", "household_id", "made_at", "changed", "id"),
+    Index("ix_events_product", "household_id", "product_id", "made_at", "changed", "id"),
+    Index("ix_events_changed", "household_id", "changed"),
 )
 
 # A lot's count is always the sum of its changes. A move, a new date and a new weight have
@@ -409,8 +459,10 @@ inbox = Table(
     Column("created_at", UtcDateTime, nullable=False),
     Column("event_id", Uuid),
     Column("discarded_at", UtcDateTime),
+    _changed(),
     PrimaryKeyConstraint("household_id", "id"),
     UniqueConstraint("household_id", "event_id"),
+    Index("ix_inbox_changed", "household_id", "changed"),
     _refers_to("locations", "location_id"),
     _refers_to("users", "user_id"),
     _refers_to("events", "event_id"),

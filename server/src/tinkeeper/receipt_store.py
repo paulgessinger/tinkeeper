@@ -2,9 +2,10 @@
 
 The phone sends what it read; this stores it, matches the open lines with ``receipts.match``
 each time a receipt is shown, and puts lines in as "add" events. Marking a line as put in, and
-opening it again on undo, belongs to the event: ``stock.put_in_receipt_line``.
+opening it again on undo, belongs to the event: ``receipt_marks``.
 """
 
+import json
 from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
@@ -21,7 +22,9 @@ from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
     AddRequest,
     Barcode,
+    BarcodeLookup,
     FoundProduct,
+    LookupStatus,
     MatchLevel,
     Price,
     Product,
@@ -37,15 +40,9 @@ from tinkeeper.models import (
     ReceiptSummary,
     User,
 )
-from tinkeeper.products import (
-    all_product_ids,
-    create_product,
-    get_products,
-    suggest_parent,
-    update_record,
-)
+from tinkeeper.products import all_product_ids, create_product, get_products, update_record
+from tinkeeper.rules import household
 from tinkeeper.schema import (
-    barcodes,
     events,
     in_household,
     one,
@@ -367,25 +364,23 @@ class _Matching:
                         ReceiptCandidate(product=self.products[product_id], found=None)
                     )
                 case receipts.Found(code=code) as copied:
-                    # The household has it, but under a name that was not found.
-                    if (owner := self._owner(code)) is not None:
-                        if owner in self.products:
-                            candidates.append(
-                                ReceiptCandidate(product=self.products[owner], found=None)
-                            )
-                        continue
                     info = (
                         openfoodfacts.to_product_info(code, records[code])
                         if code in records
                         else ProductInfo(name=copied.name, brand=copied.brand)
                     )
+                    lookup = self._look_up(code, info)
+                    if lookup.status == LookupStatus.KNOWN:
+                        # The household has it, but under a name that was not found.
+                        if lookup.product is not None and lookup.product.id in self.products:
+                            product = self.products[lookup.product.id]
+                            candidates.append(ReceiptCandidate(product=product, found=None))
+                        continue
                     candidates.append(
                         ReceiptCandidate(
                             product=None,
                             found=FoundProduct(
-                                code=code,
-                                info=info,
-                                suggested_parent=suggest_parent(self.db, self.household_id, info),
+                                code=code, info=info, suggested_parent=lookup.suggested_parent
                             ),
                         )
                     )
@@ -394,9 +389,11 @@ class _Matching:
             level = MatchLevel.UNKNOWN
         return level, candidates
 
-    def _owner(self, code: str) -> UUID | None:
-        here = in_household(barcodes, self.household_id) & (barcodes.c.code == code)
-        return self.db.scalar(select(barcodes.c.product_id).where(here))
+    def _look_up(self, code: str, info: ProductInfo) -> BarcodeLookup:
+        """As a scan would find it, with the parent product suggested the same way."""
+        record = {"table": "record", "row": {"code": code, "info": info.model_dump(mode="json")}}
+        home = household(self.db, self.household_id).with_rows(json.dumps([record]))
+        return BarcodeLookup.model_validate_json(home.look_up(code))
 
 
 def _line(row: Row[Any], matching: _Matching) -> ReceiptLineDetail:

@@ -1,0 +1,192 @@
+//! The rules for the server in Python. `tinkeeper_rules.pyi` describes everything here.
+//!
+//! A `Household` never changes, so that requests can use the same one at the same time.
+
+use std::fmt::Display;
+
+use pyo3::create_exception;
+use pyo3::exceptions::{PyException, PyValueError};
+use pyo3::prelude::*;
+use rules::apply::Sender;
+use rules::command::{Command, Content};
+use rules::household::{Answered, Household as Rows};
+use rules::refusal::Refusal;
+use rules::rows::{Row, Thing};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+create_exception!(tinkeeper_rules, Refused, PyException);
+
+#[pyclass(frozen, module = "tinkeeper_rules")]
+struct Household(Rows);
+
+/// A command that was done before.
+#[derive(Deserialize)]
+struct Known {
+    id: Uuid,
+    content: Content,
+}
+
+#[derive(Serialize)]
+struct Applied {
+    repeated: Vec<bool>,
+    rows: Vec<Row>,
+}
+
+fn wrong(error: impl Display) -> PyErr {
+    PyValueError::new_err(error.to_string())
+}
+
+fn read<T: DeserializeOwned>(text: &str) -> PyResult<T> {
+    serde_json::from_str(text).map_err(wrong)
+}
+
+fn write(value: &impl Serialize) -> PyResult<String> {
+    serde_json::to_string(value).map_err(wrong)
+}
+
+fn maybe(value: Option<impl Serialize>) -> PyResult<Option<String>> {
+    value.as_ref().map(write).transpose()
+}
+
+fn id(text: &str) -> PyResult<Uuid> {
+    text.parse().map_err(wrong)
+}
+
+fn refused(index: usize, refusal: Refusal) -> PyErr {
+    let code = serde_json::to_value(refusal.code).expect("a code is a text");
+    Refused::new_err((index, code.as_str().unwrap_or_default().to_owned(), refusal.message))
+}
+
+fn load(mut home: Rows, rows: &str) -> PyResult<Household> {
+    for row in read::<Vec<Row>>(rows)? {
+        home.load(row);
+    }
+    Ok(Household(home))
+}
+
+#[pymethods]
+impl Household {
+    #[staticmethod]
+    #[pyo3(name = "load")]
+    fn load_all(py: Python<'_>, rows: &str, change: i64) -> PyResult<Self> {
+        py.detach(|| load(Rows { change, ..Rows::default() }, rows))
+    }
+
+    #[getter]
+    fn change(&self) -> i64 {
+        self.0.change
+    }
+
+    fn rows(&self) -> PyResult<String> {
+        write(&self.0.rows().collect::<Vec<_>>())
+    }
+
+    fn with_rows(&self, py: Python<'_>, rows: &str) -> PyResult<Self> {
+        py.detach(|| load(self.0.clone(), rows))
+    }
+
+    fn without_history(&self, py: Python<'_>) -> Self {
+        py.detach(|| {
+            let mut home = self.0.clone();
+            home.forget_history();
+            Self(home)
+        })
+    }
+
+    fn apply(
+        &self,
+        py: Python<'_>,
+        commands: &str,
+        known: &str,
+        user_id: &str,
+        now: &str,
+    ) -> PyResult<(Self, String)> {
+        py.detach(|| {
+            let mut home = self.0.clone();
+            let sender =
+                Sender { user_id: id(user_id)?, device_id: None, now: now.parse().map_err(wrong)? };
+            for Known { id, content } in read::<Vec<Known>>(known)? {
+                home.answered.insert(id, Answered { content, refusal: None });
+            }
+            let commands: Vec<Command> = read(commands)?;
+            let done = home.apply(&commands, &sender);
+            let done = done.map_err(|(index, refusal)| refused(index, refusal))?;
+            let done = write(&Applied { repeated: done.repeated, rows: done.rows })?;
+            Ok((Self(home), done))
+        })
+    }
+
+    fn location(&self, location_id: &str) -> PyResult<Option<String>> {
+        maybe(self.0.locations.get(&id(location_id)?))
+    }
+
+    /// What the id of a parent product stands for by now.
+    fn current_parent(&self, parent_id: &str) -> PyResult<String> {
+        Ok(self.0.current(Thing::Parent, id(parent_id)?).to_string())
+    }
+
+    fn lot(&self, lot_id: &str) -> PyResult<Option<String>> {
+        maybe(self.0.lots.get(&id(lot_id)?))
+    }
+
+    fn stock(&self, py: Python<'_>, today: &str) -> PyResult<String> {
+        py.detach(|| write(&self.0.stock(today.parse().map_err(wrong)?)))
+    }
+
+    fn list_products(&self, py: Python<'_>) -> PyResult<String> {
+        py.detach(|| write(&self.0.list_products()))
+    }
+
+    fn search_parents(&self, py: Python<'_>, query: &str) -> PyResult<String> {
+        py.detach(|| write(&self.0.search_parents(query)))
+    }
+
+    fn parent_detail(&self, py: Python<'_>, parent_id: &str) -> PyResult<String> {
+        py.detach(|| {
+            let found = self.0.parent_detail(id(parent_id)?);
+            write(&found.map_err(|refusal| refused(0, refusal))?)
+        })
+    }
+
+    fn product_ids(&self) -> Vec<String> {
+        let products = self.0.products.values().filter(|product| product.deleted_at.is_none());
+        products.map(|product| product.id.to_string()).collect()
+    }
+
+    fn product(&self, product_id: &str, with_deleted: bool) -> PyResult<Option<String>> {
+        let product_id = id(product_id)?;
+        maybe(if with_deleted {
+            self.0.product_or_deleted(product_id)
+        } else {
+            self.0.product(product_id)
+        })
+    }
+
+    fn event(&self, event_id: &str) -> PyResult<Option<String>> {
+        maybe(self.0.event(id(event_id)?))
+    }
+
+    fn event_result(&self, event_id: &str, replayed: bool) -> PyResult<Option<String>> {
+        maybe(self.0.event_result(id(event_id)?, replayed))
+    }
+
+    fn list_inbox(&self) -> PyResult<String> {
+        write(&self.0.list_inbox())
+    }
+
+    fn inbox_item(&self, item_id: &str) -> PyResult<Option<String>> {
+        maybe(self.0.inbox_item(id(item_id)?))
+    }
+
+    fn look_up(&self, py: Python<'_>, code: &str) -> PyResult<String> {
+        py.detach(|| write(&self.0.look_up(code).map_err(|refusal| refused(0, refusal))?))
+    }
+}
+
+#[pymodule]
+fn tinkeeper_rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<Household>()?;
+    module.add("Refused", module.py().get_type::<Refused>())
+}

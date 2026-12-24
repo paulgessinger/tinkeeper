@@ -45,3 +45,7 @@ class TinkeeperError(Exception):
     @property
     def status(self) -> int:
         return STATUS.get(self.code, 409)
+
+
+class LocationInUse(Exception):
+    """The message is for people. The API cannot delete locations, so there is no error code."""

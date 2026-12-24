@@ -26,29 +26,7 @@ fn palettes(drawing: &str) -> Option<&'static [&'static str]> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
-    use serde_json::Value;
-
     use super::*;
-
-    #[test]
-    fn drawings_are_up_to_date() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../brand/packages.json");
-        let packages: Value =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        let drawn: BTreeMap<&str, Vec<&str>> = packages["shapes"]
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(name, shape)| {
-                let palettes = shape["palettes"].as_array().unwrap();
-                (name.as_str(), palettes.iter().map(|name| name.as_str().unwrap()).collect())
-            })
-            .collect();
-        let here: Vec<_> = DRAWINGS.iter().map(|(name, all)| (*name, all.to_vec())).collect();
-        assert_eq!(here, drawn.into_iter().collect::<Vec<_>>(), "Update src/drawings.rs");
-    }
 
     #[test]
     fn looks_belong_to_shapes() {

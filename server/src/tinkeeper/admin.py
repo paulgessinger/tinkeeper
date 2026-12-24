@@ -7,15 +7,15 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Connection, delete, func, or_, select, update
-from sqlalchemy.exc import IntegrityError
 
-from tinkeeper import openfoodfacts
+from tinkeeper import kept, openfoodfacts
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
-from tinkeeper.errors import ErrorCode, TinkeeperError
+from tinkeeper.errors import ErrorCode, LocationInUse, TinkeeperError
 from tinkeeper.households import check_admin
 from tinkeeper.models import User
 from tinkeeper.names import fold
+from tinkeeper.rules import change
 from tinkeeper.schema import (
     ALL_HOUSEHOLDS,
     WITH_DELETED,
@@ -36,10 +36,6 @@ from tinkeeper.schema import (
     source_records,
     users,
 )
-
-
-class LocationInUse(Exception):
-    """The message is for people. The API cannot delete locations, so there is no error code."""
 
 
 @dataclass(frozen=True)
@@ -103,45 +99,19 @@ def list_locations(db: Connection, household_id: UUID) -> list[LocationUse]:
 
 
 def rename_location(db: Connection, household_id: UUID, location_id: UUID, name: str) -> None:
-    key = name.casefold()
-    with transaction(db):
-        try:
-            with db.begin_nested():
-                renamed = db.execute(
-                    update(locations)
-                    .where(one(locations, household_id, location_id))
-                    .values(name=name, name_key=key)
-                )
-        except IntegrityError:
-            same = in_household(locations, household_id) & (locations.c.name_key == key)
-            if db.execute(select(locations.c.id).where(same)).first():
-                raise TinkeeperError(ErrorCode.NAME_TAKEN, f"“{name}” exists already") from None
-            raise
-        if renamed.rowcount != 1:
-            _no_location()
+    change(db, household_id, {"type": "rename_location", "location_id": location_id, "name": name})
 
 
 def delete_location(db: Connection, household_id: UUID, location_id: UUID) -> None:
-    """The foreign keys decide whether it is in use, so nothing can be added meanwhile."""
-    with transaction(db):
-        try:
-            with db.begin_nested():
-                deleted = db.execute(
-                    delete(locations).where(one(locations, household_id, location_id))
-                )
-        except IntegrityError:
-            for location in list_locations(db, household_id):
-                if location.id == location_id and location.reasons:
-                    raise LocationInUse(
-                        f"“{location.name}” cannot be deleted: {', '.join(location.reasons)}"
-                    ) from None
-            raise
-        if deleted.rowcount != 1:
-            _no_location()
-
-
-def _no_location() -> None:
-    raise TinkeeperError(ErrorCode.NOT_FOUND, "This location does not exist")
+    try:
+        change(db, household_id, {"type": "delete_location", "location_id": location_id})
+    except LocationInUse:
+        for location in list_locations(db, household_id):
+            if location.id == location_id and location.reasons:
+                raise LocationInUse(
+                    f"“{location.name}” cannot be deleted: {', '.join(location.reasons)}"
+                ) from None
+        raise
 
 
 @dataclass(frozen=True)
@@ -316,6 +286,7 @@ def delete_household(db: Connection, household_id: UUID) -> None:
                 db.execute(everything.execution_options(**WITH_DELETED))
         if db.execute(delete(households).where(households.c.id == household_id)).rowcount != 1:
             raise TinkeeperError(ErrorCode.NOT_FOUND, "This household does not exist")
+    kept.forget(db.engine, household_id)
 
 
 def has_server_admin(db: Connection) -> bool:

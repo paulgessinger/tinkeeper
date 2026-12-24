@@ -175,6 +175,7 @@ A product without a name of its own is shown with its parent's name. Such a prod
 ## Layout (proposed)
 
     server/   Python server, SQLite, Dockerfile, simple web pages, and the import in Rust
+    rules/    the rules for stock and products in Rust, for the server and later the apps
     ios/      SwiftUI app, generated with XcodeGen
     android/  Kotlin app with Jetpack Compose
     api/      API description generated from the server, and example responses
@@ -358,7 +359,7 @@ Decided by the owner on 23 December 2026:
 Each line is matched in this order, and the first that finds something wins:
 
 1. **Remembered links**: chain and line text, after folding, lead to a child product. They belong to the household and are made whenever a line is confirmed or corrected. After a few receipts most lines should be found here.
-2. **The household's own products**, by brand and name. There are only a few hundred, so this is done in Python, like `search_parents`, and needs no SQL of SQLite's own.
+2. **The household's own products**, by brand and name. There are only a few hundred, so this is done in memory, like the search for parent products, and needs no SQL of SQLite's own.
 3. **Open Food Facts**, with a full-text index (FTS5) in the copy's own file. SQLite's own SQL is acceptable there, as the copy can be rebuilt at any time, and `offcopy.py` already reads it with plain `sqlite3`. Choosing a suggestion brings its barcode, picture and size, as if it had been scanned.
 
 The index belongs to the importer (`server/importer`), like the copy's other tables: `copy.rs` gets the table, and its `VERSION` goes up, so every server imports everything again once. A first import builds the index at the end, like the index of the barcodes; after that, triggers keep it up to date. Measured on 24 December 2026 on a Mac (arm64, not in Docker), with the export of that day (4.8 million products) served from the same machine:

@@ -5,10 +5,10 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, select
+from sqlalchemy import ColumnElement, Connection, func, select
 from test_events import fail, send, undo
 
-from tinkeeper import stock
+from tinkeeper import receipt_marks
 from tinkeeper.db import transaction
 from tinkeeper.demo import HOUSEHOLD_ID, PANTRY, demo_id
 from tinkeeper.errors import TinkeeperError
@@ -155,8 +155,47 @@ def test_an_add_with_the_line_marks_it(client: TestClient) -> None:
     }
     send(client, add)
     assert client.get(f"{A}/{detail['id']}").json()["lines"][0]["state"] == "put_in"
-    fail(client, add | {"id": str(uuid4())}, "line_done")
     fail(client, add | {"id": str(uuid4()), "receipt_line_id": str(uuid4())}, "not_found")
+
+
+def test_an_add_sent_again_marks_its_line_once(client: TestClient, db: Connection) -> None:
+    detail = read(client, receipt(line("BANANE CHIQUITA", 246)))
+    add = by_hand(detail["lines"][0]["id"])
+    first = send(client, add)
+    again = send(client, add)
+    assert again["replayed"] and again["event"] == first["event"]
+    assert db.scalar(select(func.count()).select_from(events).where(is_add(add))) == 1
+    assert client.get(f"{A}/{detail['id']}").json()["lines"][0]["event_id"] == add["id"]
+
+
+def test_a_line_done_leaves_no_add_behind(client: TestClient, db: Connection) -> None:
+    detail = read(client, receipt(line("BANANE CHIQUITA", 246)))
+    send(client, by_hand(detail["lines"][0]["id"]))
+    stock_before = client.get("/api/v1/stock").json()
+    refused = by_hand(detail["lines"][0]["id"])
+    fail(client, refused, "line_done")
+    assert db.scalar(select(func.count()).select_from(events).where(is_add(refused))) == 0
+    # Also not in the household the server keeps in memory.
+    assert client.get("/api/v1/stock").json() == stock_before
+    history = client.get("/api/v1/events", params={"limit": 50})
+    assert history.status_code == 200
+    assert refused["id"] not in str(history.json())
+
+
+def by_hand(line_id: str) -> dict[str, Any]:
+    return {
+        "type": "add",
+        "id": str(uuid4()),
+        "product_id": str(SPAGHETTI),
+        "location_id": str(PANTRY),
+        "count": 1,
+        "price": {"value": 2.46, "currency": "EUR"},
+        "receipt_line_id": line_id,
+    }
+
+
+def is_add(add: dict[str, Any]) -> ColumnElement[bool]:
+    return events.c.id == UUID(add["id"])
 
 
 def test_not_food(client: TestClient) -> None:
@@ -209,7 +248,7 @@ def test_prices_are_not_rounded() -> None:
     assert price_of(0, 1, "EUR") is None
 
 
-# The two functions in stock.py, on their own
+# The two functions of receipt_marks, on their own
 
 
 def test_put_in_receipt_line_marks_a_line_once(client: TestClient, db: Connection) -> None:
@@ -227,13 +266,13 @@ def test_put_in_receipt_line_marks_a_line_once(client: TestClient, db: Connectio
         },
     )["event"]
     with transaction(db):
-        stock.put_in_receipt_line(db, household_id, line_id, UUID(event["id"]), OIL)
+        receipt_marks.put_in_receipt_line(db, household_id, line_id, UUID(event["id"]), OIL)
     stored = db.execute(select(receipt_lines.c.event_id).where(receipt_lines.c.id == line_id))
     assert stored.scalar_one() == UUID(event["id"])
     with pytest.raises(TinkeeperError), transaction(db):
-        stock.put_in_receipt_line(db, household_id, line_id, UUID(event["id"]), OIL)
+        receipt_marks.put_in_receipt_line(db, household_id, line_id, UUID(event["id"]), OIL)
     with transaction(db):
-        stock.reopen_receipt_line(db, household_id, UUID(event["id"]))
+        receipt_marks.reopen_receipt_line(db, household_id, UUID(event["id"]))
     stored = db.execute(select(receipt_lines.c.event_id).where(receipt_lines.c.id == line_id))
     assert stored.scalar_one() is None
 

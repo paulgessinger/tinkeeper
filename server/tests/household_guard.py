@@ -5,6 +5,9 @@ Every household table in a statement has to be tied to one household: by compari
 not checked, because the column cannot be empty.
 
 Every table with ``deleted_at`` has to be limited to what is not deleted.
+
+Also refuses to commit a change of what the rules know of a household without a new number for
+the household, or other requests would go on with what they have in memory.
 """
 
 import sys
@@ -13,7 +16,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, cast
 
-from sqlalchemy import BindParameter, Engine, event
+from sqlalchemy import BindParameter, Connection, Engine, UpdateBase, event
 from sqlalchemy.sql import operators
 from sqlalchemy.sql.elements import (
     BinaryExpression,
@@ -26,7 +29,17 @@ from sqlalchemy.sql.selectable import Alias, FromClause, Join, Select, TableClau
 from sqlalchemy.sql.visitors import Visitable
 
 import tinkeeper
-from tinkeeper.schema import ALL_HOUSEHOLDS, WITH_DELETED
+from tinkeeper import kept
+from tinkeeper.schema import (
+    ALL_HOUSEHOLDS,
+    WITH_DELETED,
+    barcodes,
+    households,
+    metadata,
+    product_edits,
+    source_records,
+    users,
+)
 
 SOURCE = str(Path(tinkeeper.__file__).parent)
 MIGRATIONS = str(Path(SOURCE) / "migrations")
@@ -39,6 +52,29 @@ class Unscoped(AssertionError):
 
 class FindsDeleted(AssertionError):
     pass
+
+
+class NotNumbered(AssertionError):
+    pass
+
+
+NUMBERED = {
+    *(table for table in metadata.tables.values() if "changed" in table.c),
+    *(barcodes, product_edits, source_records),
+}
+
+
+def _check_numbered(db: Connection, statement: Any) -> None:
+    """Remembers what was changed, until the end of the transaction."""
+    if not isinstance(statement, UpdateBase):
+        return
+    table = cast(Any, statement).table
+    columns = set(statement.compile().params)
+    if table is households and (not statement.is_update or columns & {"change", "change_1"}):
+        db.info["numbered"] = True
+    # Of members, the rules only know the name.
+    elif table in NUMBERED and (table is not users or "name" in columns):
+        db.info.setdefault("not_numbered", str(statement))
 
 
 def check(statement: Any) -> None:
@@ -155,12 +191,28 @@ def _is_from_the_server() -> bool:
 
 @contextmanager
 def refuse_unscoped_statements() -> Generator[None]:
-    def before_execute(_db: object, statement: Any, *_: object) -> None:
+    def before_execute(db: Connection, statement: Any, *_: object) -> None:
         if _is_from_the_server():
             check(statement)
+            _check_numbered(db, statement)
+        elif isinstance(statement, UpdateBase):
+            # Tests change rows without a new number.
+            kept.clear()
 
-    event.listen(Engine, "before_execute", before_execute)
+    def commit(db: Connection) -> None:
+        numbered, statement = db.info.pop("numbered", False), db.info.pop("not_numbered", None)
+        if statement and not numbered:
+            raise NotNumbered(f"The household needs a new number, see rules.py\n{statement}")
+
+    def rollback(db: Connection) -> None:
+        db.info.pop("numbered", None)
+        db.info.pop("not_numbered", None)
+
+    listeners = {"before_execute": before_execute, "commit": commit, "rollback": rollback}
+    for name, listener in listeners.items():
+        event.listen(Engine, name, listener)
     try:
         yield
     finally:
-        event.remove(Engine, "before_execute", before_execute)
+        for name, listener in listeners.items():
+            event.remove(Engine, name, listener)

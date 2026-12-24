@@ -1,21 +1,30 @@
-# The Tinkeeper server. Build it in this folder, see README.md.
+# The Tinkeeper server. Built from the root of the repository, see README.md.
 
 FROM rust:1-slim-trixie AS importer
 WORKDIR /importer
 ENV CARGO_NET_RETRY=10
-COPY importer/Cargo.toml importer/Cargo.lock ./
+COPY server/importer/Cargo.toml server/importer/Cargo.lock ./
 RUN mkdir src && touch src/main.rs && cargo fetch --locked
-COPY importer/src src
+COPY server/importer/src src
 RUN cargo build --release --locked --offline
 
 FROM python:3.14-slim-trixie AS build
+# Rust builds the rules for the Python of this image.
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
+COPY --from=rust:1-slim-trixie /usr/local/rustup /usr/local/rustup
+COPY --from=rust:1-slim-trixie /usr/local/cargo /usr/local/cargo
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /bin/
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+ENV PATH=/usr/local/cargo/bin:$PATH RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
+    CARGO_NET_RETRY=10 UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
+COPY server/pyproject.toml server/uv.lock ./
+# uv.lock says where the rules are, seen from here.
+COPY rules/python/pyproject.toml /rules/python/
+RUN uv sync --locked --no-dev --no-install-project --no-install-package tinkeeper-rules
+COPY rules /rules
 RUN uv sync --locked --no-dev --no-install-project
-COPY README.md ./
-COPY src src
+COPY server/README.md ./
+COPY server/src src
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.14-slim-trixie

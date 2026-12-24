@@ -1,6 +1,6 @@
 # Tinkeeper server
 
-From the repository root, `just serve` runs it with the development login, `just demo` fills an empty database, and `just check-server` runs all checks. Data goes to `server/data`. The checks and `just serve-env` also build the program that fills the local copy of Open Food Facts, in `importer`, and need [Rust](https://rustup.rs) for it.
+From the repository root, `just serve` runs it with the development login, `just demo` fills an empty database, and `just check-server` runs all checks. Data goes to `server/data`. All of them need [Rust](https://rustup.rs) for the rules in `rules/`, which uv builds when they have changed. The checks and `just serve-env` also build the program that fills the local copy of Open Food Facts, in `importer`.
 
 To try passkeys and invites, open it as `http://localhost:8377`. They do not work at `127.0.0.1` or at another address of the same server.
 
@@ -41,7 +41,7 @@ The commands need the same settings as the server. To keep those in a file, put 
 
 ## Docker
 
-`docker build -t tinkeeper server` makes the image. It runs as a normal user (uid 10001) and keeps everything in `/data`.
+`docker build -t tinkeeper -f server/Dockerfile .` in the repository root makes the image. It runs as a normal user (uid 10001) and keeps everything in `/data`.
 
 ### In a tailnet, for trying things out
 

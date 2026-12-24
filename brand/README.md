@@ -33,6 +33,7 @@ The SVGs in `packages/` are the only source of the packages on the shelves, for 
 | Path | Use |
 | --- | --- |
 | `packages.json` | What the apps draw from |
+| `rules/src/drawings.rs` | Only the names, for the rules |
 | `server/src/tinkeeper/packages.json`, `static/packages.css`, `static/packages.svg` | The same for the web: sizes and palettes, colors as a style sheet, and all shapes in one file |
 
 A server test fails if these are out of date.

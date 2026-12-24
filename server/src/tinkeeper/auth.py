@@ -19,6 +19,7 @@ from tinkeeper.deps import Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.households import create_household
 from tinkeeper.models import LoginExchange, Session, User
+from tinkeeper.rules import touch
 from tinkeeper.schema import (
     ALL_HOUSEHOLDS,
     dev_users,
@@ -243,11 +244,14 @@ def dev_user(
         user_id = db.scalar(select(dev_users.c.user_id).where(this))
         if user_id is not None:
             who = one(users, household_id, user_id)
-            db.execute(update(users).where(who).values(name=name, **roles))
+            number = touch(db, household_id)
+            db.execute(update(users).where(who).values(name=name, changed=number, **roles))
             return user_id
         user_id = uuid4()
         here = {"household_id": household_id}
-        db.execute(insert(users).values(**here, id=user_id, name=name, created_at=now(), **roles))
+        number = touch(db, household_id)
+        new = here | roles | {"id": user_id, "name": name, "changed": number}
+        db.execute(insert(users).values(**new, created_at=now()))
         db.execute(insert(dev_users).values(**here, name_key=name.casefold(), user_id=user_id))
         return user_id
 
@@ -279,7 +283,8 @@ def end_session(db: Connection, user_id: UUID, session_id: UUID) -> None:
 
 def rename_user(db: Connection, household_id: UUID, user_id: UUID, name: str) -> None:
     with transaction(db):
-        db.execute(update(users).where(one(users, household_id, user_id)).values(name=name))
+        renamed = update(users).where(one(users, household_id, user_id))
+        db.execute(renamed.values(name=name, changed=touch(db, household_id)))
 
 
 def end_dev_sessions(db: Connection) -> None:

@@ -264,8 +264,18 @@ impl Household {
 
     /// A product that was not deleted.
     pub fn product(&self, id: Uuid) -> Option<Product> {
-        let product = self.live_product(id)?;
+        self.live_product(id).and_then(|_| self.product_or_deleted(id))
+    }
+
+    /// Only the history shows those that were deleted.
+    pub fn product_or_deleted(&self, id: Uuid) -> Option<Product> {
+        let product = self.products.get(&id)?;
         Some(self.product_view(product, &self.lots_of(|lot| lot.product_id == id)))
+    }
+
+    /// One line of the history.
+    pub fn event(&self, id: Uuid) -> Option<EventLine> {
+        self.events.get(&id).map(|event| self.event_line(event))
     }
 
     /// Newest first, by the time somebody made the change. Late ones that had nothing left to
@@ -323,19 +333,25 @@ impl Household {
     pub fn list_inbox(&self) -> Vec<InboxLine> {
         let mut waiting: Vec<_> = self.inbox.values().filter(|item| item.is_waiting()).collect();
         waiting.sort_by_key(|item| (item.created_at, item.id));
-        waiting
-            .into_iter()
-            .map(|item| InboxLine {
-                id: item.id,
-                code: item.code.clone(),
-                scans: item.scans,
-                location_id: item.location_id,
-                expires_on: item.expires_on,
-                info: self.records.get(&item.code).and_then(|record| record.info.clone()),
-                user_name: self.user_name(item.user_id),
-                created_at: item.created_at,
-            })
-            .collect()
+        waiting.into_iter().map(|item| self.inbox_line(item)).collect()
+    }
+
+    /// Also if it was sorted out or discarded by now.
+    pub fn inbox_item(&self, id: Uuid) -> Option<InboxLine> {
+        self.inbox.get(&id).map(|item| self.inbox_line(item))
+    }
+
+    fn inbox_line(&self, item: &rows::InboxItem) -> InboxLine {
+        InboxLine {
+            id: item.id,
+            code: item.code.clone(),
+            scans: item.scans,
+            location_id: item.location_id,
+            expires_on: item.expires_on,
+            info: self.records.get(&item.code).and_then(|record| record.info.clone()),
+            user_name: self.user_name(item.user_id),
+            created_at: item.created_at,
+        }
     }
 
     /// Only from what is known here.
