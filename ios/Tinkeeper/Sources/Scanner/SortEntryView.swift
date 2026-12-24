@@ -280,15 +280,10 @@ struct SortEntryView: View {
                 .padding(.horizontal, inset)
             switch entry.parent {
             case nil:
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(.parentExplanation)
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                    Button(.sortChooseParent, systemImage: "magnifyingglass") { choosesParent = true }
-                        .buttonStyle(PillStyle(kind: .attention, height: 44))
-                    Button(.sortNewParent, systemImage: "plus") { model.chooseNewParent(for: entry) }
-                        .buttonStyle(PillStyle(height: 44))
-                }
-                .padding(.horizontal, inset).padding(.top, 6)
+                // Offers a new one too.
+                Button(.sortChooseParent, systemImage: "magnifyingglass") { choosesParent = true }
+                    .buttonStyle(PillStyle(kind: .attention, height: 44))
+                    .padding(.horizontal, inset).padding(.top, 6)
             case let .existing(parent):
                 chosen(parent)
                 if !entry.isParentGiven { changeParent }
