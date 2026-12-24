@@ -10,9 +10,10 @@ use rusqlite::{
 
 use crate::Res;
 use crate::convert::{Row, Value};
+use crate::names;
 
 /// Raise it when the tables change. The copy is then made again.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 /// Besides the id. Nothing is ever deleted, so the highest id is the number of products.
 /// `convert.rs` fills them by position.
@@ -112,6 +113,7 @@ impl Copy {
         let db = Connection::open(path)?;
         db.busy_timeout(Duration::from_secs(10))?;
         db.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL")?;
+        names::register(&db)?;
         Ok(db)
     }
 
@@ -134,6 +136,7 @@ impl Copy {
         let mut db = Self::connect(path)?;
         let change = writing(&mut db)?;
         change.execute_batch(&create_products())?;
+        change.execute_batch(names::CREATE)?;
         change.execute_batch(STATE)?;
         change
             .execute("INSERT INTO state (id, failures, is_full, done) VALUES (1, 0, 1, 0)", [])?;
@@ -227,7 +230,12 @@ impl Copy {
     /// Empty the copy for the first import. The server does not use it until that is complete.
     pub fn start_over(&mut self) -> Res<()> {
         let change = writing(&mut self.db)?;
-        change.execute_batch(&format!("DROP TABLE products; {}", create_products()))?;
+        // The triggers of the index go with the table.
+        change.execute_batch(&format!(
+            "DROP TABLE products; {}; DROP TABLE names; {}",
+            create_products(),
+            names::CREATE
+        ))?;
         change.commit()?;
         self.has_no_index = true;
         Ok(())
@@ -265,6 +273,7 @@ impl Copy {
             change.execute_batch(
                 "DROP INDEX products_code; CREATE UNIQUE INDEX products_code ON products (code)",
             )?;
+            change.execute_batch(names::FILL)?;
         }
         change.execute("UPDATE state SET covered_until = ?", [covered_until])?;
         change.commit()?;

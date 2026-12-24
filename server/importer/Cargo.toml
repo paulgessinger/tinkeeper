@@ -11,7 +11,7 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 fs4 = "0.13"
 httpdate = "1"
 memchr = "2"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "functions"] }
 serde = "1"
 # Without this feature the last digit of some numbers is wrong.
 serde_json = { version = "1", features = ["float_roundtrip"] }
