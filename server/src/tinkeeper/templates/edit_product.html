@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% from "packages.html" import symbols %}
+{% import "fields.html" as fields %}
+{% block title %}Edit {{ name }} – Tinkeeper{% endblock %}
+{% block content %}
+{{ symbols(choices|drawings_in) }}
+{% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}
+<h1>Edit product</h1>
+<p class="kind"><span class="name">{{ name }}</span><br>
+<span class="secondary">Part of <a href="/parents/{{ product.parent.id }}">{{ product.parent.name }}</a>, {{ product.count }} at home</span></p>
+{{ fields.problem_note(problem) }}
+<form class="stacked" method="post" action="/products/{{ product.id }}/edit">
+  <input type="hidden" name="new_parent_id" value="{{ new_id() }}">
+  <input type="hidden" name="seen" value="{{ draft.seen }}">
+  <input type="hidden" name="seen_parent" value="{{ draft.seen_parent }}">
+  <label for="parent">Parent product</label>
+  <select id="parent" name="parent" aria-describedby="parent-hint">
+    <option value="{{ new_parent }}"{% if draft.parent == new_parent %} selected{% endif %}>New parent product…</option>
+    {% for parent in parents %}<option value="{{ parent.id }}"{% if parent.id|string == draft.parent %} selected{% endif %}>{{ parent.name }}</option>{% endfor %}
+  </select>
+  <p class="hint" id="parent-hint">With another one, the product moves there with its stock and history.</p>
+  <div class="new-parent">
+    <label for="new_parent_name">Name of the new parent product</label>
+    <input id="new_parent_name" name="new_parent_name" value="{{ draft.new_parent_name }}" maxlength="200" autocomplete="off" aria-describedby="new-parent-hint">
+    <p class="hint" id="new-parent-hint">It takes over the usual place and whether to ask for expiry dates and weights, but not the minimum.</p>
+  </div>
+  {{ fields.product(draft, choices, "Without a name it is shown as “" ~ product.parent.name ~ "”.", says) }}
+  <div class="actions"><button>Save</button> <a class="button soft" href="/parents/{{ product.parent.id }}">Cancel</a></div>
+</form>
+
+<section aria-labelledby="barcodes">
+  <h2 id="barcodes">Barcodes</h2>
+  <p class="secondary">What each one stands for when it is scanned. A pack of six has its own barcode, with 6 items.</p>
+  {{ fields.problem_note(barcode_problem) }}
+  {% if product.barcodes %}
+  <ul class="rows">
+    {% for known in product.barcodes %}
+    <li>
+      <span class="name">{{ known.code }}</span>
+      <form class="inline" method="post" action="/products/{{ product.id }}/barcodes">
+        <input type="hidden" name="code" value="{{ known.code }}">
+        <input class="short" type="number" name="items_per_scan" value="{{ barcode.items_per_scan if barcode.code == known.code and not barcode.is_new else known.items_per_scan }}" min="1" max="10000" step="1" inputmode="numeric" required aria-label="Items per barcode {{ known.code }}">
+        <span class="unit">{{ "item" if known.items_per_scan == 1 else "items" }}</span>
+        <button class="soft">Save<span class="hidden"> the items of {{ known.code }}</span></button>
+        <a class="button soft" href="/products/{{ product.id }}/barcodes/{{ known.code }}/remove">Remove…<span class="hidden"> the barcode {{ known.code }}</span></a>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% set is_new = barcode.is_new or barcode.code not in product.barcodes|map(attribute="code")|list %}
+  <form class="stacked" method="post" action="/products/{{ product.id }}/barcodes">
+    <input type="hidden" name="is_new" value="true">
+    <label for="code">New barcode</label>
+    <input id="code" name="code" value="{{ barcode.code if is_new }}" inputmode="numeric" maxlength="40" autocomplete="off" required>
+    <label for="items_per_scan">Items per barcode</label>
+    <input class="short" type="number" id="items_per_scan" name="items_per_scan" value="{{ barcode.items_per_scan if is_new else 1 }}" min="1" max="10000" step="1" inputmode="numeric" required>
+    <button class="soft">Add barcode</button>
+  </form>
+</section>
+
+<section aria-labelledby="delete">
+  <h2 id="delete">Delete</h2>
+  <a class="button soft" href="/products/{{ product.id }}/delete">Delete product…</a>
+</section>
+{% endblock %}

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "packages.html" import symbols %}
+{% import "fields.html" as fields %}
+{% import "new_product_fields.html" as new %}
+{% block title %}New product – Tinkeeper{% endblock %}
+{% block content %}
+{{ symbols(choices|drawings_in) }}
+<h1>New product</h1>
+{% if form.code %}<p class="kind secondary">Barcode {{ form.code }}</p>{% endif %}
+{{ new.note(status) }}
+{{ fields.problem_note(problem) }}
+{% if taken_by %}
+{% set known, name = taken_by %}
+<p><a class="button soft" href="/products/{{ known.product.id }}/add?count={{ known.items_per_scan }}">Put in {{ name }} instead</a></p>
+{% endif %}
+{% if asks_for_code %}
+<form class="stacked" action="/products/new">
+  {% if form.into not in ("", "new") %}<input type="hidden" name="parent" value="{{ form.into }}">{% endif %}
+  {% if form.parent_name %}<input type="hidden" name="name" value="{{ form.parent_name }}">{% endif %}
+  {{ fields.problem_note(code_problem) }}
+  <label for="code">Barcode <span class="optional">if it has one, first</span></label>
+  <div class="inline">
+    <input id="code" name="code" inputmode="numeric" maxlength="40" autocomplete="off" required{% if not form.parent_name %} autofocus{% endif %}>
+    <button class="soft">Look up</button>
+  </div>
+</form>
+{% endif %}
+
+<form class="stacked product-form" method="post" action="/products/new">
+  {{ new.ids(form) }}
+  {% if form.code %}<input type="hidden" name="code" value="{{ form.code }}">{% endif %}
+  {{ new.what(form, entries, suggested, "Parent product") }}
+  {{ new.new_parent(form, locations) }}
+  {{ new.details(form, choices) }}
+  <fieldset class="stacked">
+    <legend>Put in</legend>
+    {{ fields.count(form.count, label="How many items") }}
+    {{ fields.location(locations, form.location_id, usual=true) }}
+    {{ fields.expiry(form.expires_on) }}
+    <div class="stacked if-weighed">{{ fields.weight(form.weight) }}</div>
+    {% if form.code %}{{ new.items_per_barcode(form) }}{% endif %}
+  </fieldset>
+  <div class="actions">
+    <button>Put in</button>
+    <button class="soft" name="without_stock" value="true">Only create it</button>
+    <a class="button soft" href="/put-in">Cancel</a>
+  </div>
+</form>
+{% endblock %}

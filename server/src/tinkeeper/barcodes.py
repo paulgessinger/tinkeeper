@@ -16,6 +16,34 @@ def normalise(code: str) -> str:
     return code.zfill(13) if len(code) == 12 else code
 
 
+def read_typed(text: str) -> str:
+    """As ``normalise``, for what somebody typed or a handheld scanner did.
+
+    They are often printed with spaces. A UPC-E code is expanded, as nobody else can do it here.
+    """
+    code = "".join(text.replace("-", " ").split())
+    try:
+        return normalise(code)
+    except TinkeeperError:
+        if len(code) != 8 or not (code.isascii() and code.isdigit()) or code[0] not in "01":
+            raise
+        return normalise(code[0] + _expand(code[1:7]) + code[7])
+
+
+def _expand(short: str) -> str:
+    """The ten digits between number system and check digit, which are the same in both forms."""
+    start, last = short[:5], short[5]
+    match last:
+        case "0" | "1" | "2":
+            return start[:2] + last + "0000" + start[2:]
+        case "3":
+            return start[:3] + "00000" + start[3:]
+        case "4":
+            return start[:4] + "00000" + start[4:]
+        case _:
+            return start + "0000" + last
+
+
 def is_shop_internal(code: str) -> bool:
     """Whether a normalised code is from a range that shops use for themselves.
 

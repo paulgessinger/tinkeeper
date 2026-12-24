@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "fields.html" as fields %}
+{% block title %}Put in {{ name }} – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Put in</h1>
+<p class="kind"><span class="name">{{ name }}</span>{% if product.info.size %} <span class="secondary">{{ product.info.size|size }}</span>{% endif %}<br>
+<span class="secondary">Part of <a href="/parents/{{ product.parent.id }}">{{ product.parent.name }}</a>, {{ product.count }} at home</span></p>
+{{ fields.problem_note(problem) }}
+<form class="stacked" method="post" action="/products/{{ product.id }}/add">
+  <input type="hidden" name="id" value="{{ new_id() }}">
+  {{ fields.stock(draft, locations, asks_for_expiry, asks_for_weight) }}
+  <div class="actions"><button>Put in</button> <a class="button soft" href="/parents/{{ product.parent.id }}">Cancel</a></div>
+</form>
+{% endblock %}

@@ -15,6 +15,15 @@ def drawings_of(shape: PackageShape) -> tuple[str, ...]:
     return ("tall-box", "flat-box") if shape == PackageShape.BOX else (shape.value,)
 
 
+def looks_of(shape: PackageShape) -> list[PackageLook]:
+    """All that people can choose from."""
+    return [
+        PackageLook(drawing=drawing, palette=palette)
+        for drawing in drawings_of(shape)
+        for palette in PACKAGES["shapes"][drawing]["palettes"]
+    ]
+
+
 def fits(look: PackageLook, shape: PackageShape | None) -> bool:
     """Whether a product of this shape can look like this."""
     return (

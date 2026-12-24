@@ -27,7 +27,10 @@ body {
   overflow-wrap: break-word;
 }
 
-main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+/* Pages that have use for more room */
+.wide { --page: 76rem; }
+
+main { max-width: var(--page, 46rem); margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
 section { margin-top: 2rem; }
 ul { margin: 0; padding: 0; list-style: none; }
 a { color: var(--tint); }
@@ -71,7 +74,7 @@ h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: var(--seconda
   align-items: center;
   justify-content: space-between;
   gap: 0.25rem 1rem;
-  max-width: 46rem;
+  max-width: var(--page, 46rem);
   margin: 0 auto;
   padding: 0.75rem 1.25rem 0;
 }
@@ -92,11 +95,11 @@ h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: var(--seconda
 /* Forms */
 
 .stacked { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; max-width: 24rem; }
-.inline { display: flex; gap: 0.5rem; }
+.inline { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 label { font-weight: 600; }
 .check { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; }
 
-input:not([type="checkbox"]) {
+input:not([type="checkbox"], [type="radio"]), select {
   flex: 1;
   min-width: 0;
   padding: 0.625rem 0.875rem;
@@ -106,8 +109,21 @@ input:not([type="checkbox"]) {
   color: inherit;
   font: inherit;
 }
+/* Safari ignores the padding of its own ones, which are too small to touch. */
+select {
+  flex: none;
+  max-width: 100%;
+  padding-right: 2.25rem;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(135deg, currentcolor 50%, transparent 50%);
+  background-position: right 1.25rem center, right 0.9rem center;
+  background-size: 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+}
+input.short { flex: none; width: 8rem; }
+input.medium { flex: none; width: 13rem; max-width: 100%; }
 input[aria-invalid] { border: 2px solid var(--attention); }
-input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--tint); }
+input[type="checkbox"], input[type="radio"] { width: 1.25rem; height: 1.25rem; accent-color: var(--tint); }
 
 button, a.button {
   flex: none;
@@ -125,6 +141,71 @@ a.button { display: inline-flex; align-items: center; text-decoration: none; }
 button:disabled { opacity: 0.5; cursor: default; }
 button.soft, a.button.soft { padding-inline: 1rem; background: var(--fill); color: var(--tint); font-size: 0.9375rem; }
 button.quiet { padding: 0; background: none; color: var(--tint); font-size: 0.9375rem; white-space: nowrap; }
+
+.optional, .hint { color: var(--secondary); font-size: 0.9375rem; font-weight: 400; }
+.hint { margin: -0.5rem 0 0; }
+.stacked > label:not(:first-of-type, .check), .stacked > fieldset { margin-top: 0.5rem; }
+.stacked > .actions, .stacked > button { margin-top: 0.75rem; justify-self: start; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0; font-weight: 600; }
+summary { color: var(--tint); font-weight: 600; cursor: pointer; }
+details[open] summary { margin-bottom: 0.75rem; }
+details label:not(.shapes label) { display: block; margin-bottom: 0.5rem; }
+
+.shapes { display: grid; grid-auto-flow: dense; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: 0.5rem; max-width: none; }
+/* Safari puts it in the grid, others above it. */
+.shapes legend { grid-column: 1 / -1; margin-bottom: 0.5rem; }
+.shapes label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-height: 6rem;
+  margin: 0;
+  padding: 0.5rem 0.25rem;
+  border: 2px solid transparent;
+  border-radius: 0.75rem;
+  background: var(--fill);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+}
+.shapes input { position: absolute; opacity: 0; }
+.shapes label:has(:checked) { border-color: var(--tint); }
+.shapes label:has(:focus-visible) { outline: 3px solid var(--tint); outline-offset: 2px; }
+.package-choice > summary > .package { display: inline-block; height: 2.25rem; margin-right: 0.25rem; vertical-align: middle; }
+/* A line of its own below that of the shape. The shapes after it fill the gap. */
+.looks { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(3.5rem, 1fr)); gap: 0.5rem; padding: 0.5rem; border-radius: 0.75rem; outline: 1px solid var(--hairline); outline-offset: -1px; }
+.looks label { min-height: 4.25rem; }
+.looks:not(:has(:checked)) > .auto { border-color: var(--tint); }
+@supports selector(:has(:checked)) {
+  .shapes > label:not(:has(:checked)) + .looks { display: none; }
+}
+
+.with-action button { min-height: 1.5rem; }
+.with-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 1rem; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+.card { display: grid; align-content: start; justify-items: start; gap: 0.5rem; padding: 1rem; border: 1px solid var(--hairline); border-radius: 0.75rem; }
+.card h2 { color: var(--ink); font-size: 1.0625rem; }
+.card button { margin-top: 0.25rem; }
+
+.product-form { margin-top: 1.5rem; }
+.product-form > fieldset { padding-top: 1rem; border-top: 1px solid var(--hairline); }
+.product-form > fieldset > legend { float: left; margin-bottom: 0.25rem; padding-right: 0.5rem; font-size: 1.0625rem; }
+.stacked > .stacked { margin-top: 0.5rem; }
+.rows .stand { justify-content: center; width: 2.75rem; }
+.found h3 { margin: 0; font-size: 1.0625rem; }
+.found .heading { margin: 0; }
+
+/* What only some choices need. Browsers that do not know :has() show all of it. */
+form:has(#into .known:checked) .if-new-product,
+form:has(#into :not([value="new"]):checked) .if-new-parent,
+form:has(#into :not([value="new"], .weighed):checked) .if-weighed,
+form:has(#into [value="new"]:checked):has([name="asks_for_weight"]:not(:checked)) .if-weighed { display: none; }
 
 /* Stock */
 
@@ -166,9 +247,10 @@ button.quiet { padding: 0; background: none; color: var(--tint); font-size: 0.93
 }
 .filters a[aria-current] { background: var(--ink); color: var(--background); }
 
-.shelves { margin-top: 0.5rem; }
+.shelves { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30rem, 100%), 1fr)); column-gap: 3rem; margin-top: 0.5rem; }
 .shelves a {
   display: flex;
+  height: 100%;
   align-items: flex-end;
   min-height: 4.25rem;
   padding-top: 0.75rem;
@@ -198,13 +280,83 @@ button.quiet { padding: 0; background: none; color: var(--tint); font-size: 0.93
 .product-heading { display: flex; align-items: flex-end; gap: 0.75rem; padding-bottom: 0.5rem; }
 .product-heading .stand { flex: none; width: 4.25rem; justify-content: center; }
 .product-heading .text { flex: 1; min-width: 0; }
+.product-heading .count { order: 1; }
 .product-heading h3 { margin: 0; color: var(--ink); font-size: 1.0625rem; }
 
 table { width: 100%; border-collapse: collapse; }
 th { padding: 0; }
 td { padding: 0.75rem 0.75rem 0.75rem 0; border-top: 1px solid var(--hairline); }
 td:last-child { padding-right: 0; text-align: right; }
+.row-actions { width: 1%; }
+.row-actions { white-space: nowrap; }
+.row-actions > * { display: inline-block; }
+.row-actions a.button { display: inline-flex; }
 .number { width: 5rem; font-weight: 600; text-align: center; }
+
+@media (max-width: 36rem) {
+  /* The buttons go below what they are about. */
+  .product-heading { flex-wrap: wrap; }
+  .product-heading .actions { order: 2; width: 100%; }
+  .product tr { display: flex; flex-wrap: wrap; border-top: 1px solid var(--hairline); }
+  .product td { border: 0; }
+  .product .row-actions { width: 100%; padding-top: 0; }
+}
+
+/* All products, as a table */
+
+.all th { padding: 0.5rem 0.75rem 0.5rem 0; font-weight: 600; text-align: left; }
+.all thead th { color: var(--secondary); font-size: 0.9375rem; vertical-align: bottom; }
+.all th.number { text-align: center; }
+.all td { padding-block: 0.5rem; font-size: 0.9375rem; }
+.all tr > * { border-top: 1px solid var(--hairline); }
+.all .parent > * { border-top: 3px solid var(--shelf); }
+.all .select { width: 2.25rem; }
+.all .select input { display: block; margin: 0; }
+.all input:disabled { opacity: 0.35; }
+.all tr:not(.parent) > th { font-weight: 400; }
+.all tr:not(.parent) .number { font-weight: 400; }
+/* Selecting a parent product includes its products. */
+.all tbody:has(.parent :checked) tr:not(.parent) input { visibility: hidden; }
+.code { display: block; }
+.only-narrow { display: none; }
+.results { margin-top: 1.25rem; }
+.selection {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--hairline);
+  background: var(--background);
+}
+.note > p:first-child { margin-top: 0; }
+html:has(.selection) { scroll-padding-bottom: 5rem; }
+.unit { align-self: center; }
+
+/* Shapes have use for the width, and a new parent product needs a name only if it is chosen. */
+.stacked:has(> .package-choice) { max-width: none; }
+.stacked:has(> .package-choice) > :not(.package-choice) { max-width: 24rem; }
+.new-parent { display: grid; gap: 0.75rem; }
+@supports selector(:has(option:checked)) {
+  form:not(:has(option[value="new"]:checked)) .new-parent { display: none; }
+}
+
+@media (max-width: 54rem) {
+  .all thead { display: none; }
+  .all tr { position: relative; display: flex; flex-wrap: wrap; padding: 0.5rem 5.75rem 0.5rem 2.25rem; }
+  .all .parent { border-top: 3px solid var(--shelf); }
+  .all tr > *, .all .parent > * { padding: 0; border: 0; }
+  .all tr > th { flex: 1 0 100%; }
+  .all .select, .all .edit, .all .number { position: absolute; top: 0.5rem; width: auto; }
+  .all .select { left: 0; }
+  .all .number { right: 3.25rem; }
+  .all .edit { right: 0; }
+  .all .detail { margin-right: 0.75rem; color: var(--secondary); }
+  .all .detail:empty { display: none; }
+  .only-narrow { display: inline; }
+}
 
 .changes li {
   display: flex;
@@ -214,10 +366,12 @@ td:last-child { padding-right: 0; text-align: right; }
   padding: 0.625rem 0;
   border-top: 1px solid var(--hairline);
 }
+.changes li > :first-child { flex: 1 1 16rem; }
+.changes button { min-height: 1.5rem; }
 .changes a { color: inherit; font-weight: 600; text-decoration-color: var(--shelf); }
 .paging { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; }
 
-footer { max-width: 46rem; margin: 0 auto; padding: 0 1.25rem 2rem; }
+footer { max-width: var(--page, 46rem); margin: 0 auto; padding: 0 1.25rem 2rem; }
 footer a { color: inherit; }
 
 /* Settings */
@@ -240,5 +394,5 @@ footer a { color: inherit; }
 .error:empty { display: none; }
 
 @media (forced-colors: active) {
-  .filters a[aria-current], .top nav a[aria-current] { outline: 2px solid; }
+  .filters a[aria-current], .top nav a[aria-current], .shapes label:has(:checked) { outline: 2px solid; }
 }

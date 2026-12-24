@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "packages.html" import package, symbols %}
+{% import "fields.html" as fields %}
+{% block title %}Change {{ name }} – Tinkeeper{% endblock %}
+{# What was typed, but only in the form that it was typed in. #}
+{% macro typed(type, field, otherwise) %}{{ draft[field] if draft and ("use" if draft.type == "discard" else draft.type) == type else otherwise }}{% endmacro %}
+{% macro start(type) %}
+<input type="hidden" name="id" value="{{ new_id() }}">
+{% if type != "take" %}<input type="hidden" name="type" value="{{ type }}">{% endif %}
+{% endmacro %}
+{% macro how_many(type, otherwise) %}
+{% if lot.count == 1 %}<input type="hidden" name="count" value="1">
+{% else %}{{ fields.count(typed(type, "count", otherwise)|trim, [lot.count, 10000]|min, "How many of " ~ lot.count, "count-" ~ type) }}{% endif %}
+{% endmacro %}
+{% block content %}
+{{ symbols([drawing]) }}
+<div class="product-heading">
+  <span class="stand">{{ package(drawing, 1.5) }}</span>
+  <div class="text">
+    <h1>{{ name }}</h1>
+    <span class="secondary">{{ place }}
+      {%- if lot.weight %}, {{ lot.weight|weight }}{% if lot.count > 1 %} each{% endif %}{% endif -%}
+      , {% if lot.expires_on %}by {{ lot.expires_on|full_date }}{% else %}no date{% endif %}. Part of <a href="/parents/{{ product.parent.id }}">{{ product.parent.name }}</a></span>
+  </div>
+  <span class="count">{{ lot.count }}<span class="hidden"> at home</span></span>
+</div>
+{{ fields.problem_note(problem) }}
+
+<div class="cards">
+<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="take-title">
+  <h2 id="take-title">Take out</h2>
+  {{ start("take") }}
+  {{ how_many("use", 1) }}
+  <div class="actions"><button name="type" value="use">Take out</button> <button class="soft" name="type" value="discard">Throw away</button></div>
+</form>
+
+{% if others %}
+<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="move-title">
+  <h2 id="move-title">Move</h2>
+  {{ start("move") }}
+  {{ how_many("move", [lot.count, 10000]|min) }}
+  {{ fields.location(others, typed("move", "location_id", "")|trim, label="To") }}
+  <button class="soft">Move</button>
+</form>
+{% endif %}
+
+<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="expiry-title">
+  <h2 id="expiry-title">Expiry date</h2>
+  {{ start("set_expiry") }}
+  {{ how_many("set_expiry", [lot.count, 10000]|min) }}
+  {{ fields.expiry(typed("set_expiry", "expires_on", lot.expires_on or "")|trim, "New date") }}
+  <button class="soft">Save date</button>
+</form>
+
+{% if can_weigh %}
+<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="weight-title">
+  <h2 id="weight-title">Weight</h2>
+  {{ start("set_weight") }}
+  {{ how_many("set_weight", [lot.count, 10000]|min) }}
+  {{ fields.weight(typed("set_weight", "weight", lot.weight or "")|trim) }}
+  <button class="soft">Save weight</button>
+</form>
+{% endif %}
+
+<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="correct-title">
+  <h2 id="correct-title">Correct the count</h2>
+  {{ start("correct") }}
+  <input type="hidden" name="seen" value="{{ lot.count }}">
+  <label for="counted">How many there really are</label>
+  <input class="short" type="number" id="counted" name="count" value="{{ typed("correct", "count", lot.count)|trim }}" min="0" step="1" inputmode="numeric" required>
+  <button class="soft">Correct</button>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "packages.html" import symbols %}
+{% import "fields.html" as fields %}
+{% import "new_product_fields.html" as new %}
+{% block title %}Sort out – Tinkeeper{% endblock %}
+{% block content %}
+{{ symbols(choices|drawings_in) }}
+<h1>Sort out</h1>
+<p class="kind">{% if item.info and item.info.name %}<span class="name">{{ item.info.name }}</span><br>{% endif %}
+<span class="secondary">Barcode {{ item.code }}, scanned {{ "once" if item.scans == 1 else item.scans ~ " times" }} by {{ item.user_name }}</span></p>
+{{ new.note(status) }}
+{{ fields.problem_note(problem) }}
+<form class="stacked product-form" method="post" action="/inbox/{{ item.id }}">
+  {{ new.ids(form) }}
+  {% if known %}
+  <input type="hidden" name="into" value="{{ known.id }}">
+  <p class="note">This is the barcode of <strong>{{ full_name(known) }}</strong>, part of <a href="/parents/{{ known.parent.id }}">{{ known.parent.name }}</a>.</p>
+  {% else %}
+  {{ new.what(form, entries, suggested, "What is it?", products=true, full_name=full_name) }}
+  {{ new.new_parent(form, locations) }}
+  {{ new.details(form, choices) }}
+  {% endif %}
+  <fieldset class="stacked">
+    <legend>Put in</legend>
+    {{ new.items_per_barcode(form) }}
+    {% if item.scans > 1 %}<p class="hint">It was scanned {{ item.scans }} times, and this many are put in for each.</p>{% endif %}
+    {{ fields.location(locations, form.location_id, usual=true) }}
+    {{ fields.expiry(form.expires_on) }}
+    {% if not known or asks_for_weight %}<div class="stacked{{ ' if-weighed' if not known }}">{{ fields.weight(form.weight) }}</div>{% endif %}
+  </fieldset>
+  <div class="actions">
+    <button>Put in</button>
+    <a class="button soft" href="/inbox">Not now</a>
+    <a class="button soft" href="/inbox/{{ item.id }}/discard">Discard…</a>
+  </div>
+</form>
+{% endblock %}

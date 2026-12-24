@@ -14,16 +14,42 @@ from tinkeeper.models import (
     MinimumUnit,
     Moved,
     Package,
+    PackageLook,
+    PackageShape,
     ParentSummary,
+    Product,
     Size,
     SizeUnit,
     Weighed,
 )
-from tinkeeper.packages import PACKAGES, drawings_of
+from tinkeeper.packages import PACKAGES, drawings_of, fits, looks_of
 
 GAP = 3
 SHELF_WIDTH = 150
 """Seven tins, as in the mockup. Leaves room for the name on a phone."""
+
+SHAPE_NAMES = {
+    PackageShape.BABYJAR: "Baby jar",
+    PackageShape.BAGINBOX: "Bag-in-box",
+    PackageShape.CLIPJAR: "Clip jar",
+    PackageShape.DASHER: "Sauce bottle",
+    PackageShape.FILMTRAY: "Wrapped tray",
+    PackageShape.FLATTIN: "Flat tin",
+    PackageShape.HERBPOT: "Herb pot",
+    PackageShape.JUICEBOX: "Juice box",
+    PackageShape.MILL: "Grinder",
+    PackageShape.OILTIN: "Oil tin",
+    PackageShape.PARCEL: "Deli wrap",
+    PackageShape.POPSICLE: "Ice bar",
+    PackageShape.SIXPACK: "Six-pack",
+    PackageShape.SODA_GLASS: "Glass soda",
+    PackageShape.SPOUT: "Spout pouch",
+    PackageShape.VACUUM: "Vacuum pack",
+    PackageShape.VEG: "Vegetable",
+    PackageShape.WHEEL: "Cheese wheel",
+    PackageShape.ZIPBAG: "Freezer bag",
+}
+"""Those that are not simply what they are called in the API. The same words as in the app."""
 
 
 @dataclass(frozen=True)
@@ -43,6 +69,55 @@ def draw(package: Package) -> Drawing:
     palettes = PACKAGES["shapes"][symbol]["palettes"]
     colour = palettes[stable_hash(package.product_id) % len(palettes)]
     return Drawing(symbol, *_drawing_size(symbol), colour)
+
+
+def one(product: Product) -> Package:
+    shape = product.info.shape or PackageShape.OTHER
+    return Package(product_id=product.id, shape=shape, look=product.info.look, count=1)
+
+
+@dataclass(frozen=True)
+class ShapeChoice:
+    shape: PackageShape
+    drawing: Drawing
+    """In the chosen colours, if it has them."""
+    automatic: Drawing
+    looks: list[tuple[str, Drawing]]
+    """See ``look_value``."""
+
+
+AUTOMATIC = "auto"
+"""In place of a ``look_value``: the id of the product decides."""
+
+
+def look_value(look: PackageLook) -> str:
+    """As the forms send it."""
+    return f"{look.drawing}/{look.palette}"
+
+
+def drawings_in(choices: list[ShapeChoice]) -> list[Drawing]:
+    return [drawing for choice in choices for _, drawing in choice.looks]
+
+
+def shape_choices(product_id: UUID, chosen: PackageLook | None) -> list[ShapeChoice]:
+    """Every shape, and the colours it can have for this product."""
+
+    def drawn(shape: PackageShape, look: PackageLook | None) -> Drawing:
+        return draw(Package(product_id=product_id, shape=shape, look=look, count=1))
+
+    return [
+        ShapeChoice(
+            shape,
+            drawn(shape, chosen if chosen and fits(chosen, shape) else None),
+            drawn(shape, None),
+            [(look_value(look), drawn(shape, look)) for look in looks_of(shape)],
+        )
+        for shape in PackageShape
+    ]
+
+
+def shape_name(shape: PackageShape) -> str:
+    return SHAPE_NAMES.get(shape) or shape.value.capitalize()
 
 
 def _symbol(package: Package) -> str:

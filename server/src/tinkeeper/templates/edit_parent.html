@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "fields.html" as fields %}
+{% block title %}Edit {{ parent.name }} – Tinkeeper{% endblock %}
+{% block content %}
+<h1>Edit parent product</h1>
+<p class="kind"><a href="/parents/{{ parent.id }}">{{ parent.name }}</a></p>
+{{ fields.problem_note(problem) }}
+<form class="stacked" method="post" action="/parents/{{ parent.id }}/edit">
+  <input type="hidden" name="seen" value="{{ seen }}">
+  {{ fields.parent(draft, locations) }}
+  <p class="secondary">Place, expiry dates and weights apply to everything put in from now on. What is there already stays as it is.</p>
+  <div class="actions"><button>Save</button> <a class="button soft" href="/parents/{{ parent.id }}">Cancel</a></div>
+</form>
+{% endblock %}

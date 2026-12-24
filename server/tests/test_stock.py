@@ -12,7 +12,7 @@ from sqlalchemy import Connection, event, insert, update
 from tinkeeper.clock import now
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, demo_id
-from tinkeeper.schema import lots, parents, products
+from tinkeeper.schema import lots, parents, product_edits, products
 
 
 @pytest.fixture(autouse=True)
@@ -465,6 +465,25 @@ def test_large_totals(client: TestClient) -> None:
     assert put_in(client, sack, 10_000)["total"] == pieces(100_000_006)
     absurd = new_product(client, demo_id("Cherries"), grams(1e308))
     assert put_in(client, absurd, 10_000)["total"] is None
+
+
+def test_tiny_sizes(client: TestClient, db: Connection) -> None:
+    body = {"id": str(uuid4()), "parent_id": str(demo_id("Eggs")), "edits": {"size": grams(1e-9)}}
+    assert client.post("/api/v1/products", json=body).status_code == 422
+
+    # One that is stored already must not break everything.
+    rice = parent("Rice", minimum=grams(1e7))
+    client.post("/api/v1/parents", json=rice)
+    product = new_product(client, UUID(rice["id"]), grams(1))
+    for size in (5e-324, 1e-16):
+        with transaction(db):
+            tiny = {"value": size, "unit": "g"}
+            edit = product_edits
+            this = (edit.c.product_id == product) & (edit.c.field == "size")
+            db.execute(update(edit).where(this).values(value=tiny))
+        stocked = client.get("/api/v1/stock").json()["parents"]
+        (shown,) = [entry for entry in stocked if entry["name"] == "Rice"]
+        assert shown["missing"]["count"] == 10_000
 
 
 def test_asks_for_weight(client: TestClient) -> None:

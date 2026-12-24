@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "packages.html" import package, symbols %}
-{% from "changes.html" import change %}
+{% from "changes.html" import change, confirmation, undo %}
 {% block title %}{{ parent.name }} – Tinkeeper{% endblock %}
 {% block content %}
 {{ symbols(parent|shelf + products|map(attribute="drawing")|list) }}
+{{ confirmation(changed, done, problem) }}
 <h1>{{ parent.name }}</h1>
 <p class="kind secondary">Parent product
   {%- if products|length == 1 %} of “{{ products[0].name }}”{% elif products %} of {{ products|length }} products{% endif %}</p>
@@ -14,6 +15,12 @@
   {% if parent.uncounted %}<p class="secondary">{{ parent.uncounted }} {{ "item does" if parent.uncounted == 1 else "items do" }} not count, because {{ "the weight is not known" if parent.minimum.unit == "g" else "the size is not known in this unit" }}.</p>{% endif %}
 </div>
 <p class="secondary">New items go to {{ names[parent.default_location_id] }}.</p>
+<div class="actions">
+  <a class="button soft" href="/products/new?parent={{ parent.id }}">New product</a>
+  <a class="button soft" href="/parents/{{ parent.id }}/edit">Edit parent product</a>
+  <a class="button soft" href="/parents/{{ parent.id }}/merge">Merge</a>
+  <a class="button soft" href="/parents/{{ parent.id }}/delete">Delete</a>
+</div>
 
 {% if products %}<h2 class="products">Products of “{{ parent.name }}”</h2>{% endif %}
 {% for product in products %}
@@ -25,11 +32,15 @@
       {% if product.size %}<span class="secondary">{{ product.size|size }}</span>{% endif %}
     </div>
     <span class="count">{{ product.count }}<span class="hidden"> at home</span></span>
+    <div class="actions">
+      <a class="button soft" href="/products/{{ product.id }}/add">Put in<span class="hidden"> {{ product.name }}</span></a>
+      <a class="button soft" href="/products/{{ product.id }}/edit">Edit<span class="hidden"> {{ product.name }}</span></a>
+    </div>
   </div>
   {% if product.lots %}
   {% set has_weights = product.lots|selectattr("weight")|list or (parent.asks_for_weight and not product.size) %}
   <table>
-    <thead><tr><th scope="col"><span class="hidden">Count</span></th><th scope="col"><span class="hidden">Location</span></th>{% if has_weights %}<th scope="col"><span class="hidden">Weight</span></th>{% endif %}<th scope="col"><span class="hidden">Expiry date</span></th></tr></thead>
+    <thead><tr><th scope="col"><span class="hidden">Count</span></th><th scope="col"><span class="hidden">Location</span></th>{% if has_weights %}<th scope="col"><span class="hidden">Weight</span></th>{% endif %}<th scope="col"><span class="hidden">Expiry date</span></th><th scope="col"><span class="hidden">Change</span></th></tr></thead>
     <tbody>
       {% for lot in product.lots %}
       <tr>
@@ -37,6 +48,15 @@
         <td class="secondary">{{ names[lot.location_id] }}</td>
         {% if has_weights %}<td>{% if lot.weight %}{{ lot.weight|weight }}{% else %}<span class="secondary">not weighed</span>{% endif %}</td>{% endif %}
         <td>{% if lot.expires_on %}<time datetime="{{ lot.expires_on }}"{% if lot.expires_on < today %} class="attention"{% endif %}>{{ "expired" if lot.expires_on < today else "by" }} {{ lot.expires_on|full_date }}</time>{% else %}<span class="secondary">no date</span>{% endif %}</td>
+        <td class="row-actions">
+          <form method="post" action="/lots/{{ lot.id }}">
+            <input type="hidden" name="id" value="{{ new_id() }}">
+            <input type="hidden" name="type" value="use">
+            <input type="hidden" name="count" value="1">
+            <button class="soft">Take one out<span class="hidden"> of {{ product.name }}, {{ names[lot.location_id] }}</span></button>
+          </form>
+          <a class="button soft" href="/lots/{{ lot.id }}">Change<span class="hidden"> {{ product.name }}, {{ names[lot.location_id] }}</span></a>
+        </td>
       </tr>
       {% endfor %}
     </tbody>
@@ -52,7 +72,7 @@
   <h2 id="changes">Latest changes</h2>
   <ul class="changes">
     {% for event in changes %}
-    <li><span>{{ change(event) }}</span> <span class="secondary">{{ event.user_name }}, <time datetime="{{ event.created_at.isoformat() }}">{{ (event.created_at|local)|past_day }}</time></span></li>
+    <li><span>{{ change(event) }}</span> <span class="secondary">{{ event.user_name }}, <time datetime="{{ event.created_at.isoformat() }}">{{ (event.created_at|local)|past_day }}</time></span> {{ undo(event) }}</li>
     {% endfor %}
   </ul>
 </section>

@@ -28,7 +28,7 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 
 | Role | How | Can do |
 |---|---|---|
-| Member | Joined through an invite | Everything in the app, read-only web pages, own passkeys and sessions |
+| Member | Joined through an invite | Everything in the app, stock and products on the web, own passkeys and sessions |
 | Household administrator | Stored with the user. The first person in a household is one | Also: locations, invites, members and their sessions, on the web |
 | Server administrator | Stored with the user. Whoever uses the setup link is the first one. Others only with a command on the server | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
 

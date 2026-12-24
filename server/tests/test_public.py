@@ -206,7 +206,7 @@ def test_body_that_never_ends() -> None:
             sent.append(message)
 
         await LimitBody(app, limit=100, seconds=0.05)(
-            {"type": "http", "headers": []}, receive, send
+            {"type": "http", "path": "/api/v1/events", "headers": []}, receive, send
         )
         return sent
 
@@ -240,7 +240,8 @@ def test_bodies_that_are_not_finished() -> None:
                 sent.append(message)
 
             headers = [(b"content-length", b"5")] if has_body else []
-            scope = {"type": "http", "headers": headers, "client": (address, 1)}
+            scope = {"type": "http", "path": "/api/v1/events", "headers": headers}
+            scope = {**scope, "client": (address, 1)}
             await limited(scope, receive, send)
             return sent
 

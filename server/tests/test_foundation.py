@@ -71,6 +71,14 @@ def test_large_requests(client: TestClient, with_length: bool) -> None:
     assert response.json()["error"]["code"] == "invalid_request"
 
 
+def test_large_form(client: TestClient) -> None:
+    """A page, as somebody looks at it in a browser."""
+    response = client.post("/login", data={"name": "x" * 40_000})
+    assert response.status_code == 413
+    assert "The request is too large." in response.text
+    assert response.headers["content-type"].startswith("text/html")
+
+
 @pytest.mark.parametrize("name", ["\u0000", "\u200b", " ", "\u200d"])
 def test_invisible_names(client: TestClient, name: str) -> None:
     response = client.post("/api/v1/locations", json={"id": str(uuid4()), "name": name})

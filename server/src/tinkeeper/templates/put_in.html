@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "packages.html" import package, symbols %}
+{% import "fields.html" as fields %}
+{% block title %}Put in – Tinkeeper{% endblock %}
+{% block content %}
+{% set drawings = [] %}
+{% for _, products in found or [] %}{% for product in products %}{{ drawings.append(product.drawing) or "" }}{% endfor %}{% endfor %}
+{{ symbols(drawings) }}
+<h1>Put in</h1>
+{{ fields.problem_note(problem) }}
+<form class="stacked" role="search" action="/put-in">
+  <label for="q">Name or barcode</label>
+  <div class="inline">
+    <input id="q" name="q" value="{{ query }}" maxlength="200" autocomplete="off" aria-describedby="q-hint"{% if not found %} autofocus{% endif %}>
+    <button>Search</button>
+  </div>
+  <p class="hint" id="q-hint">A barcode scanner works here, too.</p>
+</form>
+
+{% if found is defined %}
+<section aria-labelledby="found">
+  <h2 id="found">{{ found|length }} found for “{{ query }}”</h2>
+  {% for parent, products in found %}
+  <section class="found" aria-labelledby="parent-{{ loop.index }}">
+    <div class="heading">
+      <h3 id="parent-{{ loop.index }}"><a href="/parents/{{ parent.id }}">{{ parent.name }}</a> <span class="secondary">{{ parent.count }} at home</span></h3>
+      <a class="button soft" href="/products/new?parent={{ parent.id }}">New product<span class="hidden"> of {{ parent.name }}</span></a>
+    </div>
+    <ul class="rows">
+      {% for product in products %}
+      <li>
+        <span class="stand">{{ package(product.drawing) }}</span>
+        <div class="text"><span class="name">{{ product.name }}</span>
+          <div class="secondary">{% if product.size %}{{ product.size|size }}, {% endif %}{{ product.count }} at home</div></div>
+        <a class="button" href="/products/{{ product.id }}/add">Put in<span class="hidden"> {{ product.name }}</span></a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</section>
+{% if new_name %}<p><a class="button soft" href="/products/new?{{ {"name": new_name}|urlencode }}">New product: {{ new_name }}</a></p>{% endif %}
+{% else %}
+<p><a href="/products/new">New product without a barcode</a></p>
+{% endif %}
+{% endblock %}

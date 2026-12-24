@@ -1,7 +1,9 @@
 """The pages everyone can see: stock, parent products and history."""
 
+import json
 import re
 import runpy
+import shutil
 from collections.abc import Generator
 from datetime import date, timedelta
 from pathlib import Path
@@ -40,6 +42,7 @@ from tinkeeper.models import (
 )
 from tinkeeper.presentation import full_date
 from tinkeeper.products import delete_product
+from tinkeeper.routes import pages
 from tinkeeper.routes.web import ICON_TYPES, ICONS
 from tinkeeper.schema import lots
 from tinkeeper.stock import create_parent, delete_parent, record_event, update_parent
@@ -111,10 +114,8 @@ def test_home(browser: TestClient) -> None:
     assert "/settings" not in page.text
 
 
-def test_pages_only_read(browser: TestClient) -> None:
-    """The only form that changes something is the one to sign out."""
+def test_reading_changes_nothing(browser: TestClient) -> None:
     for path in ("/", f"/parents/{TOMATOES}", "/history"):
-        assert re.findall(r'method="post" action="(.*?)"', browser.get(path).text) == ["/logout"]
         assert browser.post(path, headers=SAME_SITE).status_code == 405
 
 
@@ -261,7 +262,8 @@ def test_parent(browser: TestClient, db: Connection, monkeypatch: pytest.MonkeyP
     assert "Products of “Canned tomatoes”" in shown
     assert "New items go to Pantry" in shown
     assert "Mutti Peeled tomatoes 400 g 4 at home" in shown
-    assert "1 Pantry by 14 Mar 2027 3 Cellar by 29 Aug 2028" in shown
+    assert "1 Pantry by 14 Mar 2027 Take one out" in shown
+    assert "3 Cellar by 29 Aug 2028 Take one out" in shown
     assert "Cirio Chopped tomatoes 400 g 2 at home" in shown
     assert "15 Jan 2027" not in shown  # the empty lot
     changes = shown.split("Latest changes")[1]
@@ -648,3 +650,32 @@ def test_chosen_look_is_drawn() -> None:
     assert (drawing.symbol, drawing.colour) == ("flat-box", "ice")
     missing = summary(0, 1, PackageShape.BOX).model_copy(update={"missing": package})
     assert [(d.symbol, d.colour) for d in presentation.shelf(missing)] == [("flat-box", None)]
+
+
+def test_shapes_are_called_as_in_the_app() -> None:
+    texts = json.loads(
+        (REPOSITORY / "ios/Tinkeeper/Sources/Texts/Localizable.xcstrings").read_text("utf-8")
+    )["strings"]
+    for shape in PackageShape:
+        english = texts[f"shape_{shape}"]["localizations"]["en"]["stringUnit"]["value"]
+        assert presentation.shape_name(shape) == english
+
+
+def test_changed_files_get_another_address(
+    browser: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Browsers keep them without asking, which showed new pages in the old style."""
+
+    def addresses() -> list[str]:
+        return re.findall(r'(?:href|src)="(/static/[^"]+)"', browser.get("/account").text)
+
+    before = addresses()
+    names = [address.partition("?v=")[0] for address in before]
+    assert names == ["/static/style.css", "/static/packages.css", "/static/tinkeeper.js"]
+    assert all(browser.get(address).status_code == 200 for address in before)
+    assert addresses() == before
+
+    shutil.copytree(pages.STATIC, tmp_path / "static")
+    monkeypatch.setattr(pages, "STATIC", tmp_path / "static")
+    (tmp_path / "static/packages.css").write_text("new")
+    assert [old == new for old, new in zip(before, addresses(), strict=True)] == [True, False, True]
