@@ -63,14 +63,17 @@ from tinkeeper.schema import (
 
 type Json = dict[str, Any]
 
-_TABLES = {
+TABLES = {
+    "user": users,
     "location": locations,
     "parent": parents,
     "product": products,
     "lot": lots,
+    "event": events,
     "inbox": inbox,
+    "gone": gone,
 }
-"""By their names in the rules. Events and what is gone are stored in their own way."""
+"""By their names in the rules. All of them have ``changed``."""
 
 _LOCATION_COMMANDS = ("create_location", "rename_location", "delete_location")
 
@@ -81,18 +84,19 @@ _LOCATION_COMMANDS = ("create_location", "rename_location", "delete_location")
 def household(db: Connection, household_id: UUID) -> Household:
     """Without its history, see ``with_events``."""
     while True:
-        number = _number(db, household_id)
+        number = number_of(db, household_id)
         found = changed_households(db).get(household_id) or kept.get(db.engine, household_id)
         if found is not None and found.change == number:
             return found
-        loaded = Household.load(_write(_rows(db, household_id)), number)
+        loaded = Household.load(write(rows(db, household_id)), number)
         # Somebody can have changed it meanwhile, with a database that lets them.
-        if _number(db, household_id) == number:
+        if number_of(db, household_id) == number:
             _keep(db, household_id, loaded)
             return loaded
 
 
-def _number(db: Connection, household_id: UUID, *, hold: bool = False) -> int:
+def number_of(db: Connection, household_id: UUID, *, hold: bool = False) -> int:
+    """That of its last change. Whoever holds it is the only one who can change the household."""
     this = select(households.c.change).where(households.c.id == household_id)
     number = db.scalar(this.with_for_update() if hold else this)
     if number is None:
@@ -107,32 +111,46 @@ def _keep(db: Connection, household_id: UUID, loaded: Household) -> None:
         kept.put(db.engine, {household_id: loaded})
 
 
-def _rows(db: Connection, household_id: UUID) -> list[Json]:
-    def all_of(table: Table) -> Iterable[Json]:
+def rows(
+    db: Connection, household_id: UUID, only: Mapping[str, Collection[UUID]] | None = None
+) -> list[Json]:
+    """Everything except the history, or only the rows with these ids, by the names in ``TABLES``.
+
+    With the records of all barcodes in them.
+    """
+
+    def found(name: str, table: Table, column: str = "id") -> Iterable[Json]:
         query = select(table).where(ever_in_household(table, household_id))
+        if only is not None:
+            if not only.get(name):
+                return ()
+            query = query.where(table.c[column].in_(only[name]))
         return (dict(row) for row in db.execute(query.execution_options(**WITH_DELETED)).mappings())
 
     barcodes_of: dict[UUID, list[Json]] = {}
-    for row in sorted(all_of(barcodes), key=lambda row: row["position"]):
+    owned = found("product", barcodes, "product_id")
+    for row in sorted(owned, key=lambda row: row["position"]):
         barcodes_of.setdefault(row["product_id"], []).append(row)
     edits_of: dict[UUID, Json] = {}
-    for row in all_of(product_edits):
+    for row in found("product", product_edits, "product_id"):
         edits_of.setdefault(row["product_id"], {})[row["field"]] = row["value"]
-    waiting = list(all_of(inbox))
-    codes = {barcode["code"] for owned in barcodes_of.values() for barcode in owned}
+    items = list(found("inbox", inbox))
+    codes = {barcode["code"] for these in barcodes_of.values() for barcode in these}
+    history = only.get("event") if only else None
 
     return [
-        *(_row("user", row) for row in all_of(users)),
-        *(_row("location", row) for row in all_of(locations)),
-        *(_row("parent", row | {"minimum": _minimum(row)}) for row in all_of(parents)),
-        *records(db, codes | {item["code"] for item in waiting}),
+        *(_row("user", row) for row in found("user", users)),
+        *(_row("location", row) for row in found("location", locations)),
+        *(_row("parent", row | {"minimum": _minimum(row)}) for row in found("parent", parents)),
+        *records(db, codes | {item["code"] for item in items}),
         *(
             _row("product", row | _of_product(barcodes_of.get(row["id"]), edits_of.get(row["id"])))
-            for row in all_of(products)
+            for row in found("product", products)
         ),
-        *(_row("lot", row | {"weight": row["weight"] or None}) for row in all_of(lots)),
-        *(_row("inbox", row) for row in waiting),
-        *(_row("gone", row) for row in all_of(gone)),
+        *(_row("lot", row | {"weight": row["weight"] or None}) for row in found("lot", lots)),
+        *(_events(db, household_id, events.c.id.in_(history)) if history else ()),
+        *(_row("inbox", row) for row in items),
+        *(_row("gone", row) for row in found("gone", gone)),
     ]
 
 
@@ -157,7 +175,7 @@ def _of_product(owned: list[Json] | None, edits: Json | None) -> Json:
 def records(db: Connection, codes: Collection[str]) -> list[Json]:
     """What Open Food Facts says about barcodes, as rows for the rules. Those that it does not
     know have no ``info``, and those that nobody has asked about are not there."""
-    rows = db.execute(
+    found = db.execute(
         select(source_records.c.code, source_records.c.payload).where(
             source_records.c.source == SOURCE, source_records.c.code.in_(codes)
         )
@@ -172,7 +190,7 @@ def records(db: Connection, codes: Collection[str]) -> list[Json]:
                 else to_product_info(row.code, row.payload).model_dump(mode="json"),
             },
         )
-        for row in rows
+        for row in found
     ]
 
 
@@ -184,9 +202,15 @@ def with_events(
     ids = select(events.c.id).where(here, wanted)
     undone = select(events.c.undoes).where(here, wanted, events.c.undoes.is_not(None))
     related = or_(wanted, events.c.undoes.in_(ids), events.c.id.in_(undone))
-    found = db.execute(select(events).where(here, related)).mappings().all()
+    found = _events(db, household_id, related)
+    return home.with_rows(write(found)) if found else home
+
+
+def _events(db: Connection, household_id: UUID, wanted: ColumnElement[bool]) -> list[Json]:
+    here = in_household(events, household_id)
+    found = db.execute(select(events).where(here, wanted)).mappings().all()
     if not found:
-        return home
+        return []
     changes_of: dict[UUID, list[Json]] = {}
     for row in db.execute(
         select(event_changes).where(
@@ -195,7 +219,7 @@ def with_events(
         )
     ).mappings():
         changes_of.setdefault(row["event_id"], []).append(dict(row))
-    rows = [
+    return [
         _row(
             "event",
             {
@@ -210,7 +234,6 @@ def with_events(
         )
         for row in found
     ]
-    return home.with_rows(_write(rows))
 
 
 def parent_detail(home: Household, parent_id: UUID) -> ParentDetail:
@@ -221,7 +244,8 @@ def parent_detail(home: Household, parent_id: UUID) -> ParentDetail:
         raise _error(refused) from None
 
 
-def _write(value: object) -> str:
+def write(value: object) -> str:
+    """As JSON for the rules."""
     return json.dumps(value, default=_plain)
 
 
@@ -246,7 +270,7 @@ def change(
     """
     with transaction(db):
         # From here on, everybody else waits who wants to change this household.
-        _number(db, household_id, hold=True)
+        number_of(db, household_id, hold=True)
         home = household(db, household_id)
         event_ids = {UUID(str(c["event_id"])) for c in contents if c["type"] == "undo"}
         if command_id:
@@ -262,8 +286,8 @@ def change(
         ]
         try:
             changed, result = home.apply(
-                _write(sent),
-                _write(_known(db, household_id, {command_id} if command_id else set())),
+                write(sent),
+                write(_known(db, household_id, {command_id} if command_id else set())),
                 str(user_id or UUID(int=0)),
                 made_at.isoformat(),
             )
@@ -279,7 +303,7 @@ def change(
                     household_id=household_id,
                     id=command_id,
                     user_id=user_id,
-                    content=json.loads(_write(contents[0])),
+                    content=json.loads(write(contents[0])),
                     made_at=made_at,
                     created_at=made_at,
                 )
@@ -290,10 +314,9 @@ def change(
 
 @dataclass(frozen=True)
 class Refusal:
-    """Why a command of a phone was not done. The codes are those of ``ErrorCode``, and
-    ``location_in_use``."""
+    """Why a command of a phone was not done."""
 
-    code: str
+    code: ErrorCode
     message: str
 
 
@@ -306,26 +329,27 @@ def answer(
     What came out is stored, also a refusal, and is the same whenever it is sent again.
     Raises ``NotUnderstood`` if the command is from a newer app.
     """
-    sent = _write(command)
+    sent = write(command)
     with transaction(db):
-        _number(db, household_id, hold=True)
+        number_of(db, household_id, hold=True)
         home = household(db, household_id)
         ids = {UUID(needed) for needed in json.loads(home.needed(sent))["ids"]}
         home = _with_history(db, household_id, home, command, ids)
         home = _with_new_barcodes(db, home, [command["content"]])
-        known = _write(_known(db, household_id, ids))
+        known = write(_known(db, household_id, ids))
         arrived = now()
         changed, result = home.answer(
             sent, known, str(user_id), str(device_id), arrived.isoformat()
         )
         done = json.loads(result)
-        refusal = Refusal(**done["refusal"]) if done["refusal"] else None
+        refusal: Refusal | None = None
+        # The rules do not know who is an administrator, nor that nobody is one in the app.
+        if command["content"]["type"] in _LOCATION_COMMANDS and not done["is_repeated"]:
+            refusal = Refusal(ErrorCode.NOT_ADMIN, "Locations can only be changed on the web")
+        elif done["refusal"]:
+            refusal = Refusal(ErrorCode(done["refusal"]["code"]), done["refusal"]["message"])
         if done["is_repeated"]:
             return refusal
-
-        # The rules do not know who is an administrator, nor that nobody is one in the app.
-        if command["content"]["type"] in _LOCATION_COMMANDS:
-            refusal = Refusal(ErrorCode.NOT_ADMIN, "Locations can only be changed on the web")
         if refusal is None:
             try:
                 with db.begin_nested():
@@ -355,7 +379,7 @@ def _with_history(
 ) -> Household:
     """With the events that ``answer`` needs, see ``Needed`` in ``household.rs``."""
     home = with_events(db, household_id, home, events.c.id.in_(ids))
-    product_id = json.loads(home.needed(_write(command)))["transfers_of"]
+    product_id = json.loads(home.needed(write(command)))["transfers_of"]
     if product_id is None:
         return home
     transfers = (
@@ -382,7 +406,7 @@ def _add_position(db: Connection, household_id: UUID, number: int) -> None:
 def _with_new_barcodes(db: Connection, home: Household, contents: Iterable[Json]) -> Household:
     """Somebody could have looked them up before."""
     codes = {code for content in contents if (code := _code(content))}
-    return home.with_rows(_write(records(db, codes))) if codes else home
+    return home.with_rows(write(records(db, codes))) if codes else home
 
 
 def _code(content: Json) -> str | None:
@@ -420,7 +444,7 @@ def touch(db: Connection, household_id: UUID) -> int:
     ``changed`` in the rows."""
     this = households.c.id == household_id
     db.execute(update(households).where(this).values(change=households.c.change + 1))
-    number = _number(db, household_id)
+    number = number_of(db, household_id)
     _add_position(db, household_id, number)
     return number
 
@@ -456,7 +480,7 @@ def touch_all_with(db: Connection, codes: Collection[str]) -> None:
 
 def _store(db: Connection, household_id: UUID, name: str, row: Json, number: int) -> None:
     if name == "gone":
-        table = _TABLES[row["thing"]]
+        table = TABLES[row["thing"]]
         this = _this(table, household_id, row["id"])
         db.execute(delete(table).where(this).execution_options(**WITH_DELETED))
         db.execute(insert(gone).values(_values(gone, household_id, row, number)))
@@ -472,7 +496,7 @@ def _store(db: Connection, household_id: UUID, name: str, row: Json, number: int
         row |= {"minimum_value": minimum["value"], "minimum_unit": minimum["unit"]}
     if name == "lot":
         row["weight"] = row["weight"] or 0
-    table = _TABLES[name]
+    table = TABLES[name]
     values = _values(table, household_id, row, number)
     this = _this(table, household_id, row["id"])
     there = update(table).where(this).values(values).execution_options(**WITH_DELETED)

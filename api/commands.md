@@ -2,7 +2,7 @@
 
 A command is one change that somebody made: taking something out, a new name, a barcode, a merge. Phones keep them until a server has answered, and the server makes them out of the forms of the web pages and the requests of its API. `rules/` says what each one does. `rules/src/command.rs` has the types, `rules/tests/commands.json` an example of every one.
 
-Nothing sends them to the server yet. `docs/plans/local-mode.md` has the plan.
+Phones send them with `POST /api/v1/sync`, see "Syncing" in `README.md`. No app does yet: `docs/plans/local-mode.md` has the plan.
 
 **A phone can keep commands for years** before it connects to a server, so every server has to understand what any version of an app has ever written:
 

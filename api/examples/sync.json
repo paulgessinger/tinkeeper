@@ -1,0 +1,158 @@
+{
+  "results": [
+    {
+      "id": "2d1ef34a-573b-5a4e-a7ff-147de864e0f2",
+      "refusal": null
+    },
+    {
+      "id": "3d0a1cb7-1d9d-5040-9fcb-4ddf8e124e94",
+      "refusal": {
+        "code": "not_enough_stock",
+        "message": "There are not that many left"
+      }
+    }
+  ],
+  "needs_update": false,
+  "starts_over": false,
+  "rows": [
+    {
+      "table": "user",
+      "row": {
+        "id": "a6897c53-de59-5542-9f63-9239534db626",
+        "name": "Demo"
+      }
+    },
+    {
+      "table": "location",
+      "row": {
+        "id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "name": "Pantry"
+      }
+    },
+    {
+      "table": "parent",
+      "row": {
+        "id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
+        "name": "Olive oil",
+        "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "asks_for_expiry": true,
+        "asks_for_weight": false,
+        "minimum": {
+          "value": 2.0,
+          "unit": "items"
+        },
+        "deleted_at": null
+      }
+    },
+    {
+      "table": "record",
+      "row": {
+        "code": "4000000002741",
+        "info": {
+          "name": "Oat drink Barista",
+          "brand": "Oatly",
+          "size": {
+            "value": 1000.0,
+            "unit": "ml"
+          },
+          "categories": [
+            "Plant-based milk alternatives",
+            "Oat milks"
+          ],
+          "shape": "carton",
+          "look": null,
+          "picture": "/api/v1/pictures/4000000002741"
+        }
+      }
+    },
+    {
+      "table": "product",
+      "row": {
+        "id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+        "parent_id": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7",
+        "created_at": "2026-12-01T09:00:00Z",
+        "deleted_at": null,
+        "barcodes": [
+          {
+            "code": "4000000000013",
+            "items_per_scan": 1
+          }
+        ],
+        "edits": {
+          "name": "Monini Classico",
+          "brand": "Monini",
+          "size": {
+            "value": 500.0,
+            "unit": "ml"
+          },
+          "categories": null,
+          "shape": "bottle",
+          "look": null,
+          "picture": null
+        },
+        "cleared": []
+      }
+    },
+    {
+      "table": "lot",
+      "row": {
+        "id": "6d3312f9-6a7f-50c7-8b01-d3abdeb66fdf",
+        "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+        "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "expires_on": null,
+        "weight": null,
+        "count": 1
+      }
+    },
+    {
+      "table": "event",
+      "row": {
+        "id": "2d1ef34a-573b-5a4e-a7ff-147de864e0f2",
+        "type": "use",
+        "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+        "user_id": "a6897c53-de59-5542-9f63-9239534db626",
+        "device_id": "f57360aa-f733-5818-b255-151f4aecec8c",
+        "undoes": null,
+        "changes": [
+          {
+            "lot_id": "6d3312f9-6a7f-50c7-8b01-d3abdeb66fdf",
+            "delta": -1
+          }
+        ],
+        "short": 0,
+        "price": null,
+        "receipt_line_id": null,
+        "made_at": "2026-12-20T18:04:00Z",
+        "arrived_at": "2026-12-20T18:09:00Z",
+        "change": 815
+      }
+    },
+    {
+      "table": "inbox",
+      "row": {
+        "id": "496f3296-9365-5743-b56a-6fbbd6c97d63",
+        "code": "4000000002741",
+        "scans": 2,
+        "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
+        "expires_on": null,
+        "user_id": "a6897c53-de59-5542-9f63-9239534db626",
+        "created_at": "2026-12-20T18:04:00Z",
+        "event_id": null,
+        "discarded_at": null
+      }
+    },
+    {
+      "table": "gone",
+      "row": {
+        "thing": "parent",
+        "id": "7ca04677-224e-5df3-ae59-c43897dde454",
+        "became": "58e6e6a6-fed6-5e3a-95e5-b6746e6f7fe7"
+      }
+    }
+  ],
+  "position": {
+    "change": 815,
+    "id": "6005f8ee-7b9b-5f06-b743-7fa6b57d9689",
+    "after": null
+  }
+}

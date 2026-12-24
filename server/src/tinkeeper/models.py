@@ -6,7 +6,7 @@ request can be sent again without having its effect twice.
 
 from datetime import date
 from enum import StrEnum
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -767,3 +767,75 @@ class Session(Response):
 
 
 ParentDetail.model_rebuild()
+
+
+# Syncing
+
+
+class SyncTable(StrEnum):
+    USER = "user"
+    LOCATION = "location"
+    PARENT = "parent"
+    PRODUCT = "product"
+    LOT = "lot"
+    EVENT = "event"
+    INBOX = "inbox"
+    GONE = "gone"
+
+
+class SyncPlace(BaseModel):
+    """The last row that was sent. Phones only keep it and send it back."""
+
+    change: int = Field(ge=0, lt=2**63)
+    table: SyncTable
+    id: UUID
+
+
+class SyncPosition(BaseModel):
+    """What a phone has. It keeps this together with the rows, and sends it back as it is."""
+
+    change: int = Field(ge=0, lt=2**63, description="The number of the household: `seen`")
+    id: UUID | None = Field(description="Tells whether the server still knows this number")
+    after: SyncPlace | None = Field(
+        description="More is to come after this row. Until it is empty, the rows do not fit "
+        "together"
+    )
+
+
+class SyncRequest(Request):
+    position: SyncPosition | None = Field(
+        default=None, description="That of the last answer. Nothing for a phone that has no rows"
+    )
+    commands: list[dict[str, Any]] = Field(
+        default=[],
+        max_length=100,
+        description="The next ones of the queue, in order, as in `commands.md`",
+    )
+
+
+class SyncRefusal(Response):
+    code: ErrorCode
+    message: str
+
+
+class SyncResult(Response):
+    id: UUID = Field(description="Of the command")
+    refusal: SyncRefusal | None = Field(description="Empty if it was done")
+
+
+class SyncAnswer(Response):
+    results: list[SyncResult] = Field(
+        description="Of the first commands, in order. Those without a result were not done, and "
+        "are sent again"
+    )
+    needs_update: bool = Field(
+        description="The first command without a result is from a newer app. It and all after it "
+        "have to wait for an update of the server"
+    )
+    starts_over: bool = Field(
+        description="The rows start from the beginning, so the phone removes all it has"
+    )
+    rows: list[dict[str, Any]] = Field(
+        description="With `table` and `row`, as in `rules/src/rows.rs`"
+    )
+    position: SyncPosition = Field(description="After these rows")

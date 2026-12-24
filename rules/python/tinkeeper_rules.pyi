@@ -17,6 +17,9 @@ def product_info(code: str, product: str) -> str:
 def picture_url(product: str) -> str | None:
     """Only if it is where Open Food Facts keeps its pictures."""
 
+def only_known(rows: str) -> str:
+    """Rows without the fields that do not belong to them, as phones get them."""
+
 @final
 class Household:
     """The rows of one household. Never changes: a change makes another one."""

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Query, status
 from fastapi.responses import FileResponse
 
 from tinkeeper import auth, products, receipt_store, stock
+from tinkeeper import sync as syncing
 from tinkeeper.auth import ApiSession, BearerToken
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.models import (
@@ -35,6 +36,8 @@ from tinkeeper.models import (
     ReceiptSummary,
     Session,
     Stock,
+    SyncAnswer,
+    SyncRequest,
     User,
 )
 from tinkeeper.public import LIMITED
@@ -55,6 +58,11 @@ def delete_session(db: Db, session: ApiSession, token: BearerToken) -> None:
 @router.get("/me")
 def get_me(session: ApiSession) -> User:
     return session.user
+
+
+@router.post("/sync")
+def sync(db: Db, session: ApiSession, body: SyncRequest) -> SyncAnswer:
+    return syncing.sync(db, session, body)
 
 
 @router.get("/stock")

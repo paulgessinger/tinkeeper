@@ -30,6 +30,37 @@ To change the contract: change the models, run `just openapi`, update the exampl
 - **Shop-internal barcodes** cannot be stored on a product or in the inbox (`invalid_barcode`).
 - **`unavailable`** means that the product database could not be asked. The app treats the item like an unknown one; its information may appear in the inbox later.
 
+- **The history** (`GET /events`, `last_event`) leaves out what a phone sent too late to change anything.
+
+## Syncing
+
+`POST /api/v1/sync` sends the changes of a phone and gets those of everybody else. No app uses it yet. For an app that has the rows of the household and runs the rules itself (`rules/`), it takes the place of all requests about stock and products. `examples/request-sync.json` and `sync.json` belong together.
+
+```json
+{"position": {"change": 812, "id": "…", "after": null}, "commands": ["…"]}
+```
+
+**Commands** are those of `commands.md`, in the order in which they were made, at most 100. A request may have 32 kB.
+
+- `results` has one for each command that was done or refused, from the first one on. A refusal is final, and does not stop the commands after it.
+- **Those without a result are sent again**, in the next request. If the server took too long, there are fewer results than commands. If `needs_update` is true, the first of them is from a newer app, and it makes no sense to send it before the server was updated.
+- Sending a command again gives the same result and has no further effect. So a phone removes commands from its queue only when it has the answer, together with taking over the rows.
+- Whoever sends, and from which phone, is known from the session. Commands cannot say it.
+
+**Rows** are all that changed since the position, also by the commands of this request: `{"table": "lot", "row": {…}}`. `rules/src/rows.rs` describes them.
+
+- A row replaces the one with the same table and `id` (`code` for a `record`). A row in `gone` removes the one with the same `thing` and `id`, and has to be kept itself.
+- Fields and tables that an app does not know are left out. After an update it may know them, so it then starts again without a position.
+- A `record` is what Open Food Facts says about a barcode in a product or in the inbox. If nobody has looked it up yet, there is none: `GET /barcodes/{code}` does that, and the record comes with the next request.
+
+**The position** belongs to the rows and is stored with them, as it is. The first request has none.
+
+- Its `change` is what commands have as `seen`. Use only one with an empty `after` for that.
+- With `after`, there is more: ask again at once with the new position. Until it is empty, the rows do not fit together, so nothing of them is shown.
+- `starts_over` means that the rows start from the beginning, because there was no position, or because the server does not know it: its database was replaced by a backup. The phone then removes all rows it has, but not its queue.
+
+A phone can only have one of these requests at a time. A second one is answered with 429, also if the app has given up waiting for the first.
+
 ## Receipts
 
 See "Receipts" in `docs/design.md`. The routes are in `openapi.json`; the iPhone app has the types in `Receipts/ReceiptsAPI.swift` and, in debug builds, answers them with example data. An older server answers `GET /api/v1/receipts` with 404, and the apps then hide receipts. Amounts are whole cents, weights whole grams, levels `sure`, `likely`, `guess` or `unknown`.

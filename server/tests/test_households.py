@@ -1,5 +1,6 @@
 """Nobody can see or change anything of another household."""
 
+import json
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
@@ -412,6 +413,8 @@ WITHOUT_IDS = {
     ("POST", A + "/receipts"),
     ("GET", A + "/receipts"),
     ("POST", A + "/locations"),
+    # The ids are in the commands, see test_commands_about_things_of_others
+    ("POST", A + "/sync"),
     # Barcodes and pictures are the same for everyone, see test_barcodes_of_other_households
     ("GET", A + "/barcodes/{}"),
     ("GET", A + "/pictures/{}"),
@@ -506,6 +509,143 @@ def test_things_of_others_do_not_exist(case: Case, neighbour: Neighbour, db: Con
         assert answer[0] == 404
     assert contents(db, HOUSEHOLD_ID) == theirs
     assert contents(db, neighbour.household_id) == ours
+
+
+type Command = Callable[[Neighbour, str], dict[str, Any]]
+
+
+def lot_ref(product_id: str, location_id: str) -> dict[str, str]:
+    return {"product_id": product_id, "location_id": location_id}
+
+
+COMMANDS: list[tuple[str, object, Command]] = [
+    ("add", EGGS_PRODUCT, lambda n, i: lot_ref(i, n.location) | {"count": 1}),
+    ("add", PANTRY, lambda n, i: lot_ref(n.product, i) | {"count": 1}),
+    (
+        "add",
+        LINE,
+        lambda n, i: lot_ref(n.product, n.location) | {"count": 1, "receipt_line_id": i},
+    ),
+    ("use", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "count": 1}),
+    ("discard", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "count": 1}),
+    ("correct", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "delta": 1}),
+    ("set_expiry", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "count": 1}),
+    ("set_weight", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "count": 1}),
+    (
+        "move",
+        EGGS_PRODUCT,
+        lambda n, i: {"lot": lot_ref(i, n.location), "count": 1, "location_id": n.location},
+    ),
+    (
+        "move",
+        CELLAR,
+        lambda n, i: {"lot": lot_ref(n.product, n.location), "count": 1, "location_id": i},
+    ),
+    ("undo", EVENT, lambda n, i: {"event_id": i}),
+    (
+        "add_to_inbox",
+        PANTRY,
+        lambda n, i: {
+            "item_id": str(uuid4()),
+            "code": EGGS_CODE,
+            "scans": 1,
+            "location_id": i,
+        },
+    ),
+    ("resolve_inbox", WAITING, lambda n, i: lot_ref(n.product, n.location) | {"item_id": i}),
+    (
+        "resolve_inbox",
+        EGGS_PRODUCT,
+        lambda n, i: lot_ref(i, n.location) | {"item_id": n.waiting},
+    ),
+    ("resolve_inbox", PANTRY, lambda n, i: lot_ref(n.product, i) | {"item_id": n.waiting}),
+    (
+        "resolve_inbox",
+        LINE,
+        lambda n, i: lot_ref(n.product, n.location) | {"item_id": n.waiting, "receipt_line_id": i},
+    ),
+    ("discard_inbox", WAITING, lambda n, i: {"item_id": i}),
+    (
+        "create_parent",
+        PANTRY,
+        lambda n, i: {"parent_id": str(uuid4()), "name": "Mine", "default_location_id": i},
+    ),
+    ("edit_parent", EGGS, lambda n, i: {"parent_id": i, "name": "Mine"}),
+    ("edit_parent", PANTRY, lambda n, i: {"parent_id": n.parent, "default_location_id": i}),
+    ("delete_parent", EGGS, lambda n, i: {"parent_id": i}),
+    ("merge_parent", EGGS, lambda n, i: {"parent_id": n.parent, "into_id": i}),
+    ("create_product", EGGS, lambda n, i: {"product_id": str(uuid4()), "parent_id": i}),
+    ("edit_product", EGGS_PRODUCT, lambda n, i: {"product_id": i, "edits": {"name": "Mine"}}),
+    ("edit_product", EGGS, lambda n, i: {"product_id": n.product, "parent_id": i}),
+    ("delete_product", EGGS_PRODUCT, lambda n, i: {"product_id": i}),
+    (
+        "set_barcode",
+        EGGS_PRODUCT,
+        lambda n, i: {"product_id": i, "code": "96385074", "items_per_scan": 1},
+    ),
+    ("remove_barcode", EGGS_PRODUCT, lambda n, i: {"product_id": i, "code": EGGS_CODE}),
+]
+
+
+def sync(client: TestClient, content: dict[str, Any], **more: Any) -> dict[str, Any]:
+    command = {"id": str(uuid4()), "made_at": now().isoformat(), "content": content}
+    response = client.post(f"{A}/sync", json={"commands": [command]} | more)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+@pytest.mark.usefixtures("waiting", "receipt_read")
+@pytest.mark.parametrize("case", COMMANDS, ids=lambda case: f"{case[0]} {case[1]}")
+def test_commands_about_things_of_others(
+    case: tuple[str, object, Command], neighbour: Neighbour, db: Connection
+) -> None:
+    kind, other_id, content_for = case
+
+    def send(some_id: str) -> dict[str, Any]:
+        content = {"type": kind} | content_for(neighbour, some_id)
+        answer = sync(neighbour.client, content)
+        assert some_id not in str(answer["rows"])
+        return answer["results"][0]["refusal"]
+
+    def ours() -> Contents:
+        found = contents(db, neighbour.household_id)
+        # The refusals
+        return {name: rows for name, rows in found.items() if name != "commands"}
+
+    theirs, before = contents(db, HOUSEHOLD_ID), ours()
+    assert repr(other_id) in repr(theirs)
+    refusal = send(str(other_id))
+    assert refusal == send(str(uuid4()))
+    assert refusal["code"] == "not_found"
+    assert contents(db, HOUSEHOLD_ID) == theirs
+    assert ours() == before
+
+
+def test_every_command_is_considered() -> None:
+    examples = Path(__file__).parents[2] / "rules" / "tests" / "commands.json"
+    known = {command["content"]["type"] for command in json.loads(examples.read_text("utf-8"))}
+    # Refused for everyone, see test_answers.py
+    of_locations = {"create_location", "rename_location", "delete_location"}
+    assert {kind for kind, _, _ in COMMANDS} == known - of_locations
+
+
+def test_syncing_only_brings_ones_own(
+    neighbour: Neighbour, client: TestClient, db: Connection
+) -> None:
+    """Also with an id or a position of the others."""
+    new = {"type": "create_parent", "name": "Wine", "default_location_id": neighbour.location}
+    answer = sync(neighbour.client, new | {"parent_id": str(EGGS)})
+    assert answer["results"][0]["refusal"] is None
+    sync(client, {"type": "edit_parent", "parent_id": str(EGGS), "asks_for_weight": True})
+    position = client.post(f"{A}/sync", json={}).json()["position"]
+    assert position["id"]
+    answer = neighbour.client.post(f"{A}/sync", json={"position": position}).json()
+    assert answer["starts_over"]
+    ids = {row["row"].get("id") for row in answer["rows"]}
+    theirs = {str(row.id) for row in db.execute(select(products.c.id, products.c.household_id))}
+    assert ids & theirs == {neighbour.product}
+    parent = [row["row"] for row in answer["rows"] if row["row"].get("id") == str(EGGS)]
+    assert [row["name"] for row in parent] == ["Wine"]
 
 
 # The same ids: they can be used in every household, without any effect on the others

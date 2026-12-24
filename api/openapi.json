@@ -100,6 +100,49 @@
         ]
       }
     },
+    "/api/v1/sync": {
+      "post": {
+        "summary": "Sync",
+        "operationId": "sync_api_v1_sync_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Client Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/stock": {
       "get": {
         "summary": "Get Stock",
@@ -3897,6 +3940,206 @@
         ],
         "title": "Stock",
         "description": "Everything Home shows."
+      },
+      "SyncAnswer": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SyncResult"
+            },
+            "type": "array",
+            "title": "Results",
+            "description": "Of the first commands, in order. Those without a result were not done, and are sent again"
+          },
+          "needs_update": {
+            "type": "boolean",
+            "title": "Needs Update",
+            "description": "The first command without a result is from a newer app. It and all after it have to wait for an update of the server"
+          },
+          "starts_over": {
+            "type": "boolean",
+            "title": "Starts Over",
+            "description": "The rows start from the beginning, so the phone removes all it has"
+          },
+          "rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Rows",
+            "description": "With `table` and `row`, as in `rules/src/rows.rs`"
+          },
+          "position": {
+            "$ref": "#/components/schemas/SyncPosition",
+            "description": "After these rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results",
+          "needs_update",
+          "starts_over",
+          "rows",
+          "position"
+        ],
+        "title": "SyncAnswer"
+      },
+      "SyncPlace": {
+        "properties": {
+          "change": {
+            "type": "integer",
+            "exclusiveMaximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Change"
+          },
+          "table": {
+            "$ref": "#/components/schemas/SyncTable"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change",
+          "table",
+          "id"
+        ],
+        "title": "SyncPlace",
+        "description": "The last row that was sent. Phones only keep it and send it back."
+      },
+      "SyncPosition": {
+        "properties": {
+          "change": {
+            "type": "integer",
+            "exclusiveMaximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Change",
+            "description": "The number of the household: `seen`"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "Tells whether the server still knows this number"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncPlace"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "More is to come after this row. Until it is empty, the rows do not fit together"
+          }
+        },
+        "type": "object",
+        "required": [
+          "change",
+          "id",
+          "after"
+        ],
+        "title": "SyncPosition",
+        "description": "What a phone has. It keeps this together with the rows, and sends it back as it is."
+      },
+      "SyncRefusal": {
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "SyncRefusal"
+      },
+      "SyncRequest": {
+        "properties": {
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncPosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That of the last answer. Nothing for a phone that has no rows"
+          },
+          "commands": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Commands",
+            "description": "The next ones of the queue, in order, as in `commands.md`",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SyncRequest"
+      },
+      "SyncResult": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "Of the command"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncRefusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Empty if it was done"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "refusal"
+        ],
+        "title": "SyncResult"
+      },
+      "SyncTable": {
+        "type": "string",
+        "enum": [
+          "user",
+          "location",
+          "parent",
+          "product",
+          "lot",
+          "event",
+          "inbox",
+          "gone"
+        ],
+        "title": "SyncTable"
       },
       "TakeRequest": {
         "properties": {

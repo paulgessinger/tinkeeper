@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
+from tinkeeper_rules import Household, only_known
 
 from tinkeeper import models
 from tinkeeper.app import build_app
@@ -24,6 +25,8 @@ EXAMPLES: dict[str, Any] = {
     "event-result": models.EventResult,
     "session": models.Session,
     "error": models.ErrorResponse,
+    "sync": models.SyncAnswer,
+    "request-sync": models.SyncRequest,
     "request-add": models.EventRequest,
     "request-use": models.EventRequest,
     "request-correct": models.EventRequest,
@@ -55,3 +58,16 @@ def test_example(name: str) -> None:
     if not name.startswith("request-"):
         # Responses always carry every field, so the examples have to as well.
         assert adapter.dump_python(parsed, mode="json") == json.loads(text)
+
+
+def test_example_of_syncing() -> None:
+    """What is only a dictionary in the models is described by the rules."""
+    request = json.loads((API / "examples" / "request-sync.json").read_text("utf-8"))
+    home = Household.load("[]", 0)
+    for command in request["commands"]:
+        assert json.loads(home.needed(json.dumps(command)))["ids"]
+    answer = json.loads((API / "examples" / "sync.json").read_text("utf-8"))
+    assert json.loads(only_known(json.dumps(answer["rows"]))) == answer["rows"]
+    assert {row["table"] for row in answer["rows"]} == {*models.SyncTable, "record"}
+    ids = [command["id"] for command in request["commands"]]
+    assert [result["id"] for result in answer["results"]] == ids[: len(answer["results"])]

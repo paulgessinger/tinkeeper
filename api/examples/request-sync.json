@@ -1,0 +1,36 @@
+{
+  "position": {
+    "change": 812,
+    "id": "56352198-a92a-502a-b8b0-e2c0f43cf3ab",
+    "after": null
+  },
+  "commands": [
+    {
+      "id": "2d1ef34a-573b-5a4e-a7ff-147de864e0f2",
+      "made_at": "2026-12-20T18:04:00Z",
+      "seen": 810,
+      "content": {
+        "type": "use",
+        "lot": {
+          "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+          "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        },
+        "count": 1
+      }
+    },
+    {
+      "id": "3d0a1cb7-1d9d-5040-9fcb-4ddf8e124e94",
+      "made_at": "2026-12-20T18:05:00Z",
+      "seen": 810,
+      "content": {
+        "type": "move",
+        "lot": {
+          "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
+          "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
+        },
+        "count": 2,
+        "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
+      }
+    }
+  ]
+}

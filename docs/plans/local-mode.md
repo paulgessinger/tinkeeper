@@ -113,9 +113,21 @@ One request does both directions: `POST /api/v1/sync` with the last known positi
 - **What is gone is sent too**: a row says that it was deleted. Merged parent products and deleted locations leave a line in `gone`, see "Data model".
 - **Sending again**: the server remembers the ids and results of all commands, also of those it refused. If an answer is lost, the phone sends the same again and gets the same results. Web forms are different: a refusal is shown at once and not stored, so that the corrected form can use the same ids.
 - **Each command is a transaction of its own**, in order. One that is refused does not stop the others. One that the server does not *understand*, down to a single field, does: the app keeps the queue and says that the server needs an update.
-- **Large amounts** come in parts, because a request may have 32 kB. The shown tables only change after the last part, so nobody sees half of it.
+- **Large amounts** come in parts, because a request may have 32 kB. The shown tables only change after the last part, so nobody sees half of it. Rows are sent in the order in which they changed last, at most 1,000 at a time. What changes meanwhile comes at the end, so after the last part the phone has everything as it is at that moment.
+- **Limits**: 100 commands in a request. After 5 seconds the server answers what it has done, and the phone sends the rest again. One phone can only have one request at a time.
 - **A restored backup**: the position also contains the id of the last change. If the server does not know that one, the phone loads everything again.
 - **When**: after each change, when the app is opened, when the connection is back, by pulling down, and every 30 seconds while the app is in front.
+
+Measured in Docker on the Mac, over HTTP on the same machine, with the household from above (300 parent products, 600 products, 5,000 lots, 10,000 events):
+
+| | |
+|---|---|
+| Everything | 16 parts, 5.7 MB, 0.6 s together, the slowest part 90 ms |
+| Nothing new | 2.4 ms |
+| One command | 10 ms |
+| 100 commands | 0.4 s |
+| 2,000 commands | 11 s. Another phone that synced meanwhile mostly waited 0.1 s, at most 3.2 s |
+| Memory | 95 MB after the start, at most 184 MB, also with two phones loading everything and 6 asking for the stock at once |
 
 This also solves most of "API versions" in the design. A new type of event does not break an older app: the lots still arrive with the right counts, and only the line in the history cannot be described.
 
@@ -188,7 +200,12 @@ Not nice, but harmless: whoever scans a new product and creates a parent product
 
 Signing in stays as it is. Then:
 
-- **The household on the server is empty**: the queue is sent as it is, with the whole history. Nothing can clash. The locations of the phone replace the first four.
+- **The locations are matched first**, always, because phones never change those of a household, see "Decisions":
+  - By name, ignoring case. The app shows the list, to correct it ("Vorrat" is "Pantry").
+  - Locations that hold nothing and are nowhere used in the queue are left out.
+  - For one without a counterpart, the person picks one of the household's, or an administrator adds it on the settings page on the web and the app loads the list again.
+- **The household on the server is empty**: the queue is sent, with the whole history. Before, the ids of the server's locations go into it, and `create_location`, `rename_location` and `delete_location` are taken out. The commands get their final form once and are saved before the first is sent, so that sending again finds the same content.
+  - **To check in step 4**: two locations of the phone can become the same one. Then a move between them is one to the same place, and two lots become one. If running the queue again gives wrong counts because of that, the present state is sent instead of the queue, as below, and the app says so.
 - **It has something in it**, usually because somebody else has started: the app asks (decided by the owner), because it cannot know:
   - *Same food*: what the household knows already keeps its counts. Only products that it does not know are added, with what is there of them. Nothing known is counted twice.
   - *Other food*: the same, but the counts of products that both know are added up.
@@ -201,7 +218,7 @@ Uploading can stop and go on at any point. The person on the phone becomes the o
 
 | | Matched by | If both have it |
 |---|---|---|
-| Location | Name, and the app shows the list to correct it ("Vorrat" is "Pantry") | One location |
+| Location | As above | One location |
 | Parent product | Name, ignoring case | The household's name, minimum and settings stay |
 | Product with a barcode | Any of its barcodes | One product, under the household's parent product. Its local edits stay |
 | Product without a barcode | Its name, under the same parent product | One product |
@@ -243,11 +260,11 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 5. Android | The same with the same rules, when it is taken up again |
 
 - Steps 1 and 2 are done. It was used by hand in the simulator only, not on an iPhone. The tables for confirmed rows come with step 4. The owner has seen the first page, the settings, "Delete all data…", "Use without a server" and the page for locations, and accepted them for now. They are not decided for good.
-- Of step 3, the storing is done: `rules.answer` runs a command of a phone and remembers what came out. The request is missing.
+- Step 3 is done, no app uses it yet. `server/tests/test_sync.py` has the random phones with the real database and requests, and checks that whatever writes on the server reaches them.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup, about 700 MB on disk. In the app, the rules take 1.5 MB.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.
-- Step 3 also needs tests that run random commands on several phones in random order, with lost answers, and check that all of them end up with the same rows and that each lot is the sum of its changes. For the rules this is done, `rules/tests/phones.rs`. The database and the requests are missing.
+- For step 4: a phone removes its confirmed rows and starts from the beginning after an update of the app, because an older one leaves out what it does not know. It leaves events without changes out of the history, as the server does. While it is online it still looks up new barcodes with `GET /barcodes/{code}`: syncing only brings what the server knows already.
 - The other routes of the API stay for the web and Android.
 
 ## Decisions

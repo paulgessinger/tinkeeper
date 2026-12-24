@@ -244,6 +244,11 @@ fn product_info(code: &str, product: &str) -> PyResult<String> {
 }
 
 #[pyfunction]
+fn only_known(rows: &str) -> PyResult<String> {
+    write(&read::<Vec<Row>>(rows)?)
+}
+
+#[pyfunction]
 fn picture_url(product: &str) -> Option<String> {
     openfoodfacts::picture_url(&record(product)).map(str::to_owned)
 }
@@ -254,6 +259,7 @@ fn tinkeeper_rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("OPEN_FOOD_FACTS_FIELDS", openfoodfacts::FIELDS.to_vec())?;
     module.add_function(wrap_pyfunction!(product_info, module)?)?;
     module.add_function(wrap_pyfunction!(picture_url, module)?)?;
+    module.add_function(wrap_pyfunction!(only_known, module)?)?;
     module.add("NotUnderstood", module.py().get_type::<NotUnderstood>())?;
     module.add("Refused", module.py().get_type::<Refused>())
 }
