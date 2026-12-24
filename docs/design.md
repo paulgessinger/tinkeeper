@@ -14,7 +14,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - Own data model, API and look. No Grocy compatibility.
 - The iPhone and Android apps are the main interface, with the same features. Neither is a companion to the other.
 - The iPhone app requires iOS 27 and a recent iPhone.
-- The Android app is native, written in Kotlin. The apps share data, not code.
+- The Android app is native, written in Kotlin. The apps share data and, once `plans/local-mode.md` is built, the rules for stock as a Rust library, but no other code.
 - Package drawings have one source for the iPhone app, the Android app and the web, see "Package drawings".
 - The web interface starts out very simple.
 - A server holds several households of people we know, each with several people. Nobody sees anything of another household.
@@ -30,7 +30,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - When an item is taken out, the app asks which one.
 - Every product has exactly one parent product.
 - Expiring items are shown on the home screen only. No notifications.
-- Without a connection, the app shows the stock as last loaded, and scans are kept on the phone until they can be sent. Other changes need the server.
+- Without a connection, the app shows the stock as last loaded, and all changes are kept on the phone until they can be sent. So far this works for scans only, see `plans/local-mode.md`.
 - Each parent product has a default location, which can be changed per item.
 - No shopping list for now.
 - Terms follow Grocy: parent products and child products, not groups.
@@ -543,6 +543,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 
 - **Choosing the colour of a package**, such as yellow for a bunch of bananas. Today the product's id picks one of the shape's palettes, so it is chance. Proposed: the form for a product shows the drawing in each palette of the chosen shape, below the shapes, and "Automatic" as now. The name of the palette is stored as a local edit, and dropped when a shape is chosen that does not have it. For boxes it also settles whether the box is tall or flat, which the id decides too.
 - **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
+- **Using the app without a server**, with a database on the phone that can sync with a server later: planned in `plans/local-mode.md`.
 
 ### Put off
 
