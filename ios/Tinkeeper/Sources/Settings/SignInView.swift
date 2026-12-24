@@ -168,17 +168,25 @@ struct SignInView: View {
         Task {
             defer { isSigningIn = false }
             do {
-                let attempt = LoginAttempt(server: target)
-                let callback = try await browser.authenticate(
-                    using: attempt.url, callback: .customScheme(LoginAttempt.callbackScheme),
-                    additionalHeaderFields: [:])
-                let session = try await ServerAPI(server: target, token: nil).exchange(attempt.exchange(for: callback))
+                guard let session = try await browser.signIn(to: target) else { return }
                 try model.signedIn(to: target, with: session)
-            } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
-                // The user closed the page.
             } catch {
                 problem = model.report(error) ?? String(localized: .signinFailed)
             }
+        }
+    }
+}
+
+extension WebAuthenticationSession {
+    /// Shows the login page of the server. Nil if the user closes it.
+    func signIn(to server: URL) async throws -> Session? {
+        let attempt = LoginAttempt(server: server)
+        do {
+            let callback = try await authenticate(
+                using: attempt.url, callback: .customScheme(LoginAttempt.callbackScheme), additionalHeaderFields: [:])
+            return try await ServerAPI(server: server, token: nil).exchange(attempt.exchange(for: callback))
+        } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
+            return nil
         }
     }
 }

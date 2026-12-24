@@ -20,14 +20,34 @@ final class AppModel {
     /// Nil without a server.
     private(set) var syncing: Syncing?
 
-    /// Nil if sessions are not kept, as with launch arguments.
-    @ObservationIgnored private let store: SessionStore?
+    /// Goes up with every other ``api``. Pages belong to one of them.
+    private(set) var apiNumber = 0
 
-    init(api: (any TinkeeperAPI)? = nil, server: URL? = nil, store: SessionStore? = nil, local: LocalStore? = nil) {
+    /// The household on this iPhone is being taken to a server. Shown over all pages.
+    var connecting: Connecting?
+    /// The server that it is on its way to, also while nobody goes on with that.
+    var unfinishedServer: URL?
+
+    /// Nil if sessions are not kept, as with launch arguments.
+    @ObservationIgnored let store: SessionStore?
+    /// Where ``LocalStore`` keeps what belongs to users of servers.
+    @ObservationIgnored let stores: URL
+    @ObservationIgnored private let transport: any HTTPTransport
+
+    init(
+        api: (any TinkeeperAPI)? = nil, server: URL? = nil, store: SessionStore? = nil, local: LocalStore? = nil,
+        stores: URL = LocalStore.root, transport: any HTTPTransport = ServerAPI.session
+    ) {
         self.server = server
         self.store = store
         self.local = local
+        self.stores = stores
+        self.transport = transport
         if let api { use(api) }
+    }
+
+    func api(for server: URL, token: String, in local: LocalStore) -> LocalAPI {
+        LocalAPI(local.household, server: ServerAPI(server: server, token: token, transport: transport))
     }
 
     func signedIn(with api: any TinkeeperAPI) {
@@ -38,6 +58,7 @@ final class AppModel {
 
     private func use(_ api: any TinkeeperAPI) {
         self.api = api
+        apiNumber += 1
         syncing?.stop()
         syncing = (api as? LocalAPI).flatMap { api in
             api.isAlone ? nil : Syncing(
@@ -48,7 +69,7 @@ final class AppModel {
     /// Starts a new household on this iPhone, or goes on with the one that is there.
     func startWithoutServer(_ api: LocalAPI = .standard()) async throws {
         _ = try await api.stock()
-        local = .withoutServer()
+        local = .withoutServer(in: stores)
         signedIn(with: api)
     }
 
@@ -56,29 +77,60 @@ final class AppModel {
     func eraseHousehold(_ api: LocalAPI) async throws {
         try await api.erase()
         local?.remove()
+        await Connecting(api, model: self).forget()
         signedOut()
     }
+
+    // MARK: Connecting a household
+
+    /// Takes the household on this iPhone to a server, or goes on with that. Does nothing without such a household.
+    func connect(to suggested: URL? = nil) {
+        guard let phone = api as? LocalAPI, phone.isAlone else { return }
+        if let connecting {
+            if let suggested { connecting.suggest(suggested) }
+        } else {
+            connecting = Connecting(phone, model: self, suggested: suggested)
+        }
+    }
+
+    /// The server has everything of the household on this iPhone, and nothing here uses that any more.
+    func connected(_ login: PendingLogin) {
+        let phone = api as? LocalAPI
+        // If this does not work, the next launch tries again, and needs the household to know that.
+        let isKept = store == nil || (try? store?.finish(login)) != nil
+        unfinishedServer = nil
+        ReceiptBarcodes().removeAll()
+        enter(login.server, with: login.session)
+        if isKept { Task { try? await phone?.erase(keepingPictures: true) } }
+    }
+
+    // MARK: Signing in and out
 
     /// Keeps the session, so that the next launch starts signed in.
     func signedIn(to server: URL, with session: Session) throws {
         try store?.save(session, for: server)
+        enter(server, with: session)
+    }
+
+    private func enter(_ server: URL, with session: Session) {
         self.server = server
-        let local = LocalStore.open(server: server, user: session.user.id.uuidString)
+        let local = LocalStore.open(server: server, user: session.user.id.uuidString, in: stores)
         if local.isNew { ReceiptBarcodes().removeAll() }
         self.local = local
-        signedIn(with: LocalAPI(local.household, server: ServerAPI(server: server, token: session.token)))
+        signedIn(with: api(for: server, token: session.token, in: local))
     }
 
     /// `tinkeeper://connect?server=…`. Does nothing while signed in, so that a link cannot get in the way.
     func open(_ link: URL) {
-        guard api == nil, let server = ServerAddress.inLink(link) else { return }
-        suggestedServer = server
+        guard let server = ServerAddress.inLink(link) else { return }
+        if api == nil { suggestedServer = server } else { connect(to: server) }
     }
 
     /// The user is done here. Changes that the server does not have are lost.
     func signOut() async {
         // Otherwise an answer on its way could bring the files back.
         try? await (api as? LocalAPI)?.close()
+        await (api as? LocalAPI)?.removePictures()
         local?.remove()
         ReceiptBarcodes().removeAll()
         signedOut()
@@ -142,14 +194,34 @@ final class AppModel {
     }
 
     static func restored(
-        from store: SessionStore, household: URL = HouseholdFile.standard, now: Date = .now
+        from store: SessionStore, household: URL = HouseholdFile.standard, stores: URL = LocalStore.root,
+        transport: any HTTPTransport = ServerAPI.session, now: Date = .now
     ) -> AppModel {
-        guard let server = store.server, let session = try? store.session(for: server), session.expiresAt > now else {
-            guard LocalAPI.exists(at: household) else { return AppModel(store: store) }
-            return AppModel(api: LocalAPI.standard(household), store: store, local: .withoutServer())
+        let connection = LocalAPI.connection(at: household)
+        var login = store.server.flatMap { server in
+            (try? store.session(for: server)).map { PendingLogin(server: server, session: $0) }
         }
-        let local = LocalStore.open(server: server, user: session.user.id.uuidString)
-        let api = LocalAPI(local.household, server: ServerAPI(server: server, token: session.token))
-        return AppModel(api: api, server: server, store: store, local: local)
+        if let connection, connection.isFinished {
+            // Only the end is missing, see `connected`.
+            do {
+                if let pending = try store.pendingLogin(), pending.server == connection.server {
+                    login = pending
+                    try store.finish(pending)
+                } else {
+                    // On another iPhone, from a backup
+                    store.remember(connection.server)
+                }
+                try FileManager.default.removeItem(at: household.deletingLastPathComponent())
+            } catch {}
+        }
+        let model = AppModel(store: store, stores: stores, transport: transport)
+        if let login, login.session.expiresAt > now {
+            model.enter(login.server, with: login.session)
+        } else if connection?.isFinished != true, LocalAPI.exists(at: household) {
+            model.local = .withoutServer(in: stores)
+            model.use(LocalAPI.standard(household))
+            model.unfinishedServer = connection?.server
+        }
+        return model
     }
 }

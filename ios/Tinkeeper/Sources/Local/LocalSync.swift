@@ -5,6 +5,8 @@ import TinkeeperRules
 nonisolated enum Happening: Equatable {
     /// A change was made here, and waits to be sent.
     case queued
+    /// The server has answered some of them.
+    case sent
     /// The server has sent something.
     case news
 }
@@ -112,6 +114,7 @@ extension LocalAPI {
             return (shown?.rows ?? [], shown?.household.change() ?? server.change)
         }
         if !answer.rows.isEmpty || !answer.results.isEmpty || answer.startsOver { hasNews = true }
+        if !answer.results.isEmpty { happened.yield(.sent) }
         guard isDone, let new else { return }
         open = new
         // Most of the time there is none.
@@ -207,7 +210,7 @@ extension LocalAPI {
         }
     }
 
-    private func save(_ found: BarcodeLookup) throws {
+    func save(_ found: BarcodeLookup) throws {
         struct Line: Encodable {
             struct Row: Encodable {
                 let code: String

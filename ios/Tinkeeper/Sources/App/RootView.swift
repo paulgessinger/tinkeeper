@@ -5,11 +5,17 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if let api = model.api {
-            MainView(api: api, model: model)
-        } else {
-            SignInView()
+        @Bindable var model = model
+        ZStack {
+            if let api = model.api {
+                // Pages keep what they know of one household.
+                MainView(api: api, model: model).id(model.apiNumber)
+            } else {
+                SignInView()
+            }
         }
+        // Stays while the household moves from one to the other.
+        .sheet(item: $model.connecting) { ConnectView(connecting: $0) }
     }
 }
 
@@ -70,6 +76,8 @@ private struct MainView: View {
         } content: {
             InboxView(api: api, local: model.local)
         }
+        // Only one can be over the tabs.
+        .onChange(of: model.connecting?.id) { _, new in if new != nil { (scan, isSorting) = (nil, false) } }
         .task {
             for await _ in NWPathMonitor().dropFirst() { await model.sync() }
         }

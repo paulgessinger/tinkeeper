@@ -52,10 +52,11 @@ actor SyncServer: HTTPTransport {
         _ token: String = "phone", at url: URL = SyncServer.newFile, version: String = "1",
         now: @escaping @Sendable () -> Date = { .now }
     ) -> LocalAPI {
-        let api = ServerAPI(server: URL(string: "https://example.org")!, token: token, transport: self)
+        let api = ServerAPI(server: Self.url, token: token, transport: self)
         return LocalAPI(url, server: api, appVersion: version, now: now)
     }
 
+    static nonisolated let url = URL(string: "https://example.org")!
     static nonisolated var newFile: URL { .temporaryDirectory.appending(path: "SyncTests-\(UUID())/household.sqlite") }
 
     // MARK: Setting up

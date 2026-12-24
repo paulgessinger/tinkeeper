@@ -110,7 +110,8 @@ test-sync: generate
   data=$(mktemp -d)
   port="${TINKEEPER_TEST_PORT:-8463}"
   export TINKEEPER_DATA_DIR="$data" TINKEEPER_DEV_LOGIN=true TINKEEPER_OPENFOODFACTS_COPY=false TINKEEPER_PUBLIC_URL="http://localhost:$port"
-  (cd ../server && exec uv run tinkeeper serve --port "$port") >"$data/server.log" 2>&1 &
+  # There is no such proxy, so nothing asks Open Food Facts.
+  (cd ../server && HTTPS_PROXY=http://localhost:9 exec uv run --offline tinkeeper serve --port "$port") >"$data/server.log" 2>&1 &
   server=$!
   trap 'kill $server; wait $server 2>/dev/null || true; rm -rf "$data"' EXIT
   curl --silent --fail --retry 50 --retry-delay 1 --retry-connrefused --output /dev/null "http://localhost:$port/login" || { cat "$data/server.log"; exit 1; }

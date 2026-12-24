@@ -218,6 +218,11 @@ struct StockView: View {
                 if let count = model.syncing?.state.refused.count, count > 0 {
                     waiting(.stockRefused(count: count), icon: "exclamationmark.triangle") { isShowingRefused = true }
                 }
+                if let server = model.unfinishedServer {
+                    waiting(
+                        .connectUnfinished(server: ServerAddress.display(server)), icon: "arrow.up.circle"
+                    ) { model.connect() }
+                }
                 if stock.inboxCount > 0 {
                     waiting(.stockInbox(count: stock.inboxCount), icon: "tray.full", action: onOpenInbox)
                 }
@@ -337,7 +342,8 @@ struct StockView: View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon).foregroundStyle(Theme.tint).accessibilityHidden(true)
-                Text(text)
+                // Or the address of a server becomes a link.
+                Text(verbatim: String(localized: text))
                     .font(.subheadline.weight(.medium))
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")

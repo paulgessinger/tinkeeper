@@ -29,6 +29,7 @@ final class Syncing {
                 guard let self else { return }
                 switch happening {
                 case .news: self.onNews()
+                case .sent: await updateState()
                 case .queued:
                     await updateState()
                     // Not waiting for the end: more may come up, which joins in.

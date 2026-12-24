@@ -11,11 +11,15 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
     private actor Line: HTTPTransport {
         var isUnreachable = false
         var losesNextAnswer = false
+        /// Then there is no connection any more.
+        var left: Int?
         func setUnreachable(_ isUnreachable: Bool) { self.isUnreachable = isUnreachable }
         func loseNextAnswer() { losesNextAnswer = true }
+        func allow(_ requests: Int?) { left = requests }
 
         func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-            guard !isUnreachable else { throw URLError(.notConnectedToInternet) }
+            guard !isUnreachable, left != 0 else { throw URLError(.notConnectedToInternet) }
+            left = left.map { $0 - 1 }
             let answer = try await ServerAPI.session.data(for: request)
             if losesNextAnswer {
                 losesNextAnswer = false
@@ -239,5 +243,158 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         #expect(try await api.receipt(read.id).items.first?.state == .putIn)
         _ = try await api.send(.undo(id: UUID(), eventId: add.id))
         #expect(try await api.receipt(read.id).items.first?.state == nil)
+    }
+
+    // MARK: Connecting a household
+
+    /// Without moves
+    private static let events = 60 * 3 + 12 + 3
+
+    /// Everything that can be in a household: several products and lots, moves, what was undone, merged and deleted, and
+    /// something that waits to be sorted out.
+    private func fill(_ phone: PhoneWithoutServer) async throws {
+        let api = try phone.api, stock = try await api.stock()
+        func location(_ name: String) throws -> UUID { try #require(stock.locations.first { $0.name == name }).id }
+        let shelf = try location("Shelf"), cellar = try location("Basement"), pantry = try location("PANTRY")
+        let eggs = try await phone.addProduct("Eggs", code: "4000000002741", at: "PANTRY")
+        let tomatoes = try await phone.addProduct("Tomatoes", at: "Shelf")
+        let passata = try await phone.addProduct("Passata", at: "Shelf")
+        let jam = try await phone.addProduct("Jam", at: "Basement")
+        for round in 0..<60 {
+            try await phone.putIn(3, of: eggs, at: "PANTRY")
+            let there = try await phone.putIn(4, of: tomatoes, at: "Shelf")
+            let lot = try #require(there.lots.first { $0.locationId == shelf })
+            // Both become the same one on the server.
+            _ = try await api.send(.move(id: UUID(), lotId: lot.id, locationId: cellar, count: round % 4 + 1))
+            let used = try #require(try await api.parent(eggs.parent.id).products.first?.lots.first)
+            let use = EventRequest.use(id: UUID(), lotId: used.id, count: 2)
+            _ = try await api.send(use)
+            if round % 5 == 0 { _ = try await api.send(.undo(id: UUID(), eventId: use.id)) }
+        }
+        try await phone.putIn(2, of: passata, at: "Shelf")
+        _ = try await api.mergeParent(passata.parent.id, ParentMerge(intoId: tomatoes.parent.id))
+        let gone = try #require(try await phone.putIn(1, of: jam, at: "Basement").lots.first)
+        _ = try await api.send(.discard(id: UUID(), lotId: gone.id, count: 1))
+        try await api.deleteParent(jam.parent.id, productCount: 1)
+        _ = try await api.updateParent(eggs.parent.id, ParentUpdate(
+            name: "Large eggs", defaultLocationId: cellar, minimum: Minimum(value: 6, unit: .items), asksForExpiry: true,
+            asksForWeight: false))
+        _ = try await api.addToInbox(InboxCreate(id: UUID(), code: "5449000000996", scans: 2, locationId: pantry))
+    }
+
+    /// As people see it, whatever the locations are.
+    private struct Seen: Equatable {
+        let counts: [String: Int]
+        let inbox: [String: Int]
+        let events: [UUID]
+        let names: [String]
+    }
+
+    private func seen(_ api: LocalAPI) async throws -> Seen {
+        var events: [StockEvent] = [], next: UUID?
+        repeat {
+            let page = try await api.history(before: next)
+            events += page.events
+            next = page.nextBefore
+        } while next != nil
+        // A move within the same location says nothing any more.
+        events.removeAll { $0.type == .move }
+        let parents = try await api.stock().parents, inbox = try await api.inbox()
+        return Seen(
+            counts: Dictionary(uniqueKeysWithValues: parents.map { ($0.name, $0.count) }),
+            inbox: Dictionary(uniqueKeysWithValues: inbox.map { ($0.code, $0.scans) }),
+            events: events.map(\.id), names: events.map(\.productName))
+    }
+
+    private func newPhone(_ line: Line) -> PhoneWithoutServer {
+        PhoneWithoutServer(line, locations: ["PANTRY", "Shelf", "Basement", "Garage"])
+    }
+
+    @Test func connectsAHouseholdWithALongHistory() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), phone = newPhone(login.line)
+        try await fill(phone)
+        let before = try await seen(phone.api)
+        #expect(before.events.count == Self.events)
+        #expect(before.counts == ["Large eggs": 60 + 24, "Tomatoes": 242])
+
+        let connecting = try await phone.connect(to: server, with: login.session)
+        guard case let .matching(from, _) = connecting.step else {
+            throw Connecting.Unexpected(step: connecting.step, problem: connecting.problem)
+        }
+        #expect(from.map(\.name) == ["Basement", "PANTRY", "Shelf"])
+        #expect(from.map { $0.same == nil } == [true, false, true])
+        try await connecting.matchSuggested(orTo: "Cellar")
+        #expect(connecting.step == .finished(hasHistory: true))
+
+        let after = try await seen(phone.api)
+        #expect(after == before)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+        let tomatoes = try #require(await phone.api.stock().parents.first { $0.name == "Tomatoes" })
+        #expect(tomatoes.locationIds.count == 1, "Shelf and basement are one place now")
+        // Another phone has the same.
+        let other = try await signIn().open()
+        try await expectSame(phone.api, other)
+        #expect(try await seen(other) == before)
+        #expect(try await other.history(before: nil).events.first?.userName == "Demo")
+    }
+
+    /// Each time it gets a bit further, and people go on using it.
+    @Test func connectingIsInterruptedAgainAndAgain() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), phone = newPhone(login.line)
+        try await fill(phone)
+        let connecting = try await phone.connect(to: server, with: login.session)
+        await login.line.allow(1)
+        try await connecting.matchSuggested(orTo: "Cellar")
+        #expect(connecting.problem != nil)
+        let eggs = try #require(await phone.api.products().parents.first { $0.parent.name == "Large eggs" }?.products.first)
+        for round in 0..<40 where !phone.isConnected {
+            await phone.restart()
+            #expect(!phone.isConnected)
+            try await phone.putIn(1, of: eggs, at: "PANTRY")
+            await login.line.allow(round % 5 + 1)
+            if round % 3 == 0 { await login.line.loseNextAnswer() }
+            let next = try await phone.connect(to: server, with: login.session)
+            // Until something has arrived, everything can be decided again.
+            if case .matching = next.step { try await next.matchSuggested(orTo: "Cellar") }
+        }
+        await login.line.allow(nil)
+        #expect(phone.isConnected)
+        let other = try await signIn().open()
+        try await phone.api.sync()
+        try await expectSame(phone.api, other)
+        let events = try await seen(other).events
+        #expect(Set(events).count == events.count)
+        let extra = events.count - Self.events
+        #expect(extra > 1)
+        #expect(try await seen(other).counts == ["Large eggs": 84 + extra, "Tomatoes": 242])
+    }
+
+    @Test func aHouseholdThatIsInUseIsLeftAlone() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), other = try login.open()
+        try await putIn(1, of: addProduct("Bread", to: other), on: other)
+        try await other.sync()
+        let phone = newPhone(login.line)
+        try await fill(phone)
+        #expect(try await phone.connect(to: server, with: login.session).step == .occupied)
+        try await other.sync()
+        #expect(try await count(on: other) == 1)
+    }
+
+    @Test func cancellingSignsOut() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), phone = newPhone(login.line)
+        try await fill(phone)
+        let connecting = try await phone.connect(to: server, with: login.session)
+        try await connecting.cancel()
+        #expect(try await phone.count() == 326)
+        // In the background
+        for _ in 0..<200 {
+            do { _ = try await login.open().sync() } catch APIError.signedOut { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("The session is still there")
     }
 }

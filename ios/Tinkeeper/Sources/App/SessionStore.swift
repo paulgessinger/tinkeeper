@@ -15,15 +15,44 @@ struct SessionStore {
 
     func save(_ session: Session, for server: URL) throws {
         try keychain.write(JSONEncoder.tinkeeper.encode(session), for: server.absoluteString)
-        defaults.set(server.absoluteString, forKey: Self.serverKey)
+        remember(server)
     }
 
     func removeSession(for server: URL) throws {
         try keychain.delete(server.absoluteString)
     }
 
+    // MARK: While connecting a household
+
+    func pendingLogin() throws -> PendingLogin? {
+        try keychain.read(Self.pending).map { try JSONDecoder.tinkeeper.decode(PendingLogin.self, from: $0) }
+    }
+
+    func save(_ login: PendingLogin) throws {
+        try keychain.write(JSONEncoder.tinkeeper.encode(login), for: Self.pending)
+    }
+
+    func removePendingLogin() throws { try keychain.delete(Self.pending) }
+
+    /// It is the one of the app from now on.
+    func finish(_ login: PendingLogin) throws {
+        try save(login.session, for: login.server)
+        try? removePendingLogin()
+    }
+
+    /// To offer it for signing in
+    func remember(_ server: URL) { defaults.set(server.absoluteString, forKey: Self.serverKey) }
+
+    private static let pending = "connecting"
+
     // Not "server", which is a launch argument and would hide the stored value.
     private static let serverKey = "signedInServer"
+}
+
+/// Of the server that a household from this iPhone is on its way to
+struct PendingLogin: Codable {
+    let server: URL
+    let session: Session
 }
 
 protocol SecretStore {

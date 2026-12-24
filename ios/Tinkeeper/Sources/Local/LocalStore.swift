@@ -23,8 +23,17 @@ nonisolated struct LocalStore {
 
     /// `user` is anything that tells users apart.
     static func open(server: URL, user: String, in root: URL = root) -> LocalStore {
+        open(name(server, user), in: root)
+    }
+
+    /// The same, while a household without a server is still in use.
+    static func beside(server: URL, user: String, in root: URL = root) -> LocalStore {
+        open(name(server, user), in: root, removesOthers: false)
+    }
+
+    private static func name(_ server: URL, _ user: String) -> String {
         let digest = SHA256.hash(data: Data("\(server.absoluteString) \(user)".utf8))
-        return open(digest.prefix(16).map { String(format: "%02x", $0) }.joined(), in: root)
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Next to ``LocalAPI``, which keeps everything else.
@@ -46,6 +55,15 @@ nonisolated struct LocalStore {
         values.isExcludedFromBackup = true
         try? root.setResourceValues(values)
         return store
+    }
+
+    func copyPhotos(to other: LocalStore) {
+        let manager = FileManager.default
+        try? manager.createDirectory(at: other.photos, withIntermediateDirectories: true)
+        for photo in (try? manager.contentsOfDirectory(at: photos, includingPropertiesForKeys: nil)) ?? [] {
+            // This keeps their dates.
+            try? manager.copyItem(at: photo, to: other.photos.appending(path: photo.lastPathComponent))
+        }
     }
 
     func remove() { try? FileManager.default.removeItem(at: directory) }

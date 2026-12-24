@@ -156,6 +156,31 @@ nonisolated struct HouseholdFile: Sendable {
                 );
                 """)
         }
+        migrator.registerMigration("connection") { db in
+            // Without a server: to which one the household is just being connected.
+            try db.execute(sql: """
+                CREATE TABLE connection (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    server TEXT NOT NULL,
+                    places TEXT NOT NULL,
+                    has_history INTEGER NOT NULL,
+                    -- The last command of the queue that is in `prepared`
+                    prepared_until INTEGER NOT NULL,
+                    -- From then on the server has everything, and this file is not needed any more.
+                    finished_at DATETIME
+                );
+                -- The commands as that server gets them. They never change.
+                CREATE TABLE prepared (
+                    position INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id TEXT NOT NULL UNIQUE,
+                    command TEXT NOT NULL
+                );
+                -- In the file of the server: which of those have been in its queue
+                CREATE TABLE imported (id TEXT PRIMARY KEY NOT NULL);
+                -- What this phone has found out by itself, before it had a server. Kept until the server knows it too.
+                ALTER TABLE lookups ADD COLUMN is_own INTEGER NOT NULL DEFAULT 0;
+                """)
+        }
         return migrator
     }
 
@@ -167,11 +192,11 @@ nonisolated struct HouseholdFile: Sendable {
         }
     }
 
-    private func read<T>(_ body: (Database) throws -> T) throws -> T {
+    func read<T>(_ body: (Database) throws -> T) throws -> T {
         try Self.explaining { try database.read(body) }
     }
 
-    private func write(_ body: (Database) throws -> Void) throws {
+    func write(_ body: (Database) throws -> Void) throws {
         try Self.explaining { try database.write(body) }
     }
 
@@ -385,6 +410,10 @@ nonisolated struct HouseholdFile: Sendable {
     ) throws -> Bool {
         var isDone = false
         try write { db in
+            if answer.startsOver, try String.fetchOne(db, sql: "SELECT position FROM server") != nil {
+                // A backup may not know what was sent before.
+                try db.execute(sql: "DELETE FROM imported WHERE id NOT IN (SELECT id FROM queue)")
+            }
             for result in answer.results {
                 try db.execute(sql: "DELETE FROM queue WHERE id = ?", arguments: [result.id.key])
             }
@@ -434,6 +463,8 @@ nonisolated struct HouseholdFile: Sendable {
         try db.execute(sql: "DELETE FROM events WHERE is_own OR ?", arguments: [startsOver])
         for row in news { try Self.store(row, isOwn: false, in: db) }
         try db.execute(sql: "DELETE FROM incoming")
+        try db.execute(
+            sql: "DELETE FROM lookups WHERE is_own AND code IN (SELECT id FROM rows WHERE NOT is_own AND kind = 'record')")
 
         let shown = try rebuild(Confirmed(
             change: answer.position.change, news: news, startsOver: startsOver, commands: commands,
@@ -484,7 +515,9 @@ nonisolated struct HouseholdFile: Sendable {
             try db.execute(
                 sql: """
                     INSERT INTO lookups (code, row, asked_at) VALUES (?, ?, ?)
-                        ON CONFLICT DO UPDATE SET row = COALESCE(excluded.row, row), asked_at = excluded.asked_at
+                        ON CONFLICT DO UPDATE SET
+                            row = COALESCE(excluded.row, row), asked_at = excluded.asked_at,
+                            is_own = is_own AND excluded.row IS NULL
                     """,
                 arguments: [code, row, now])
         }
@@ -497,25 +530,25 @@ nonisolated struct HouseholdFile: Sendable {
 
     /// What the server says about a barcode comes with the products that have it. The rest is not worth keeping.
     func forgetLookups(before date: Date) throws {
-        try write { try $0.execute(sql: "DELETE FROM lookups WHERE asked_at < ?", arguments: [date]) }
+        try write { try $0.execute(sql: "DELETE FROM lookups WHERE asked_at < ? AND NOT is_own", arguments: [date]) }
     }
 
-    private static func json(_ value: some Encodable) throws -> String {
+    static func json(_ value: some Encodable) throws -> String {
         try String(decoding: JSONEncoder.tinkeeper.encode(value), as: UTF8.self)
     }
 }
 
-private nonisolated extension HouseholdFile.Record {
+nonisolated extension HouseholdFile.Record {
     init(_ row: Row) {
         self.init(code: row["code"], product: row["product"], askedAt: row["asked_at"])
     }
 }
 
-private nonisolated extension UUID {
+nonisolated extension UUID {
     /// As the rules write it.
     var key: String { uuidString.lowercased() }
 
-    static func all(_ db: Database, _ sql: String, _ arguments: StatementArguments) throws -> [UUID] {
+    fileprivate static func all(_ db: Database, _ sql: String, _ arguments: StatementArguments) throws -> [UUID] {
         try String.fetchAll(db, sql: sql, arguments: arguments).compactMap(UUID.init)
     }
 }

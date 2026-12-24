@@ -135,6 +135,16 @@ struct SettingsView: View {
             Text(.settingsThisPhoneHint)
         }
         Section {
+            Button(model.unfinishedServer == nil ? .startConnect : .connectGoOn) { model.connect() }
+        } footer: {
+            if let server = model.unfinishedServer {
+                // Not a link
+                Text(verbatim: String(localized: .connectUnfinished(server: ServerAddress.display(server))))
+            } else {
+                Text(.connectSettingsHint)
+            }
+        }
+        Section {
             Button(.settingsErase, role: .destructive) { asksToErase = true }
                 .confirmationDialog(.settingsEraseQuestion, isPresented: $asksToErase, titleVisibility: .visible) {
                     Button(.settingsEraseConfirm, role: .destructive) { erase(household) }

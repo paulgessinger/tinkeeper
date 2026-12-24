@@ -90,8 +90,7 @@ actor OpenFoodFacts {
 
     /// The front of the package from that record. Kept, so that it is loaded once.
     func picture(_ code: String, of product: String) async -> Data? {
-        let file = pictures.appending(path: code)
-        if let stored = try? Data(contentsOf: file) { return stored }
+        if let stored = storedPicture(code) { return stored }
         if let until = missingPictures[code], now() < until { return nil }
         guard let url = openFoodFactsPicture(product: product).flatMap(URL.init(string:)),
               let answer = try? await load(url), answer.status == 200, answer.body.count <= Self.pictureLimit,
@@ -100,9 +99,12 @@ actor OpenFoodFacts {
             return nil
         }
         try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
-        try? answer.body.write(to: file, options: .atomic)
+        try? answer.body.write(to: pictures.appending(path: code), options: .atomic)
         return answer.body
     }
+
+    /// Asks nobody.
+    func storedPicture(_ code: String) -> Data? { try? Data(contentsOf: pictures.appending(path: code)) }
 
     func removePictures() { try? FileManager.default.removeItem(at: pictures) }
 

@@ -1,0 +1,473 @@
+import Foundation
+import Testing
+@testable import Tinkeeper
+
+/// An iPhone with a household and without a server, which can be started again at any time.
+@MainActor final class PhoneWithoutServer {
+    let folder: URL, household: URL, stores: URL
+    let secrets = MemorySecrets()
+    let transport: any HTTPTransport
+    private(set) var store: SessionStore
+    private(set) var model: AppModel
+
+    init(_ transport: any HTTPTransport, locations: [String] = ["Pantry", "Cellar"], source: OpenFoodFacts? = nil) {
+        folder = .temporaryDirectory.appending(path: "ConnectingTests-\(UUID())")
+        (household, stores) = (folder.appending(path: "household/household.sqlite"), folder.appending(path: "local"))
+        self.transport = transport
+        store = SessionStore(keychain: secrets, defaults: UserDefaults(suiteName: "ConnectingTests.\(UUID())")!)
+        let source = source ?? OpenFoodFacts(transport: FakeOpenFoodFacts(), pictures: folder.appending(path: "pictures"))
+        let api = LocalAPI(household, firstLocations: locations, source: source)
+        model = AppModel(
+            api: api, store: store, local: .withoutServer(in: stores), stores: stores, transport: transport)
+    }
+
+    /// Ends the app and starts it again.
+    func restart(now: Date = .now) async {
+        await model.connecting?.close()
+        try? await (model.api as? LocalAPI)?.close()
+        model.syncing?.stop()
+        model = AppModel.restored(from: store, household: household, stores: stores, transport: transport, now: now)
+    }
+
+    var api: LocalAPI { get throws { try #require(model.api as? LocalAPI) } }
+    var isConnected: Bool { (model.api as? LocalAPI)?.isAlone == false }
+    var hasHousehold: Bool { FileManager.default.fileExists(atPath: household.path) }
+
+    /// Opens the page and signs in, unless that is done.
+    func connect(to server: URL = SyncServer.url, with session: Session) async throws -> Connecting {
+        model.connect()
+        let connecting = try #require(model.connecting)
+        if connecting.step == .signingIn {
+            try await connecting.signedIn(to: server, with: session)
+        } else {
+            connecting.goOn()
+        }
+        await connecting.settled()
+        return connecting
+    }
+
+    /// "Later"
+    func leave() async {
+        await model.connecting?.close()
+        model.connecting = nil
+    }
+
+    func addProduct(_ name: String, code: String? = nil, at location: String? = nil) async throws -> Product {
+        let locations = try await api.stock().locations
+        let place = try #require(locations.first { $0.name == location } ?? locations.last)
+        let parent = try await api.createParent(ParentCreate(id: UUID(), name: name, defaultLocationId: place.id))
+        return try await api.createProduct(
+            ProductCreate(id: UUID(), parentId: parent.id, barcode: code.map { Barcode(code: $0) }))
+    }
+
+    @discardableResult
+    func putIn(_ count: Int, of product: Product, at location: String? = nil) async throws -> EventResult {
+        let locations = try await api.stock().locations
+        let place = try #require(locations.first { $0.name == location } ?? locations.last)
+        return try await api.send(.add(
+            id: UUID(), productId: product.id, locationId: place.id, expiresOn: nil, count: count))
+    }
+
+    func count() async throws -> Int { try await api.stock().parents.reduce(0) { $0 + $1.count } }
+}
+
+extension Connecting {
+    /// Until it needs somebody.
+    func settled() async { while isBusy { try? await Task.sleep(for: .milliseconds(2)) } }
+
+    /// As the page suggests, or everything that is left to this one
+    func matchSuggested(orTo fallback: String? = nil) async throws {
+        guard case let .matching(from, to) = step else { throw Unexpected(step: step, problem: problem) }
+        match(Dictionary(uniqueKeysWithValues: from.compactMap { place in
+            (place.same ?? to.first { $0.name == fallback }?.id).map { (place.id, $0) }
+        }))
+        await settled()
+    }
+
+    struct Unexpected: Error {
+        let step: Step
+        let problem: String?
+    }
+}
+
+/// ``RealServerTests`` have more of it, with a real server.
+@MainActor @Suite(.serialized) struct ConnectingTests {
+    private let server = SyncServer()
+    private let phone: PhoneWithoutServer
+
+    init() { phone = PhoneWithoutServer(server) }
+
+    private var session: Session { session(server.userId) }
+
+    private func session(_ user: UUID, token: String = "phone") -> Session {
+        Session(token: token, expiresAt: .now + 1000, user: User(id: user, name: "Demo", isAdmin: true))
+    }
+
+    @Test func takesEverythingAlong() async throws {
+        let eggs = try await phone.addProduct("Eggs", at: "Cellar")
+        try await phone.putIn(3, of: eggs, at: "Cellar")
+        let events = try await phone.api.history(before: nil).events.map(\.id)
+
+        let connecting = try await phone.connect(with: session)
+        guard case let .matching(from, to) = connecting.step else { return #expect(connecting.step == .loading) }
+        #expect(from.map(\.name) == ["Cellar"], "The pantry was never used")
+        #expect(from.first?.same == server.cellar)
+        #expect(from.first?.count == 3)
+        #expect(to.map(\.name) == ["Cellar", "Pantry"])
+        #expect(phone.model.unfinishedServer == SyncServer.url)
+        #expect(try phone.api.isAlone)
+        try await connecting.matchSuggested()
+
+        #expect(connecting.step == .finished(hasHistory: true))
+        #expect(phone.model.unfinishedServer == nil)
+        #expect(phone.isConnected)
+        #expect(phone.model.connecting === connecting, "Still shown, to say so")
+        #expect(try await (phone.count(), server.count()) == (3, 3))
+        #expect(try await phone.api.history(before: nil).events.map(\.id) == events)
+        #expect(try await phone.api.parent(eggs.parent.id).parent.defaultLocationId == server.cellar)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+
+        // The household of before is deleted in the background.
+        while phone.hasHousehold { try await Task.sleep(for: .milliseconds(2)) }
+        await phone.restart()
+        #expect(phone.isConnected)
+        #expect(try await phone.count() == 3)
+    }
+
+    @Test func aNewHouseholdHasNothingToMatch() async throws {
+        _ = try await phone.api.stock()
+        // Even if there is something on the server.
+        try await server.make(.parent(ParentCreate(id: UUID(), name: "Bread", defaultLocationId: server.pantry)))
+        let connecting = try await phone.connect(with: session)
+        #expect(connecting.step == .finished(hasHistory: true))
+        #expect(try await phone.api.products().parents.map(\.parent.name) == ["Bread"])
+    }
+
+    @Test func doesNotMixWithWhatIsThere() async throws {
+        try await phone.putIn(1, of: phone.addProduct("Eggs"))
+        let bread = ParentCreate(id: UUID(), name: "Bread", defaultLocationId: server.pantry)
+        try await server.make(.parent(bread))
+        let connecting = try await phone.connect(with: session)
+        #expect(connecting.step == .occupied)
+        #expect(await server.requests.allSatisfy { $0.commands == 0 })
+        // Once it was deleted there
+        try await server.make(CommandContent(type: .deleteParent, parentId: bread.id, productCount: 0))
+        connecting.goOn()
+        await connecting.settled()
+        try await connecting.matchSuggested()
+        #expect(phone.isConnected)
+        #expect(try await phone.api.stock().parents.map(\.name) == ["Eggs"])
+    }
+
+    @Test func theHouseholdStaysInUseUntilTheEnd() async throws {
+        let eggs = try await phone.addProduct("Eggs")
+        try await phone.putIn(2, of: eggs)
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .answerLost)
+        try await connecting.matchSuggested()
+        #expect(connecting.problem != nil)
+        #expect(try await server.count() == 2, "It arrived, but nobody knows")
+        await phone.leave()
+
+        #expect(try phone.api.isAlone)
+        try await phone.putIn(1, of: eggs)
+        await phone.restart()
+        #expect(try phone.api.isAlone)
+        #expect(phone.model.unfinishedServer == SyncServer.url)
+        #expect(try await phone.count() == 3)
+        try await phone.putIn(1, of: eggs)
+
+        let next = try await phone.connect(with: session)
+        #expect(next.step == .finished(hasHistory: true), "Nobody is asked again")
+        #expect(try await (phone.count(), server.count()) == (4, 4))
+        #expect(try await phone.api.history(before: nil).events.count == 3)
+    }
+
+    @Test func aNewLocationMeanwhileIsMatchedToo() async throws {
+        let eggs = try await phone.addProduct("Eggs")
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .answerLost)
+        try await connecting.matchSuggested()
+        await phone.leave()
+        _ = try await phone.api.createLocation(Location(id: UUID(), name: "Shed"))
+        try await phone.putIn(1, of: eggs, at: "Shed")
+        let next = try await phone.connect(with: session)
+        guard case let .matching(from, _) = next.step else { return #expect(next.step == .loading) }
+        #expect(from.map(\.name) == ["Shed"])
+        #expect(from.first?.same == nil)
+        try await next.matchSuggested(orTo: "Pantry")
+        #expect(try await phone.api.parent(eggs.parent.id).products.first?.lots.first?.locationId == server.pantry)
+    }
+
+    /// The server has everything, but the app ends before it has noted that, or right after.
+    @Test(arguments: [false, true]) func endsAroundTheEnd(isNoted: Bool) async throws {
+        try await phone.putIn(2, of: phone.addProduct("Eggs"))
+        let connecting = try await phone.connect(with: session)
+        guard case let .matching(from, _) = connecting.step else { return #expect(connecting.step == .loading) }
+        await connecting.close()
+        // The same as in `Connecting.send`
+        let local = LocalStore.beside(server: SyncServer.url, user: server.userId.uuidString, in: phone.stores)
+        let other = server.phone(at: local.household, version: Bundle.main.version), old = try phone.api
+        let places = Dictionary(uniqueKeysWithValues: from.map { ($0.id, server.cellar) })
+        let commands = try #require(try await old.prepare(for: other.latest(), places: places))
+        #expect(try await other.take(commands))
+        try await other.sync()
+        if isNoted {
+            #expect(try await old.finishConnection())
+            await #expect(throws: CancellationError.self, "Nothing can be changed in it any more") {
+                try await old.stock()
+            }
+        }
+        try await other.close()
+        let syncs = await server.requests.count { $0.commands > 0 }
+
+        await phone.restart()
+        #expect(phone.isConnected == isNoted)
+        #expect(phone.hasHousehold == !isNoted)
+        #expect(try await phone.count() == 2)
+        if !isNoted {
+            try await phone.putIn(1, of: phone.api.parent(phone.api.stock().parents[0].id).products[0])
+            #expect(try await phone.connect(with: session).step == .finished(hasHistory: true))
+            #expect(await server.requests.count { $0.commands > 0 } == syncs + 1, "Only what is new")
+        }
+        #expect(try await (phone.count(), server.count()) == (isNoted ? (2, 2) : (3, 3)))
+        #expect(phone.model.unfinishedServer == nil)
+        #expect(phone.secrets.items.keys.sorted() == [SyncServer.url.absoluteString])
+    }
+
+    /// The session cannot be stored at the end, so the next launch has to.
+    @Test func theSessionIsKeptLater() async throws {
+        try await phone.putIn(2, of: phone.addProduct("Eggs"))
+        let connecting = try await phone.connect(with: session)
+        phone.secrets.broken = [SyncServer.url.absoluteString]
+        try await connecting.matchSuggested()
+        #expect(phone.isConnected)
+        #expect(phone.hasHousehold)
+        await phone.restart()
+        #expect(phone.isConnected)
+        await phone.restart(now: .now + 2000)
+        #expect(phone.model.api == nil, "Never the old household")
+        #expect(phone.hasHousehold)
+        phone.secrets.broken = []
+        await phone.restart()
+        #expect(phone.isConnected)
+        #expect(!phone.hasHousehold)
+    }
+
+    /// The backup was made right after the end, and sessions are not part of it.
+    @Test func finishedOnAnotherPhone() async throws {
+        try await phone.api.startConnection(to: SyncServer.url)
+        try await phone.putIn(2, of: phone.addProduct("Eggs"))
+        let api = try phone.api
+        #expect(try await !api.finishConnection(), "Not everything was prepared")
+        _ = try await api.prepare(for: server.phone().latest(), places: [:])
+        #expect(try await !api.finishConnection(), "Nothing is prepared without a location")
+        let cellar = try #require(await api.stock().locations.last?.id)
+        _ = try await api.prepare(for: server.phone().latest(), places: [cellar: server.cellar])
+        #expect(try await api.finishConnection())
+        await phone.restart()
+        #expect(phone.model.api == nil)
+        #expect(phone.store.server == SyncServer.url)
+        #expect(!phone.hasHousehold)
+    }
+
+    @Test func cancelling() async throws {
+        let eggs = try await phone.addProduct("Eggs")
+        try await phone.putIn(2, of: eggs)
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .answerLost)
+        try await connecting.matchSuggested()
+        try await connecting.cancel()
+        phone.model.connecting = nil
+        #expect(phone.model.unfinishedServer == nil)
+        #expect(phone.secrets.items.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: phone.stores.path) == ["no-server"])
+        await phone.restart()
+        #expect(phone.model.unfinishedServer == nil)
+        #expect(try await phone.count() == 2)
+        try await phone.putIn(1, of: eggs)
+        #expect(try await phone.count() == 3)
+
+        // It knows nothing any more of what was sent before.
+        #expect(try await phone.connect(with: session).step == .occupied)
+    }
+
+    /// Changes that were left there by an earlier session are not lost with it.
+    @Test func cancellingKeepsWhatWasThereBefore() async throws {
+        let local = LocalStore.beside(server: SyncServer.url, user: server.userId.uuidString, in: phone.stores)
+        let earlier = server.phone(at: local.household)
+        _ = try await earlier.stock()
+        await server.setUnreachable(true)
+        _ = try await earlier.createParent(
+            ParentCreate(id: UUID(), name: "Bread", defaultLocationId: server.pantry))
+        try await earlier.close()
+        let connecting = try await phone.connect(with: session)
+        #expect(connecting.problem != nil)
+        try await connecting.cancel()
+        #expect(try await server.phone(at: local.household).syncState().unsent == 1)
+    }
+
+    @Test func theSessionEndsMeanwhile() async throws {
+        try await phone.putIn(2, of: phone.addProduct("Eggs"))
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .answerLost)
+        try await connecting.matchSuggested()
+        await server.fail(.status(401, code: "not_signed_in"))
+        connecting.goOn()
+        await connecting.settled()
+        #expect(connecting.step == .signingIn)
+        #expect(connecting.server == SyncServer.url)
+        #expect(try phone.api.isAlone)
+        #expect(try await phone.count() == 2)
+
+        // Somebody else of the same household goes on with it, which has another address by now.
+        await phone.restart()
+        let url = try #require(URL(string: "https://new.example.org"))
+        await server.fail(nil, .lost)
+        _ = try await phone.connect(to: url, with: session(UUID(), token: "other"))
+        await phone.restart()
+        #expect(phone.model.unfinishedServer == url)
+        let next = try await phone.connect(with: session)
+        #expect(phone.model.server == url)
+        #expect(next.step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (2, 2))
+    }
+
+    /// Nothing has arrived there, so everything can be decided again.
+    @Test func signingInSomewhereElseInstead() async throws {
+        try await phone.putIn(2, of: phone.addProduct("Eggs"))
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .lost)
+        try await connecting.matchSuggested()
+        #expect(connecting.problem != nil)
+        #expect(try await phone.api.connection()?.places.isEmpty == false)
+        try await connecting.signedIn(to: SyncServer.url, with: session(UUID(), token: "other"))
+        await connecting.settled()
+        #expect(try await phone.api.connection()?.places.isEmpty == true)
+        try await connecting.matchSuggested(orTo: "Pantry")
+        #expect(try await (phone.count(), server.count()) == (2, 2))
+    }
+
+    @Test func onlyAPartArrives() async throws {
+        try await phone.putIn(2, of: phone.addProduct("Eggs"))
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .slow(done: 2), .slow(done: 0))
+        try await connecting.matchSuggested()
+        #expect(connecting.problem == SyncError.busy(seconds: 0).localizedDescription, "Not all of it is there")
+        #expect(connecting.step == .sending(.changes(2, of: 3)))
+        #expect(try phone.api.isAlone)
+        await phone.restart()
+        #expect(try await phone.connect(with: session).step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (2, 2))
+    }
+
+    @Test func aChosenLocationIsDeletedMeanwhile() async throws {
+        try await phone.putIn(2, of: phone.addProduct("Eggs", at: "Cellar"), at: "Cellar")
+        let connecting = try await phone.connect(with: session)
+        try await server.make(CommandContent(type: .deleteLocation, locationId: server.cellar))
+        try await connecting.matchSuggested()
+        guard case let .matching(_, to) = connecting.step else { return #expect(connecting.step == .loading) }
+        #expect(to.map(\.id) == [server.pantry])
+        try await connecting.matchSuggested(orTo: "Pantry")
+        #expect(try await server.count() == 2)
+    }
+
+    /// It knows the first part, but not the second any more.
+    @Test func theServerForgetsAPart() async throws {
+        try await phone.putIn(2, of: phone.addProduct("Eggs"))
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .slow(done: 1), .lost)
+        try await connecting.matchSuggested()
+        await server.backUp()
+        await server.fail(nil, .slow(done: 1), .lost)
+        connecting.goOn()
+        await connecting.settled()
+        #expect(connecting.step == .sending(.changes(2, of: 3)))
+        await server.restoreBackup()
+        connecting.goOn()
+        await connecting.settled()
+        #expect(connecting.step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (2, 2))
+        #expect(try await phone.api.syncState().refused.isEmpty)
+    }
+
+    @Test func theServerGoesBackToABackup() async throws {
+        await server.backUp()
+        try await phone.putIn(2, of: phone.addProduct("Eggs"))
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .slow(done: 2), .lost)
+        try await connecting.matchSuggested()
+        #expect(connecting.problem != nil)
+        await server.restoreBackup()
+        connecting.goOn()
+        await connecting.settled()
+        try await connecting.matchSuggested()
+        #expect(try await (phone.count(), server.count()) == (2, 2))
+    }
+
+    @Test func namesPicturesAndPhotos() async throws {
+        let pictures = phone.folder.appending(path: "pictures")
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 1])
+        let source = FakeOpenFoodFacts(
+            .product(#"{"product_name": "Cola", "image_front_url": "https://images.openfoodfacts.org/a.jpg"}"#), .body(jpeg))
+        let phone = PhoneWithoutServer(server, source: OpenFoodFacts(transport: source, pictures: pictures))
+        _ = try await phone.api.lookUp("5449000000996")
+        let cola = try await phone.addProduct("Cola", code: "5449000000996")
+        try await phone.putIn(1, of: cola)
+        let path = try #require(try await phone.api.products().parents.first?.products.first?.info.picture)
+        #expect(try await phone.api.picture(at: path) == jpeg)
+        PackagePhotos(directory: phone.model.local?.photos).save(
+            PackagePhoto(jpeg: jpeg, likeness: 1, takenAt: .now), for: "4000000002741")
+
+        // The server knows nothing about it.
+        let connecting = try await phone.connect(with: session)
+        try await connecting.matchSuggested()
+        let info = try #require(try await phone.api.products().parents.first?.products.first?.info)
+        #expect(info.name == "Cola")
+        #expect(info.picture == path)
+        #expect(PackagePhotos(directory: phone.model.local?.photos)["4000000002741"]?.jpeg == jpeg)
+        #expect(FileManager.default.fileExists(atPath: pictures.appending(path: "5449000000996").path))
+        // A server that has no picture
+        let local = try #require(phone.model.local).household
+        let api = LocalAPI(
+            local, server: ServerAPI(server: SyncServer.url, token: "phone", transport: server),
+            source: OpenFoodFacts(transport: FakeOpenFoodFacts(), pictures: pictures),
+            now: { .now + 60 * 24 * 60 * 60 })
+        #expect(try await api.picture(at: path) == jpeg)
+        #expect(try await api.products().parents.first?.products.first?.info.picture == path, "Not forgotten after a month")
+        // Other phones have the name.
+        #expect(try await server.phone("other").products().parents.first?.products.first?.info.name == "Cola")
+    }
+
+    @Test func links() async throws {
+        _ = try await phone.api.stock()
+        phone.model.open(try #require(URL(string: "tinkeeper://connect?server=https://food.example.org")))
+        let connecting = try #require(phone.model.connecting)
+        #expect(connecting.step == .signingIn)
+        #expect(connecting.server?.absoluteString == "https://food.example.org")
+        // Another one while it is open
+        phone.model.open(try #require(URL(string: "tinkeeper://connect?server=https://new.example.org")))
+        #expect(phone.model.connecting === connecting)
+        #expect(connecting.server?.absoluteString == "https://new.example.org")
+        await phone.leave()
+
+        // Not once it is on its way
+        try await phone.putIn(1, of: phone.addProduct("Eggs"))
+        _ = try await phone.connect(with: session)
+        await phone.leave()
+        phone.model.open(try #require(URL(string: "tinkeeper://connect?server=https://food.example.org")))
+        #expect(phone.model.connecting?.server == SyncServer.url)
+    }
+
+    @Test func erasingForgetsTheConnection() async throws {
+        try await phone.putIn(1, of: phone.addProduct("Eggs"))
+        _ = try await phone.connect(with: session)
+        await phone.leave()
+        try await phone.model.eraseHousehold(phone.api)
+        #expect(phone.model.api == nil)
+        #expect(phone.model.unfinishedServer == nil)
+        #expect(phone.secrets.items.isEmpty)
+        #expect(!phone.hasHousehold)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: phone.stores.path).isEmpty)
+    }
+}

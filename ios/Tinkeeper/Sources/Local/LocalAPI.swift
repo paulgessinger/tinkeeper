@@ -65,12 +65,12 @@ actor LocalAPI: LocationsAPI {
 
     /// The household of whoever is signed in there. `appVersion` is any text that changes with every update.
     init(
-        _ url: URL, server: ServerAPI, appVersion: String = Bundle.main.version,
+        _ url: URL, server: ServerAPI, appVersion: String = Bundle.main.version, source: OpenFoodFacts = OpenFoodFacts(),
         now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.url = url
         firstLocations = []
-        source = OpenFoodFacts()
+        self.source = source
         self.now = now
         self.server = server
         self.appVersion = appVersion
@@ -282,8 +282,16 @@ actor LocalAPI: LocationsAPI {
 
     /// The path is that of a server: it ends with the barcode.
     func picture(at path: String) async throws -> Data {
-        if let server { return try await server.picture(at: path) }
         let code = String(path.split(separator: "/").last ?? "")
+        if let server {
+            do {
+                return try await server.picture(at: path)
+            } catch let error as APIError where error != .signedOut {
+                // The phone can still have it from before it had a server, which gets it later.
+                guard let picture = await source.storedPicture(code) else { throw error }
+                return picture
+            }
+        }
         guard let product = try household().file.record(code)?.product,
               let picture = await source.picture(code, of: product) else { throw Self.notFound }
         return picture
@@ -365,15 +373,18 @@ actor LocalAPI: LocationsAPI {
         return applied
     }
 
-    private var time: String { now().formatted(.iso8601) }
+    var time: String { now().formatted(.iso8601) }
 
-    /// Deletes everything on this iPhone, for good. This cannot be used any more afterwards.
-    func erase() async throws {
+    /// Deletes everything on this iPhone, for good. This cannot be used any more afterwards. Pictures can stay for a
+    /// server that has everything else.
+    func erase(keepingPictures: Bool = false) async throws {
         try close()
         let folder = url.deletingLastPathComponent()
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
-        await source.removePictures()
+        if !keepingPictures { await source.removePictures() }
     }
+
+    func removePictures() async { await source.removePictures() }
 
     /// A page that still loads, or an answer on its way, must not start or change anything after this.
     func close() throws {

@@ -95,10 +95,15 @@ import Testing
     }
 }
 
-@MainActor private final class MemorySecrets: SecretStore {
+@MainActor final class MemorySecrets: SecretStore {
     var items: [String: Data] = [:]
+    /// Nothing can be written for these.
+    var broken: Set<String> = []
     func read(_ account: String) throws -> Data? { items[account] }
-    func write(_ data: Data, for account: String) throws { items[account] = data }
+    func write(_ data: Data, for account: String) throws {
+        guard !broken.contains(account) else { throw KeychainError(status: -1) }
+        items[account] = data
+    }
     func delete(_ account: String) throws { items[account] = nil }
 }
 
