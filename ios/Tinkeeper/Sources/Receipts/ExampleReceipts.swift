@@ -49,6 +49,15 @@ extension ExampleAPI: ReceiptsAPI {
 
     func canReadReceipts() async -> Bool { true }
 
+    func openReceipts() async throws -> [ReceiptSummary] {
+        Self.receipts.withLock { $0.values }.compactMap { detail in
+            let open = detail.items.filter { $0.state == nil }.count
+            guard open > 0 else { return nil }
+            return ReceiptSummary(
+                id: detail.id, chain: detail.chain, date: detail.date, time: detail.time, openCount: open, createdAt: .now)
+        }
+    }
+
     /// What adding without a barcode sends for a line.
     static func mark(_ event: EventRequest) {
         guard case let .add(id, productId, _, _, _, _, receipt?) = event else { return }

@@ -29,7 +29,11 @@ final class ReceiptModel {
     private(set) var counts: [UUID: Int] = [:]
     /// Counted down to 0 in the list, which moves them to the lines to look at.
     private(set) var unticked: Set<UUID> = []
+    /// Barcodes new for the household, scanned for a line in the scanner. Each is the line's chosen candidate.
+    private(set) var scannedNew: [UUID: FoundProduct] = [:]
     private(set) var isSending = false
+    /// Receipts with lines still to put in, to go on with one of them.
+    private(set) var openReceipts: [ReceiptSummary] = []
     /// What went wrong the last time something was sent.
     var problem: String?
 
@@ -67,28 +71,62 @@ final class ReceiptModel {
         do {
             // A server older than receipts. A debug build then only shows the rows.
             guard await receipts.canReadReceipts() else { return phase = .read }
-            async let detail = receipts.readReceipt(ReceiptCreate(receipt))
-            async let products = api.products()
-            async let stock = api.stock()
-            self.detail = try await detail
-            parents = Dictionary(
-                try await products.parents.flatMap { parent in parent.products.map { ($0.id, parent.parent) } },
-                uniquingKeysWith: { first, _ in first })
-            locations = try await stock.locations
-            phase = .read
+            try await load { try await receipts.readReceipt(ReceiptCreate(receipt)) }
         } catch {
             phase = .failed(error.localizedDescription)
         }
     }
 
+    /// Goes on with one that was read before.
+    func open(_ summary: ReceiptSummary) async {
+        guard let receipts else { return }
+        phase = .reading
+        do {
+            try await load { try await receipts.receipt(summary.id) }
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    private func load(_ receipt: () async throws -> ReceiptDetail) async throws {
+        async let products = api.products()
+        async let stock = api.stock()
+        detail = try await receipt()
+        parents = Dictionary(
+            try await products.parents.flatMap { parent in parent.products.map { ($0.id, parent.parent) } },
+            uniquingKeysWith: { first, _ in first })
+        locations = try await stock.locations
+        phase = .read
+    }
+
+    /// For the first page. Nothing is shown where they cannot be loaded.
+    func loadOpenReceipts() async {
+        guard let receipts else { return }
+        openReceipts = (try? await receipts.openReceipts()) ?? []
+    }
+
     /// Back to taking the photo.
     func startOver() {
         (phase, rows, receipt, detail, counts, unticked, problem) = (.choosing, [], nil, nil, [:], [], nil)
+        scannedNew = [:]
     }
 
     // MARK: The lines
 
-    var items: [ReceiptLineDetail] { detail?.items ?? [] }
+    var items: [ReceiptLineDetail] { (detail?.items ?? []).map(withScanned) }
+
+    /// What was scanned for its lines in the scanner of this receipt.
+    func scanned(_ found: [UUID: FoundProduct]) { scannedNew.merge(found) { _, new in new } }
+
+    /// A scanned barcode settles an open line for certain, see "Scan the package" in the design.
+    private func withScanned(_ line: ReceiptLineDetail) -> ReceiptLineDetail {
+        guard isOpen(line), let found = scannedNew[line.id] else { return line }
+        var line = line
+        line.candidates.removeAll { $0.found?.code == found.code }
+        line.candidates.insert(ReceiptCandidate(found: found), at: 0)
+        line.level = .sure
+        return line
+    }
 
     func isOpen(_ line: ReceiptLineDetail) -> Bool { line.state == nil }
 
@@ -126,7 +164,7 @@ final class ReceiptModel {
     }
 
     /// What the server knows of a line, as the list shows it.
-    func line(_ id: UUID) -> ReceiptLineDetail? { detail?.lines.first { $0.id == id } }
+    func line(_ id: UUID) -> ReceiptLineDetail? { detail?.lines.first { $0.id == id }.map(withScanned) }
 
     /// The deposit printed under a line, which is shown with it.
     func depositText(of line: ReceiptLineDetail) -> String? {
@@ -210,9 +248,18 @@ nonisolated enum ReceiptText {
         (Decimal(cents) / 100).formatted(.currency(code: currency.rawValue))
     }
 
-    /// "Banane Chiquita" for `BANANE CHIQUITA`, to be corrected in the name field.
+    /// "Banane Chiquita" for `BANANE CHIQUITA`, to be corrected in the name field. Dots of
+    /// abbreviations part words, and numbers alone are left out: `GOESS.RADL. 0,00` is "Goess Radl". A dot between
+    /// digits stays: `COLA 0.5L` is "Cola 0.5l".
     static func name(of text: String) -> String {
-        text.split(separator: " ").map { word in
+        let characters = Array(text)
+        let parted = String(characters.indices.map { index -> Character in
+            guard characters[index] == "." else { return characters[index] }
+            let isDecimal = index > 0 && index < characters.count - 1 && characters[index - 1].isNumber
+                && characters[index + 1].isNumber
+            return isDecimal ? "." : " "
+        })
+        return parted.split(separator: " ").filter { $0.contains(where: \.isLetter) }.map { word in
             word.count <= 2 && word.allSatisfy(\.isLetter) ? String(word) : word.prefix(1).uppercased() + word.dropFirst().lowercased()
         }
         .joined(separator: " ")

@@ -44,6 +44,8 @@ final class ScanSession {
     var parentOfNext: ParentSummary?
     /// Nil if nothing is kept on the phone.
     private let local: LocalStore?
+    /// The scanner was opened from a receipt: it only puts in, and ticks off its lines.
+    let receipt: ReceiptScanning?
     private var parents: [UUID: ParentSummary] = [:]
     /// Where the last scan went, until a date was read or refused for it.
     private var datedNext: ScanRow?
@@ -69,9 +71,14 @@ final class ScanSession {
     @ObservationIgnored private var listed: Set<String> = []
 
     /// Goes on with what is left from last time.
-    init(api: any TinkeeperAPI, local: LocalStore? = nil, parentOfNext: ParentSummary? = nil) {
+    init(
+        api: any TinkeeperAPI, local: LocalStore? = nil, parentOfNext: ParentSummary? = nil,
+        receipt: ReceiptScanning? = nil
+    ) {
         self.api = api
         self.local = local
+        self.receipt = receipt
+        if receipt != nil { mode = .putIn }
         photos = PackagePhotos(directory: local?.photos)
         self.parentOfNext = parentOfNext
         saved = local?.scans.load() ?? []
@@ -284,6 +291,45 @@ final class ScanSession {
         enqueue(row)
     }
 
+    /// The answer to ``ScanRow/Phase/whichLine``: it is this line, which is ticked off and remembered.
+    func choose(_ line: ReceiptLineDetail, for row: ScanRow) {
+        guard row.phase == .whichLine, let receipt, receipt.isOpen(line.id) else { return }
+        guard let product = row.product else { return give(row, to: line, of: receipt) }
+        tie(row, to: line, of: receipt, product: product)
+        row.phase = .lookingUp
+        enqueue(row)
+    }
+
+    /// The answer to ``ScanRow/Phase/whichLine`` or ``ScanRow/Phase/fromReceipt``: count it as usual.
+    func countBesidesReceipt(_ row: ScanRow) {
+        guard row.phase == .whichLine || row.phase == .fromReceipt else { return }
+        if row.phase == .whichLine, let product = row.product { receipt?.countBesides(product) }
+        if row.phase == .whichLine, row.product == nil { receipt?.countBesides(code: row.code) }
+        row.isOneMore = row.phase == .fromReceipt
+        row.isBesidesReceipt = true
+        row.receiptCount = nil
+        row.phase = .lookingUp
+        enqueue(row)
+    }
+
+    /// A barcode new for the household goes to the line, where it is sorted out, and not to the inbox.
+    private func give(_ row: ScanRow, to line: ReceiptLineDetail, of receipt: ReceiptScanning) {
+        let lookup = row.lookup
+        receipt.choose(
+            FoundProduct(code: row.code, info: lookup?.info ?? ProductInfo(), suggestedParent: lookup?.suggestedParent),
+            for: line, by: row.id)
+        row.newLine = (line.id, line.text)
+        row.phase = .forLine
+        announce(.scanForLine(line: line.text))
+    }
+
+    private func tie(_ row: ScanRow, to line: ReceiptLineDetail, of receipt: ReceiptScanning, product: Product) {
+        row.receiptMark = receipt.mark(of: line)
+        row.receiptCount = receipt.count(of: line)
+        row.receiptGrams = line.grams
+        receipt.tick(line, with: product, by: row.id)
+    }
+
     func choose(_ lot: Lot, for row: ScanRow) {
         guard row.phase == .choosingLot else { return }
         let (counted, rest) = take(from: lot, for: row)
@@ -490,7 +536,7 @@ final class ScanSession {
     /// Its product is gone, and its barcode free again. What is still open starts over as something unknown.
     private func markDeleted(_ row: ScanRow, _ lookup: BarcodeLookup) {
         switch row.phase {
-        case .asking, .waiting:
+        case .asking, .waiting, .whichLine, .fromReceipt, .forLine:
             row.lookup = lookup
             row.product = nil
         case .choosingLot, .counting, .notInStock:
@@ -638,20 +684,70 @@ final class ScanSession {
     }
 
     private func putIn(_ row: ScanRow) async throws {
+        if let receipt, row.isUnknown, !row.isBesidesReceipt, !row.code.isEmpty {
+            // New for the household: sorted out on the receipt's line, unless it is not on it.
+            if receipt.codesBesides.contains(row.code) {
+                row.isBesidesReceipt = true
+            } else if let same = rows.first(where: { $0 !== row && $0.phase == .forLine && $0.code == row.code }) {
+                replace(row, with: same)
+                return announce(.scanForLine(line: same.newLine?.text ?? ""))
+            } else if let line = receipt.line(forNew: row.code) {
+                return give(row, to: line, of: receipt)
+            } else {
+                if let same = rows.first(where: { $0 !== row && $0.phase == .whichLine && $0.isUnknown && $0.code == row.code }) {
+                    same.scans += row.scans
+                    replace(row, with: same)
+                } else {
+                    row.phase = .whichLine
+                }
+                return announce(.scanWhichLine)
+            }
+        }
+        if let receipt, let product = row.product, row.receiptMark == nil, !row.isBesidesReceipt {
+            // Each line counts once: a further scan of it, or a scan of what is not on it, waits for an answer. Further
+            // scans of the same product share that row.
+            if receipt.besides.contains(product.id) {
+                row.isBesidesReceipt = true
+            } else if let line = receipt.line(for: product) {
+                tie(row, to: line, of: receipt, product: product)
+            } else if !receipt.tickedLines(of: product).isEmpty {
+                let count = receipt.countPutIn(of: product)
+                row.receiptCount = count
+                if let same = rows.first(where: { $0 !== row && $0.phase == .fromReceipt && $0.product?.id == product.id }) {
+                    same.receiptCount = count
+                    replace(row, with: same)
+                } else {
+                    row.phase = .fromReceipt
+                }
+                return announce(.scanFromReceipt(count: count))
+            } else {
+                if let same = rows.first(where: { $0 !== row && $0.phase == .whichLine && $0.product?.id == product.id }) {
+                    same.scans += row.scans
+                    replace(row, with: same)
+                } else {
+                    row.phase = .whichLine
+                }
+                return announce(.scanWhichLine)
+            }
+        }
         var place: ScanRow.Place?
         if let product = row.product {
             let parent = try await parent(product.parent.id)
             place = .init(locationId: parent.defaultLocationId, expiresOn: row.readDate)
             row.asksForExpiry = parent.asksForExpiry && row.readDate == nil
             row.canBeWeighed = parent.asksForWeight(ofSize: product.info.size)
-            row.asksForWeight = row.canBeWeighed
-            if row.canBeWeighed { separate(row) }
+            // The receipt's weight, as when its lines are put in together.
+            if row.canBeWeighed, let grams = row.receiptGrams { place?.weight = grams }
+            row.asksForWeight = row.canBeWeighed && place?.weight == nil
+            // A receipt line is one row, whatever was scanned for it.
+            if row.canBeWeighed, row.receiptMark == nil { separate(row) }
         }
         let waitingExpiry = row.product == nil ? row.readDate : nil
         // A row whose location, date or weight was changed is about other items than this one. What is weighed never
         // shares one, as each of them has its own weight.
-        let same = row.canBeWeighed ? nil : rows.first {
-            $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id
+        // A row of a receipt line sends that line with its first "add", which another row may have sent already.
+        let same = row.canBeWeighed || row.receiptMark != nil ? nil : rows.first {
+            $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id && $0.receiptMark == nil
                 && (row.product != nil || $0.code == row.code) && $0.target.place == place
                 && $0.target.waitingExpiry == waitingExpiry
         }
@@ -725,6 +821,17 @@ final class ScanSession {
 
     private func send(_ row: ScanRow) async {
         row.failure = nil
+        if let receipt, let mark = row.receiptMark, let product = row.product, row.stored.isEmpty, row.target.count > 0,
+           !receipt.isTicked(mark.lineId, by: row.id) {
+            // Brought back after its line was opened again: it ticks the line off once more, if it is still open.
+            if let line = receipt.line(mark.lineId), receipt.isOpen(line.id) {
+                receipt.tick(line, with: product, by: row.id)
+            } else {
+                row.receiptMark = nil
+                row.receiptCount = nil
+                row.isBesidesReceipt = true
+            }
+        }
         while let step = row.pending ?? row.nextStep() {
             row.pending = step
             row.wasRefused = false
@@ -734,6 +841,7 @@ final class ScanSession {
                 try await perform(step, for: row)
                 row.pending = nil
             } catch let APIError.rejected(code, message) {
+                if code == "line_done" { row.isLineDone = true }
                 if isAlreadyDone(step, code: code) {
                     if case .leaveInbox = step, code == "already_resolved", row.storedCount <= row.target.count {
                         // It was to get another date, but is in the stock by now. Do not add it twice.
@@ -753,6 +861,10 @@ final class ScanSession {
                 fail(row, error.localizedDescription)
                 return
             }
+        }
+        if let mark = row.receiptMark, row.stored.isEmpty, row.target.count == 0 {
+            // Undone, which opened the line again. The mark stays, for undoing this.
+            receipt?.untick(mark.lineId, by: row.id)
         }
         if row.leavesWhenEmpty, row.target.count == 0 {
             // Its changes stay, so that they can still be undone.
@@ -864,6 +976,9 @@ final class ScanSession {
 
     private func forget(_ row: ScanRow) {
         if taking?.row === row { taking = nil }
+        // Its line was ticked off, but nothing went into the stock.
+        if let mark = row.receiptMark, row.stored.isEmpty, !row.isLineDone { receipt?.untick(mark.lineId, by: row.id) }
+        if let line = row.newLine { receipt?.release(line.id, by: row.id) }
         rows.removeAll { $0 === row }
         changes.removeAll { $0.row === row }
         save()

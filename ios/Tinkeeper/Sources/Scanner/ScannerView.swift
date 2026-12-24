@@ -43,6 +43,12 @@ struct ScannerView: View {
         _session = State(initialValue: ScanSession(api: api, local: local, parentOfNext: parentOfNext))
     }
 
+    /// Ticks off the lines of a receipt. Nothing is kept on the phone: without a connection it is not opened.
+    init(api: any TinkeeperAPI, receipt: ReceiptScanning) {
+        self.api = api
+        _session = State(initialValue: ScanSession(api: api, receipt: receipt))
+    }
+
     private var isCovered: Bool {
         session.rowChoosingLot != nil || editsExpiryOf != nil || editsWeightOf != nil || sorting != nil || adding != nil
             || openedParent != nil || photographed != nil || asksToLeave
@@ -181,7 +187,8 @@ struct ScannerView: View {
     private var bottomBar: some View {
         HStack(alignment: .bottom, spacing: 8) {
             // While typing with a camera there is no room, and the way back is next to the field.
-            if session.mode != .takeOut, !isTyping { addButton.transition(.opacity) }
+            // Adding without a barcode has its own way on the receipt's line page.
+            if session.mode != .takeOut, session.receipt == nil, !isTyping { addButton.transition(.opacity) }
             Spacer(minLength: 0)
             if showsField {
                 BarcodeField(scanned: { code in
@@ -269,9 +276,21 @@ struct ScannerView: View {
             .accessibilityHidden(!camera.hasTorch || camera.state != .running)
         if typeSize.isAccessibilitySize {
             HStack { close; Spacer(); torch }
+            modes
+        } else {
+            HStack(spacing: 10) { close; modes; torch }
+        }
+    }
+
+    /// From a receipt it only puts in, so there is nothing to choose.
+    @ViewBuilder private var modes: some View {
+        if session.receipt == nil {
             ModePicker(mode: $session.mode)
         } else {
-            HStack(spacing: 10) { close; ModePicker(mode: $session.mode); torch }
+            Text(.scanForReceipt)
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
         }
     }
 

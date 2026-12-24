@@ -4739,13 +4739,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eingeräumt"
+            "value" : "Schon eingeräumt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Put in"
+            "value" : "Already put in"
           }
         }
       }
@@ -5154,6 +5154,66 @@
         }
       }
     },
+    "receipt_open_lines" : {
+      "comment" : "Under an unfinished receipt, such as “3 lines open, from Wed 23 Dec”. The day is a date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Zeile offen, vom %2$(day)@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Zeilen offen, vom %2$(day)@"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld line open, from %2$(day)@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld lines open, from %2$(day)@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "receipt_open_section" : {
+      "comment" : "On the first page of reading a receipt: receipts with lines still to put in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht fertig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not finished"
+          }
+        }
+      }
+    },
     "receipt_other_photo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5354,6 +5414,24 @@
         }
       }
     },
+    "receipt_scan_needs_connection" : {
+      "comment" : "Under “Scan the packages” while there is no connection.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Scannen für den Kassenbon braucht es eine Verbindung zum Server."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanning for a receipt needs a connection to the server."
+          }
+        }
+      }
+    },
     "receipt_scan_package" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5367,6 +5445,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scan the package"
+          }
+        }
+      }
+    },
+    "receipt_scan_packages" : {
+      "comment" : "Button on the receipt: opens the scanner, which ticks off the line of each package.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Packungen scannen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the packages"
           }
         }
       }
@@ -6041,6 +6137,84 @@
         }
       }
     },
+    "scan_for_line" : {
+      "comment" : "A barcode that is new for the household, scanned for a line of the receipt. The line is its text, such as “MONINI CLASSICO”. It is sorted out on the receipt, not in the inbox.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für „%1$(line)@“ auf dem Kassenbon, dort anzusehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For “%1$(line)@” on the receipt, to look at there"
+          }
+        }
+      }
+    },
+    "scan_for_receipt" : {
+      "comment" : "At the top of the scanner opened from a receipt, instead of the modes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einräumen für den Kassenbon"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put in for the receipt"
+          }
+        }
+      }
+    },
+    "scan_from_receipt" : {
+      "comment" : "A product whose line was ticked off in this scanner already. Nothing more is put in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld schon eingeräumt, vom Kassenbon"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld schon eingeräumt, vom Kassenbon"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld put in already, from the receipt"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld put in already, from the receipt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "scan_give_up" : {
       "comment" : "Removes an entry that could not be stored.",
       "extractionState" : "manual",
@@ -6613,6 +6787,24 @@
         }
       }
     },
+    "scan_not_on_receipt" : {
+      "comment" : "Answer to “Which line of the receipt is it?”: it is put in as usual.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht auf dem Kassenbon"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not on the receipt"
+          }
+        }
+      }
+    },
     "scan_not_stored" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6713,6 +6905,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No connection. Scans stay on this iPhone until they can be sent."
+          }
+        }
+      }
+    },
+    "scan_one_more" : {
+      "comment" : "Button under “6 put in already, from the receipt”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch eins einräumen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put in one more"
           }
         }
       }
@@ -6926,6 +7136,24 @@
         }
       }
     },
+    "scan_ticked_off" : {
+      "comment" : "Under a scanned product whose line of the receipt was ticked off with it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Kassenbon abgehakt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ticked off on the receipt"
+          }
+        }
+      }
+    },
     "scan_undo_hint" : {
       "comment" : "VoiceOver",
       "extractionState" : "manual",
@@ -7008,6 +7236,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Will be taken out later"
+          }
+        }
+      }
+    },
+    "scan_which_line" : {
+      "comment" : "A scanned product matches no open line of the receipt. Nothing is put in before it is answered.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welche Zeile des Kassenbons ist es?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which line of the receipt is it?"
           }
         }
       }

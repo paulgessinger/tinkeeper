@@ -7,6 +7,8 @@ nonisolated protocol ReceiptsAPI: Sendable {
     func canReadReceipts() async -> Bool
     /// Matches the lines. The same receipt again returns the one stored, with `alreadyRead`.
     func readReceipt(_ request: ReceiptCreate) async throws -> ReceiptDetail
+    /// Those with lines still to put in, newest first.
+    func openReceipts() async throws -> [ReceiptSummary]
     func receipt(_ id: UUID) async throws -> ReceiptDetail
     /// Each line becomes one "add" event with its price, and is remembered for the chain.
     func putIn(_ request: ReceiptPutIn, on receiptId: UUID) async throws -> ReceiptDetail

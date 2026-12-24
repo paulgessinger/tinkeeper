@@ -83,6 +83,17 @@ import UIKit
         #expect((butter.amount, butter.discount) == (251, 28))
     }
 
+    /// Recognition read the tax letter of a drawn receipt as the Cyrillic "А".
+    @Test func taxLetterThatLooksLatin() {
+        let receipt = parse("""
+            COOP EIER 3,29 \u{0412}
+            TRAGETASCHE 0,25 \u{0410}
+            SUMME EUR 3,54
+            """)
+        #expect(receipt.lines.map(\.kind) == [.item, .bag])
+        #expect(receipt.addsUp == true)
+    }
+
     @Test func weightThatDoesNotAddUpIsNotUsed() {
         let receipt = parse("""
             BANANE 2,46 B
