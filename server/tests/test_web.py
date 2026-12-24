@@ -25,6 +25,7 @@ from tinkeeper.models import (
     MinimumUnit,
     MoveRequest,
     Package,
+    PackageLook,
     PackageShape,
     ParentCreate,
     ParentSummary,
@@ -633,3 +634,17 @@ def test_products_look_the_same_as_in_the_app(
     ):
         drawing = presentation.draw(Package(product_id=UUID(product_id), shape=shape, count=1))
         assert (drawing.symbol, drawing.colour) == expected
+
+
+def test_chosen_look_is_drawn() -> None:
+    # Its id alone would make it a tall box.
+    package = Package(
+        product_id=UUID("c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3"),
+        shape=PackageShape.BOX,
+        look=PackageLook(drawing="flat-box", palette="ice"),
+        count=1,
+    )
+    drawing = presentation.draw(package)
+    assert (drawing.symbol, drawing.colour) == ("flat-box", "ice")
+    missing = summary(0, 1, PackageShape.BOX).model_copy(update={"missing": package})
+    assert [(d.symbol, d.colour) for d in presentation.shelf(missing)] == [("flat-box", None)]

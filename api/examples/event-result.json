@@ -57,6 +57,10 @@
       {
         "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
         "shape": "bottle",
+        "look": {
+          "drawing": "bottle",
+          "palette": "bottle-green"
+        },
         "count": 2
       }
     ],

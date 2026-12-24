@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="22" viewBox="0 0 18 22">
+  <!-- Packet body with small tear notch on right -->
+  <path d="M.8 0H17.2Q18 0 18 .8V2.9L16.6 3.6L18 4.3V21.2Q18 22 17.2 22H.8Q0 22 0 21.2V.8Q0 0 .8 0z" fill="#c94338"/>
+  <!-- Crimped top and bottom seals -->
+  <rect width="18" height="2.5" rx=".6" fill="#000" opacity=".16"/>
+  <rect y="19.5" width="18" height="2.5" rx=".6" fill="#000" opacity=".16"/>
+  <path d="M1.4 .6h.45v1.3h-.45zM3 .6h.45v1.3H3zM4.6 .6h.45v1.3h-.45zM6.2 .6h.45v1.3h-.45zM7.8 .6h.45v1.3h-.45zM9.4 .6h.45v1.3h-.45zM11 .6h.45v1.3H11zM12.6 .6h.45v1.3h-.45zM14.2 .6h.45v1.3h-.45zM15.8 .6h.45v1.3h-.45z" fill="#fff" opacity=".28"/>
+  <path d="M1.4 20.1h.45v1.3h-.45zM3 20.1h.45v1.3H3zM4.6 20.1h.45v1.3h-.45zM6.2 20.1h.45v1.3h-.45zM7.8 20.1h.45v1.3h-.45zM9.4 20.1h.45v1.3h-.45zM11 20.1h.45v1.3H11zM12.6 20.1h.45v1.3h-.45zM14.2 20.1h.45v1.3h-.45zM15.8 20.1h.45v1.3h-.45z" fill="#fff" opacity=".24"/>
+  <!-- Side seal lines -->
+  <path d="M1.5 2.7v16.6M16.5 4.4v14.9" fill="none" stroke="#000" stroke-width=".45" opacity=".12"/>
+  <!-- Front label -->
+  <rect x="2.6" y="4.5" width="12.8" height="13" rx="1.4" fill="#fdf5e2"/>
+  <rect x="3.2" y="5.1" width="11.6" height="11.8" rx="1" fill="none" stroke="#2f5a8a" stroke-width=".45" opacity=".6"/>
+  <path d="M9 6.6L11.2 8.8L9 11L6.8 8.8z" fill="#2f5a8a"/>
+  <circle cx="9" cy="8.8" r=".7" fill="#fdf5e2"/>
+  <rect x="4.8" y="12.4" width="8.4" height="1.4" rx=".7" fill="#2f5a8a"/>
+  <rect x="6.2" y="14.7" width="5.6" height=".9" rx=".45" fill="#2f5a8a" opacity=".6"/>
+  <!-- Light -->
+  <rect x="1.1" y="2.9" width="1.1" height="16.2" rx=".55" fill="#fff" opacity=".3"/>
+  <path d="M15.8 2.5H18V2.9L16.6 3.6L18 4.3V21.2Q18 22 17.2 22H15.8z" fill="#000" opacity=".11"/>
+</svg>

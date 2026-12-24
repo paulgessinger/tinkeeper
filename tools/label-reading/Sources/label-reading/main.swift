@@ -59,6 +59,48 @@ case "model":
             print(page.picture, error, to: &standardError)
         }
     }
+case "fronts":
+    // fronts <picture>...: the lines with their size
+    for path in arguments.dropFirst() {
+        if let sheet = await Fronts.read(URL(filePath: path)) {
+            print(String(decoding: try encoder.encode(sheet), as: UTF8.self))
+        }
+    }
+case "front-rules", "front-model":
+    // front-rules <fronts.jsonl> <brands.txt>, or front-model <fronts.jsonl> [text | picture | both | app] [<folder>]
+    let brands = arguments[0] == "front-rules"
+        ? try String(contentsOfFile: arguments[2], encoding: .utf8).split(separator: "\n").map(String.init) : []
+    for line in try String(contentsOfFile: arguments[1], encoding: .utf8).split(separator: "\n") {
+        let sheet = try JSONDecoder().decode(Fronts.Sheet.self, from: Data(line.utf8))
+        if arguments[0] == "front-rules" {
+            struct Found: Encodable { var likeness: Double, size: PackageFront.Amount?, brand: String? }
+            let found = Found(
+                likeness: PackageFront.likeness(sheet.lines), size: PackageFront.size(in: sheet.lines),
+                brand: PackageFront.brand(in: sheet.lines, known: brands))
+            print(sheet.picture, String(decoding: try encoder.encode(found), as: UTF8.self), separator: "\t")
+            continue
+        }
+        let start = ContinuousClock.now
+        do {
+            let way = arguments.count > 2 ? arguments[2] : "text"
+            let picture = arguments.count > 3 ? URL(filePath: "\(arguments[3])/\(sheet.picture).jpg") : nil
+            let answer: PackageText.Answer
+            switch (way, picture) {
+            case let ("app", picture?):
+                guard let image = Fronts.image(picture) else { continue }
+                let found = await PackageText.suggest(from: image, lines: sheet.lines, brands: [])
+                answer = .init(brand: found.brand, name: found.name)
+            case let (way, picture?) where way != "text":
+                answer = try await Fronts.look(at: picture, lines: way == "both" ? sheet.lines : nil)
+            default: answer = try await PackageText.answer(for: sheet.lines)
+            }
+            let seconds = (ContinuousClock.now - start) / .seconds(1)
+            print(sheet.picture, seconds, String(decoding: try encoder.encode(answer), as: UTF8.self), separator: "\t")
+        } catch {
+            print(sheet.picture, 0, "{}", separator: "\t")
+            print(sheet.picture, error, to: &standardError)
+        }
+    }
 default:
     print("usage: label-reading languages | read <languages> <turn> <picture>... | rules <pages> <barcodes> | names <pages> | model <pages> [<folder>]")
 }

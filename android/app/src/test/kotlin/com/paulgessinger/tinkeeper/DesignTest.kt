@@ -1,6 +1,7 @@
 package com.paulgessinger.tinkeeper
 
 import com.paulgessinger.tinkeeper.api.Package
+import com.paulgessinger.tinkeeper.api.PackageLook
 import com.paulgessinger.tinkeeper.api.PackageShape
 import com.paulgessinger.tinkeeper.api.ParentSummary
 import com.paulgessinger.tinkeeper.design.PackageArt
@@ -27,9 +28,9 @@ class PackageArtTest {
     @Test
     fun sameAsOnTheWeb() {
         fun check(id: String, tin: PackageArt, box: PackageArt, multipack: PackageArt) {
-            assertEquals(tin, PackageArt.of(PackageShape.TIN, UUID.fromString(id)))
-            assertEquals(box, PackageArt.of(PackageShape.BOX, UUID.fromString(id)))
-            assertEquals(multipack, PackageArt.of(PackageShape.MULTIPACK, UUID.fromString(id)))
+            assertEquals(tin, PackageArt.of(PackageShape.TIN, null, UUID.fromString(id)))
+            assertEquals(box, PackageArt.of(PackageShape.BOX, null, UUID.fromString(id)))
+            assertEquals(multipack, PackageArt.of(PackageShape.MULTIPACK, null, UUID.fromString(id)))
         }
         check(
             "00000000-0000-0000-0000-000000000000",
@@ -49,6 +50,17 @@ class PackageArtTest {
             PackageArt("tall-box", "pasta"),
             PackageArt("multipack", "multipack-strawberry"),
         )
+    }
+
+    @Test
+    fun chosenLook() {
+        val id = UUID.randomUUID()
+        val ice = PackageLook("flat-box", "ice")
+        assertEquals(PackageArt("flat-box", "ice"), PackageArt.of(PackageShape.BOX, ice, id))
+        // Of another shape, or from a newer server
+        for (wrong in listOf(ice, PackageLook("tin", "ice"), PackageLook("tin", "neon"))) {
+            assertEquals(PackageArt.of(PackageShape.TIN, null, id), PackageArt.of(PackageShape.TIN, wrong, id))
+        }
     }
 
     @Test

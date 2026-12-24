@@ -14,7 +14,9 @@ nonisolated struct Size: Codable, Hashable {
 nonisolated enum PackageShape: String, Codable, CaseIterable {
     case tin, can, jar, bottle, carton, box, bag, pouch, tub, tube, shaker, tray, punnet, bar, loaf, wedge, net, block,
         pack, cone, jug, bunch, fruit, head, clamshell, sausage, wine, beer, soda, sodaglass, crate, multipack, portion,
-        foil, babyjar, bucket, sack, cup, canister, squeeze, oiltin, juicebox, jerrycan, other
+        foil, babyjar, bucket, sack, cup, canister, squeeze, oiltin, juicebox, jerrycan, flattin, filmtray, sachet,
+        spout, container, zipbag, wheel, parcel, roll, butter, vacuum, baginbox, sixpack, sparkling, spirits, spray,
+        dasher, mill, clipjar, capsules, spaghetti, veg, bulb, herbpot, baguette, bun, popsicle, other
 
     /// A newer server may know more shapes.
     init(from decoder: any Decoder) throws {
@@ -22,8 +24,15 @@ nonisolated enum PackageShape: String, Codable, CaseIterable {
     }
 }
 
+/// A drawing and its colours, by their names in `packages.json`.
+nonisolated struct PackageLook: Codable, Hashable {
+    /// As the shape. A box is a `tall-box` or a `flat-box`.
+    var drawing: String
+    var palette: String
+}
+
 nonisolated enum ProductField: String, Codable, CaseIterable {
-    case name, brand, size, categories, shape, picture
+    case name, brand, size, categories, shape, look, picture
 }
 
 nonisolated struct ProductInfo: Codable, Hashable {
@@ -32,6 +41,8 @@ nonisolated struct ProductInfo: Codable, Hashable {
     var size: Size?
     var categories: [String]?
     var shape: PackageShape?
+    /// Chosen by the user. Without it, the id of the product decides.
+    var look: PackageLook?
     /// Path on the server. Loading it needs the session, see ``TinkeeperAPI/picture(at:)``.
     var picture: String?
 }
@@ -49,6 +60,7 @@ nonisolated struct ParentRef: Codable, Hashable, Identifiable {
 nonisolated struct Package: Codable, Hashable {
     let productId: UUID
     var shape: PackageShape
+    var look: PackageLook?
     var count: Int
 }
 
@@ -189,6 +201,7 @@ nonisolated struct ExpiringLot: Codable, Hashable, Identifiable {
     let productId: UUID
     var parent: ParentRef
     var shape: PackageShape
+    var look: PackageLook?
     var expiresOn: LocalDate
     /// Of one item, in grams.
     var weight: Int?

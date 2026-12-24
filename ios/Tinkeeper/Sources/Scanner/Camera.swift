@@ -38,9 +38,11 @@ final class Camera {
 
     /// Reads printed dates and labels until cancelled, while there is a ``goal``.
     func texts(
-        date: (_ date: LocalDate, _ hasPassed: Bool) -> Void, label: (LabelVote.Found) -> Void
+        date: (_ date: LocalDate, _ hasPassed: Bool) -> Void, label: (LabelVote.Found) -> Void,
+        photo: (PackagePhoto) -> Void
     ) async {
-        for await lines in capture.texts where state == .running {
+        for await (lines, taken) in capture.texts where state == .running {
+            if let taken, takesPhotos { photo(taken) }
             let today = LocalDate(.now)
             switch goal {
             case nil: break
@@ -62,6 +64,11 @@ final class Camera {
             forgetText()
             capture.reader.readsText = goal != nil
         }
+    }
+
+    /// Of the package in front of it.
+    var takesPhotos = false {
+        didSet { capture.reader.takesPhotos = takesPhotos }
     }
 
     /// What was seen so far belongs to the item before.
@@ -109,8 +116,8 @@ actor CameraCapture {
     nonisolated(unsafe) let session = AVCaptureSession()
     nonisolated let codes: AsyncStream<String>
 
-    /// The lines of text in one picture, from top to bottom.
-    nonisolated let texts: AsyncStream<[String]>
+    /// The lines of text in one picture, from top to bottom, and the picture if it is wanted.
+    nonisolated let texts: AsyncStream<TextReader.Seen>
     nonisolated let reader: TextReader
 
     private let output = AVCaptureMetadataOutput()
@@ -122,7 +129,7 @@ actor CameraCapture {
         let (codes, continuation) = AsyncStream.makeStream(of: String.self, bufferingPolicy: .bufferingNewest(64))
         self.codes = codes
         receiver = CodeReceiver(continuation: continuation)
-        let (texts, textContinuation) = AsyncStream.makeStream(of: [String].self, bufferingPolicy: .bufferingNewest(1))
+        let (texts, textContinuation) = AsyncStream.makeStream(of: TextReader.Seen.self, bufferingPolicy: .bufferingNewest(1))
         self.texts = texts
         reader = TextReader(continuation: textContinuation)
     }
@@ -215,8 +222,11 @@ private nonisolated final class CodeReceiver: NSObject, AVCaptureMetadataOutputO
 
 /// Recognizes the text in the camera's pictures, one at a time. All of it happens on the phone.
 nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, Sendable {
+    typealias Seen = (lines: [String], photo: PackagePhoto?)
+
     private struct State {
         var readsText = false
+        var takesPhotos = false
         var isBusy = false
         /// The visible part, in the sensor's own orientation with the origin at the top left.
         var area = CGRect(x: 0, y: 0, width: 1, height: 1)
@@ -224,15 +234,21 @@ nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBuff
     }
 
     private let state = Mutex(State())
-    private let continuation: AsyncStream<[String]>.Continuation
+    private let continuation: AsyncStream<Seen>.Continuation
+    private let context = CIContext()
 
-    init(continuation: AsyncStream<[String]>.Continuation) {
+    init(continuation: AsyncStream<Seen>.Continuation) {
         self.continuation = continuation
     }
 
     var readsText: Bool {
         get { state.withLock(\.readsText) }
         set { state.withLock { $0.readsText = newValue } }
+    }
+
+    var takesPhotos: Bool {
+        get { state.withLock(\.takesPhotos) }
+        set { state.withLock { $0.takesPhotos = newValue } }
     }
 
     /// For text that does not stand upright.
@@ -248,17 +264,22 @@ nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBuff
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixels = CMSampleBufferGetImageBuffer(buffer) else { return }
-        let wanted: (area: CGRect, turn: LabelVote.Turn)? = state.withLock {
-            guard $0.readsText, !$0.isBusy else { return nil }
+        let wanted: (area: CGRect, turn: LabelVote.Turn, photo: Bool)? = state.withLock {
+            guard $0.readsText || $0.takesPhotos, !$0.isBusy else { return nil }
             $0.isBusy = true
-            return ($0.area, $0.turn)
+            return ($0.area, $0.turn, $0.takesPhotos)
         }
         guard let wanted else { return }
+        // Reading takes a while, and there may be another scan meanwhile.
+        let takenAt = Date.now
         let image = Self.visiblePart(of: CIImage(cvPixelBuffer: pixels), area: wanted.area, turn: wanted.turn)
         Task {
-            let lines = await Self.lines(in: image)
+            let lines = await Self.printed(in: image)
+            let photo = wanted.photo ? jpeg(image).map {
+                PackagePhoto(jpeg: $0, likeness: PackageFront.likeness(lines), takenAt: takenAt)
+            } : nil
             // For a label, an empty picture means that the next one is tried another way.
-            continuation.yield(lines)
+            continuation.yield((lines.map(\.text), photo))
             // A short rest keeps the phone cool.
             try? await Task.sleep(for: .milliseconds(80))
             state.withLock { $0.isBusy = false }
@@ -281,7 +302,15 @@ nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBuff
         }
     }
 
-    static func lines(in image: CIImage) async -> [String] {
+    private func jpeg(_ image: CIImage) -> Data? {
+        guard let colours = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        return context.jpegRepresentation(
+            of: image, colorSpace: colours, options: [.init(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.8])
+    }
+
+    static func lines(in image: CIImage) async -> [String] { await printed(in: image).map(\.text) }
+
+    static func printed(in image: CIImage) async -> [PrintedLine] {
         var request = RecognizeTextRequest()
         request.recognitionLevel = .accurate
         // Would turn dates into words.
@@ -289,7 +318,7 @@ nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBuff
         request.recognitionLanguages = [Locale.Language(identifier: "de-DE"), Locale.Language(identifier: "en-US")]
         guard let found = try? await request.perform(on: image) else { return [] }
         return found.sorted { $0.boundingBox.origin.y > $1.boundingBox.origin.y }
-            .compactMap { $0.topCandidates(1).first?.string }
+            .compactMap { PrintedLine($0, in: image.extent.size) }
     }
 }
 

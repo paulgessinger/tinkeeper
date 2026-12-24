@@ -69,7 +69,7 @@ private struct MainView: View {
         .sheet(isPresented: $isSorting) {
             model.stockChanged()
         } content: {
-            InboxView(api: api)
+            InboxView(api: api, local: model.local)
         }
         .task {
             for await _ in NWPathMonitor().dropFirst() { model.connectionMayBeBack() }

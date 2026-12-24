@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="22" height="24" viewBox="0 0 22 24">
+  <!-- Roots -->
+  <path d="M9.4 22.2L8.4 23.7M11 22.4V23.8M12.6 22.2L13.6 23.7" fill="none" stroke="#854c18" stroke-width=".85" stroke-linecap="round"/>
+  <path d="M9 21.8H13L12.2 23.2H9.8Z" fill="#854c18"/>
+  <!-- Organic pinched papery stem tuft -->
+  <path d="M9.4 7.2C9.2 5.2 8.4 3.4 7.4 2.2C8.8 2.3 9.9 3.4 10.4 4.8C10.6 3 10.9 1.6 11.6 .7C12.2 2 12.2 3.5 12 5C12.7 3.8 13.6 3 14.8 2.8C13.7 4 13 5.5 12.6 7.2Z" fill="#ecc77d"/>
+  <path d="M9.4 7.2C9.2 5.2 8.4 3.4 7.4 2.2C8.7 2.4 9.7 3.4 10.2 4.8L10.3 7.2Z" fill="#fff" opacity=".26"/>
+  <path d="M10.2 4.6L10.5 7M11.8 4.8L11.5 7" fill="none" stroke="#000" stroke-width=".45" stroke-linecap="round" opacity=".2"/>
+  <!-- Bulb body -->
+  <path d="M9.4 6.5C5 7.8 1 11.4 1 15.6C1 19.8 5 22.6 11 22.6C17 22.6 21 19.8 21 15.6C21 11.4 17 7.8 12.6 6.5Z" fill="#cf8b38"/>
+  <!-- Vertical clove / skin ribs -->
+  <g fill="none" stroke="#854c18" stroke-width=".85" stroke-linecap="round" opacity=".5">
+    <path d="M9.8 7C6.2 10.2 5.4 16.8 9.2 22.1"/>
+    <path d="M12.2 7C15.8 10.2 16.6 16.8 12.8 22.1"/>
+  </g>
+  <g fill="none" stroke="#854c18" stroke-width=".65" stroke-linecap="round" opacity=".32">
+    <path d="M11 7V22.2"/>
+    <path d="M9.1 7.4C3.8 10.6 2.8 16.8 7.4 21.8"/>
+    <path d="M12.9 7.4C18.2 10.6 19.2 16.8 14.6 21.8"/>
+  </g>
+  <!-- Light and shade -->
+  <path d="M15.4 7.8C18.8 9.6 21 12.4 21 15.6C21 19.8 17 22.6 11 22.6C16.2 21.2 18.8 14.6 15.4 7.8Z" fill="#000" opacity=".14"/>
+  <path d="M9.2 6.5H12.8C12.2 7.5 9.8 7.5 9.2 6.5Z" fill="#000" opacity=".18"/>
+  <path d="M3.6 14.6C3.8 11.8 5.2 9.8 7.4 8.6" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".44"/>
+  <circle cx="4.2" cy="17.2" r=".7" fill="#fff" opacity=".38"/>
+</svg>

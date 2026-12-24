@@ -93,8 +93,10 @@ import Testing
         entry.details.brand = " "
         entry.details.size = "0,75"
         entry.details.shape = .bottle
+        entry.details.look = PackageLook(drawing: "bottle", palette: "wine")
         #expect(await model.save(entry))
-        #expect(api.productRequests[0].edits == ProductInfo(size: Size(value: 750, unit: .millilitre), shape: .bottle))
+        #expect(api.productRequests[0].edits == ProductInfo(size: Size(value: 750, unit: .millilitre), shape: .bottle,
+            look: PackageLook(drawing: "bottle", palette: "wine")))
         #expect(api.productUpdates == [ProductUpdate(clear: [.brand])])
     }
 

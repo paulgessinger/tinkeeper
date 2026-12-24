@@ -218,6 +218,18 @@ final class ScanRow: Identifiable {
         }
     }
 
+    /// Whether a photo of its package helps to sort it out. Nil while it is not known what it is.
+    var needsPhoto: Bool? {
+        guard direction != .takeOut, !code.isEmpty, !ScannedCode.isShopInternal(code) else { return false }
+        return switch phase {
+        case .lookingUp: nil
+        case .asking: isUnknown
+        case .counting: isUnknown && target.count > 0
+        case .waiting: product == nil
+        default: false
+        }
+    }
+
     /// Whether a shop's label the camera sees next is meant for it. Goes on until weight and date are known.
     var canGetLabel: Bool {
         guard readWeight == nil || readDate == nil else { return false }

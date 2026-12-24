@@ -127,7 +127,41 @@ class PackageShape(StrEnum):
     OILTIN = "oiltin"
     JUICEBOX = "juicebox"
     JERRYCAN = "jerrycan"
+    FLATTIN = "flattin"
+    FILMTRAY = "filmtray"
+    SACHET = "sachet"
+    SPOUT = "spout"
+    CONTAINER = "container"
+    ZIPBAG = "zipbag"
+    WHEEL = "wheel"
+    PARCEL = "parcel"
+    ROLL = "roll"
+    BUTTER = "butter"
+    VACUUM = "vacuum"
+    BAGINBOX = "baginbox"
+    SIXPACK = "sixpack"
+    SPARKLING = "sparkling"
+    SPIRITS = "spirits"
+    SPRAY = "spray"
+    DASHER = "dasher"
+    MILL = "mill"
+    CLIPJAR = "clipjar"
+    CAPSULES = "capsules"
+    SPAGHETTI = "spaghetti"
+    VEG = "veg"
+    BULB = "bulb"
+    HERBPOT = "herbpot"
+    BAGUETTE = "baguette"
+    BUN = "bun"
+    POPSICLE = "popsicle"
     OTHER = "other"
+
+
+class PackageLook(BaseModel):
+    """A drawing and its colours, by their names in ``brand/packages.json``."""
+
+    drawing: str = Field(description="As the shape. A box is a `tall-box` or a `flat-box`")
+    palette: str
 
 
 class ProductField(StrEnum):
@@ -136,6 +170,7 @@ class ProductField(StrEnum):
     SIZE = "size"
     CATEGORIES = "categories"
     SHAPE = "shape"
+    LOOK = "look"
     PICTURE = "picture"
 
 
@@ -147,6 +182,11 @@ class ProductInfo(BaseModel):
     size: Size | None = None
     categories: list[str] | None = None
     shape: PackageShape | None = None
+    look: PackageLook | None = Field(
+        default=None,
+        description="Chosen by the user. Without it, the id of the product decides. One that the "
+        "shape does not have is dropped",
+    )
     picture: str | None = Field(default=None, description="Path of the picture on this server")
 
     # Not in Size, because the total of a parent product can be more.
@@ -181,6 +221,7 @@ class Package(Response):
 
     product_id: UUID
     shape: PackageShape
+    look: PackageLook | None = None
     count: int
 
 
@@ -337,6 +378,7 @@ class ExpiringLot(Response):
     product_id: UUID
     parent: ParentRef
     shape: PackageShape
+    look: PackageLook | None
     expires_on: date
     weight: int | None = Field(description="Of one item, in grams. None if it was not weighed")
     count: int

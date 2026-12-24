@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="14" viewBox="0 0 36 14">
+  <!-- Compact crimped / twisted wrapper ends (pastry dough / herb butter sleeve) -->
+  <path d="M4.6 5.4L.9 4Q.3 7.6 .9 11.2L4.6 9.8z" fill="#3f6f9e"/>
+  <path d="M31.4 5.4L35.1 4Q35.7 7.6 35.1 11.2L31.4 9.8z" fill="#3f6f9e"/>
+  <path d="M.7 8.1L4.5 8.4V9.8L.9 11.2Q.6 9.7 .7 8.1zM35.3 8.1L31.5 8.4V9.8L35.1 11.2Q35.4 9.7 35.3 8.1z" fill="#000" opacity=".16"/>
+  <path d="M1.2 5.9L4.3 7M1.1 7.6H4.3M1.2 9.3L4.3 8.2M34.8 5.9L31.7 7M34.9 7.6H31.7M34.8 9.3L31.7 8.2" fill="none" stroke="#000" stroke-width=".45" stroke-linecap="round" opacity=".22"/>
+  <path d="M1.3 4.8L4.2 6.2M34.7 4.8L31.8 6.2" fill="none" stroke="#fff" stroke-width=".45" stroke-linecap="round" opacity=".32"/>
+  <!-- Elongated cylindrical roll body -->
+  <path d="M4.2 4.9C4.9 2.1 6.3 1.2 8.2 1.2H27.8C29.7 1.2 31.1 2.1 31.8 4.9V10.3C31.1 13.1 29.7 14 27.8 14H8.2C6.3 14 4.9 13.1 4.2 10.3z" fill="#3f6f9e"/>
+  <!-- Slim crimp collars at both necks -->
+  <rect x="3.9" y="5" width="1.15" height="5.2" rx=".57" fill="#cf8f2e"/>
+  <rect x="30.95" y="5" width="1.15" height="5.2" rx=".57" fill="#cf8f2e"/>
+  <path d="M4.3 5.3V9.9M31.35 5.3V9.9" fill="none" stroke="#fff" stroke-width=".35" opacity=".4"/>
+  <!-- Center wraparound label -->
+  <rect x="10.4" y="1.2" width="15.2" height="12.8" fill="#fbf4e2"/>
+  <path d="M11 1.2h.55v12.8H11zM24.45 1.2h.55v12.8h-.55z" fill="#cf8f2e"/>
+  <!-- Rolled-dough swirl emblem and label lines -->
+  <path d="M14.8 7.6C14.8 7.1 14.2 6.9 13.8 7.3C13.3 7.8 13.7 8.8 14.6 8.8C15.7 8.8 16.3 7.7 16 6.7C15.7 5.6 14.3 5.2 13.3 5.8" fill="none" stroke="#cf8f2e" stroke-width=".9" stroke-linecap="round"/>
+  <rect x="17.6" y="5.7" width="5.4" height="1.5" rx=".75" fill="#cf8f2e"/>
+  <rect x="17.6" y="8.4" width="3.8" height="1" rx=".5" fill="#cf8f2e" opacity=".6"/>
+  <!-- Continuous cylindrical lighting -->
+  <rect x="6.6" y="2.5" width="22.8" height="1.45" rx=".72" fill="#fff" opacity=".34"/>
+  <rect x="7.8" y="4.5" width="20.4" height=".55" rx=".27" fill="#fff" opacity=".18"/>
+  <path d="M5 10.9C6 11.7 7 12 8.2 12H27.8C29 12 30 11.7 31 10.9C30.2 13.1 29 14 27.8 14H8.2C7 14 5.8 13.1 5 10.9z" fill="#000" opacity=".15"/>
+  <path d="M28.8 1.4C30.3 1.8 31.2 2.9 31.8 4.9V10.3C31.2 12.3 30.3 13.4 28.8 13.8V1.4z" fill="#000" opacity=".08"/>
+</svg>

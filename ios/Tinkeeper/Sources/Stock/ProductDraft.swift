@@ -39,6 +39,11 @@ nonisolated struct ProductDraft: Equatable {
         originalParentId = product.parent.id
     }
 
+    /// With what is typed now.
+    func contribution(_ missing: Contribution) -> Contribution? {
+        Contribution(code: missing.code, info: details.info, fallback: parent.name)
+    }
+
     /// Only what was changed, so that everything else keeps following its source.
     var update: ProductUpdate {
         var update = ProductUpdate(parentId: movesToAnotherParent ? parent.id : nil)
@@ -59,6 +64,7 @@ nonisolated struct ProductDraft: Equatable {
         change(.brand, \.brand, to: Self.text(details.brand))
         change(.size, \.size, to: details.parsedSize)
         change(.shape, \.shape, to: details.shape)
+        change(.look, \.look, to: details.look)
         return update
     }
 

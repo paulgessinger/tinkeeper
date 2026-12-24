@@ -41,7 +41,7 @@ struct ParentProductLabel: View {
                         Text(.parentNameExample).font(.wide(.headline))
                         ForEach(Self.products, id: \.id) { product in
                             HStack(spacing: 10) {
-                                PackageView(shape: product.shape, productId: product.id)
+                                PackageView(shape: product.shape, look: nil, productId: product.id)
                                 Text(product.name).font(.subheadline)
                             }
                             .padding(.leading, 12)

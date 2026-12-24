@@ -159,6 +159,7 @@ def test_the_parent_stays_without_its_last_product(client: TestClient, db: Conne
     assert detail["parent"]["missing"] == {
         "product_id": str(OIL_PARENT),
         "shape": "other",
+        "look": None,
         "count": 2,
     }
 

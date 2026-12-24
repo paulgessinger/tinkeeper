@@ -340,7 +340,7 @@ struct ParentView: View {
     }
 
     private func section(_ product: Product, of parent: ParentSummary) -> some View {
-        let art = PackageArt(shape: product.info.shape ?? .other, productId: product.id)
+        let art = PackageArt(shape: product.info.shape ?? .other, look: product.info.look, productId: product.id)
         return VStack(spacing: 0) {
             Button {
                 editor = .product(product)

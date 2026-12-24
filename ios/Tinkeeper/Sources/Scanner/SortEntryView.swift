@@ -60,6 +60,9 @@ struct SortEntryView: View {
     @State private var choosesParent = false
     @State private var choosesDate = false
     @State private var asksToDiscard = false
+    @State private var contribution: Contribution?
+    @State private var enlarges = false
+    @State private var photographs = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private let inset: CGFloat = 20
@@ -71,6 +74,7 @@ struct SortEntryView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         header
                         Theme.shelf.frame(height: 3)
+                        photoText.padding(.horizontal, inset)
                         details.padding(.horizontal, inset)
                     }
                     parentSection.disabled(entry.isParentFixed)
@@ -83,7 +87,7 @@ struct SortEntryView: View {
         .scrollDisabled(!entry.isPrepared)
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
-        .safeAreaInset(edge: .bottom) { footer }
+        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
         .navigationTitle(.scanNewProduct)
         .navigationSubtitle(position ?? "")
         .navigationBarTitleDisplayMode(.inline)
@@ -130,29 +134,92 @@ struct SortEntryView: View {
 
     // MARK: What it is
 
+    /// Of Open Food Facts, or of the photo if there is nothing.
+    private var offered: ProductInfo? { entry.info ?? entry.onPhoto }
+    private var offeredFrom: FieldSource { entry.info == nil ? .photo : .openFoodFacts }
+
+    /// Stands where the drawing is otherwise, which the shape and the colours below show anyway.
+    private func photo(_ photo: PackagePhoto) -> some View {
+        Button { enlarges = true } label: {
+            PhotoView(photo: photo).frame(width: 96, height: 128).clipShape(.rect(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(.photoOfPackage)
+        .padding(.bottom, 16)
+        .sheet(isPresented: $enlarges) { PhotoSheet(title: entry.title, photo: photo) }
+    }
+
+    /// A photo on purpose, as the one from scanning is often of the wrong side.
+    @ViewBuilder private var photoText: some View {
+        if entry.isReadingPhoto {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(.photoReading)
+            }
+            .font(.subheadline).foregroundStyle(Theme.secondary).frame(minHeight: 48)
+        } else if !isFound, canEdit, entry.code != nil, PackageCamera.isAvailable {
+            VStack(alignment: .leading, spacing: 0) {
+                Button(entry.onPhoto == nil ? .photoFillIn : .photoRetake, systemImage: "camera", action: takePhoto)
+                    .font(.callout.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 48)
+                if entry.isPhotoUnreadable {
+                    Text(.photoUnreadable).font(.footnote).foregroundStyle(Theme.secondary).padding(.bottom, 12)
+                }
+            }
+            .fullScreenCover(isPresented: $photographs) { PackageCamera(onPhoto: read).ignoresSafeArea() }
+        }
+    }
+
+    private func takePhoto() {
+        #if DEBUG && targetEnvironment(simulator)
+        if let image = PackageCamera.standIn { return read(image) }
+        #endif
+        photographs = true
+    }
+
+    private func read(_ image: UIImage) {
+        Task {
+            guard let photo = await PackagePhoto.byHand(image) else { return }
+            await model.readPhoto(photo, of: entry)
+            if entry.isPhotoUnreadable { AccessibilityNotification.Announcement(String(localized: .photoUnreadable)).post() }
+        }
+    }
+
     private var isFound: Bool { entry.info != nil }
-    private var showsFields: Bool { (editsDetails || !isFound) && !entry.isProductFixed && entry.attachTo == nil }
+    private var canEdit: Bool { !entry.isProductFixed && entry.attachTo == nil }
+    private var showsFields: Bool { (editsDetails || !isFound) && canEdit }
 
     private var header: some View {
         HStack(alignment: .bottom, spacing: 22) {
-            PackageView(shape: entry.details.shape ?? .other, productId: entry.product?.id ?? entry.newProductId, scale: 3.4)
-                .frame(minWidth: 72)
+            if let photo = model.photo(of: entry) {
+                self.photo(photo)
+            } else {
+                PackageView(
+                    shape: entry.details.shape ?? .other, look: entry.details.look,
+                    productId: entry.product?.id ?? entry.newProductId, scale: 3.4)
+                    .frame(minWidth: 72)
+            }
             VStack(alignment: .leading, spacing: 4) {
-                name
-                    .font(.wide(.title2))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
-                if !brandAndSize.isEmpty { Text(brandAndSize).foregroundStyle(Theme.ink) }
-                if let code = entry.code {
-                    Text(ScanText.barcode(code)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
+                if canEdit {
+                    NameField(details: $entry.details, prompt: parentAsName, lookedUp: offered, source: offeredFrom)
+                } else {
+                    name
+                        .font(.wide(.title2))
+                        .foregroundStyle(Theme.ink)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 4)
                 }
-                source.padding(.top, 6)
+                VStack(alignment: .leading, spacing: 4) {
+                    if !brandAndSize.isEmpty { Text(brandAndSize).foregroundStyle(Theme.ink) }
+                    if let code = entry.code {
+                        Text(ScanText.barcode(code)).font(.subheadline.monospacedDigit()).foregroundStyle(Theme.secondary)
+                    }
+                    source.padding(.top, 6)
+                }
+                .accessibilityElement(children: .combine)
             }
             .padding(.bottom, 16)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, inset)
-        .accessibilityElement(children: .combine)
     }
 
     private var name: Text {
@@ -180,13 +247,19 @@ struct SortEntryView: View {
         if showsFields {
             FieldList {
                 ProductFields(
-                    details: $entry.details, productId: entry.newProductId, namePrompt: parentAsName, lookedUp: entry.info)
+                    details: $entry.details, productId: entry.newProductId, lookedUp: offered, source: offeredFrom,
+                    showsName: false)
+            }
+            if let missing = entry.contribution {
+                Button(.contributeAdd, systemImage: "square.and.arrow.up") { contribution = missing }
+                    .font(.callout.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 44)
+                    .sheet(item: $contribution) { ContributionSheet(contribution: $0) }
             }
             if let parentAsName {
                 Text(.productNameHint(parent: parentAsName))
                     .font(.footnote).foregroundStyle(Theme.secondary).padding(.top, 8)
             }
-        } else if !entry.isProductFixed, entry.attachTo == nil {
+        } else if canEdit {
             Button(.sortDetails) { editsDetails = true }
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(Theme.tint)
@@ -207,15 +280,10 @@ struct SortEntryView: View {
                 .padding(.horizontal, inset)
             switch entry.parent {
             case nil:
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(.parentExplanation)
-                        .font(.subheadline).foregroundStyle(Theme.secondary)
-                    Button(.sortChooseParent, systemImage: "magnifyingglass") { choosesParent = true }
-                        .buttonStyle(PillStyle(kind: .attention, height: 44))
-                    Button(.sortNewParent, systemImage: "plus") { model.chooseNewParent(for: entry) }
-                        .buttonStyle(PillStyle(height: 44))
-                }
-                .padding(.horizontal, inset).padding(.top, 6)
+                // Offers a new one too.
+                Button(.sortChooseParent, systemImage: "magnifyingglass") { choosesParent = true }
+                    .buttonStyle(PillStyle(kind: .attention, height: 44))
+                    .padding(.horizontal, inset).padding(.top, 6)
             case let .existing(parent):
                 chosen(parent)
                 if !entry.isParentGiven { changeParent }
@@ -276,10 +344,11 @@ struct SortEntryView: View {
         let standing = parent.packages.flatMap { Array(repeating: $0, count: min($0.count, 2)) }.prefix(2)
         return HStack(alignment: .bottom, spacing: 7) {
             ForEach(Array(standing.enumerated()), id: \.offset) { _, package in
-                PackageView(shape: package.shape, productId: package.productId, scale: 1.4)
+                PackageView(shape: package.shape, look: package.look, productId: package.productId, scale: 1.4)
             }
             PackageView(
                 shape: entry.attachTo?.info.shape ?? entry.details.shape ?? .other,
+                look: entry.attachTo.map(\.info.look) ?? entry.details.look,
                 productId: entry.finalProductId, scale: 1.4)
                 .padding(3)
                 .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.tint, lineWidth: 2.5) }
@@ -430,14 +499,20 @@ struct SortEntryView: View {
     // MARK: Saving
 
     private var footer: some View {
-        VStack(spacing: 10) {
-            if let message = entry.message {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Theme.attention)
-            } else if entry.code != nil, entry.parent != nil, !typeSize.isAccessibilitySize {
-                Text(.sortNextTime)
-                    .font(.subheadline).foregroundStyle(Theme.secondary)
+        // The form scrolls behind it, so only the note and the button have a background.
+        VStack(spacing: 6) {
+            Group {
+                if let message = entry.message {
+                    Label(message, systemImage: "exclamationmark.triangle.fill")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Theme.attention)
+                } else if entry.code != nil, entry.parent != nil, !typeSize.isAccessibilitySize {
+                    Text(.sortNextTime)
+                        .font(.subheadline).foregroundStyle(Theme.secondary)
+                }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(Theme.background, in: .rect(cornerRadius: 14))
             Button {
                 Task { if await model.save(entry) { onFinished() } }
             } label: {
@@ -448,12 +523,13 @@ struct SortEntryView: View {
             }
             .buttonStyle(PillStyle(kind: .tint, height: 52, isWide: true))
             .disabled(entry.isSaving || !entry.isPrepared || entry.problem != nil)
+            // Translucent while disabled
+            .background(Theme.background, in: .capsule)
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, inset)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .background(Theme.background)
     }
 
     private var saveTitle: LocalizedStringResource {

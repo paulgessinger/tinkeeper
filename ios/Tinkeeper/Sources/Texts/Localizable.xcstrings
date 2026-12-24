@@ -487,6 +487,196 @@
         }
       }
     },
+    "contribute_add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Open Food Facts hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Open Food Facts"
+          }
+        }
+      }
+    },
+    "contribute_app_missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die App von Open Food Facts hat sich nicht geöffnet. Ist sie installiert?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Open Food Facts app did not open. Is it installed?"
+          }
+        }
+      }
+    },
+    "contribute_app_store" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im App Store zeigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in the App Store"
+          }
+        }
+      }
+    },
+    "contribute_barcode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcode"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcode"
+          }
+        }
+      }
+    },
+    "contribute_copied" : {
+      "comment" : "Read out by VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied"
+          }
+        }
+      }
+    },
+    "contribute_copy_hint" : {
+      "comment" : "What tapping a value does, read out by VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiert es"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies it"
+          }
+        }
+      }
+    },
+    "contribute_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf eine Zeile, um sie zu kopieren. Die App von Open Food Facts öffnet sich mit dem Barcode, den Rest musst du dort eingeben. Wenn du sie noch nie benutzt hast, öffne sie vorher einmal und geh durch die Einführung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a line to copy it. Their app opens with the barcode, and the rest has to be entered there. If you have never used it, open it once first and go through its introduction."
+          }
+        }
+      }
+    },
+    "contribute_missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Food Facts hat dieses Produkt noch nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Food Facts does not have this product yet."
+          }
+        }
+      }
+    },
+    "contribute_open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open their app"
+          }
+        }
+      }
+    },
+    "contribute_public" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was du dort hinzufügst, ist öffentlich und darf von allen genutzt werden. Tinkeeper selbst sendet nichts."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you add there is public, for everyone to use. Tinkeeper itself sends nothing."
+          }
+        }
+      }
+    },
+    "contribute_title" : {
+      "comment" : "Title of the page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Open Food Facts hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to Open Food Facts"
+          }
+        }
+      }
+    },
     "correct_hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1976,6 +2166,60 @@
         }
       }
     },
+    "field_look" : {
+      "comment" : "The colors in which a package is drawn.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
+          }
+        }
+      }
+    },
+    "field_look_auto" : {
+      "comment" : "The app picks the color of the package.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        }
+      }
+    },
+    "field_look_number" : {
+      "comment" : "VoiceOver, for one of the drawings to choose from.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbe %1$(number)lld von %2$(count)lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color %1$(number)lld of %2$(count)lld"
+          }
+        }
+      }
+    },
     "field_looked_up" : {
       "comment" : "Below a field in which the user has something else.",
       "extractionState" : "manual",
@@ -2060,6 +2304,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Add name"
+          }
+        }
+      }
+    },
+    "field_on_photo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf der Packung: %1$(value)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the package: %1$(value)@"
+          }
+        }
+      }
+    },
+    "field_on_photo_use_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$(value)@“ von der Packung übernehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use “%1$(value)@” from the package"
           }
         }
       }
@@ -3601,6 +3879,110 @@
         }
       }
     },
+    "photo_fill_in" : {
+      "comment" : "Button that opens the camera. Name, brand and size are read from the photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Foto ausfüllen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in from a photo"
+          }
+        }
+      }
+    },
+    "photo_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es bleibt auf diesem iPhone und wird gelöscht, sobald das Produkt ausgefüllt ist, oder nach einer Woche."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It stays on this iPhone and is deleted once the product is filled in, or after a week."
+          }
+        }
+      }
+    },
+    "photo_of_package" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto der Packung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photo of the package"
+          }
+        }
+      }
+    },
+    "photo_reading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Packung wird gelesen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading the package…"
+          }
+        }
+      }
+    },
+    "photo_retake" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Foto machen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take another photo"
+          }
+        }
+      }
+    },
+    "photo_unreadable" : {
+      "comment" : "Below the button to fill in from a photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Foto war nichts zu erkennen. Versuch es näher und gerade von vorn, oder trag es selbst ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing could be read on the photo. Try closer and straight from the front, or type it in."
+          }
+        }
+      }
+    },
     "product" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4256,24 +4638,6 @@
         }
       }
     },
-    "scan_choose_parent" : {
-      "comment" : "Opens the form for an unknown product. Has to be short.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zuordnen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose parent"
-          }
-        }
-      }
-    },
     "scan_count_label" : {
       "comment" : "VoiceOver",
       "extractionState" : "manual",
@@ -4376,6 +4740,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Expired %1$(date)@. Use this date"
+          }
+        }
+      }
+    },
+    "scan_fill_in" : {
+      "comment" : "Opens the form for an unknown product. Has to be short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt ausfüllen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in now"
+          }
+        }
+      }
+    },
+    "scan_fill_in_new" : {
+      "comment" : "In place of “Done” if unknown products were scanned. Has to be short.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld neues ausfüllen"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld neue ausfüllen"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Fill in %1$(count)lld new"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Fill in %1$(count)lld new"
+                }
+              }
+            }
           }
         }
       }
@@ -4767,13 +5191,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Neu, noch kein Produkttyp"
+            "value" : "Neu, noch nicht ausgefüllt"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New, no parent product yet"
+            "value" : "New, not filled in yet"
           }
         }
       }
@@ -5667,6 +6091,40 @@
         }
       }
     },
+    "shape_baginbox" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapfbox"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bag-in-box"
+          }
+        }
+      }
+    },
+    "shape_baguette" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baguette"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baguette"
+          }
+        }
+      }
+    },
     "shape_bar" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5769,6 +6227,40 @@
         }
       }
     },
+    "shape_bulb" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knolle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bulb"
+          }
+        }
+      }
+    },
+    "shape_bun" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brötchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bun"
+          }
+        }
+      }
+    },
     "shape_bunch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5782,6 +6274,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bunch"
+          }
+        }
+      }
+    },
+    "shape_butter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Butterstück"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Butter"
           }
         }
       }
@@ -5820,6 +6329,23 @@
         }
       }
     },
+    "shape_capsules" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capsules"
+          }
+        }
+      }
+    },
     "shape_carton" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5854,6 +6380,23 @@
         }
       }
     },
+    "shape_clipjar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bügelglas"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clip jar"
+          }
+        }
+      }
+    },
     "shape_cone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5867,6 +6410,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cone"
+          }
+        }
+      }
+    },
+    "shape_container" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorratsdose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Container"
           }
         }
       }
@@ -5901,6 +6461,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cup"
+          }
+        }
+      }
+    },
+    "shape_dasher" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Würzflasche"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sauce bottle"
+          }
+        }
+      }
+    },
+    "shape_filmtray" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folienschale"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrapped tray"
+          }
+        }
+      }
+    },
+    "shape_flattin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flachdose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat tin"
           }
         }
       }
@@ -5952,6 +6563,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Head"
+          }
+        }
+      }
+    },
+    "shape_herbpot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräutertopf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herb pot"
           }
         }
       }
@@ -6037,6 +6665,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loaf"
+          }
+        }
+      }
+    },
+    "shape_mill" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mühle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grinder"
           }
         }
       }
@@ -6144,6 +6789,40 @@
         }
       }
     },
+    "shape_parcel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metzgerpapier"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deli wrap"
+          }
+        }
+      }
+    },
+    "shape_popsicle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stieleis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ice bar"
+          }
+        }
+      }
+    },
     "shape_portion" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6191,6 +6870,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Punnet"
+          }
+        }
+      }
+    },
+    "shape_roll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rolle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roll"
+          }
+        }
+      }
+    },
+    "shape_sachet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tütchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sachet"
           }
         }
       }
@@ -6246,6 +6959,23 @@
         }
       }
     },
+    "shape_sixpack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sechserpack"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Six-pack"
+          }
+        }
+      }
+    },
     "shape_soda" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6280,13 +7010,98 @@
         }
       }
     },
-    "shape_squeeze" : {
+    "shape_spaghetti" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nudelpackung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spaghetti"
+          }
+        }
+      }
+    },
+    "shape_sparkling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparkling"
+          }
+        }
+      }
+    },
+    "shape_spirits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spirituose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spirits"
+          }
+        }
+      }
+    },
+    "shape_spout" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quetschbeutel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spout pouch"
+          }
+        }
+      }
+    },
+    "shape_spray" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprühdose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spray"
+          }
+        }
+      }
+    },
+    "shape_squeeze" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quetschflasche"
           }
         },
         "en" : {
@@ -6366,6 +7181,40 @@
         }
       }
     },
+    "shape_vacuum" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vakuumpackung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vacuum pack"
+          }
+        }
+      }
+    },
+    "shape_veg" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemüse"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vegetable"
+          }
+        }
+      }
+    },
     "shape_wedge" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6383,6 +7232,23 @@
         }
       }
     },
+    "shape_wheel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Käselaib"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cheese wheel"
+          }
+        }
+      }
+    },
     "shape_wine" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6396,6 +7262,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wine"
+          }
+        }
+      }
+    },
+    "shape_zipbag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gefrierbeutel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freezer bag"
           }
         }
       }

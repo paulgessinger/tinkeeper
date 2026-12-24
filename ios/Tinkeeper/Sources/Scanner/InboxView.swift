@@ -8,8 +8,8 @@ struct InboxView: View {
     @State private var problem: String?
     @Environment(\.dismiss) private var dismiss
 
-    init(api: any TinkeeperAPI) {
-        _model = State(initialValue: SortingModel(api: api))
+    init(api: any TinkeeperAPI, local: LocalStore? = nil) {
+        _model = State(initialValue: SortingModel(api: api, photos: PackagePhotos(directory: local?.photos)))
     }
 
     var body: some View {
@@ -64,8 +64,14 @@ struct InboxView: View {
             List(model.waiting) { entry in
                 NavigationLink(value: entry.id) {
                     HStack(spacing: 12) {
-                        PackageView(shape: entry.details.shape ?? .other, productId: entry.newProductId)
-                            .frame(width: 40, height: 44, alignment: .bottom)
+                        if let photo = model.photo(of: entry) {
+                            PhotoView(photo: photo).frame(width: 40, height: 48).clipShape(.rect(cornerRadius: 8))
+                                .accessibilityHidden(true)
+                        } else {
+                            PackageView(
+                                shape: entry.details.shape ?? .other, look: entry.details.look, productId: entry.newProductId)
+                                .frame(width: 40, height: 44, alignment: .bottom)
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                             Text(subtitle(entry)).font(.subheadline).foregroundStyle(Theme.secondary)

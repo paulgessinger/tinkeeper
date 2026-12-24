@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="14" height="40" viewBox="0 0 14 40">
+  <!-- Upright cello pasta packet outer silhouette (clear air gap at top above strands) -->
+  <path d="M.9 0H13.1Q13.7 0 13.7 .7V3.1L12.6 4.5V35.5L13.7 36.9V39.3Q13.7 40 13.1 40H.9Q.3 40 .3 39.3V36.9L1.4 35.5V4.5L.3 3.1V.7Q.3 0 .9 0z" fill="#fbf4df"/>
+  <!-- Packed parallel pasta strands starting just below a tiny clear air gap -->
+  <rect x="1.4" y="5.8" width="11.2" height="29.9" fill="#e2b642"/>
+  <path d="M2.2 5.8h.75v29.8H2.2zM3.8 5.8h.75v29.8H3.8zM5.4 5.8h.75v29.8H5.4zM7 5.8h.75v29.8H7zM8.6 5.8h.75v29.8H8.6zM10.2 5.8h.75v29.8h-.75zM11.6 5.8h.65v29.8h-.65z" fill="#000" opacity=".17"/>
+  <path d="M1.7 5.9h.45v29.6h-.45zM3.3 5.9h.45v29.6h-.45zM4.9 5.9h.45v29.6h-.45zM6.5 5.9h.45v29.6h-.45zM8.1 5.9h.45v29.6h-.45zM9.7 5.9h.45v29.6h-.45zM11.15 5.9h.45v29.6h-.45z" fill="#fff" opacity=".32"/>
+  <!-- Crisp flat-cut spaghetti ends highlight -->
+  <rect x="1.5" y="5.7" width="11" height=".6" fill="#fff" opacity=".35"/>
+  <!-- Clear cello diagonal sheen over upper & lower windows -->
+  <path d="M8.8 4.5H11.1L4.2 14.5H1.9zM9.5 25.5H11.8L4.9 35.5H2.6z" fill="#fff" opacity=".26"/>
+  <!-- Colored crimped top & bottom cello seals -->
+  <path d="M.9 0H13.1Q13.7 0 13.7 .7V3.1L12.6 4.5H1.4L.3 3.1V.7Q.3 0 .9 0z" fill="#285490"/>
+  <path d="M1.4 35.5H12.6L13.7 36.9V39.3Q13.7 40 13.1 40H.9Q.3 40 .3 39.3V36.9z" fill="#285490"/>
+  <!-- Crimp ridges on top and bottom -->
+  <path d="M1.4 .6h.45v2h-.45zM2.8 .6h.45v2h-.45zM4.2 .6h.45v2h-.45zM5.6 .6h.45v2h-.45zM7 .6h.45v2H7zM8.4 .6h.45v2h-.45zM9.8 .6h.45v2h-.45zM11.2 .6h.45v2h-.45zM12.4 .6h.45v2h-.45z" fill="#fff" opacity=".28"/>
+  <path d="M1.4 37.4h.45v2h-.45zM2.8 37.4h.45v2h-.45zM4.2 37.4h.45v2h-.45zM5.6 37.4h.45v2h-.45zM7 37.4h.45v2H7zM8.4 37.4h.45v2h-.45zM9.8 37.4h.45v2h-.45zM11.2 37.4h.45v2h-.45zM12.4 37.4h.45v2h-.45z" fill="#fff" opacity=".24"/>
+  <rect x="1.4" y="3.9" width="11.2" height=".6" fill="#000" opacity=".2"/>
+  <rect x="1.4" y="35.5" width="11.2" height=".6" fill="#000" opacity=".18"/>
+  <!-- Middle printed wrapper band -->
+  <rect x="1.4" y="14.4" width="11.2" height="11.2" fill="#285490"/>
+  <rect x="1.4" y="15" width="11.2" height=".45" fill="#fbf4df" opacity=".7"/>
+  <rect x="1.4" y="24.55" width="11.2" height=".45" fill="#fbf4df" opacity=".7"/>
+  <!-- Classic Italian pasta label crest -->
+  <rect x="2.6" y="16.2" width="8.8" height="7.6" rx="1.2" fill="#fbf4df"/>
+  <rect x="3.1" y="16.7" width="7.8" height="6.6" rx=".8" fill="none" stroke="#285490" stroke-width=".4" opacity=".55"/>
+  <path d="M7 17.5L8.6 18.8L7 20.1L5.4 18.8z" fill="#e2b642"/>
+  <rect x="4" y="20.8" width="6" height="1.1" rx=".55" fill="#285490"/>
+  <rect x="5.2" y="22.3" width="3.6" height=".65" rx=".32" fill="#285490" opacity=".55"/>
+  <!-- Left specular & right depth shadow -->
+  <rect x="1.8" y="4.8" width="1.05" height="30.4" rx=".52" fill="#fff" opacity=".28"/>
+  <path d="M11 0H13.1Q13.7 0 13.7 .7V3.1L12.6 4.5V35.5L13.7 36.9V39.3Q13.7 40 13.1 40H11V35.5H11.2V4.5H11z" fill="#000" opacity=".14"/>
+</svg>
