@@ -35,6 +35,8 @@ actor SyncServer: HTTPTransport {
     var failures: [Failure?] = []
     var lookups: [String: (Int, String)] = [:]
     var rowsInOnePart = 1000
+    /// More than that are too slow.
+    var commandsAtOnce = 100
     /// Nothing arrives.
     var isUnreachable = false
     private(set) var requests: [(path: String, commands: Int, hasPosition: Bool)] = []
@@ -67,6 +69,8 @@ actor SyncServer: HTTPTransport {
     // MARK: Setting up
 
     func fail(_ failures: Failure?...) { self.failures = failures }
+    func fail(_ failures: [Failure?]) { self.failures = failures }
+    func setCommandsAtOnce(_ count: Int) { commandsAtOnce = count }
     func setUnreachable(_ isUnreachable: Bool) { self.isUnreachable = isUnreachable }
     func setRowsInOnePart(_ count: Int) { rowsInOnePart = count }
     func backUp() { backup = (home, log, results) }
@@ -133,6 +137,7 @@ actor SyncServer: HTTPTransport {
 
     private func sync(_ body: [String: Any], phone: UUID, _ failure: Failure?) throws -> [String: Any] {
         var commands = body["commands"] as! [[String: Any]], needsUpdate = false
+        commands = Array(commands.prefix(commandsAtOnce))
         switch failure {
         case let .slow(done): commands = Array(commands.prefix(done))
         case let .tooOld(done):

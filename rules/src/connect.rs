@@ -1,5 +1,6 @@
 //! Taking a household from a phone that was used without a server to one on a server that has
-//! nothing in it yet. See "Connecting a server" in `docs/plans/local-mode.md`.
+//! nothing in it yet. See "Connecting a server" in `docs/plans/local-mode.md`. `merge.rs` is about
+//! one that has.
 //!
 //! The commands of the phone are sent as they are, with other locations: phones cannot change
 //! those of a household, so each one of the phone becomes one that is there. Several can become
@@ -58,7 +59,7 @@ pub struct Difference {
 }
 
 /// The most that one command can put in
-const MOST_ITEMS: i64 = 10_000;
+pub(crate) const MOST_ITEMS: i64 = 10_000;
 
 /// The picture always comes from the source, and cannot be edited.
 const EDITABLE: [ProductField; 6] = [
@@ -132,7 +133,16 @@ impl Household {
     /// The locations of this phone that these commands need on the server. With all commands of
     /// the phone, these are also `Places`' keys.
     pub fn places_to_match(&self, queue: &[Command], server: &Household) -> Vec<Place> {
-        let used = locations_of(queue);
+        self.places(&locations_of(queue.iter().map(|command| &command.content)), server)
+    }
+
+    /// The same for what is on this phone now, without its history.
+    pub fn places_in_use(&self, server: &Household) -> Vec<Place> {
+        let present = present(self, &|id| id);
+        self.places(&locations_of(present.iter().map(|(_, content)| content)), server)
+    }
+
+    fn places(&self, used: &BTreeSet<Uuid>, server: &Household) -> Vec<Place> {
         let mut places: Vec<_> = self
             .locations
             .values()
@@ -155,14 +165,29 @@ impl Household {
 
     /// Whether this server would refuse some of these because a location was deleted meanwhile.
     pub fn lacks_locations_of(&self, commands: &[Command]) -> bool {
-        locations_of(commands).iter().any(|id| !self.locations.contains_key(id))
+        locations_of(commands.iter().map(|command| &command.content))
+            .iter()
+            .any(|id| !self.locations.contains_key(id))
     }
 }
 
 /// Barcodes that the server should look up before it gets the commands: a product goes by what is
 /// known about it when it is merged or deleted.
 pub fn codes(phone: &Household, queue: &[Command]) -> BTreeSet<String> {
-    let of_products = queue.iter().filter_map(|command| match &command.content {
+    codes_in(phone, queue.iter().map(|command| &command.content))
+}
+
+/// The same for what is on the phone now, without its history.
+pub fn codes_in_use(phone: &Household) -> BTreeSet<String> {
+    let present = present(phone, &|id| id);
+    codes_in(phone, present.iter().map(|(_, content)| content))
+}
+
+fn codes_in<'a>(
+    phone: &Household,
+    contents: impl Iterator<Item = &'a Content>,
+) -> BTreeSet<String> {
+    let of_products = contents.filter_map(|content| match content {
         Content::CreateProduct(new) => new.barcode.as_ref().map(|barcode| &barcode.code),
         Content::SetBarcode(set) => Some(&set.barcode.code),
         _ => None,
@@ -229,7 +254,9 @@ pub fn prepare(
 
 /// The household on the server before the first command. Some of its locations can be gone by now.
 fn base(server: &Household, done: &[Command]) -> Household {
-    let of_then = locations_of(done).into_iter().map(|id| Location { id, name: String::new() });
+    let of_then = locations_of(done.iter().map(|command| &command.content))
+        .into_iter()
+        .map(|id| Location { id, name: String::new() });
     let of_then = of_then.map(|location| (location.id, location));
     Household {
         locations: of_then.chain(server.locations.clone()).collect(),
@@ -311,20 +338,10 @@ impl Trial<'_> {
     /// What the phone knows about its products and the server would not. It becomes a local edit,
     /// as a phone cannot say what Open Food Facts knows.
     fn keep_infos(&mut self, seed: Uuid) {
-        let live = self.home.products.values().filter(|product| product.deleted_at.is_none());
-        let edits: Vec<_> = live
+        let edits: Vec<_> = live_products(&self.home)
             .filter_map(|product| {
-                let wanted = self.phone.info(self.phone.live_product(product.id)?);
-                let there = self.home.info(product);
-                let mut edits = ProductInfo::default();
-                for field in EDITABLE.into_iter().filter(|field| wanted.has(*field)) {
-                    // Merging gives a product a name if none is known.
-                    let is_other = product.edits.has(field) && !is_same(field, &wanted, &there);
-                    if !there.has(field) || is_other {
-                        edits.copy(field, &wanted);
-                    }
-                }
-                Some((product.id, checked(edits)))
+                let mine = self.phone.live_product(product.id)?;
+                Some((product.id, missing_info(self.phone, mine, &self.home, product)))
             })
             .collect();
         for (product_id, edits) in edits {
@@ -438,15 +455,15 @@ fn present(phone: &Household, place: &impl Fn(Uuid) -> Uuid) -> Vec<(String, Con
     contents
 }
 
-fn live_parents(home: &Household) -> impl Iterator<Item = &Parent> {
+pub(crate) fn live_parents(home: &Household) -> impl Iterator<Item = &Parent> {
     home.parents.values().filter(|parent| parent.deleted_at.is_none())
 }
 
-fn live_products(home: &Household) -> impl Iterator<Item = &Product> {
+pub(crate) fn live_products(home: &Household) -> impl Iterator<Item = &Product> {
     home.products.values().filter(|product| product.deleted_at.is_none())
 }
 
-fn waiting(home: &Household) -> impl Iterator<Item = &InboxItem> {
+pub(crate) fn waiting(home: &Household) -> impl Iterator<Item = &InboxItem> {
     home.inbox.values().filter(|item| item.is_waiting())
 }
 
@@ -461,6 +478,25 @@ fn is_same(field: ProductField, one: &ProductInfo, two: &ProductInfo) -> bool {
         only
     };
     only(one) == only(two)
+}
+
+/// What the phone knows about its product (`mine`) and the server does not, or says otherwise.
+pub(crate) fn missing_info(
+    phone: &Household,
+    mine: &Product,
+    server: &Household,
+    product: &Product,
+) -> ProductInfo {
+    let (wanted, there) = (phone.info(mine), server.info(product));
+    let mut edits = ProductInfo::default();
+    for field in EDITABLE.into_iter().filter(|field| wanted.has(*field)) {
+        // Merging gives a product a name if none is known.
+        let is_edited = product.edits.has(field) || mine.edits.has(field);
+        if !there.has(field) || is_edited && !is_same(field, &wanted, &there) {
+            edits.copy(field, &wanted);
+        }
+    }
+    checked(edits)
 }
 
 /// Only the fields that an edit can have. A source can say more than somebody may type.
@@ -479,10 +515,10 @@ fn checked(edits: ProductInfo) -> ProductInfo {
     right
 }
 
-fn locations_of(commands: &[Command]) -> BTreeSet<Uuid> {
+fn locations_of<'a>(contents: impl Iterator<Item = &'a Content>) -> BTreeSet<Uuid> {
     let mut ids = BTreeSet::new();
-    for command in commands {
-        with_locations(&command.content, &mut |id| {
+    for content in contents {
+        with_locations(content, &mut |id| {
             ids.insert(id);
             id
         });

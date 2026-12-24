@@ -183,6 +183,20 @@ nonisolated struct HouseholdFile: Sendable {
                 ALTER TABLE lookups ADD COLUMN is_own INTEGER NOT NULL DEFAULT 0;
                 """)
         }
+        migrator.registerMigration("merging") { db in
+            // A household that has something in it gets only what is there now. `adds_up` says whether the counts of
+            // products that both know are added up. It is NULL for one that was empty.
+            try db.execute(sql: """
+                ALTER TABLE connection ADD COLUMN adds_up INTEGER;
+                -- Products and parent products that were found to be the same
+                ALTER TABLE connection ADD COLUMN matches TEXT NOT NULL DEFAULT '[]';
+                -- 1: somebody has stopped it for good. 2: and signed in again since.
+                ALTER TABLE connection ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0;
+                -- The ids of everything that was ever in `prepared`. They tell which events on a server came from here.
+                CREATE TABLE prepared_ever (id TEXT PRIMARY KEY NOT NULL);
+                INSERT INTO prepared_ever SELECT id FROM prepared;
+                """)
+        }
         return migrator
     }
 
@@ -309,6 +323,11 @@ nonisolated struct HouseholdFile: Sendable {
                     OR id IN (SELECT undoes FROM events WHERE id IN these)
                 """,
             arguments: [keys])
+    }
+
+    /// The whole history
+    func events() throws -> [String] {
+        try read { try String.fetchAll($0, sql: "SELECT row FROM events") }
     }
 
     // MARK: Writing
@@ -511,8 +530,12 @@ nonisolated struct HouseholdFile: Sendable {
         }
     }
 
-    func forget(refused id: UUID) throws {
-        try write { try $0.execute(sql: "DELETE FROM refused WHERE id = ?", arguments: [id.key]) }
+    func forget(refused ids: [UUID]) throws {
+        let keys = try Self.json(ids.map(\.key))
+        try write {
+            try $0.execute(
+                sql: "DELETE FROM refused WHERE id IN (SELECT value FROM json_each(?))", arguments: [keys])
+        }
     }
 
     /// Without a row to ask for it later.

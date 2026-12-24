@@ -14,6 +14,7 @@ use tinkeeper_rules::apply::Sender;
 use tinkeeper_rules::command::{Command, Content};
 use tinkeeper_rules::connect;
 use tinkeeper_rules::household::{Answered, Household as Rows};
+use tinkeeper_rules::merge::{self, Food};
 use tinkeeper_rules::openfoodfacts;
 use tinkeeper_rules::refusal::Refusal;
 use tinkeeper_rules::rows::{Record, Row, Thing};
@@ -67,6 +68,33 @@ pub struct Prepared {
     pub commands: Vec<String>,
     /// Without it, they only make what is there now.
     pub has_history: bool,
+}
+
+/// How to take what is on a phone to a household on a server that has something in it.
+#[derive(uniffi::Record)]
+pub struct MergeRequest {
+    /// Which location of the server each one here becomes
+    pub places: HashMap<Uuid, Uuid>,
+    /// `matches` of the last time, so that a new name on the phone changes nothing
+    pub matches: HashMap<Uuid, Uuid>,
+    /// Whether products that both know are other food, whose counts are added. Otherwise the
+    /// household has counted it already.
+    pub adds_up: bool,
+    /// The ids of all commands that this phone has ever made for a server
+    pub own: Vec<Uuid>,
+    /// Also names and settings of what came from this phone before
+    pub updates: bool,
+    /// The ids of the commands are made from it.
+    pub seed: Uuid,
+    pub now: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct Merged {
+    pub commands: Vec<String>,
+    pub matches: HashMap<Uuid, Uuid>,
+    /// What comes of it, `Merged` in `merge.rs`
+    pub outcome: String,
 }
 
 /// A command that was done before.
@@ -262,6 +290,44 @@ impl Household {
         );
         let commands = prepared.commands.iter().map(Command::write).collect();
         Ok(Prepared { commands, has_history: prepared.has_history })
+    }
+
+    /// Like `places_to_match` and `codes_to_look_up`, for what is on this phone now. Its history
+    /// stays here.
+    pub fn places_in_use(&self, server: Arc<Household>) -> String {
+        write(&self.0.places_in_use(&server.0))
+    }
+
+    pub fn codes_in_use(&self) -> Vec<String> {
+        connect::codes_in_use(&self.0).into_iter().collect()
+    }
+
+    /// Whether everything on the server came from this phone, and nobody else has used it. `own`
+    /// are the ids of all commands it has ever made for a server. Needs the history of `server`.
+    pub fn is_origin_of(&self, server: Arc<Household>, own: Vec<Uuid>) -> bool {
+        self.0.is_origin_of(&server.0, &own.into_iter().collect())
+    }
+
+    /// What the server lacks of what is on this phone now, see `merge.rs`. Needs the history of
+    /// `server`.
+    pub fn merge(&self, server: Arc<Household>, request: MergeRequest) -> Result<Merged> {
+        let MergeRequest { places, matches, adds_up, own, updates, seed, now } = request;
+        let merged = merge::merge(merge::Request {
+            phone: &self.0,
+            server: &server.0,
+            places: &places.into_iter().collect(),
+            matches: &matches.into_iter().collect(),
+            food: if adds_up { Food::Other } else { Food::Same },
+            own: &own.into_iter().collect(),
+            updates,
+            seed,
+            now: now.parse().map_err(wrong)?,
+        });
+        Ok(Merged {
+            commands: merged.commands.iter().map(Command::write).collect(),
+            matches: merged.matches.iter().map(|(id, there)| (*id, *there)).collect(),
+            outcome: write(&merged),
+        })
     }
 
     pub fn location(&self, id: Uuid) -> Option<String> {

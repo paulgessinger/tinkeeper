@@ -167,7 +167,7 @@ extension LocalAPI {
 
     // MARK: Refused changes
 
-    func forget(_ change: RefusedChange) throws { try openFile().forget(refused: change.id) }
+    func forget(_ changes: [RefusedChange]) throws { try openFile().forget(refused: changes.map(\.id)) }
 
     /// Takes it from this lot instead, or as many of it as there are. The rest stays in the list.
     func perform(_ change: RefusedChange, with lot: Lot) async throws -> EventResult? {
@@ -175,7 +175,7 @@ extension LocalAPI {
         let taken = min(count, lot.count)
         let result = try await send(kind.request(of: lot, count: taken))
         let file = try openFile()
-        if let rest = change.without(taken) { try file.replace(refused: rest) } else { try file.forget(refused: change.id) }
+        if let rest = change.without(taken) { try file.replace(refused: rest) } else { try file.forget(refused: [change.id]) }
         return result
     }
 
@@ -183,7 +183,7 @@ extension LocalAPI {
     func sortOut(_ change: RefusedChange) async throws {
         guard let item = change.inboxItem else { return }
         _ = try await addToInbox(item)
-        try forget(change)
+        try forget([change])
     }
 
     // MARK: What only the server knows

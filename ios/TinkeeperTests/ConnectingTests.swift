@@ -157,22 +157,6 @@ extension Connecting {
         #expect(try await phone.api.products().parents.map(\.parent.name) == ["Bread"])
     }
 
-    @Test func doesNotMixWithWhatIsThere() async throws {
-        try await phone.putIn(1, of: phone.addProduct("Eggs"))
-        let bread = ParentCreate(id: UUID(), name: "Bread", defaultLocationId: server.pantry)
-        try await server.make(.parent(bread))
-        let connecting = try await phone.connect(with: session)
-        #expect(connecting.step == .occupied)
-        #expect(await server.requests.allSatisfy { $0.commands == 0 })
-        // Once it was deleted there
-        try await server.make(CommandContent(type: .deleteParent, parentId: bread.id, productCount: 0))
-        connecting.goOn()
-        await connecting.settled()
-        try await connecting.matchSuggested()
-        #expect(phone.isConnected)
-        #expect(try await phone.api.stock().parents.map(\.name) == ["Eggs"])
-    }
-
     @Test func theHouseholdStaysInUseUntilTheEnd() async throws {
         let eggs = try await phone.addProduct("Eggs")
         try await phone.putIn(2, of: eggs)
@@ -310,8 +294,9 @@ extension Connecting {
         try await phone.putIn(1, of: eggs)
         #expect(try await phone.count() == 3)
 
-        // It knows nothing any more of what was sent before.
-        #expect(try await phone.connect(with: session).step == .occupied)
+        // Nobody else has been there, so it goes on where it was.
+        #expect(try await phone.connect(with: session).step == .finished(hasHistory: true))
+        #expect(try await (phone.count(), server.count()) == (3, 3))
     }
 
     /// Changes that were left there by an earlier session are not lost with it.

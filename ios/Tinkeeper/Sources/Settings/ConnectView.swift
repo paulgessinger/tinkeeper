@@ -8,6 +8,7 @@ struct ConnectView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var places: [UUID: UUID] = [:]
+    @State private var food: Food?
     @State private var asksToCancel = false
     @State private var asksToFinish = false
     @State private var cancelProblem: String?
@@ -32,7 +33,7 @@ struct ConnectView: View {
         .confirmationDialog(.connectAnywayQuestion, isPresented: $asksToFinish, titleVisibility: .visible) {
             Button(.connectAnyway, role: .destructive) { connecting.finishAnyway() }
         } message: {
-            Text(.connectAnywayHint)
+            Text(isOnlyUnclear ? .connectUnclearHint : .connectAnywayHint)
         }
         .alert(
             .connectCancelFailed, isPresented: Binding { cancelProblem != nil } set: { if !$0 { cancelProblem = nil } },
@@ -48,20 +49,20 @@ struct ConnectView: View {
 
     private var isMatching: Bool { if case .matching = connecting.step { true } else { false } }
 
+    private var preview: MergePreview? { if case let .asking(preview, _) = connecting.step { preview } else { nil } }
+
     @ViewBuilder private var page: some View {
         switch connecting.step {
         case .signingIn: ConnectSignIn(connecting: connecting, cancel: { asksToCancel = true })
         case .loading:
             waiting(title: .connectLoading) { ProgressView().controlSize(.large) }
-        case .occupied:
-            ConnectMessage(icon: "tray.full", title: .connectOccupied, text: .connectOccupiedHint) {
-                if let problem = connecting.problem { Text(problem).foregroundStyle(Theme.attention) }
-                Button(.commonTryAgain) { connecting.goOn() }
-                    .buttonStyle(PillStyle(kind: .tint, height: 50, isWide: true))
-                    .disabled(connecting.isBusy)
-                cancelButton
-            }
         case let .matching(from, to): matching(from, to)
+        case let .asking(preview, hasChanged):
+            ConnectQuestion(
+                preview: preview, hasChanged: hasChanged, problem: connecting.problem, food: $food,
+                cancel: { asksToCancel = true }
+            )
+            .disabled(connecting.isBusy)
         case let .sending(progress):
             waiting(title: .connectSending) {
                 switch progress {
@@ -89,16 +90,23 @@ struct ConnectView: View {
                 Button(.commonClose, systemImage: "xmark") { dismiss() }
             }
         }
-        if isMatching {
+        if isMatching || preview != nil {
             ToolbarItem(placement: .confirmationAction) {
-                let isEnabled = canMatch && !connecting.isBusy
-                Button { connecting.match(places) } label: {
+                let isEnabled = (canMatch || canMerge) && !connecting.isBusy
+                Button(action: connect) {
                     Text(.connectButton).foregroundStyle(isEnabled ? Theme.onTint : Theme.secondary)
                 }
                 .buttonStyle(.glassProminent)
                 .disabled(!isEnabled)
             }
         }
+    }
+
+    private var canMerge: Bool { preview.map { food != nil || !$0.isQuestion } ?? false }
+
+    private func connect() {
+        // If both are the same, the answer does not matter now. Later, it is the one that never counts twice.
+        if preview != nil { connecting.merge(food ?? .same) } else { connecting.match(places) }
     }
 
     private var cancelButton: some View {
@@ -133,15 +141,21 @@ struct ConnectView: View {
         }
     }
 
+    /// Everything has arrived, but some counts have to be looked at.
+    private var isOnlyUnclear: Bool {
+        guard case let .incomplete(shortfall) = connecting.step else { return false }
+        return shortfall.refused.isEmpty && shortfall.differences.allSatisfy { $0.isUnclear == true }
+    }
+
     private func incomplete(_ shortfall: Shortfall) -> some View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(.connectIncomplete, systemImage: "exclamationmark.triangle")
+                    Label(isOnlyUnclear ? .connectUnclear : .connectIncomplete, systemImage: "exclamationmark.triangle")
                         .font(.headline)
                         .foregroundStyle(Theme.attention)
                         .accessibilityAddTraits(.isHeader)
-                    Text(.connectIncompleteHint).foregroundStyle(Theme.secondary)
+                    Text(isOnlyUnclear ? .connectUnclearHint : .connectIncompleteHint).foregroundStyle(Theme.secondary)
                     if let problem = connecting.problem { Text(problem).foregroundStyle(Theme.attention) }
                 }
             }
@@ -153,7 +167,7 @@ struct ConnectView: View {
             if !shortfall.differences.isEmpty {
                 Section(.connectDifferences) {
                     ForEach(shortfall.differences) { it in
-                        incomplete(Text(it.name), Text(.connectCounts(here: it.here, there: it.there)))
+                        incomplete(Text(it.name), Text(it.counts))
                     }
                 }
             }
@@ -227,6 +241,116 @@ struct ConnectView: View {
     private struct Lists: Equatable {
         let from: [PlaceToMatch]
         let to: [Location]
+    }
+}
+
+private extension Shortfall.Difference {
+    var counts: LocalizedStringResource {
+        // With a server that had something before, only what has come from here can be compared.
+        isUnclear == false ? .connectArrived(wanted: here, arrived: there) : .connectCounts(here: here, there: there)
+    }
+}
+
+/// Whether it is the same food, and what will happen, before anything is sent
+private struct ConnectQuestion: View {
+    let preview: MergePreview
+    let hasChanged: Bool
+    let problem: String?
+    @Binding var food: Food?
+    let cancel: () -> Void
+
+    private var outcome: MergeOutcome? { food.map { preview[$0] } ?? (preview.isQuestion ? nil : preview.same) }
+
+    var body: some View {
+        Form {
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
+            } else if hasChanged {
+                Label(.connectAskAgain, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(.connectOccupied).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text(.connectOccupiedHint).foregroundStyle(Theme.secondary)
+                }
+            }
+            if preview.isQuestion {
+                Section {
+                    choice(.same, .connectSame, .connectSameHint)
+                    choice(.other, .connectOther, .connectOtherHint)
+                } header: {
+                    Text(.connectQuestion)
+                } footer: {
+                    Text(.connectQuestionHint)
+                }
+            }
+            if let outcome { result(outcome) }
+            Section { Button(.connectCancel, role: .destructive, action: cancel) }
+        }
+    }
+
+    private func choice(
+        _ food: Food, _ title: LocalizedStringResource, _ hint: LocalizedStringResource
+    ) -> some View {
+        Button { self.food = food } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: self.food == food ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(self.food == food ? Theme.tint : Theme.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(Theme.ink)
+                    Text(hint).font(.subheadline).foregroundStyle(Theme.secondary)
+                }
+            }
+        }
+        .accessibilityAddTraits(self.food == food ? .isSelected : [])
+    }
+
+    @ViewBuilder private func result(_ outcome: MergeOutcome) -> some View {
+        let clear = outcome.products.filter { !$0.isUnclear }
+        let new = clear.filter { $0.origin == .new }, known = clear.filter { $0.origin == .known }
+        let sent = clear.filter { $0.origin == .phone }, unclear = outcome.products.filter(\.isUnclear)
+        Section(.connectResult) {
+            LabeledContent(.connectNew) { Text(new.count, format: .number) }
+            LabeledContent(.connectKnown) { Text(known.count, format: .number) }
+            if outcome.inbox > 0 { LabeledContent(.connectInbox) { Text(outcome.inbox, format: .number) } }
+            LabeledContent(.connectTotal) { counts(outcome.total, outcome.totalAfter) }
+        }
+        products(.connectUnclear, unclear, footer: .connectUnclearHint)
+        products(.connectNew, new)
+        products(.connectKnown, known)
+        products(.connectSent, sent)
+    }
+
+    @ViewBuilder private func products(
+        _ title: LocalizedStringResource, _ products: [MergeOutcome.Product], footer: LocalizedStringResource? = nil
+    ) -> some View {
+        if !products.isEmpty {
+            Section {
+                ForEach(products) { product in
+                    LabeledContent {
+                        counts(product.there, product.after)
+                    } label: {
+                        Text([product.brand, product.name].compactMap(\.self).joined(separator: " "))
+                        if product.origin != .new { Text(.connectHere(count: product.here)) }
+                    }
+                }
+            } header: {
+                Text(title)
+            } footer: {
+                if let footer { Text(footer) }
+            }
+        }
+    }
+
+    private func counts(_ before: Int, _ after: Int) -> some View {
+        Text(before == after ? .connectCountStays(count: after) : .connectCountBecomes(before: before, after: after))
+            .monospacedDigit()
+            .foregroundStyle(before == after ? Theme.secondary : Theme.ink)
+            .accessibilityLabel(
+                before == after
+                    ? .connectCountStaysSpoken(count: after)
+                    : .connectCountBecomesSpoken(after: after, before: before))
     }
 }
 

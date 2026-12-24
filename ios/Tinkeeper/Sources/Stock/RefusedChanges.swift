@@ -21,6 +21,8 @@ struct RefusedChangesView: View {
     @State private var choice: Choice?
     @State private var problem: String?
     @State private var isBusy = false
+    /// Those that were in the list when somebody was asked
+    @State private var toForget: [RefusedChange] = []
 
     private var refused: [RefusedChange] { syncing.state.refused }
 
@@ -32,6 +34,13 @@ struct RefusedChangesView: View {
                     .foregroundStyle(Theme.secondary)
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+                if refused.count > 1 {
+                    Button(.refusedForgetAll) { toForget = refused }
+                        .buttonStyle(PillStyle(kind: .quiet))
+                        .disabled(isBusy)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
                 ForEach(refused) { row($0) }
             }
             .listStyle(.plain)
@@ -56,6 +65,15 @@ struct RefusedChangesView: View {
                     }
                 }
             }
+        }
+        .confirmationDialog(
+            .refusedForgetAllQuestion(count: toForget.count),
+            isPresented: Binding { !toForget.isEmpty } set: { if !$0 { toForget = [] } }, titleVisibility: .visible,
+            presenting: toForget
+        ) { changes in
+            Button(.refusedForgetAll, role: .destructive) { act { try await syncing.api.forget(changes) } }
+        } message: { _ in
+            Text(.refusedForgetAllHint)
         }
         .alert(.changeNothing, isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {
             Button(.commonOk, role: .cancel) {}
@@ -87,7 +105,7 @@ struct RefusedChangesView: View {
                     }
                     .buttonStyle(PillStyle(kind: .tint))
                 }
-                Button(.refusedForget) { act { try await syncing.api.forget(change) } }
+                Button(.refusedForget) { act { try await syncing.api.forget([change]) } }
                     .buttonStyle(PillStyle(kind: .quiet))
             }
         }

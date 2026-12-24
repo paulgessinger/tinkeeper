@@ -352,7 +352,7 @@ struct SyncTests {
         // Also after a restart, until somebody has seen to it.
         let next = server.phone(at: file)
         #expect(try await next.syncState().refused == [change])
-        try await next.forget(change)
+        try await next.forget([change])
         #expect(try await next.syncState().refused.isEmpty)
     }
 

@@ -9,9 +9,10 @@ final class Connecting: Identifiable {
         case signingIn
         /// Finding out what the server has
         case loading
-        /// Somebody has put something into the household there.
-        case occupied
         case matching([PlaceToMatch], [Location])
+        /// There is something in the household on the server already. If it `hasChanged`, the answer was for how it was
+        /// before.
+        case asking(MergePreview, hasChanged: Bool)
         case sending(Progress)
         /// The server has answered everything, but does not have all of it.
         case incomplete(Shortfall)
@@ -36,6 +37,10 @@ final class Connecting: Identifiable {
     @ObservationIgnored private var other: LocalAPI?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var listening: Task<Void, Never>?
+    /// While something is asked
+    @ObservationIgnored private var places: [UUID: UUID] = [:]
+    /// Counts that nobody can know, as somebody has seen before.
+    @ObservationIgnored private var unclear: Shortfall?
 
     /// `suggested` comes from a link, and does not change where a household is already on its way to.
     init(_ phone: LocalAPI, model: AppModel, suggested: URL? = nil) {
@@ -69,6 +74,12 @@ final class Connecting: Identifiable {
     /// Once every location has one on the server
     func match(_ places: [UUID: UUID]) { start { try await self.run(places) } }
 
+    /// Sends what was shown.
+    func merge(_ food: Food) {
+        guard case let .asking(preview, _) = step else { return }
+        start { try await self.run(self.places, answer: (food, preview[food])) }
+    }
+
     /// Without what the server does not have, which somebody has seen.
     func finishAnyway() {
         guard case let .incomplete(shortfall) = step else { return }
@@ -95,7 +106,8 @@ final class Connecting: Identifiable {
     }
 
     private func run(
-        _ matched: [UUID: UUID] = [:], accepted: Shortfall? = nil, isAgain: Bool = false
+        _ matched: [UUID: UUID] = [:], answer: (food: Food, to: MergeOutcome)? = nil, accepted: Shortfall? = nil,
+        isAgain: Bool = false
     ) async throws {
         guard let login else { return }
         if step == .signingIn { step = .loading }
@@ -104,23 +116,29 @@ final class Connecting: Identifiable {
         // Not sent before it is clear what is there.
         try await other.withdraw()
         let home = try await other.latest()
-        switch try await phone.begin(at: login.server, with: home, renames: wasRefused && accepted == nil) {
-        case .occupied: return step = .occupied
-        case .starts: try await other.withdraw(all: true)
-        case .resumes: break
-        }
+        let beginning = try await phone.begin(at: login.server, with: home, renames: wasRefused && accepted == nil)
+        if beginning != .resumes { try await other.withdraw(all: true) }
         model.unfinishedServer = login.server
-        let places = try await phone.placesToMatch(on: home, settled: other.settled())
+        let isMerging = try await phone.isMerging(), merges = isMerging || beginning == .merges
+        let toMatch = try await phone.placesToMatch(on: home, settled: other.settled(), merging: merges)
         let locations = try await other.stock().locations
-        let isMatched = places.allSatisfy { place in locations.contains { $0.id == matched[place.id] } }
-        guard isMatched else { return step = .matching(places, locations) }
+        let isMatched = toMatch.allSatisfy { place in locations.contains { $0.id == matched[place.id] } }
+        guard isMatched else { return step = .matching(toMatch, locations) }
+        if beginning == .merges {
+            let preview = try await phone.preview(on: home, places: matched)
+            guard let answer, preview[answer.food] == answer.to else {
+                places = matched
+                return step = .asking(preview, hasChanged: answer != nil)
+            }
+            unclear = Shortfall(unclear: answer.to)
+            try await phone.startMerging(answer.food, places: matched)
+        }
         guard let ending = try await send(matched, to: other, login, accepted) else {
             // A location that is new on this phone, or gone on the server
             return try await run(matched)
         }
         guard case let .incomplete(shortfall) = ending else { return }
-        let hasArrived = try await phone.hasArrived(on: other.current())
-        if !isAgain, !hasArrived {
+        if !isAgain, !merges, try await !phone.hasArrived(on: other.current()) {
             // Nothing of it is there, so it can start again.
             return try await run(isAgain: true)
         }
@@ -137,10 +155,12 @@ final class Connecting: Identifiable {
             step = .sending(.products(start, of: codes.count))
             try await other.ask(for: Array(codes[start..<min(start + 4, codes.count)]))
         }
-        var hasHistory = true, ending = Ending.changed
+        var hasHistory = true, merges = false, ending = Ending.changed, tries = 0
         while ending == .changed {
+            tries += 1
+            let isLast = accepted != nil || tries > Self.mostTries
             guard let commands = try await phone.prepare(
-                for: other.current(), places: places, settled: other.settled())
+                for: other.current(), places: places, settled: other.settled(), isLast: isLast)
             else { return nil }
             while try await other.take(commands) {
                 try await showProgress(of: other, total: commands.count)
@@ -149,10 +169,19 @@ final class Connecting: Identifiable {
             }
             try await other.keep(phone.ownLookups())
             model.local?.copyPhotos(to: store(login))
-            hasHistory = try await phone.connection()?.hasHistory ?? true
+            if let connection = try await phone.connection() {
+                (hasHistory, merges) = (connection.hasHistory, connection.merging != nil)
+            }
             try Task.checkCancellation()
             ending = try await phone.finishConnection(
-                with: other.current(), touched: other.touched(), refused: other.refusedOfPhone(), accepted: accepted)
+                with: other.current(), touched: other.touched(), refused: other.refusedOfPhone(),
+                accepted: accepted ?? unclear, isLast: isLast)
+        }
+        if merges {
+            // What is not missing was made good. The others are listed with the stock later.
+            var missing = accepted
+            if case let .incomplete(shortfall) = ending { missing = shortfall }
+            try? await other.forgetRefusedOfPhone(except: missing?.refused ?? [])
         }
         guard ending == .finished else { return ending }
         // From here on the household on this phone is out of date, so nothing may wait or fail.
@@ -163,6 +192,9 @@ final class Connecting: Identifiable {
         try? await other.close()
         return ending
     }
+
+    /// Others can be faster now and then, but not always.
+    private static let mostTries = 3
 
     private func open(_ login: PendingLogin) -> LocalAPI {
         if let other { return other }
@@ -202,7 +234,7 @@ final class Connecting: Identifiable {
     func cancel() async throws {
         await close()
         if case .finished = step { return }
-        try await phone.removeConnection()
+        try await phone.stopConnection()
         await forget()
     }
 

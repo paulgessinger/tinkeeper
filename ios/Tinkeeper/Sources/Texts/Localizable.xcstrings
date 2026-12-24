@@ -580,6 +580,40 @@
         }
       }
     },
+    "connect_arrived" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$(arrived)lld von %1$(wanted)lld angekommen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$(arrived)lld of %1$(wanted)lld arrived"
+          }
+        }
+      }
+    },
+    "connect_ask_again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inzwischen hat sich etwas geändert. Bitte sieh es dir noch einmal an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something has changed meanwhile. Please look at it again."
+          }
+        }
+      }
+    },
     "connect_button" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -700,6 +734,77 @@
         }
       }
     },
+    "connect_count_becomes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(before)lld → %2$(after)lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(before)lld → %2$(after)lld"
+          }
+        }
+      }
+    },
+    "connect_count_becomes_spoken" : {
+      "comment" : "For VoiceOver",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(after)lld, vorher %2$(before)lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(after)lld, %2$(before)lld before"
+          }
+        }
+      }
+    },
+    "connect_count_stays" : {
+      "comment" : "A number that does not change.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld"
+          }
+        }
+      }
+    },
+    "connect_count_stays_spoken" : {
+      "comment" : "For VoiceOver",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bleibt %1$(count)lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "stays %1$(count)lld"
+          }
+        }
+      }
+    },
     "connect_counts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -791,13 +896,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Server hat alles, was jetzt da ist. Der Verlauf konnte nicht übernommen werden."
+            "value" : "Der Server hat alles, was jetzt da ist. Der Verlauf von vorher ist nicht mitgekommen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The server has everything that is there now. The history could not be taken along."
+            "value" : "The server has everything that is there now. The history from before did not come along."
           }
         }
       }
@@ -819,19 +924,53 @@
         }
       }
     },
+    "connect_here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld auf diesem iPhone"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld on this iPhone"
+          }
+        }
+      }
+    },
     "connect_hint" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alles auf diesem iPhone zieht in deinen Haushalt auf diesem Server um, mit dem ganzen Verlauf. Bis der Server alles hat, bleibt es auch auf diesem iPhone."
+            "value" : "Alles auf diesem iPhone zieht in deinen Haushalt auf diesem Server um. Wenn dort schon etwas ist, wirst du vorher gefragt. Bis der Server alles hat, bleibt es auch auf diesem iPhone."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything on this iPhone moves to your household on this server, with the whole history. Until the server has all of it, it also stays on this iPhone."
+            "value" : "Everything on this iPhone moves to your household on this server. If there is something in it already, you are asked first. Until the server has all of it, it also stays on this iPhone."
+          }
+        }
+      }
+    },
+    "connect_inbox" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcodes zum Zuordnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcodes to sort"
           }
         }
       }
@@ -866,6 +1005,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The server did not accept some of it, for example because something was changed there meanwhile. Everything is still on this iPhone."
+          }
+        }
+      }
+    },
+    "connect_known" : {
+      "comment" : "Products of the iPhone that the household on the server knows as well.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekannte Produkte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Known products"
           }
         }
       }
@@ -973,19 +1130,37 @@
         }
       }
     },
+    "connect_new" : {
+      "comment" : "Products of the iPhone that the household on the server does not know.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Produkte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New products"
+          }
+        }
+      }
+    },
     "connect_occupied" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Da ist schon etwas drin"
+            "value" : "In deinem Haushalt ist schon etwas"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "There is something in it already"
+            "value" : "There is something in your household already"
           }
         }
       }
@@ -996,13 +1171,47 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In deinem Haushalt auf diesem Server gibt es schon Produkte. Im Moment kann nur ein leerer Haushalt übernehmen, was auf diesem iPhone ist. Es wurde nichts gesendet."
+            "value" : "Was auf diesem iPhone ist, kommt in den Haushalt auf dem Server dazu. Der Verlauf von vorher kommt nicht mit und wird am Ende gelöscht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your household on this server already has products. For now, only an empty one can take over what is on this iPhone. Nothing was sent."
+            "value" : "What is on this iPhone is added to the household on the server. The history from before stays behind and is deleted at the end."
+          }
+        }
+      }
+    },
+    "connect_other" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nein, andere"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No, other food"
+          }
+        }
+      }
+    },
+    "connect_other_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Beispiel aus einer anderen Küche. Die Anzahl wird zusammengezählt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For example from another kitchen. The numbers are added up."
           }
         }
       }
@@ -1041,6 +1250,92 @@
         }
       }
     },
+    "connect_question" : {
+      "comment" : "Whether the products that are both on the iPhone and on the server are the same things in the same kitchen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sind es dieselben Lebensmittel?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is it the same food?"
+          }
+        }
+      }
+    },
+    "connect_question_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es geht um Produkte, die auf diesem iPhone und auf dem Server stehen. Du kannst deine Antwort ändern, bis du verbindest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is about products that are both on this iPhone and on the server. You can change your answer until you connect."
+          }
+        }
+      }
+    },
+    "connect_result" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was passiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What will happen"
+          }
+        }
+      }
+    },
+    "connect_same" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ja, dieselben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, the same food"
+          }
+        }
+      }
+    },
+    "connect_same_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jemand hat sie auch auf dem Server eingetragen. Die Anzahl dort bleibt, wie sie ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somebody has entered it on the server as well. The numbers there stay as they are."
+          }
+        }
+      }
+    },
     "connect_sending" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1075,6 +1370,24 @@
         }
       }
     },
+    "connect_sent" : {
+      "comment" : "Products that came to the server the last time, before connecting was stopped.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schon gesendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent before"
+          }
+        }
+      }
+    },
     "connect_settings_hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1105,6 +1418,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connect to a server"
+          }
+        }
+      }
+    },
+    "connect_total" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artikel im Haushalt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Items in the household"
+          }
+        }
+      }
+    },
+    "connect_unclear" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte Anzahl prüfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Please check the number"
+          }
+        }
+      }
+    },
+    "connect_unclear_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier wurde auf diesem iPhone und auf dem Server etwas geändert. Die Anzahl auf dem Server bleibt, wie sie ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something was changed both on this iPhone and on the server. The numbers on the server stay as they are."
           }
         }
       }
@@ -6501,6 +6865,81 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Forget it"
+          }
+        }
+      }
+    },
+    "refused_forget_all" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle verwerfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forget all"
+          }
+        }
+      }
+    },
+    "refused_forget_all_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine davon wurde ausgeführt. Danach ist nicht mehr zu sehen, welche es waren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None of them was made. Afterwards, nothing shows what they were."
+          }
+        }
+      }
+    },
+    "refused_forget_all_question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Änderung verwerfen?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Alle %1$(count)lld Änderungen verwerfen?"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Forget %1$(count)lld change?"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Forget all %1$(count)lld changes?"
+                }
+              }
+            }
           }
         }
       }

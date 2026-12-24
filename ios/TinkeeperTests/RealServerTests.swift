@@ -36,6 +36,21 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         }
     }
 
+    /// Each request comes from another home, as the server only lets one try to sign in so often. It believes this
+    /// because it could come from a proxy on the same computer.
+    private nonisolated struct Elsewhere: HTTPTransport {
+        static func moved(_ request: URLRequest) -> URLRequest {
+            var request = request
+            let address = "10.\(Int.random(in: 0...255)).\(Int.random(in: 0...255)).\(Int.random(in: 1...254))"
+            request.setValue(address, forHTTPHeaderField: "X-Forwarded-For")
+            return request
+        }
+
+        func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+            try await ServerAPI.session.data(for: Self.moved(request))
+        }
+    }
+
     /// The answer of the login is an address of the app, which nothing can open here.
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         // The compiler crashes with the async one.
@@ -72,7 +87,7 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         var body = URLComponents()
         body.queryItems = form.map { .init(name: $0.key, value: $0.value) }
         request.httpBody = body.percentEncodedQuery.map { Data($0.utf8) }
-        let (_, response) = try await URLSession.shared.data(for: request, delegate: NoRedirects())
+        let (_, response) = try await URLSession.shared.data(for: Elsewhere.moved(request), delegate: NoRedirects())
         return try #require(response as? HTTPURLResponse)
     }
 
@@ -93,7 +108,8 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         let response = try await Self.post(attempt.url, ["name": name, "household": household])
         let location = response.value(forHTTPHeaderField: "Location")
         let callback = try #require(location.flatMap(URL.init))
-        return Phone(session: try await ServerAPI(server: server, token: nil).exchange(attempt.exchange(for: callback)))
+        let api = ServerAPI(server: server, token: nil, transport: Elsewhere())
+        return Phone(session: try await api.exchange(attempt.exchange(for: callback)))
     }
 
     private func addProduct(_ name: String, code: String? = nil, to api: LocalAPI) async throws -> Product {
@@ -488,16 +504,139 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         #expect(try await phone.api.inbox().contains { $0.code == "4000000000013" && $0.scans == 5 })
     }
 
-    @Test func aHouseholdThatIsInUseIsLeftAlone() async throws {
+    // MARK: Connecting to a household that has something in it
+
+    /// Bread, ten eggs with the barcode of the phone, and tomatoes with another name
+    private func fillServer(_ api: LocalAPI) async throws -> (eggs: Product, tomatoes: Product) {
+        try await putIn(1, of: addProduct("Bread", to: api), on: api)
+        let eggs = try await addProduct("Organic eggs", code: "4000000002741", to: api)
+        try await putIn(10, of: eggs, on: api)
+        let tomatoes = try await addProduct("TOMATOES", to: api)
+        try await putIn(1, of: tomatoes, on: api)
+        try await api.sync()
+        return (eggs, tomatoes)
+    }
+
+    private func expected(_ food: Food, more: Int = 0) -> [String: Int] {
+        // The passata of the phone was merged into its tomatoes, and is new.
+        food == .same
+            ? ["Bread": 1, "Organic eggs": 10, "TOMATOES": 3]
+            : ["Bread": 1, "Organic eggs": 94 + more, "TOMATOES": 243]
+    }
+
+    @Test(arguments: [Food.same, .other]) func mergesIntoAHouseholdInUse(food: Food) async throws {
         let server = try #require(realServer)
-        let login = try await signIn(), other = try login.open()
-        try await putIn(1, of: addProduct("Bread", to: other), on: other)
-        try await other.sync()
+        let login = try await signIn(), other = try await signIn(as: "Other").open()
+        _ = try await fillServer(other)
         let phone = newPhone(login.line)
         try await fill(phone)
-        #expect(try await phone.connect(to: server, with: login.session).step == .occupied)
+        let connecting = try await phone.connect(to: server, with: login.session)
+        #expect(try connecting.matching.0.map(\.name) == ["Basement", "PANTRY", "Shelf"])
+        try await connecting.matchSuggested(orTo: "Cellar")
+        let outcome = try connecting.asked[food]
+        #expect(outcome.inbox == 1)
+        #expect(outcome.products.map(\.origin) == [.known, .new, .known], "Eggs, passata, tomatoes")
+        await connecting.answer(food)
+        #expect(connecting.step == .finished(hasHistory: false))
+        #expect(try await seen(phone.api).counts == expected(food))
+        #expect(try await count(on: phone.api) == outcome.totalAfter)
+        #expect(try await phone.api.syncState().refused.isEmpty)
         try await other.sync()
-        #expect(try await count(on: other) == 1)
+        try await expectSame(phone.api, other)
+        #expect(try await other.inbox().map(\.code) == ["5449000000996"])
+    }
+
+    /// Stopped for good now and then, with another answer each time. Others go on with their bread.
+    @Test func mergingIsInterruptedAgainAndAgain() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), other = try await signIn(as: "Other").open()
+        _ = try await fillServer(other)
+        let bread = try #require(await other.products().parents.first { $0.parent.name == "Bread" }?.products.first)
+        let phone = newPhone(login.line)
+        try await fill(phone)
+        let eggs = try #require(await phone.api.products().parents.first { $0.parent.name == "Large eggs" }?.products.first)
+        var more = 0, breads = 1, answer = Food.same, session = login.session
+        for round in 0..<60 where !phone.isConnected {
+            try await phone.putIn(1, of: eggs, at: "PANTRY")
+            more += 1
+            await login.line.allow(round % 7 + 1)
+            if round % 3 == 0 { await login.line.loseNextAnswer() }
+            let connecting = try await phone.connect(to: server, with: session)
+            if case .matching = connecting.step { try await connecting.matchSuggested(orTo: "Cellar") }
+            if case .asking = connecting.step {
+                answer = round % 2 == 0 ? .same : .other
+                await connecting.answer(answer)
+            }
+            await login.line.allow(nil)
+            guard !phone.isConnected else { break }
+            try await putIn(1, of: bread, on: other)
+            try await other.sync()
+            breads += 1
+            if round % 4 == 3 {
+                try await connecting.cancel()
+                phone.model.connecting = nil
+                session = try await signIn().session
+            }
+            await phone.restart()
+        }
+        #expect(phone.isConnected)
+        var counts = expected(answer, more: more)
+        counts["Bread"] = breads
+        #expect(try await seen(phone.api).counts == counts)
+        try await other.sync()
+        try await phone.api.sync()
+        try await expectSame(phone.api, other)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+    }
+
+    /// An administrator deletes a location right before the commands arrive, which are refused. The app never says so.
+    @Test func whatWasRefusedIsMadeGood() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), other = try await signIn(as: "Other").open()
+        _ = try await fillServer(other)
+        let phone = newPhone(login.line)
+        _ = try await fillWithGarage(phone)
+        let connecting = try await phone.connect(to: server, with: login.session)
+        let freezer = try await match(connecting, garage: "Freezer")
+        await login.line.interrupt(after: 1) { [household] in
+            try await Self.deleteLocation(freezer, in: household)
+        }
+        await connecting.answer(.other)
+        _ = try await match(connecting, garage: "Fridge")
+        #expect(connecting.step == .finished(hasHistory: false))
+        var counts = expected(.other)
+        counts["Ski wax"] = 5
+        #expect(try await seen(phone.api).counts == counts)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+    }
+
+    /// A part of a long history was sent, and then somebody else came.
+    @Test(arguments: [Food.same, .other]) func othersCameAfterAPartOfTheHistory(food: Food) async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), phone = newPhone(login.line)
+        try await fill(phone)
+        let connecting = try await phone.connect(to: server, with: login.session)
+        await login.line.allow(4)
+        try await connecting.matchSuggested(orTo: "Cellar")
+        #expect(connecting.problem != nil)
+        await login.line.allow(nil)
+        try await connecting.cancel()
+        phone.model.connecting = nil
+        let other = try await signIn(as: "Other").open()
+        try await other.sync()
+        let part = try await count(on: other)
+        #expect(part > 0 && part != 326)
+        try await putIn(1, of: addProduct("Bread", to: other), on: other)
+        try await other.sync()
+
+        let again = try await signIn()
+        let next = try await phone.connect(to: server, with: again.session)
+        try await next.matchSuggested(orTo: "Cellar")
+        #expect(try !next.asked.isQuestion)
+        await next.answer(food)
+        #expect(next.step == .finished(hasHistory: false))
+        #expect(try await seen(phone.api).counts == ["Bread": 1, "Large eggs": 84, "Tomatoes": 242])
+        #expect(try await phone.api.products().parents.count == 3, "Merged and deleted there as well")
     }
 
     @Test func cancellingSignsOut() async throws {
