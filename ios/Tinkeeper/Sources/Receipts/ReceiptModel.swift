@@ -44,7 +44,7 @@ final class ReceiptModel {
     init(api: any TinkeeperAPI, kept: ReceiptBarcodes = ReceiptBarcodes()) {
         self.api = api
         self.kept = kept
-        receipts = api as? any ReceiptsAPI
+        receipts = api.receipts
     }
 
     /// Whether the way into receipts shows: only where the server can match them, and in debug builds for the rows.
@@ -52,7 +52,7 @@ final class ReceiptModel {
         #if DEBUG
         return true
         #else
-        guard let receipts = api as? any ReceiptsAPI else { return false }
+        guard let receipts = api.receipts else { return false }
         return await receipts.canReadReceipts()
         #endif
     }

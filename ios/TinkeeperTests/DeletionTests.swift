@@ -187,13 +187,11 @@ import Testing
 
 @MainActor @Suite struct DeletingTests {
     private let api = FakeAPI()
-    private let store: LocalStore
     private let model: AppModel
     private let changes: StockChanges
 
-    init() throws {
-        store = try LocalStore(directory: .temporaryDirectory.appending(path: "DeletionTests-\(UUID())"))
-        model = AppModel(api: api, local: store)
+    init() {
+        model = AppModel(api: api)
         changes = StockChanges(api: api, model: model)
     }
 
@@ -300,65 +298,5 @@ import Testing
         api.release()
         #expect(await first.value == [])
         #expect(api.deletions.count == 1)
-    }
-
-    // MARK: The copy on the phone
-
-    @Test func theCopyForgetsIt() async throws {
-        let tin = api.addProduct("Tin", code: "1"), other = api.addProduct("Glass", code: "2")
-        let jar = api.addProduct("Jar", code: "3", parent: "Jars")
-        api.historyEvents = [event(tin), event(jar)]
-        try await store.copy.refresh(from: api)
-        await store.copy.save(Stock(
-            parents: [try await api.parent(jar.parent.id).parent], useSoon: [], locations: [], inboxCount: 0))
-        #expect(await store.copy.products?.value.parents.map(\.parent.name) == ["Jars", "Parent"])
-
-        _ = await changes.delete([Deletable(try await api.parent(jar.parent.id).parent), Deletable(tin)])
-        let copy = store.copy
-        #expect(await copy.parent(jar.parent.id) == nil)
-        #expect(await copy.stock?.value.parents.isEmpty == true)
-        #expect(await copy.lookUp("1") == nil)
-        #expect(await copy.lookUp("3") == nil)
-        #expect(await copy.lookUp("2") != nil)
-        let left = try #require(await copy.products?.value.parents)
-        #expect(left.map(\.parent.name) == ["Parent"])
-        #expect(left[0].products.map(\.id) == [other.id])
-        #expect(left[0].parent.productCount == 1)
-        #expect(await copy.history?.value.events.map(\.parentDeleted) == [false, true])
-    }
-
-    /// The answer was on its way while it was deleted.
-    @Test func anOldAnswerDoesNotBringItBack() async throws {
-        let tin = api.addProduct("Tin", code: "1"), jar = api.addProduct("Jar", code: "2", parent: "Jars")
-        let page = try await api.parent(tin.parent.id), other = try await api.parent(jar.parent.id)
-        await store.copy.remove(parents: [tin.parent.id], products: [jar.id])
-        await store.copy.save(page)
-        await store.copy.save(other)
-        #expect(await store.copy.parent(tin.parent.id) == nil)
-        #expect(await store.copy.parent(jar.parent.id)?.value.products.isEmpty == true)
-    }
-
-    /// Deleted by somebody else.
-    @Test func aPageThatIsGoneShowsNothingOld() async throws {
-        let tin = api.addProduct("Tin", code: "1"), id = tin.parent.id
-        let page = PageLoader<ParentDetail>()
-        await page.load(model, .parent(id)) { [api] in try await api.parent(id) }
-        #expect(page.value != nil)
-        #expect(await store.copy.parent(id) != nil)
-        try await api.deleteParent(id, productCount: 1)
-        await page.load(model, .parent(id)) { [api] in try await api.parent(id) }
-        #expect(page.value == nil)
-        #expect(page.problem == "This does not exist any more.")
-        #expect(await store.copy.parent(id) == nil)
-    }
-
-    @Test func theListIsShownWithoutAConnection() async throws {
-        api.addProduct("Tin", code: "1")
-        try await store.copy.refresh(from: api)
-        api.isUnreachable = true
-        let page = PageLoader<ProductList>()
-        await page.load(model, .products) { [api] in try await api.products() }
-        #expect(page.value?.parents.first?.products.count == 1)
-        guard case .old(_, isOffline: true) = page.notice else { Issue.record("Should say how old it is"); return }
     }
 }

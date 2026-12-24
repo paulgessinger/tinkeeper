@@ -9,8 +9,8 @@ import Observation
 /// Every scan of an unknown product becomes its own inbox item, sent at once. The inbox has no way to
 /// change an item, and waiting to combine scans would lose them if the app was closed.
 ///
-/// Without a connection, scans wait as ``ScanRow/Phase/waiting`` and are looked up once it is back. All rows
-/// that are not finished are kept in the ``ScanStore``, also over a restart of the app.
+/// None of this needs a connection, apart from the lines of a receipt: ``LocalAPI`` does it on the phone and tells the
+/// server later.
 @Observable
 final class ScanSession {
     nonisolated enum Mode: String, Codable, CaseIterable { case ask, putIn, takeOut }
@@ -32,8 +32,6 @@ final class ScanSession {
     private(set) var announcement: Feedback?
     /// Goes up with every barcode read.
     private(set) var scanCount = 0
-    /// The last lookup did not reach the server. Scans then wait at once, instead of each trying by itself.
-    private(set) var isOffline = false
 
     let api: any TinkeeperAPI
     /// Of what is not sorted out.
@@ -42,8 +40,6 @@ final class ScanSession {
     private var taking: PhotoTaking?
     /// The scanner was opened to add a product to it. For the next unknown product that is sorted out.
     var parentOfNext: ParentSummary?
-    /// Nil if nothing is kept on the phone.
-    private let local: LocalStore?
     /// The scanner was opened from a receipt: it only puts in, and ticks off its lines.
     let receipt: ReceiptScanning?
     private var parents: [UUID: ParentSummary] = [:]
@@ -57,44 +53,29 @@ final class ScanSession {
     private var changes: [(row: ScanRow, before: ScanRow.Target)] = []
     @ObservationIgnored private var queue: [ScanRow] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
-    @ObservationIgnored private var saved: [SavedScan] = []
-    /// Left from last time and not looked at yet.
-    @ObservationIgnored private var restored: [ScanRow] = []
-    /// False if the phone is full, for example.
-    private var canSave = true
-    @ObservationIgnored private var reconnecting: Task<Void, Never>?
-    @ObservationIgnored private var asksAgain = false
     @ObservationIgnored private var isClosed = false
     /// Barcodes that got a photo in this session.
     @ObservationIgnored private var photographed: Set<String> = []
     /// Barcodes that were in the list in this session.
     @ObservationIgnored private var listed: Set<String> = []
 
-    /// Goes on with what is left from last time.
+    /// `local` is for the photos.
     init(
         api: any TinkeeperAPI, local: LocalStore? = nil, parentOfNext: ParentSummary? = nil,
         receipt: ReceiptScanning? = nil
     ) {
         self.api = api
-        self.local = local
         self.receipt = receipt
         if receipt != nil { mode = .putIn }
         photos = PackagePhotos(directory: local?.photos)
         self.parentOfNext = parentOfNext
-        saved = local?.scans.load() ?? []
-        rows = saved.map(ScanRow.init)
-        for row in rows where row.phase == .lookingUp && row.direction != nil { row.phase = .waiting }
-        restored = rows
-        listed = Set(rows.map { ScannedCode.normalised($0.code) })
     }
 
     // MARK: State for the views
 
     var itemCount: Int { rows.reduce(0) { $0 + $1.itemCount } }
+    /// What is lost by leaving.
     var unsentRows: [ScanRow] { rows.filter(\.isUnsent) }
-    /// What is lost by leaving. The rest is sent the next time.
-    var rowsToLose: [ScanRow] { unsentRows.filter { !keeps($0) } }
-    var hasWaitingRows: Bool { rows.contains(where: \.isHeldBack) }
     /// The next question about which item to take. The oldest comes first.
     var rowChoosingLot: ScanRow? { rows.last { $0.phase == .choosingLot } }
     /// The last scan, if a date the camera sees now belongs to it.
@@ -129,40 +110,11 @@ final class ScanSession {
 
     // MARK: Actions
 
-    func start() async {
-        await loadLocations()
-        // Closed before the answer came. What is sent now could not be saved, and would be sent again next time.
-        guard !isClosed else { return }
-        // Even without a connection, to show what is known by now. Not what was scanned meanwhile, which is on its way.
-        for row in restored.reversed() where row.phase == .lookingUp || (row.phase == .counting && row.canWait) { enqueue(row) }
-        restored = []
-        if !isOffline { sendWaiting() }
-    }
+    func start() async { await loadLocations() }
 
-    /// The connection may be back. Asks the server once before sending all that waits.
-    func reconnect() async {
-        guard isOffline || hasWaitingRows, !isClosed else { return }
-        if let reconnecting {
-            // That question may have gone out before the connection was back.
-            asksAgain = true
-            return await reconnecting.value
-        }
-        let task = Task {
-            repeat {
-                asksAgain = false
-                await loadLocations()
-            } while asksAgain && isOffline && !isClosed
-            reconnecting = nil
-            if !isOffline { sendWaiting() }
-        }
-        reconnecting = task
-        await task.value
-    }
-
-    /// The scanner is closed. Rows that wait are kept for the next time, all others are dropped.
+    /// The scanner is closed. What is on its way still arrives, all other rows are dropped.
     func close() {
         isClosed = true
-        save(rows.filter(\.canWait))
         taking = nil
         for code in photographed where !rows.contains(where: { $0.code == code && $0.needsPhoto != false }) { photos.remove(code) }
     }
@@ -177,7 +129,6 @@ final class ScanSession {
         passedDate = nil
         labelDate = nil
         enqueue(row)
-        if isOffline, reconnecting == nil { Task { await reconnect() } }
     }
 
     /// The camera has read an expiry date. It belongs to the last scan, and only the first one counts,
@@ -195,7 +146,6 @@ final class ScanSession {
             setExpiry(of: row, to: date)
         } else {
             row.readDate = date
-            save()
         }
         // The weight may still be missing.
         datedNext = row.canGetLabel ? row : nil
@@ -224,7 +174,6 @@ final class ScanSession {
             dateRead(date, hasPassed: true)
         }
         guard !news.isEmpty else { return }
-        save()
         if !row.canGetLabel { datedNext = nil }
         report(.counted, news.map(\.text).joined(separator: ", "))
         announce(news.map(\.speech).joined(separator: ", "))
@@ -283,7 +232,6 @@ final class ScanSession {
     func choose(_ direction: ScanRow.Direction, for row: ScanRow) {
         guard row.phase == .asking else { return }
         row.direction = direction
-        row.mayHaveBeenSent = false
         row.notice = nil
         // Time may have passed, and the lots have to be current.
         if direction == .takeOut, !row.isUnknown { row.needsLookup = true }
@@ -346,16 +294,9 @@ final class ScanSession {
         } else {
             rows.removeAll { $0 === row }
         }
-        save()
     }
 
     func changeCount(of row: ScanRow, by difference: Int) {
-        if row.phase == .waiting {
-            let count = row.waitingCount + difference
-            guard count > 0 else { return forget(row) }
-            if row.leftover != nil { row.leftover = count } else { row.scans = count }
-            return save()
-        }
         let count = max(0, row.target.count + difference)
         guard row.phase == .counting, count != row.target.count else { return }
         change(row) { $0.count = count }
@@ -375,10 +316,6 @@ final class ScanSession {
     /// Nil if the user does not want to give a date.
     func setExpiry(of row: ScanRow, to date: LocalDate?) {
         if datedNext === row { datedNext = nil }
-        if row.phase == .waiting, row.direction == .putIn {
-            row.readDate = date
-            return save()
-        }
         guard row.phase == .counting, row.direction == .putIn else { return }
         if date == nil { row.asksForExpiry = false }
         if var place = row.target.place {
@@ -401,23 +338,11 @@ final class ScanSession {
     func sendAgain(_ row: ScanRow) {
         if case .failed = row.phase { row.phase = .lookingUp }
         row.failure = nil
-        isOffline = false
         enqueue(row)
     }
 
     func sendAllAgain() {
         for row in rows.reversed() where row.hasFailed { sendAgain(row) }
-        sendWaiting()
-    }
-
-    private func sendWaiting() {
-        guard !isClosed else { return }
-        isOffline = false
-        for row in rows.reversed() where row.canWait {
-            if row.phase == .waiting { row.phase = .lookingUp }
-            row.failure = nil
-            enqueue(row)
-        }
     }
 
     func undoLast() {
@@ -497,7 +422,6 @@ final class ScanSession {
 
     /// The page of a parent product was open, where anything about it may have changed, also what is part of it.
     func refresh(_ parentId: UUID) async {
-        guard !isOffline else { return }
         var products: [String: Product] = [:], unknown: [String: BarcodeLookup] = [:]
         parents = [:]
         // Again if something was sent meanwhile, as the answers may be older than that.
@@ -536,7 +460,7 @@ final class ScanSession {
     /// Its product is gone, and its barcode free again. What is still open starts over as something unknown.
     private func markDeleted(_ row: ScanRow, _ lookup: BarcodeLookup) {
         switch row.phase {
-        case .asking, .waiting, .whichLine, .fromReceipt, .forLine:
+        case .asking, .whichLine, .fromReceipt, .forLine:
             row.lookup = lookup
             row.product = nil
         case .choosingLot, .counting, .notInStock:
@@ -546,7 +470,6 @@ final class ScanSession {
             row.phase = .deleted
         case .lookingUp, .failed, .shopInternal, .sorted, .deleted: break
         }
-        save()
     }
 
     private func refreshParentOfNext(_ parentId: UUID) async {
@@ -586,7 +509,6 @@ final class ScanSession {
     private func enqueue(_ row: ScanRow) {
         guard !isClosed else { return }
         if !queue.contains(where: { $0 === row }) { queue.append(row) }
-        save()
         guard worker == nil else { return }
         // Keeps the session alive until everything is sent, even if the scanner is closed.
         worker = Task {
@@ -600,7 +522,6 @@ final class ScanSession {
                 case .counting: await send(row)
                 default: break
                 }
-                save()
             }
             worker = nil
         }
@@ -609,7 +530,6 @@ final class ScanSession {
     private func lookUp(_ row: ScanRow) async {
         // Counted with another row, or removed.
         guard rows.contains(where: { $0 === row }) else { return }
-        guard !isOffline else { return await wait(row) }
         do {
             if row.needsLookup {
                 let lookup = try await api.lookUp(row.code)
@@ -630,44 +550,12 @@ final class ScanSession {
             case .putIn: try await putIn(row)
             case .takeOut: await takeOut(row)
             }
-        } catch APIError.unreachable where local != nil {
-            isOffline = true
-            await wait(row)
         } catch {
             row.phase = .failed(error.localizedDescription)
             report(
                 .problem, String(localized: .scanNotStored),
                 speech: .scanNotStoredReason(reason: error.localizedDescription))
         }
-    }
-
-    /// Keeps it for later, with what the phone knows about it.
-    private func wait(_ row: ScanRow) async {
-        row.needsLookup = true
-        if let known = await local?.copy.lookUp(row.code) {
-            row.code = known.lookup.code
-            row.lookup = known.lookup
-            row.product = known.lookup.product
-            row.asksForExpiry = known.parent.asksForExpiry
-        }
-        // Removed meanwhile, or the connection is back.
-        guard rows.contains(where: { $0 === row }) else { return }
-        guard isOffline else { return enqueue(row) }
-        guard let direction = row.direction else { return ask(row) }
-        let count = row.scannedItems
-        if row.leftover == nil, let same = rows.first(where: {
-            $0.phase == .waiting && $0.code == row.code && $0.direction == direction && $0.readDate == row.readDate
-                && $0.readWeight == row.readWeight
-                && $0.leftover == nil
-        }) {
-            same.scans += row.scans
-            replace(row, with: same)
-        } else {
-            row.phase = .waiting
-        }
-        guard row.isNew else { return }
-        row.isNew = false
-        report(.counted, direction == .putIn ? "+\(count)" : "−\(count)", speech: .scanWaitingHint)
     }
 
     private func ask(_ row: ScanRow) {
@@ -776,7 +664,6 @@ final class ScanSession {
             let other = ScanRow(code: row.code, mode: row.mode)
             other.direction = .putIn
             other.readDate = row.readDate
-            other.isNew = false
             return other
         }
         row.scans = 1
@@ -854,12 +741,11 @@ final class ScanSession {
         while let step = row.pending ?? row.nextStep() {
             row.pending = step
             row.wasRefused = false
-            // If the app is closed before the answer, the same request has to be sent again.
-            save()
             do {
                 try await perform(step, for: row)
                 row.pending = nil
-            } catch let APIError.rejected(code, message) {
+            } catch let error as APIError where error.code != nil {
+                let code = error.code, message = error.localizedDescription
                 if code == "line_done" { row.isLineDone = true }
                 if isAlreadyDone(step, code: code) {
                     if case .leaveInbox = step, code == "already_resolved", row.storedCount <= row.target.count {
@@ -930,7 +816,7 @@ final class ScanSession {
     }
 
     /// Somebody else has undone or removed it.
-    private func isAlreadyDone(_ step: ScanRow.Step, code: String) -> Bool {
+    private func isAlreadyDone(_ step: ScanRow.Step, code: String?) -> Bool {
         switch step {
         case .event(.undo, _): code == "already_undone"
         case .leaveInbox: code == "not_found" || code == "already_resolved"
@@ -1000,38 +886,10 @@ final class ScanSession {
         if let line = row.newLine { receipt?.release(line.id, by: row.id) }
         rows.removeAll { $0 === row }
         changes.removeAll { $0.row === row }
-        save()
-    }
-
-    private func keeps(_ row: ScanRow) -> Bool { local != nil && canSave && row.canWait }
-
-    /// After every change of a row that is not finished.
-    private func save() {
-        guard !isClosed else { return }
-        save(unsentRows)
-    }
-
-    private func save(_ rows: [ScanRow]) {
-        guard let local else { return }
-        let new = rows.map(\.saved)
-        guard new != saved || !canSave else { return }
-        do {
-            try local.scans.save(new)
-            saved = new
-            canSave = true
-        } catch {
-            canSave = false
-        }
     }
 
     private func loadLocations() async {
-        do {
-            locations = try await api.stock().locations
-            isOffline = false
-        } catch {
-            if local != nil, (error as? APIError)?.isUnreachable == true { isOffline = true }
-            if locations.isEmpty, let stock = await local?.copy.stock { locations = stock.value.locations }
-        }
+        if let stock = try? await api.stock() { locations = stock.locations }
     }
 
     private func parent(_ id: UUID) async throws -> ParentSummary {

@@ -15,7 +15,6 @@ nonisolated extension ParentRoute {
 struct StockView: View {
     let api: any TinkeeperAPI
     var onOpenInbox: () -> Void = {}
-    var onOpenScanner: () -> Void = {}
     /// Leads to the scanner, for a new product of this parent product.
     var onScan: (ParentSummary) -> Void = { _ in }
 
@@ -45,6 +44,8 @@ struct StockView: View {
     @State private var scansFor: ParentSummary?
     @State private var isAsking = false
     @State private var isReadingReceipt = false
+    @State private var isShowingRefused = false
+    @State private var sortsOut = false
     /// An older server has no receipts.
     @State private var canReadReceipts = false
     @State private var stock = PageLoader<Stock>()
@@ -77,7 +78,7 @@ struct StockView: View {
             .overlay { placeholder }
             .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
             .background(Theme.background)
-            .pullToRefresh { await load() }
+            .pullToRefresh { await refresh() }
             .task(id: model.stockRevision) { await load() }
             .task(id: SearchKey(query: trimmedQuery, revision: model.stockRevision)) { await search() }
             .scrollDismissesKeyboard(.immediately)
@@ -104,6 +105,17 @@ struct StockView: View {
                 }
             }
             .sheet(isPresented: $isReadingReceipt) { ReceiptFlow(api: api) }
+            .sheet(isPresented: $isShowingRefused) {
+                if sortsOut { onOpenInbox() }
+                sortsOut = false
+            } content: {
+                if let syncing = model.syncing {
+                    RefusedChangesView(syncing: syncing) {
+                        sortsOut = true
+                        isShowingRefused = false
+                    }
+                }
+            }
             .task { canReadReceipts = await ReceiptModel.isAvailable(with: api) }
             .navigationDestination(for: ParentRoute.self) { route in
                 ParentView(
@@ -145,9 +157,13 @@ struct StockView: View {
         let revision: Int
     }
 
+    private func refresh() async {
+        await model.sync()
+        await load()
+    }
+
     private func load() async {
-        await stock.load(model, .stock) { try await api.stock() }
-        if stock.notice == nil { model.refreshCopy() }
+        await stock.load(model) { try await api.stock() }
         if let stock = stock.value {
             filter = StockList.valid(filter, in: stock)
             hasUseSoon = !stock.useSoon.isEmpty
@@ -158,7 +174,7 @@ struct StockView: View {
         let query = trimmedQuery
         guard !query.isEmpty else { return found = PageLoader() }
         do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-        await found.load(model, .search(query)) { try await api.parents(matching: query) }
+        await found.load(model) { try await api.parents(matching: query) }
     }
 
     // MARK: Content
@@ -194,13 +210,13 @@ struct StockView: View {
         let parents = (isHomeList ? StockList.parents(in: stock, filter: filter, order: order) : results(in: stock))
             .filter { !changes.deletedParents.contains($0.id) }
         LazyVStack(alignment: .leading, spacing: 0) {
-            if let notice = self.stock.notice {
-                PageNoticeView(notice: notice) { await load() }
+            if let notice = model.notice(self.stock.notice) {
+                PageNoticeView(notice: notice) { await refresh() }
             }
             if isHomeList {
                 if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon) }
-                if model.unsentScans > 0 {
-                    waiting(.stockScansUnsent(count: model.unsentScans), icon: "barcode.viewfinder", action: onOpenScanner)
+                if let count = model.syncing?.state.refused.count, count > 0 {
+                    waiting(.stockRefused(count: count), icon: "exclamationmark.triangle") { isShowingRefused = true }
                 }
                 if stock.inboxCount > 0 {
                     waiting(.stockInbox(count: stock.inboxCount), icon: "tray.full", action: onOpenInbox)
@@ -581,10 +597,13 @@ struct PageNoticeView: View {
             Image(systemName: isProblem ? "exclamationmark.triangle" : "wifi.slash")
                 .foregroundStyle(isProblem ? Theme.attention : Theme.secondary)
                 .accessibilityHidden(true)
-            Text(text)
-                .font(.footnote)
-                .foregroundStyle(Theme.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                if unsent > 0 { Text(.commonUnsent(count: unsent)) }
+            }
+            .font(.footnote)
+            .foregroundStyle(Theme.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)
             Button(.commonRetry) { Task { await retry() } }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.tint)
@@ -601,11 +620,18 @@ struct PageNoticeView: View {
 
     private var isProblem: Bool { if case .problem = notice { true } else { false } }
 
+    /// Changes the server does not have
+    private var unsent: Int {
+        switch notice {
+        case let .problem(_, unsent), let .old(_, _, unsent): unsent
+        }
+    }
+
     private var text: LocalizedStringResource {
         switch notice {
-        case let .problem(reason): .commonOutdated(reason: reason)
-        case let .old(date, isOffline: true): .commonOfflineAsOf(date: StockText.moment(date))
-        case let .old(date, isOffline: false): .commonAsOf(date: StockText.moment(date))
+        case let .problem(reason, _): .commonOutdated(reason: reason)
+        case let .old(date, isOffline: true, _): .commonOfflineAsOf(date: StockText.moment(date))
+        case let .old(date, isOffline: false, _): .commonAsOf(date: StockText.moment(date))
         }
     }
 }

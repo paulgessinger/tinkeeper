@@ -157,6 +157,7 @@ nonisolated enum StockText {
                 ?? event.dated.map { text(for: $0, name: name, isUndo: true) }
                 ?? event.weighed.map { text(for: $0, name: name, isUndo: true) } ?? .eventUndoneUnknown(product: name)
         case .undo: .eventUndone(change: signed(event.delta), product: name)
+        case .other: .eventOther(product: name)
         }
     }
 
@@ -199,7 +200,7 @@ nonisolated enum StockText {
         name.isEmpty ? detail : "\(name), \(detail)"
     }
 
-    private static func signed(_ delta: Int) -> String {
+    static func signed(_ delta: Int) -> String {
         delta < 0 ? "−\(-delta)" : "+\(delta)"
     }
 }

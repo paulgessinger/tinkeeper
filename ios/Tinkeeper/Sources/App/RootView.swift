@@ -40,8 +40,7 @@ private struct MainView: View {
         TabView(selection: $page) {
             Tab(.tabStock, systemImage: "square.stack.3d.up", value: .stock) {
                 StockView(
-                    api: api, onOpenInbox: { isSorting = true }, onOpenScanner: { scan = Scan() },
-                    onScan: { scan = Scan(parent: $0) })
+                    api: api, onOpenInbox: { isSorting = true }, onScan: { scan = Scan(parent: $0) })
             }
             Tab(.historyTitle, systemImage: "clock", value: .history) {
                 HistoryView(api: api, onScan: { scan = Scan(parent: $0) })
@@ -72,11 +71,15 @@ private struct MainView: View {
             InboxView(api: api, local: model.local)
         }
         .task {
-            for await _ in NWPathMonitor().dropFirst() { model.connectionMayBeBack() }
+            for await _ in NWPathMonitor().dropFirst() { await model.sync() }
         }
-        .onChange(of: scenePhase) { _, new in
-            if new == .active { model.connectionMayBeBack() }
+        .task(id: scenePhase == .active) {
+            while scenePhase == .active, !Task.isCancelled {
+                await model.sync()
+                try? await Task.sleep(for: Syncing.interval)
+            }
         }
+        .onChange(of: model.syncing?.state.refused) { _, new in changes.bringBack(new ?? []) }
         // Also for what is shown over the tabs.
         .environment(changes)
     }

@@ -184,7 +184,7 @@ NOT_SHOWN = re.compile(
     r"\b(verbatim|debugDescription|forHTTPHeaderField|service|DispatchSerialQueue\(label|Guide\(description): $"
     r"|\b(Instructions|Prompt|fatalError|setValue)\($|\binfo\?\[$"
 )
-SQL = re.compile(r"\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ORDER BY) ")
+SQL = re.compile(r"\s*(SELECT|INSERT|UPDATE|DELETE|CREATE|ORDER BY|WITH) ")
 
 
 def code_problems(name: str, code: str) -> Iterator[str]:

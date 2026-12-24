@@ -18,5 +18,14 @@ struct ReceiptBarcodes {
         defaults.set(data, forKey: key(receiptId))
     }
 
-    private func key(_ receiptId: UUID) -> String { "receiptBarcodes.\(receiptId.uuidString)" }
+    /// Of all receipts, also of those that somebody else has finished.
+    func removeAll() {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(Self.prefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    private static let prefix = "receiptBarcodes."
+
+    private func key(_ receiptId: UUID) -> String { Self.prefix + receiptId.uuidString }
 }

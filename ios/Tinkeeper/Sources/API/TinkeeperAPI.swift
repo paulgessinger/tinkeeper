@@ -1,7 +1,7 @@
 import Foundation
 
-/// Everything the app asks of the server. ``ServerAPI`` is the real one, ``ExampleAPI`` answers
-/// from the example files for previews, tests and work without a server.
+/// Everything the pages ask for. ``LocalAPI`` is the real one, with and without a server. ``ExampleAPI`` answers from the
+/// example files, for previews and tests.
 nonisolated protocol TinkeeperAPI: Sendable {
     func me() async throws -> User
     func signOut() async throws
@@ -54,6 +54,9 @@ nonisolated enum APIError: LocalizedError, Equatable {
     /// Whether the request arrived is not known. Send it again with the same id.
     case unreachable(String)
     case unexpectedResponse(status: Int)
+
+    /// Of a refusal
+    var code: String? { if case let .rejected(code, _) = self { code } else { nil } }
 
     var isUnreachable: Bool { if case .unreachable = self { true } else { false } }
 

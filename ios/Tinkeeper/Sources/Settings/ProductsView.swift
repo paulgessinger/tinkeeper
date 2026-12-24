@@ -27,8 +27,8 @@ struct ProductsView: View {
         let entries = ProductListing.entries(in: list, filter: filter, query: query.trimmed, chosen: selection)
         let chosen = selection.items(in: list)
         List(selection: Binding { selection.rows(in: list) } set: { selection.change(to: $0, in: list) }) {
-            if let notice = page.notice {
-                PageNoticeView(notice: notice) { await load() }
+            if let notice = model.notice(page.notice) {
+                PageNoticeView(notice: notice) { await refresh() }
                     .listRowInsets(.init())
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
@@ -63,7 +63,7 @@ struct ProductsView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .tint(Theme.tint)
-        .pullToRefresh { await load() }
+        .pullToRefresh { await refresh() }
         .task(id: model.stockRevision) { await load() }
         .navigationTitle(isSelecting ? .productsChosen(count: Deletable.total(of: chosen)) : .productsTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -73,8 +73,13 @@ struct ProductsView: View {
         .onChange(of: changes.isSending) { keepSelection() }
     }
 
+    private func refresh() async {
+        await model.sync()
+        await load()
+    }
+
     private func load() async {
-        await page.load(model, .products) { try await api.products() }
+        await page.load(model) { try await api.products() }
         keepSelection()
     }
 

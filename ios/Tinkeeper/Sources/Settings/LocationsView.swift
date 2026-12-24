@@ -67,7 +67,7 @@ struct LocationsView: View {
     }
 
     private func load() async {
-        await page.load(model, .stock) { try await api.stock() }
+        await page.load(model) { try await api.stock() }
     }
 
     private func save(_ location: Location, over oldName: String) async -> FormOutcome {

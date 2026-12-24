@@ -1,13 +1,15 @@
 import SwiftUI
 
 /// The two ways an item leaves. Both can be undone.
-enum Removal {
+nonisolated enum Removal {
     case takeOut, discard
 
-    func one(of lot: Lot) -> EventRequest {
+    func one(of lot: Lot) -> EventRequest { request(of: lot, count: 1) }
+
+    func request(of lot: Lot, count: Int) -> EventRequest {
         switch self {
-        case .takeOut: .use(id: UUID(), lotId: lot.id, count: 1)
-        case .discard: .discard(id: UUID(), lotId: lot.id, count: 1)
+        case .takeOut: .use(id: UUID(), lotId: lot.id, count: count)
+        case .discard: .discard(id: UUID(), lotId: lot.id, count: count)
         }
     }
 }

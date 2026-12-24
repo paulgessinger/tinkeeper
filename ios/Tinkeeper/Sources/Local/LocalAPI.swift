@@ -1,13 +1,21 @@
 import Foundation
 import TinkeeperRules
 
-/// Answers from the database on this iPhone, with the same rules as the server. For using the app without one.
+/// Answers from the database on this iPhone, with the same rules as the server.
+///
+/// Without a server that is all there is. With one, every change is made here first and waits in a queue, until
+/// ``sync()`` sends it and gets what everybody else has changed. So nothing here has to wait for a connection, apart from
+/// the first time, and from what only the server knows: new barcodes, pictures and receipts.
 actor LocalAPI: LocationsAPI {
-    private struct Open {
+    struct Open {
         let file: HouseholdFile
         let userId: UUID
-        /// Without the history.
+        /// What the pages show, without the history.
         var home: Household
+        /// The same without the changes in the queue. Nil until it is needed.
+        var confirmed: Household?
+        /// The number of the household that the pages are from. Nil without a server.
+        var seen: Int64?
     }
 
     private static let page = 50
@@ -18,10 +26,28 @@ actor LocalAPI: LocationsAPI {
     private let url: URL
     private let firstLocations: [String]
     private let source: OpenFoodFacts
-    private let now: @Sendable () -> Date
+    let now: @Sendable () -> Date
+    /// Nil for using the app without one.
+    nonisolated let server: ServerAPI?
+    private let appVersion: String
+    private var file: HouseholdFile?
     /// Opened by the first page that needs it, so that starting the app does not wait for it.
-    private var open: Open?
-    private var isErased = false
+    var open: Open?
+    /// Erased or signed out: nothing is read or written any more.
+    private(set) var isClosed = false
+
+    // Syncing, see the extension.
+    var running: Task<Void, any Error>?
+    var asksAgain = false
+    /// Something has arrived that the pages do not show yet.
+    var hasNews = false
+    /// When the server last did not answer.
+    var unreachableAt: Date?
+    /// Barcodes that the server was asked for once more.
+    var askedInVain: Set<String> = []
+    /// For ``Syncing``, which has to be the only one.
+    nonisolated let happenings: AsyncStream<Happening>
+    let happened: AsyncStream<Happening>.Continuation
 
     /// Starts a new household with these locations if there is none.
     init(
@@ -32,7 +58,26 @@ actor LocalAPI: LocationsAPI {
         self.firstLocations = firstLocations
         self.source = source
         self.now = now
+        server = nil
+        appVersion = ""
+        (happenings, happened) = AsyncStream.makeStream()
     }
+
+    /// The household of whoever is signed in there. `appVersion` is any text that changes with every update.
+    init(
+        _ url: URL, server: ServerAPI, appVersion: String = Bundle.main.version,
+        now: @escaping @Sendable () -> Date = { .now }
+    ) {
+        self.url = url
+        firstLocations = []
+        source = OpenFoodFacts()
+        self.now = now
+        self.server = server
+        self.appVersion = appVersion
+        (happenings, happened) = AsyncStream.makeStream()
+    }
+
+    nonisolated var isAlone: Bool { server == nil }
 
     /// The names are from then on those of the household, whatever the language of the app.
     static func standard(_ url: URL = HouseholdFile.standard) -> LocalAPI {
@@ -75,23 +120,33 @@ actor LocalAPI: LocationsAPI {
 
     // MARK: Pages
 
-    func me() throws -> User {
-        // Whoever has the phone may change everything.
-        User(id: try household().userId, name: "", isAdmin: true)
+    func me() async throws -> User {
+        try await ready()
+        let open = try household()
+        struct Row: Decodable {
+            struct Person: Decodable { let name: String }
+            let row: Person
+        }
+        let row: Row? = try open.file.row("user", open.userId).map { try read($0) }
+        // Without a server, whoever has the phone may change everything, and has no name.
+        return User(id: open.userId, name: row?.row.name ?? "", isAdmin: server == nil)
     }
 
-    func signOut() {}
+    func signOut() async throws { try await server?.signOut() }
 
-    func stock() throws -> Stock {
+    func stock() async throws -> Stock {
+        try await ready()
         let home = try household().home
         return try read(Self.asking { try home.stock(today: LocalDate(now()).description) })
     }
 
-    func parents(matching query: String) throws -> [ParentSummary] {
-        try read(household().home.parents(query: query))
+    func parents(matching query: String) async throws -> [ParentSummary] {
+        try await ready()
+        return try read(household().home.parents(query: query))
     }
 
-    func parent(_ id: UUID) throws -> ParentDetail {
+    func parent(_ id: UUID) async throws -> ParentDetail {
+        try await ready()
         let open = try household()
         var detail: ParentDetail = try read(Self.asking { try open.home.parent(id: id) })
         if let last = try open.file.lastEvent(ofProducts: detail.products.map(\.id)) {
@@ -100,26 +155,32 @@ actor LocalAPI: LocationsAPI {
         return detail
     }
 
-    func products() throws -> ProductList { try read(household().home.products()) }
+    func products() async throws -> ProductList {
+        try await ready()
+        return try read(household().home.products())
+    }
 
-    func history(before: UUID?) throws -> History {
+    func history(before: UUID?) async throws -> History {
+        try await ready()
         guard let ids = try household().file.events(before: before, limit: Self.page + 1) else { throw Self.notFound }
         let page = Array(ids.prefix(Self.page))
         return try History(events: events(page), nextBefore: ids.count > page.count ? page.last : nil)
     }
 
-    private func events(_ ids: [UUID]) throws -> [StockEvent] {
+    func events(_ ids: [UUID]) throws -> [StockEvent] {
         let home = try withEvents(ids)
         return try ids.map { try read(home.event(id: $0)) }
     }
 
-    private func withEvents(_ ids: [UUID]) throws -> Household {
+    func withEvents(_ ids: [UUID]) throws -> Household {
         let open = try household()
         let rows = try open.file.rows(ofEvents: ids)
         return rows.isEmpty ? open.home : try Self.asking { try open.home.adding(rows: rows) }
     }
 
     // MARK: Locations and products
+
+    // Only without a server, whose administrators change locations on the web.
 
     func createLocation(_ location: Location) throws -> Location {
         let home = try change(CommandContent(type: .createLocation, locationId: location.id, name: location.name))
@@ -134,53 +195,63 @@ actor LocalAPI: LocationsAPI {
         try change(CommandContent(type: .deleteLocation, locationId: id))
     }
 
-    func createParent(_ request: ParentCreate) throws -> ParentSummary {
-        try summary(request.id, in: change(.parent(request)))
+    func createParent(_ request: ParentCreate) async throws -> ParentSummary {
+        try await ready()
+        return try summary(request.id, in: change(.parent(request)))
     }
 
-    func updateParent(_ id: UUID, _ request: ParentUpdate) throws -> ParentSummary {
+    func updateParent(_ id: UUID, _ request: ParentUpdate) async throws -> ParentSummary {
+        try await ready()
         let old = try summary(id, in: household().home)
         guard let edit = CommandContent.edit(old, to: request) else { return old }
         return try summary(id, in: change(edit))
     }
 
-    func mergeParent(_ id: UUID, _ request: ParentMerge) throws -> ParentSummary {
+    func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary {
+        try await ready()
         let home = try change(CommandContent(type: .mergeParent, parentId: id, intoId: request.intoId))
         return try summary(home.currentParent(id: request.intoId), in: home)
     }
 
-    func deleteParent(_ id: UUID, productCount: Int) throws {
+    func deleteParent(_ id: UUID, productCount: Int) async throws {
+        try await ready()
         try change(CommandContent(type: .deleteParent, parentId: id, productCount: productCount))
     }
 
-    func deleteProduct(_ id: UUID) throws {
+    func deleteProduct(_ id: UUID) async throws {
+        try await ready()
         try change(CommandContent(type: .deleteProduct, productId: id))
     }
 
-    func createProduct(_ request: ProductCreate) throws -> Product {
+    func createProduct(_ request: ProductCreate) async throws -> Product {
+        try await ready()
         let new = CommandContent(
             type: .createProduct, productId: request.id, parentId: request.parentId, barcode: request.barcode,
             edits: request.edits)
         return try read(change(new).product(id: request.id))
     }
 
-    func updateProduct(_ id: UUID, _ request: ProductUpdate) throws -> Product {
+    func updateProduct(_ id: UUID, _ request: ProductUpdate) async throws -> Product {
+        try await ready()
         let edit = CommandContent(
             type: .editProduct, productId: id, parentId: request.parentId, edits: request.edits, clear: request.clear,
             reset: request.reset)
         return try read(change(edit).product(id: id))
     }
 
-    func addBarcode(_ barcode: Barcode, to productId: UUID) throws -> Product {
+    func addBarcode(_ barcode: Barcode, to productId: UUID) async throws -> Product {
+        try await ready()
         let new = CommandContent(
             type: .setBarcode, productId: productId, code: barcode.code, itemsPerScan: barcode.itemsPerScan)
         return try read(change(new).product(id: productId))
     }
 
-    /// Asks Open Food Facts if the household does not have the barcode.
+    /// Asks the server or Open Food Facts if the household does not have the barcode.
     func lookUp(_ code: String) async throws -> BarcodeLookup {
+        try await ready()
         let here = try lookUpHere(code)
         if here.status == .known || here.status == .shopInternal { return here }
+        if let server { return try await lookUp(here, at: server) }
         let record = try household().file.record(here.code)
         if let record {
             let lifetime = record.product == nil ? Self.notFoundLifetime : Self.recordLifetime
@@ -198,7 +269,7 @@ actor LocalAPI: LocationsAPI {
         return try lookUpHere(here.code)
     }
 
-    private func lookUpHere(_ code: String) throws -> BarcodeLookup {
+    func lookUpHere(_ code: String) throws -> BarcodeLookup {
         let home = try household().home
         return try read(Self.asking { try home.lookUp(code: code) })
     }
@@ -211,6 +282,7 @@ actor LocalAPI: LocationsAPI {
 
     /// The path is that of a server: it ends with the barcode.
     func picture(at path: String) async throws -> Data {
+        if let server { return try await server.picture(at: path) }
         let code = String(path.split(separator: "/").last ?? "")
         guard let product = try household().file.record(code)?.product,
               let picture = await source.picture(code, of: product) else { throw Self.notFound }
@@ -224,29 +296,40 @@ actor LocalAPI: LocationsAPI {
 
     // MARK: Events and inbox
 
-    func send(_ event: EventRequest) throws -> EventResult {
+    func send(_ event: EventRequest) async throws -> EventResult {
+        try await ready()
+        // Whether somebody else has put in the line of a receipt has to be known at once.
+        if case .add(_, _, _, _, _, _, receipt: .some) = event, server != nil {
+            return try await online { try await $0.send(event) }
+        }
         let home = try household().home
         let content = try CommandContent.event(event) { try LotRef(read(home.lot(id: $0))) }
         return try record(content, id: event.id)
     }
 
-    func inbox() throws -> [InboxItem] { try read(household().home.inbox()) }
+    func inbox() async throws -> [InboxItem] {
+        try await ready()
+        return try read(household().home.inbox())
+    }
 
-    func addToInbox(_ request: InboxCreate) throws -> InboxItem {
+    func addToInbox(_ request: InboxCreate) async throws -> InboxItem {
+        try await ready()
         let new = CommandContent(
             type: .addToInbox, itemId: request.id, locationId: request.locationId, expiresOn: request.expiresOn,
             code: request.code, scans: request.scans)
         return try read(change(new).inboxItem(id: request.id))
     }
 
-    func resolveInboxItem(_ id: UUID, _ request: InboxResolve) throws -> EventResult {
+    func resolveInboxItem(_ id: UUID, _ request: InboxResolve) async throws -> EventResult {
+        try await ready()
         let content = CommandContent(
             type: .resolveInbox, itemId: id, productId: request.productId, locationId: request.locationId,
             expiresOn: request.expiresOn, weight: request.weight)
         return try record(content, id: request.eventId)
     }
 
-    func discardInboxItem(_ id: UUID) throws {
+    func discardInboxItem(_ id: UUID) async throws {
+        try await ready()
         try change(CommandContent(type: .discardInbox, itemId: id))
     }
 
@@ -266,11 +349,10 @@ actor LocalAPI: LocationsAPI {
     /// Nothing in here waits for anything else, so changes never get in each other's way.
     private func apply(_ content: CommandContent, id: UUID) throws -> Applied {
         let open = try household()
-        let command = try Self.write(Command(id: id, madeAt: now(), content: content))
+        let command = try Self.write(Command(id: id, madeAt: now(), seen: open.seen, content: content))
         let known = try open.file.command(id)
-        var events = content.eventId.map { [$0] } ?? []
-        if known != nil { events.append(id) }
-        let home = events.isEmpty ? open.home : try withEvents(events)
+        // A server can have answered a command that is sent once more.
+        let home = try withEvents([id] + (content.eventId.map { [$0] } ?? []))
         let applied = try Self.asking {
             try home.apply(commands: [command], known: known.map { [$0] } ?? [], userId: open.userId, now: time)
         }
@@ -278,6 +360,7 @@ actor LocalAPI: LocationsAPI {
         if !applied.rows.isEmpty {
             try open.file.save(applied.rows, of: [(id, command)], change: applied.household.change())
             self.open?.home = applied.household.withoutHistory()
+            happened.yield(.queued)
         }
         return applied
     }
@@ -286,39 +369,67 @@ actor LocalAPI: LocationsAPI {
 
     /// Deletes everything on this iPhone, for good. This cannot be used any more afterwards.
     func erase() async throws {
-        // A page that still loads must not start a new household.
-        isErased = true
-        try open?.file.close()
-        open = nil
+        try close()
         let folder = url.deletingLastPathComponent()
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
         await source.removePictures()
     }
 
-    private func household() throws -> Open {
-        guard !isErased else { throw CancellationError() }
+    /// A page that still loads, or an answer on its way, must not start or change anything after this.
+    func close() throws {
+        isClosed = true
+        happened.finish()
+        running?.cancel()
+        open = nil
+        try file?.close()
+        file = nil
+    }
+
+    /// Has to come before ``household()``: with a server, there is nothing before it has sent everything once. After
+    /// this, whoever calls it goes on without waiting for anything else, so changes never get in each other's way.
+    func ready() async throws {
+        if server != nil, try openIfThere() == nil { try await sync() }
+    }
+
+    func household() throws -> Open {
+        if let open = try openIfThere() { return open }
+        guard server == nil else { throw Self.notFound }
+        let started = try start(openFile())
+        open = started
+        return started
+    }
+
+    /// Nil if there is no household yet.
+    private func openIfThere() throws -> Open? {
         if let open { return open }
-        let file = try HouseholdFile(url)
-        let opened = if let content = try file.load() {
-            try Open(
-                file: file, userId: content.userId,
-                home: Household(
-                    rows: content.rows + content.records.map { try openFoodFactsRow(code: $0.code, product: $0.product) },
-                    change: content.change))
-        } else {
-            try start(file)
+        let file = try openFile()
+        guard let content = try file.load() else { return nil }
+        let records = try content.records.map { try openFoodFactsRow(code: $0.code, product: $0.product) }
+        open = try Open(
+            file: file, userId: content.userId, home: Household(rows: content.rows + records, change: content.change),
+            seen: file.server().change)
+        return open
+    }
+
+    func openFile() throws -> HouseholdFile {
+        guard !isClosed else { throw CancellationError() }
+        if let file { return file }
+        let new = try HouseholdFile(url)
+        if server != nil {
+            try new.startSyncing(appVersion: appVersion)
+            try new.forgetLookups(before: now().addingTimeInterval(-Self.recordLifetime))
         }
-        open = opened
-        return opened
+        file = new
+        return new
     }
 
     // MARK: JSON
 
     /// The message is only for codes that the app has no text for.
-    private static let notFound = APIError.rejected(code: "not_found", message: "")
+    static let notFound = APIError.rejected(code: "not_found", message: "")
 
     /// What the rules refuse looks like a refusal of the server.
-    private static func asking<T>(_ body: () throws -> T) throws -> T {
+    static func asking<T>(_ body: () throws -> T) throws -> T {
         do {
             return try body()
         } catch let RulesError.Refused(_, code, explanation) {
@@ -326,19 +437,27 @@ actor LocalAPI: LocationsAPI {
         }
     }
 
-    private static func write(_ value: some Encodable) throws -> String {
+    static func write(_ value: some Encodable) throws -> String {
         try String(decoding: JSONEncoder.tinkeeper.encode(value), as: UTF8.self)
     }
 
     /// Nil is something that does not exist.
-    private func read<T: Decodable>(_ text: String?) throws -> T {
+    func read<T: Decodable>(_ text: String?) throws -> T {
         guard let text else { throw Self.notFound }
         return try JSONDecoder.tinkeeper.decode(T.self, from: Data(text.utf8))
     }
 }
 
-private nonisolated extension BarcodeLookup {
+nonisolated extension BarcodeLookup {
     var unavailable: Self {
         Self(code: code, status: .unavailable, itemsPerScan: 1, product: nil, info: nil, suggestedParent: nil)
+    }
+}
+
+nonisolated extension Bundle {
+    /// "1.0 (3)"
+    var version: String {
+        let version = infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        return "\(version) (\(infoDictionary?["CFBundleVersion"] as? String ?? "?"))"
     }
 }

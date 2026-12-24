@@ -102,7 +102,8 @@ import Testing
     func delete(_ account: String) throws { items[account] = nil }
 }
 
-@MainActor @Suite struct SessionTests {
+/// Some of them use the folder of the app, which has one user at a time.
+@MainActor @Suite(.serialized) struct SessionTests {
     let server = URL(string: "https://example.org")!
 
     private func store() throws -> (SessionStore, MemorySecrets) {
@@ -136,6 +137,28 @@ import Testing
         let next = AppModel.restored(from: store, household: household)
         #expect(next.api != nil)
         #expect(next.server == server)
+        #expect((next.api as? LocalAPI)?.isAlone == false)
+        #expect(next.syncing != nil)
+    }
+
+    /// Changes that were not sent stay for signing in again, but not after signing out.
+    @Test func whatIsKeptAfterASession() async throws {
+        let (store, _) = try store()
+        let receipt = UUID(), found = FoundProduct(code: "1", info: ProductInfo())
+        let model = AppModel(store: store)
+        try model.signedIn(to: server, with: session(expires: .now + 1000))
+        let file = try #require(model.local?.household)
+        _ = try HouseholdFile(file)
+        ReceiptBarcodes().save([receipt: found], for: receipt)
+        model.report(APIError.signedOut)
+        #expect(FileManager.default.fileExists(atPath: file.path))
+
+        try model.signedIn(to: server, with: session(expires: .now + 1000))
+        #expect(!ReceiptBarcodes().load(receipt).isEmpty)
+        await model.signOut()
+        #expect(model.api == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        #expect(ReceiptBarcodes().load(receipt).isEmpty)
     }
 
     private let household = URL.temporaryDirectory.appending(path: "SessionTests-\(UUID())/household.sqlite")
@@ -151,7 +174,7 @@ import Testing
         let model = AppModel(store: store)
         try await model.startWithoutServer(.standard(household))
         #expect(model.api is LocalAPI)
-        #expect(model.copy == nil)
+        #expect(model.syncing == nil)
 
         let next = AppModel.restored(from: store, household: household)
         let api = try #require(next.api as? LocalAPI)

@@ -27,8 +27,8 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if let notice = history.notice {
-                    PageNoticeView(notice: notice) { await history.reload(model) }
+                if let notice = model.notice(history.notice) {
+                    PageNoticeView(notice: notice) { await refresh() }
                         .listRowInsets(.init())
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -57,7 +57,7 @@ struct HistoryView: View {
             .background(Theme.background)
             .overlay { placeholder }
             .contentMargins(.top, 0, for: .scrollContent)
-            .pullToRefresh { await history.reload(model) }
+            .pullToRefresh { await refresh() }
             .task(id: model.stockRevision) { await history.reload(model) }
             .navigationTitle(.historyTitle)
             .pageTitleStyle()
@@ -78,6 +78,11 @@ struct HistoryView: View {
         .onChange(of: path) { isLeavingPage = false }
         .onChange(of: changes.deletedParents) { path.removeAll { changes.deletedParents.contains($0.id) } }
         .task { await loadLocations() }
+    }
+
+    private func refresh() async {
+        await model.sync()
+        await history.reload(model)
     }
 
     private func loadLocations() async { await model.loadLocations(from: api) { locations = $0 } }
@@ -204,21 +209,9 @@ final class HistoryPages {
     private(set) var isLoaded = false
     private(set) var problem: String?
     private(set) var moreProblem: String?
-    /// When the newest events were loaded.
-    private var date: Date?
-    private var isOffline = false
-    private var isStandingIn = false
     var hasMore: Bool { next != nil }
 
-    /// As in ``PageLoader``.
-    var notice: PageNotice? {
-        guard !events.isEmpty else { return nil }
-        if let problem {
-            if isOffline, let date { return .old(date, isOffline: true) }
-            return .problem(problem)
-        }
-        return isStandingIn ? date.map { .old($0, isOffline: false) } : nil
-    }
+    var notice: PageNotice? { events.isEmpty ? nil : problem.map { .problem($0) } }
 
     private let api: any TinkeeperAPI
     @ObservationIgnored private var latest = 0
@@ -232,48 +225,26 @@ final class HistoryPages {
         latest += 1
         let current = latest
         let count = events.count
-        let copy = model.copy
         await Task {
-            let standIn = Task {
-                try await Task.sleep(for: .milliseconds(500))
-                await showSaved(from: copy, for: current)
-            }
-            defer { standIn.cancel() }
             do {
                 var page = try await api.history(before: nil)
-                let first = page
                 var loaded = page.events
                 while loaded.count < count, let before = page.nextBefore {
                     page = try await api.history(before: before)
                     loaded += page.events
                 }
-                model.reachedServer()
                 guard current == latest else { return }
                 events = loaded
-                date = .now
-                isStandingIn = false
                 next = page.nextBefore
                 isLoaded = true
                 problem = nil
                 moreProblem = nil
-                await copy?.save(first)
             } catch {
                 let message = model.report(error)
-                await showSaved(from: copy, for: current)
                 guard current == latest else { return }
                 problem = message
-                isOffline = (error as? APIError)?.isUnreachable == true
             }
         }.value
-    }
-
-    private func showSaved(from copy: OfflineCopy?, for load: Int) async {
-        guard events.isEmpty, let saved = await copy?.history else { return }
-        guard events.isEmpty, load == latest, !isLoaded else { return }
-        events = saved.value.events
-        next = saved.value.nextBefore
-        date = saved.date
-        isStandingIn = true
     }
 
     func loadMore(_ model: AppModel) async {
@@ -322,7 +293,7 @@ nonisolated struct HistoryDay: Identifiable, Equatable {
 
 nonisolated extension StockEvent {
     var isUndone: Bool { undoneBy != nil }
-    var canBeUndone: Bool { type != .undo && !isUndone && !parentDeleted }
+    var canBeUndone: Bool { type != .undo && type != .other && !isUndone && !parentDeleted }
 }
 
 private extension StockEvent.Kind {
@@ -336,6 +307,7 @@ private extension StockEvent.Kind {
         case .setWeight: "scalemass"
         case .correct: "number"
         case .undo: "arrow.uturn.backward"
+        case .other: "pencil"
         }
     }
 }

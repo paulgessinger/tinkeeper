@@ -81,7 +81,7 @@ struct ParentView: View {
             isScrolled = $1
         }
         .background(Theme.background)
-        .pullToRefresh { await load() }
+        .pullToRefresh { await refresh() }
         .task(id: model.stockRevision) { await load() }
         .onLeaving {
             isLeaving = $0
@@ -130,10 +130,15 @@ struct ParentView: View {
         .deletes($deletion)
     }
 
+    private func refresh() async {
+        await model.sync()
+        await load()
+    }
+
     private func load() async {
         // It closes now, and should not change before it has gone.
         if page.value != nil, changes.deletedParents.contains(route.id) { return }
-        await page.load(model, .parent(route.id)) { try await api.parent(route.id) }
+        await page.load(model) { try await api.parent(route.id) }
     }
 
     private func use(_ lot: Lot) {
@@ -260,8 +265,8 @@ struct ParentView: View {
 
     @ViewBuilder private func content(_ detail: ParentDetail) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let notice = page.notice {
-                PageNoticeView(notice: notice) { await load() }
+            if let notice = model.notice(page.notice) {
+                PageNoticeView(notice: notice) { await refresh() }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(detail.parent.name)

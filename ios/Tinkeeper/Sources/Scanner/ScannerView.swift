@@ -1,4 +1,3 @@
-import Network
 import SwiftUI
 
 struct ScannerView: View {
@@ -59,12 +58,6 @@ struct ScannerView: View {
     var body: some View {
         withCamera(page)
             .task { await session.start() }
-            .task {
-                for await _ in NWPathMonitor().dropFirst() { await session.reconnect() }
-            }
-            .onChange(of: scenePhase) { _, new in
-                if new == .active { Task { await session.reconnect() } }
-            }
             .sensoryFeedback(.impact(weight: .medium), trigger: session.scanCount)
             .sensoryFeedback(trigger: session.feedback) { _, new in new?.kind == .problem ? .warning : nil }
             .onChange(of: session.announcement) { _, new in
@@ -99,7 +92,7 @@ struct ScannerView: View {
                         }
                     }
             }
-            .alert(.scanLeaveTitle(count: session.rowsToLose.count), isPresented: $asksToLeave) {
+            .alert(.scanLeaveTitle(count: session.unsentRows.count), isPresented: $asksToLeave) {
                 if session.rows.contains(where: \.hasFailed) {
                     Button(.scanSendAgain) { session.sendAllAgain() }
                 }
@@ -387,7 +380,7 @@ struct ScannerView: View {
             isFinishing = false
             // Something else was opened meanwhile.
             guard !isCovered else { return }
-            if session.rowsToLose.isEmpty { leave() } else { asksToLeave = true }
+            if session.unsentRows.isEmpty { leave() } else { asksToLeave = true }
         }
     }
 

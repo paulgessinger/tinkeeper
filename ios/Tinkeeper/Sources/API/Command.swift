@@ -1,14 +1,16 @@
 import Foundation
 
 /// A change that somebody made, in the format of `api/commands.md`. The rules carry it out, and it is kept for a server.
-nonisolated struct Command: Encodable {
+nonisolated struct Command: Codable, Equatable {
     let id: UUID
     let madeAt: Date
+    /// The number of the household as this phone knew it. Nil if it has no server.
+    var seen: Int64?
     let content: CommandContent
 }
 
 /// What makes a lot unique. Commands do not name it by its id.
-nonisolated struct LotRef: Encodable {
+nonisolated struct LotRef: Codable, Equatable {
     let productId: UUID
     let locationId: UUID
     let expiresOn: LocalDate?
@@ -20,8 +22,8 @@ nonisolated struct LotRef: Encodable {
 }
 
 /// Only the fields that the type has may be set. The rules do not understand it otherwise.
-nonisolated struct CommandContent: Encodable {
-    enum Kind: String, Encodable {
+nonisolated struct CommandContent: Codable, Equatable {
+    enum Kind: String, Codable {
         case add, use, discard, move, setExpiry = "set_expiry", setWeight = "set_weight", correct, undo
         case addToInbox = "add_to_inbox", resolveInbox = "resolve_inbox", discardInbox = "discard_inbox"
         case createLocation = "create_location", renameLocation = "rename_location", deleteLocation = "delete_location"

@@ -487,6 +487,48 @@
         }
       }
     },
+    "common_unsent" : {
+      "comment" : "Below when the phone last had a connection.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Änderung ist noch nicht gesendet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Änderungen sind noch nicht gesendet"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld change is not sent yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld changes are not sent yet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "contribute_add" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1757,6 +1799,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moved %1$(product)@"
+          }
+        }
+      }
+    },
+    "event_other" : {
+      "comment" : "A change that only a newer version of the app can describe.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(product)@ geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed %1$(product)@"
           }
         }
       }
@@ -5670,6 +5730,362 @@
         }
       }
     },
+    "refused_add" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld %2$(product)@ einräumen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put in %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
+    "refused_barcode" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barcode zu %1$(product)@ hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a barcode to %1$(product)@"
+          }
+        }
+      }
+    },
+    "refused_choose" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderen Artikel wählen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose another one"
+          }
+        }
+      }
+    },
+    "refused_correct" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(product)@ um %2$(change)@ korrigieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correct %1$(product)@ by %2$(change)@"
+          }
+        }
+      }
+    },
+    "refused_create" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$(name)@“ anlegen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create “%1$(name)@”"
+          }
+        }
+      }
+    },
+    "refused_date" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datum von %1$(count)lld %2$(product)@ ändern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the date of %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
+    "refused_delete" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$(name)@“ löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete “%1$(name)@”"
+          }
+        }
+      }
+    },
+    "refused_discard" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld %2$(product)@ wegwerfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
+    "refused_edit" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$(name)@“ ändern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change “%1$(name)@”"
+          }
+        }
+      }
+    },
+    "refused_forget" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwerfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forget it"
+          }
+        }
+      }
+    },
+    "refused_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bevor diese Änderungen beim Server ankamen, wurde schon etwas anderes geändert. Deshalb wurde keine davon ausgeführt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something else was changed before these changes reached the server, so none of them was made."
+          }
+        }
+      }
+    },
+    "refused_inbox" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(product)@ zuordnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort %1$(product)@"
+          }
+        }
+      }
+    },
+    "refused_merge" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$(name)@“ mit „%2$(into)@“ zusammenführen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge “%1$(name)@” into “%2$(into)@”"
+          }
+        }
+      }
+    },
+    "refused_move" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld %2$(product)@ nach „%3$(location)@“ verschieben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move %1$(count)lld %2$(product)@ to %3$(location)@"
+          }
+        }
+      }
+    },
+    "refused_nameless" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unbekanntes Produkt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unknown product"
+          }
+        }
+      }
+    },
+    "refused_sort" : {
+      "comment" : "A product was deleted. It goes to the scanned items that wait to be sorted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu zuordnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sort again"
+          }
+        }
+      }
+    },
+    "refused_title" : {
+      "comment" : "Page with changes that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hat nicht geklappt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Did not work"
+          }
+        }
+      }
+    },
+    "refused_undo" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderung an %1$(product)@ rückgängig machen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo a change to %1$(product)@"
+          }
+        }
+      }
+    },
+    "refused_use" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld %2$(product)@ entnehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take out %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
+    "refused_weight" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gewicht von %1$(count)lld %2$(product)@ ändern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change the weight of %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
     "scan_add_by_hand" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6285,6 +6701,24 @@
         }
       }
     },
+    "scan_hint_receipt" : {
+      "comment" : "Empty list of the scanner for a receipt.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jede gescannte Packung hakt ihre Zeile ab."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every package you scan ticks off its line."
+          }
+        }
+      }
+    },
     "scan_hint_take_out" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6541,23 +6975,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Looking it up"
-          }
-        }
-      }
-    },
-    "scan_maybe_sent" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das wurde vielleicht schon gesendet. Prüfe erst den Vorrat."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This may have been sent already. Check the stock first."
           }
         }
       }
@@ -6927,23 +7344,6 @@
         }
       }
     },
-    "scan_offline_hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Verbindung. Scans bleiben auf diesem iPhone, bis sie gesendet werden können."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No connection. Scans stay on this iPhone until they can be sent."
-          }
-        }
-      }
-    },
     "scan_one_more" : {
       "comment" : "Button under “6 put in already, from the receipt”.",
       "extractionState" : "manual",
@@ -7084,23 +7484,6 @@
         }
       }
     },
-    "scan_send_now" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jetzt senden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send now"
-          }
-        }
-      }
-    },
     "scan_shop_only" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7220,57 +7603,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use the camera"
-          }
-        }
-      }
-    },
-    "scan_waiting_hint" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aufgehoben, bis es eine Verbindung gibt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kept until there is a connection"
-          }
-        }
-      }
-    },
-    "scan_waiting_put_in" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wird später eingeräumt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Will be put in later"
-          }
-        }
-      }
-    },
-    "scan_waiting_take_out" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wird später entnommen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Will be taken out later"
           }
         }
       }
@@ -7604,7 +7936,7 @@
         }
       }
     },
-    "settings_sign_out_scans" : {
+    "settings_sign_out_unsent" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
@@ -7613,13 +7945,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld Scan ist noch nicht gesendet und geht verloren."
+                  "value" : "%1$(count)lld Änderung ist noch nicht gesendet und geht verloren."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld Scans sind noch nicht gesendet und gehen verloren."
+                  "value" : "%1$(count)lld Änderungen sind noch nicht gesendet und gehen verloren."
                 }
               }
             }
@@ -7631,13 +7963,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld scan is not sent yet and will be lost."
+                  "value" : "%1$(count)lld change is not sent yet and will be lost."
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld scans are not sent yet and will be lost."
+                  "value" : "%1$(count)lld changes are not sent yet and will be lost."
                 }
               }
             }
@@ -10538,7 +10870,8 @@
         }
       }
     },
-    "stock_scans_unsent" : {
+    "stock_refused" : {
+      "comment" : "Leads to a list of them.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
@@ -10547,13 +10880,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld Scan ist noch nicht gesendet"
+                  "value" : "%1$(count)lld Änderung hat nicht geklappt"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld Scans sind noch nicht gesendet"
+                  "value" : "%1$(count)lld Änderungen haben nicht geklappt"
                 }
               }
             }
@@ -10565,13 +10898,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld scan is not sent yet"
+                  "value" : "%1$(count)lld change did not work"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$(count)lld scans are not sent yet"
+                  "value" : "%1$(count)lld changes did not work"
                 }
               }
             }
@@ -10930,6 +11263,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use soon"
+          }
+        }
+      }
+    },
+    "sync_busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server arbeitet noch an der letzten Anfrage."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is still working on the last request."
+          }
+        }
+      }
+    },
+    "sync_needs_update" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server kennt noch nicht alle Änderungen dieser App. Deine bleiben auf diesem iPhone, bis er aktualisiert ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server does not know all changes of this app yet. Yours stay on this iPhone until it is updated."
+          }
+        }
+      }
+    },
+    "sync_server_too_old" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server ist zu alt für diese App und muss aktualisiert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is too old for this app and has to be updated."
           }
         }
       }

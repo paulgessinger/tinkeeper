@@ -107,7 +107,7 @@ final class StockChanges {
                 break
             }
         }
-        if !deleted.isEmpty { await forget(deleted) }
+        if !deleted.isEmpty { forget(deleted) }
         // Also if something was refused, as then the page is out of date.
         model.stockChanged()
         if !failures.isEmpty {
@@ -133,9 +133,8 @@ final class StockChanges {
         }
     }
 
-    private func forget(_ items: [Deletable]) async {
+    private func forget(_ items: [Deletable]) {
         let parents = Set(items.filter(\.isParent).map(\.id)), products = Set(items.filter { !$0.isParent }.map(\.id))
-        await model.copy?.remove(parents: parents, products: products)
         deletedParents.formUnion(parents)
         deletedProducts.formUnion(products)
         // Instead of an offer to undo a change of what is gone.
@@ -144,6 +143,14 @@ final class StockChanges {
             text: String(localized: items.count == 1
                 ? .deleteDone(name: items[0].name) : .deleteDoneSeveral(count: Deletable.total(of: items))),
             undoes: nil)
+    }
+
+    /// The server has not deleted these after all.
+    func bringBack(_ refused: [RefusedChange]) {
+        for content in refused.map(\.command.content) {
+            if content.type == .deleteParent, let id = content.parentId { deletedParents.remove(id) }
+            if content.type == .deleteProduct, let id = content.productId { deletedProducts.remove(id) }
+        }
     }
 
     /// Whether to offer it. The history does not say if only a product was deleted, but what was deleted here is known.

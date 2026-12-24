@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import Tinkeeper
+import TinkeeperRules
 
 /// The examples are checked against the server's models too, so both sides agree on them.
 @Suite struct ContractTests {
@@ -16,6 +17,25 @@ import Testing
         try roundTrip("event-result", EventResult.self)
         try roundTrip("session", Session.self)
         try roundTrip("error", ErrorResponse.self)
+    }
+
+    @Test func syncing() throws {
+        let data = try JSONSerialization.data(withJSONObject: example("sync"))
+        let answer = try SyncAnswer(data)
+        #expect(answer.results.map(\.refusal?.code) == [nil, "not_enough_stock"])
+        #expect(answer.rows.count > 5)
+        #expect((answer.position.change, answer.position.hasMore, answer.startsOver, answer.needsUpdate) == (815, false, false, false))
+        // The rules understand every row.
+        _ = try Household(rows: answer.rows, change: answer.position.change)
+
+        let request = try #require(try example("request-sync") as? [String: Any])
+        let commands = try #require(request["commands"] as? [[String: Any]]).map {
+            try String(decoding: JSONSerialization.data(withJSONObject: $0), as: UTF8.self)
+        }
+        let position = try SyncPosition(
+            String(decoding: JSONSerialization.data(withJSONObject: #require(request["position"])), as: UTF8.self))
+        let ours = try JSONSerialization.jsonObject(with: SyncAnswer.request(position: position, commands: commands))
+        #expect(normalised(ours) == normalised(request))
     }
 
     @Test func requests() throws {

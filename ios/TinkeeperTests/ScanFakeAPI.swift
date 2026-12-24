@@ -1,7 +1,7 @@
 import Foundation
 @testable import Tinkeeper
 
-/// A small server in memory that follows the rules of the contract, and can be made to fail.
+/// Stands in for ``LocalAPI``, and can be made to fail.
 @MainActor
 final class FakeAPI: nonisolated TinkeeperAPI {
     enum Failure {
@@ -10,6 +10,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         /// Was stored, but the answer did not come back.
         case answerLost
         case rejected(String)
+        case signedOut
     }
 
     enum Call: String { case stock, parents, parent, createParent, createProduct, updateProduct, addBarcode, lookUp, send, inbox, addToInbox, resolve, discard, products, deleteParent, deleteProduct }
@@ -122,6 +123,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         switch failure {
         case .lost: throw APIError.unreachable("No answer.")
         case let .rejected(code): throw rejected(code)
+        case .signedOut: throw APIError.signedOut
         case .answerLost:
             _ = try work()
             throw APIError.unreachable("No answer.")

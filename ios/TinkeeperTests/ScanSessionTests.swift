@@ -359,7 +359,7 @@ import Testing
         api.removeAll(of: tin)
         session.choose(lot, for: row)
         await session.idle()
-        #expect(row.status == .failed("not_enough_stock"))
+        #expect(row.status == .failed("There are not that many left."))
         #expect(row.canBeRemoved)
         session.remove(row)
         #expect(session.rows.isEmpty)

@@ -102,6 +102,21 @@ check-texts:
 test-ios: check-texts generate
   xcodebuild -project Tinkeeper.xcodeproj -scheme Tinkeeper -destination 'platform=iOS Simulator,name={{simulator}}' -derivedDataPath DerivedData test | xcbeautify --quiet
 
+# Test the iPhone app with a real server, which is started for this with an empty database.
+[working-directory: 'ios']
+test-sync: generate
+  #!/usr/bin/env bash
+  set -euo pipefail
+  data=$(mktemp -d)
+  port="${TINKEEPER_TEST_PORT:-8463}"
+  export TINKEEPER_DATA_DIR="$data" TINKEEPER_DEV_LOGIN=true TINKEEPER_OPENFOODFACTS_COPY=false TINKEEPER_PUBLIC_URL="http://localhost:$port"
+  (cd ../server && exec uv run tinkeeper serve --port "$port") >"$data/server.log" 2>&1 &
+  server=$!
+  trap 'kill $server; wait $server 2>/dev/null || true; rm -rf "$data"' EXIT
+  curl --silent --fail --retry 50 --retry-delay 1 --retry-connrefused --output /dev/null "http://localhost:$port/login" || { cat "$data/server.log"; exit 1; }
+  export TEST_RUNNER_TINKEEPER_TEST_SERVER="http://localhost:$port"
+  xcodebuild -project Tinkeeper.xcodeproj -scheme Tinkeeper -destination 'platform=iOS Simulator,name={{simulator}}' -derivedDataPath DerivedData -only-testing:TinkeeperTests/RealServerTests test | xcbeautify --quiet
+
 [working-directory: 'android']
 build-android:
   ./gradlew assembleDebug

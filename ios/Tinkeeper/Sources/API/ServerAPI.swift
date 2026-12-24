@@ -6,7 +6,8 @@ nonisolated protocol HTTPTransport: Sendable {
 
 nonisolated extension URLSession: HTTPTransport {}
 
-nonisolated struct ServerAPI: TinkeeperAPI {
+/// What the app asks of the server while it is online. ``LocalAPI`` does everything else on the phone and syncs.
+nonisolated struct ServerAPI: Sendable {
     let server: URL
     private let token: String?
     private let transport: any HTTPTransport
@@ -30,48 +31,18 @@ nonisolated struct ServerAPI: TinkeeperAPI {
         try await call("POST", "session", body: request)
     }
 
-    func me() async throws -> User { try await call("GET", "me") }
     func signOut() async throws { _ = try await perform("DELETE", "session") }
-    func stock() async throws -> Stock { try await call("GET", "stock") }
 
-    func createLocation(_ location: Location) async throws -> Location {
-        try await call("POST", "locations", body: location)
-    }
-
-    func parents(matching query: String) async throws -> [ParentSummary] {
-        try await call("GET", "parents", query: [URLQueryItem(name: "query", value: query)])
-    }
-
-    func parent(_ id: UUID) async throws -> ParentDetail { try await call("GET", "parents/\(id)") }
-
-    func createParent(_ request: ParentCreate) async throws -> ParentSummary {
-        try await call("POST", "parents", body: request)
-    }
-
-    func updateParent(_ id: UUID, _ request: ParentUpdate) async throws -> ParentSummary {
-        try await call("PUT", "parents/\(id)", body: request)
-    }
-
-    func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary {
-        try await call("POST", "parents/\(id)/merge", body: request)
-    }
-
-    func products() async throws -> ProductList { try await call("GET", "products") }
-    func deleteParent(_ id: UUID, productCount: Int) async throws {
-        _ = try await perform("DELETE", "parents/\(id)", query: [URLQueryItem(name: "product_count", value: "\(productCount)")])
-    }
-    func deleteProduct(_ id: UUID) async throws { _ = try await perform("DELETE", "products/\(id)") }
-
-    func createProduct(_ request: ProductCreate) async throws -> Product {
-        try await call("POST", "products", body: request)
-    }
-
-    func updateProduct(_ id: UUID, _ request: ProductUpdate) async throws -> Product {
-        try await call("PATCH", "products/\(id)", body: request)
-    }
-
-    func addBarcode(_ barcode: Barcode, to productId: UUID) async throws -> Product {
-        try await call("POST", "products/\(productId)/barcodes", body: barcode)
+    /// Sends what the phone has changed, and gets what everybody has changed since `position`.
+    func sync(position: SyncPosition?, commands: [String]) async throws -> SyncAnswer {
+        let body = SyncAnswer.request(position: position, commands: commands)
+        let (data, response) = try await answer("POST", "sync", json: body)
+        switch response.statusCode {
+        case 404, 405: throw SyncError.serverTooOld
+        case 429:
+            throw SyncError.busy(seconds: response.value(forHTTPHeaderField: "Retry-After").flatMap(Int.init) ?? 5)
+        default: return try SyncAnswer(Self.checked(data, response))
+        }
     }
 
     func lookUp(_ code: String) async throws -> BarcodeLookup {
@@ -84,56 +55,49 @@ nonisolated struct ServerAPI: TinkeeperAPI {
         return try await perform("GET", String(path.dropFirst("/api/v1/".count)))
     }
 
+    /// Only for the lines of receipts, which nobody can put in without the server.
     func send(_ event: EventRequest) async throws -> EventResult {
         try await call("POST", "events", body: event)
     }
 
-    func history(before: UUID?) async throws -> History {
-        try await call("GET", "events", query: before.map { [URLQueryItem(name: "before", value: "\($0)")] } ?? [])
-    }
-
-    func inbox() async throws -> [InboxItem] { try await call("GET", "inbox") }
-
-    func addToInbox(_ request: InboxCreate) async throws -> InboxItem {
-        try await call("POST", "inbox", body: request)
-    }
-
-    func resolveInboxItem(_ id: UUID, _ request: InboxResolve) async throws -> EventResult {
-        try await call("POST", "inbox/\(id)/resolve", body: request)
-    }
-
-    func discardInboxItem(_ id: UUID) async throws { _ = try await perform("DELETE", "inbox/\(id)") }
-
     private func call<Response: Decodable>(
-        _ method: String, _ path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil
+        _ method: String, _ path: String, body: (any Encodable)? = nil
     ) async throws -> Response {
-        let data = try await perform(method, path, query: query, body: body)
+        let data = try await perform(method, path, body: body)
         return try JSONDecoder.tinkeeper.decode(Response.self, from: data)
     }
 
     private func perform(
-        _ method: String, _ path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil
+        _ method: String, _ path: String, body: (any Encodable)? = nil
     ) async throws -> Data {
-        var url = server.appending(path: "api/v1/" + path)
-        if !query.isEmpty { url.append(queryItems: query) }
-        var request = URLRequest(url: url)
+        let json = try body.map { try JSONEncoder.tinkeeper.encode($0) }
+        let (data, response) = try await answer(method, path, json: json)
+        return try Self.checked(data, response)
+    }
+
+    private func answer(
+        _ method: String, _ path: String, json: Data?
+    ) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: server.appending(path: "api/v1/" + path))
         request.httpMethod = method
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        if let body {
-            request.httpBody = try JSONEncoder.tinkeeper.encode(body)
+        if let json {
+            request.httpBody = json
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-
-        let data: Data
-        let response: URLResponse
         do {
-            (data, response) = try await transport.data(for: request)
+            let (data, response) = try await transport.data(for: request)
+            guard let response = response as? HTTPURLResponse else { throw APIError.unexpectedResponse(status: 0) }
+            return (data, response)
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch let error as URLError {
             throw APIError.unreachable(error.localizedDescription)
         }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
+    private static func checked(_ data: Data, _ response: HTTPURLResponse) throws -> Data {
+        let status = response.statusCode
         guard !(200..<300).contains(status) else { return data }
         guard let answer = try? JSONDecoder.tinkeeper.decode(ErrorResponse.self, from: data) else {
             throw APIError.unexpectedResponse(status: status)

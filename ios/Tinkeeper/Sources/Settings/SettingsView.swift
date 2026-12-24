@@ -22,7 +22,7 @@ struct SettingsView: View {
     @State private var eraseProblem: String?
 
     /// Without a server
-    private var household: LocalAPI? { api as? LocalAPI }
+    private var household: LocalAPI? { (api as? LocalAPI).flatMap { $0.isAlone ? $0 : nil } }
 
     /// Also while going back to it.
     private var isSettings: Bool { path.isEmpty || (isLeavingPage && path.count == 1) }
@@ -32,7 +32,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     NavigationLink(.productsTitle, value: SettingsPage.products)
-                    if api is any LocationsAPI { NavigationLink(.locationsTitle, value: SettingsPage.locations) }
+                    if household != nil { NavigationLink(.locationsTitle, value: SettingsPage.locations) }
                 }
                 if let household { thisPhone(household) } else { account }
                 Section {
@@ -48,7 +48,7 @@ struct SettingsView: View {
                 }
                 Section {
                     NavigationLink(.settingsLicences, value: SettingsPage.licences)
-                    LabeledContent(.settingsVersion, value: Self.version)
+                    LabeledContent(.settingsVersion, value: Bundle.main.version)
                 } footer: {
                     HStack {
                         Spacer()
@@ -64,13 +64,16 @@ struct SettingsView: View {
             .pageTitleStyle()
             .toolbar { PageTitle(text: .settingsTitle) }
             .task { await load() }
-            .pullToRefresh { await load() }
+            .pullToRefresh {
+                await model.sync()
+                await load()
+            }
             .alert(
                 .settingsSignOutFailed,
                 isPresented: Binding { signOutProblem != nil } set: { if !$0 { signOutProblem = nil } },
                 presenting: signOutProblem
             ) { _ in
-                Button(.settingsSignOutHere, role: .destructive) { model.signedOut() }
+                Button(.settingsSignOutHere, role: .destructive) { Task { await model.signOut() } }
                 Button(.commonCancel, role: .cancel) {}
             } message: { problem in
                 Text(.settingsSignOutFailedHint(reason: problem))
@@ -111,11 +114,11 @@ struct SettingsView: View {
         }
         Section {
             Button(.settingsSignOut, role: .destructive) {
-                if model.unsentScans > 0 { asksToSignOut = true } else { signOut() }
+                askToSignOut()
             }
             .disabled(isSigningOut)
             .confirmationDialog(
-                .settingsSignOutScans(count: model.unsentScans), isPresented: $asksToSignOut,
+                .settingsSignOutUnsent(count: unsent), isPresented: $asksToSignOut,
                 titleVisibility: .visible
             ) {
                 Button(.settingsSignOut, role: .destructive, action: signOut)
@@ -155,7 +158,7 @@ struct SettingsView: View {
         case .products:
             ProductsView(api: api) { path.append(.parent($0)) }
         case .locations:
-            if let api = api as? any LocationsAPI { LocationsView(api: api) }
+            if let household { LocationsView(api: household) }
         case .licences: LicencesView()
         case let .licence(licence): LicenceView(licence: licence)
         case let .parent(route):
@@ -170,7 +173,7 @@ struct SettingsView: View {
     private func load() async {
         // Without a server there are no users.
         guard household == nil else { return }
-        await user.load(model, .user) { try await api.me() }
+        await user.load(model) { try await api.me() }
     }
 
     private func erase(_ household: LocalAPI) {
@@ -183,24 +186,31 @@ struct SettingsView: View {
         }
     }
 
+    private var unsent: Int { model.syncing?.state.unsent ?? 0 }
+
+    /// Only if something would be lost
+    private func askToSignOut() {
+        guard unsent > 0 else { return signOut() }
+        isSigningOut = true
+        Task {
+            await model.sync()
+            isSigningOut = false
+            if unsent > 0 { asksToSignOut = true } else { signOut() }
+        }
+    }
+
     private func signOut() {
         isSigningOut = true
         Task {
             defer { isSigningOut = false }
             do {
                 try await api.signOut()
-                model.signedOut()
+                await model.signOut()
             } catch APIError.signedOut {
-                model.signedOut()
+                await model.signOut()
             } catch {
                 signOutProblem = model.report(error)
             }
         }
-    }
-
-    private static var version: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
-        return "\(version) (\(info?["CFBundleVersion"] as? String ?? "?"))"
     }
 }

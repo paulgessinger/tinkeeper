@@ -218,7 +218,7 @@ nonisolated struct Stock: Codable, Hashable {
 }
 
 /// A change to send. Keep the same `id` when sending it again, so that it counts once.
-nonisolated enum EventRequest: Codable, Hashable, Identifiable {
+nonisolated enum EventRequest: Encodable, Hashable, Identifiable {
     case add(
         id: UUID, productId: UUID, locationId: UUID, expiresOn: LocalDate?, weight: Int? = nil, count: Int,
         receipt: ReceiptMark? = nil)
@@ -287,41 +287,17 @@ nonisolated enum EventRequest: Codable, Hashable, Identifiable {
             try container.encode(eventId, forKey: .eventId)
         }
     }
-
-    /// Only for requests saved on the phone. The server never sends them.
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        func value<T: Decodable>(_ key: CodingKeys) throws -> T { try container.decode(T.self, forKey: key) }
-        let id: UUID = try value(.id)
-        let expiresOn = try container.decodeIfPresent(LocalDate.self, forKey: .expiresOn)
-        let weight = try container.decodeIfPresent(Int.self, forKey: .weight)
-        self = switch try value(.type) as StockEvent.Kind {
-        case .add:
-            try .add(
-                id: id, productId: value(.productId), locationId: value(.locationId), expiresOn: expiresOn,
-                weight: weight, count: value(.count),
-                receipt: container.decodeIfPresent(UUID.self, forKey: .receiptLineId).map { lineId in
-                    let price = try container.decodeIfPresent(Price.self, forKey: .price)
-                    let count: Int = try value(.count)
-                    return ReceiptMark(
-                        lineId: lineId, amount: price.map { Int(($0.value * Double(count) * 100).rounded()) } ?? 0,
-                        currency: price?.currency ?? "")
-                })
-        case .use: try .use(id: id, lotId: value(.lotId), count: value(.count))
-        case .discard: try .discard(id: id, lotId: value(.lotId), count: value(.count))
-        case .move:
-            try .move(id: id, lotId: value(.lotId), locationId: value(.locationId), count: value(.count))
-        case .setExpiry: try .setExpiry(id: id, lotId: value(.lotId), expiresOn: expiresOn, count: value(.count))
-        case .setWeight: try .setWeight(id: id, lotId: value(.lotId), weight: weight, count: value(.count))
-        case .correct: try .correct(id: id, lotId: value(.lotId), delta: value(.delta))
-        case .undo: try .undo(id: id, eventId: value(.eventId))
-        }
-    }
 }
 
 nonisolated struct StockEvent: Codable, Hashable, Identifiable {
     enum Kind: String, Codable {
         case add, use, discard, move, setExpiry = "set_expiry", setWeight = "set_weight", correct, undo
+        /// A newer server may know more. What came out of it is in the lots.
+        case other
+
+        init(from decoder: any Decoder) throws {
+            self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .other
+        }
     }
 
     struct Moved: Codable, Hashable {
