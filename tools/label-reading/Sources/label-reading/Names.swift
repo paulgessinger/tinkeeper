@@ -16,7 +16,7 @@ enum Names {
         let lines = page.lines.map { line in
             let xs = line.corners.map { $0[0] }, ys = line.corners.map { $0[1] }
             return Line(
-                text: line.text, tidy: Numbers.tidied(line.text), x: xs.min()!...xs.max()!, y: ys.min()!...ys.max()!,
+                text: line.text, tidy: ShopLabel.tidied(line.text), x: xs.min()!...xs.max()!, y: ys.min()!...ys.max()!,
                 height: hypot(line.corners[0][0] - line.corners[3][0], line.corners[0][1] - line.corners[3][1]),
                 confidence: line.confidence)
         }

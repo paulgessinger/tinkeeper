@@ -34,14 +34,14 @@ final class SortingModel {
 
     /// One thing without a usable barcode: of this parent product, which then cannot be changed, or of a new one.
     init(
-        api: any TinkeeperAPI, byHand count: Int, expiresOn: LocalDate? = nil, locations: [Location],
-        parent: ParentSummary? = nil, newParentName: String? = nil
+        api: any TinkeeperAPI, byHand count: Int, expiresOn: LocalDate? = nil, weight: Int? = nil,
+        locations: [Location], parent: ParentSummary? = nil, newParentName: String? = nil
     ) {
         self.api = api
         scanned = []
         parentOfFirst = nil
         self.locations = locations
-        let entry = SortEntry(byHand: count, expiresOn: expiresOn)
+        let entry = SortEntry(byHand: count, expiresOn: expiresOn, readWeight: weight)
         entries = [entry]
         if let parent {
             choose(parent, products: [], for: entry)

@@ -40,6 +40,16 @@ nonisolated enum ScannedCode {
         return code.count == 12 ? "0" + code : code
     }
 
+    /// Whether shops use it for themselves, mostly for what they weigh. The server has the same rule, but the label
+    /// may be read before it has answered.
+    static func isShopInternal(_ code: String) -> Bool {
+        switch code.count {
+        case 8: code.hasPrefix("0")
+        case 13: ["2", "02", "04"].contains(where: code.hasPrefix)
+        default: false
+        }
+    }
+
     private static func digits(_ code: String) -> [Int]? {
         guard code.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return code.compactMap(\.wholeNumberValue)

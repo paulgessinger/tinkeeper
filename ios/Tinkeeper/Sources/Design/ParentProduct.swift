@@ -136,6 +136,8 @@ struct ParentSearch: View {
     var chosenId: UUID?
     /// Before anything was typed.
     let hint: LocalizedStringResource
+    /// Something to look for, which is typed by tapping it.
+    var suggestion: String?
     let search: (String) async throws -> [ParentSummary]
     /// The name for something new, given what was typed. Nil if there is none to offer.
     let newName: (String) -> String?
@@ -162,6 +164,12 @@ struct ParentSearch: View {
             Group {
                 if query.trimmed.isEmpty {
                     Text(hint).font(.subheadline).foregroundStyle(Theme.secondary)
+                    if let suggestion {
+                        Button { query = suggestion } label: {
+                            Label(.addNameOnLabel(name: suggestion), systemImage: "text.viewfinder")
+                                .font(.body.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 32)
+                        }
+                    }
                 }
                 if !offersNewLast { offer }
                 if let failure {

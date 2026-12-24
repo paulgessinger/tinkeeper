@@ -366,7 +366,7 @@ struct SortEntryView: View {
                     FieldList {
                         FieldRow(title: .weightOfOne) { WeightField(weight: $entry.weight) }
                     }
-                    WeightNote(weight: entry.weight, count: entry.itemCount).font(.subheadline)
+                    WeightNote(weight: entry.weight, count: entry.itemCount, read: entry.readWeight).font(.subheadline)
                 }
                 .transition(.opacity)
             }

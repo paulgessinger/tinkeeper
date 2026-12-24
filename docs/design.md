@@ -232,7 +232,7 @@ The user takes a photo. The phone suggests the brand, name and parent product. S
 
 ### Special barcodes
 
-Shop-internal barcodes (such as weighed produce) are not globally unique and can contain a price or weight. The app says so and offers to add the item by hand, see "Adding without a barcode". They are never looked up or remembered.
+Shop-internal barcodes (such as weighed produce) are not globally unique and can contain a price or weight. The app says so and offers to add the item by hand, see "Adding without a barcode". They are never looked up or remembered. The iPhone app reads the label for that form, see "Labels of weighed food".
 
 Barcodes of eight digits starting with 2 are treated like all others, although they are meant for use within one shop: Lidl, Aldi, Penny and other chains print them on their own brands, and Open Food Facts knows about 70,000 of them. Two chains can use the same one for different products.
 
@@ -275,6 +275,19 @@ Decided: the order is barcode, date, next barcode, with no tap in between. The d
 - **Typing**: tapping the date of an item opens a number field, where `120327`, `12032027`, `0327` and `032027` all work, above a calendar.
 - Unknown products keep the date in the inbox. Items of one product with different dates keep their own when they are sorted out together, unless a date is chosen there for all.
 - The text is recognized on the phone. No picture is stored or sent.
+
+### Labels of weighed food
+
+Decided: after a shop's own barcode, the camera reads the weight and the expiry date from the label and fills them into the form for adding it by hand. The name is only a suggestion. The details are proposed:
+
+- Nothing goes into the stock by itself. Weight and date are shown over the camera and in the line of the scan, and can be changed in the form.
+- **Weight**: only used if something else on the label agrees: weight × price per kilo = price, or the weight or price in the barcode. Two readings also have to agree. Otherwise the field stays empty.
+- **Expiry date**: the latest one on the label, as the others say when it was packed and until when it may be sold. If only today's date can be read, it is taken for the day of packing and not used. A later date replaces the first one as long as the label is still being read.
+- **Name**: the language model of the phone picks it from the recognized text, on phones with Apple Intelligence. It appears in the search as "On the label: …", and tapping it looks for it. A name that is not in the text is dropped, as the model also makes them up.
+- Labels stick on packages in all directions, so the picture is also read turned, until something is found.
+- A weight that was read is shown in the form even if the parent product does not ask for weights, except for products with a size. For a new parent product, "Ask for weight" is then switched on.
+- Taking out reads no labels.
+- It was tried on photos of 201 labels from Switzerland, Germany, France, Austria and Greece, see `tools/label-reading`. The weight was found on 81 %, on 88 % with turned pictures, and never wrong. On the pictures that were not tiny, the date was right on 90 % and wrong on 4 %, and the name usable on 75 %. It has not been tried with the camera yet.
 
 ### Connection
 
@@ -509,9 +522,10 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
+- **Reading the labels of weighed food** in the iPhone app is built, and has to be tried in shops.
 - **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
 - **Saved data without a connection in the Android app**, and keeping scans once it has a scanner. See "Connection".
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, the list of all products and deleting are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products and deleting are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 
 ### Requested
 

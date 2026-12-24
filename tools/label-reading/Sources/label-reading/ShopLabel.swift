@@ -1,0 +1,1 @@
+../../../../ios/Tinkeeper/Sources/Scanner/ShopLabel.swift

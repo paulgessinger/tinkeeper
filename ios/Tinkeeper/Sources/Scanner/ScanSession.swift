@@ -45,6 +45,8 @@ final class ScanSession {
     private var datedNext: ScanRow?
     /// Read for the last scan. Only set if the user says so, as it may be the day it was made.
     private var passedDate: LocalDate?
+    /// Read from the label of the last scan. A later date on it may still replace this one.
+    private var labelDate: LocalDate?
     /// What ``undoLast()`` goes back to.
     private var changes: [(row: ScanRow, before: ScanRow.Target)] = []
     @ObservationIgnored private var queue: [ScanRow] = []
@@ -80,6 +82,12 @@ final class ScanSession {
     var rowChoosingLot: ScanRow? { rows.last { $0.phase == .choosingLot } }
     /// The last scan, if a date the camera sees now belongs to it.
     var awaitsDate: Bool { datedNext?.canGetDate == true }
+    /// What the camera should read for the last scan.
+    var readingGoal: ReadingGoal? {
+        guard let row = datedNext else { return nil }
+        if row.canGetLabel { return .label(barcode: row.code) }
+        return row.canGetDate ? .date : nil
+    }
     /// To be offered for the last scan.
     var offeredDate: LocalDate? { awaitsDate ? passedDate : nil }
     var canUndo: Bool { changes.contains(where: isUndoable) }
@@ -142,6 +150,7 @@ final class ScanSession {
         rows.insert(row, at: 0)
         datedNext = row
         passedDate = nil
+        labelDate = nil
         enqueue(row)
         if isOffline, reconnecting == nil { Task { await reconnect() } }
     }
@@ -156,15 +165,44 @@ final class ScanSession {
             announce(.scanExpiredQuestion(date: ScanText.date(date)))
             return
         }
-        datedNext = nil
+        passedDate = nil
         if row.phase == .counting {
             setExpiry(of: row, to: date)
         } else {
             row.readDate = date
             save()
         }
+        // The weight may still be missing.
+        datedNext = row.canGetLabel ? row : nil
         let text = ScanText.date(date)
         report(.counted, text, speech: .expiresOn(date: text))
+    }
+
+    /// The camera has read more of the label of the last scan. It is only filled into the form, where everything can
+    /// be changed.
+    func labelRead(_ found: LabelVote.Found) {
+        guard let row = datedNext, row.canGetLabel else { return }
+        if !found.text.isEmpty { row.labelText = found.text }
+        var news: [(text: String, speech: String)] = []
+        if row.readWeight == nil, let weight = found.weight {
+            row.readWeight = weight
+            let text = StockText.weight(weight)
+            news.append((text, String(localized: .scanAnnounceWeight(weight: text))))
+        }
+        if let date = found.expiresOn, date != row.readDate, row.readDate == nil || row.readDate == labelDate {
+            row.readDate = date
+            labelDate = date
+            passedDate = nil
+            let text = ScanText.date(date)
+            news.append((text, String(localized: .expiresOn(date: text))))
+        } else if let date = found.passedOn, found.expiresOn == nil, row.readDate == nil {
+            dateRead(date, hasPassed: true)
+        }
+        guard !news.isEmpty else { return }
+        save()
+        if !row.canGetLabel { datedNext = nil }
+        report(.counted, news.map(\.text).joined(separator: ", "))
+        announce(news.map(\.speech).joined(separator: ", "))
     }
 
     func useOfferedDate() {
@@ -506,6 +544,7 @@ final class ScanSession {
         let count = row.scannedItems
         if row.leftover == nil, let same = rows.first(where: {
             $0.phase == .waiting && $0.code == row.code && $0.direction == direction && $0.readDate == row.readDate
+                && $0.readWeight == row.readWeight
                 && $0.leftover == nil
         }) {
             same.scans += row.scans
@@ -520,7 +559,8 @@ final class ScanSession {
 
     private func ask(_ row: ScanRow) {
         if let same = rows.first(where: {
-            $0.phase == .asking && $0.code == row.code && $0.readDate == row.readDate && $0.leftover == nil
+            $0.phase == .asking && $0.code == row.code && $0.readDate == row.readDate
+                && $0.readWeight == row.readWeight && $0.leftover == nil
         }), row.leftover == nil {
             same.scans += row.scans
             replace(row, with: same)

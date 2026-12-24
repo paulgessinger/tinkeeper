@@ -86,6 +86,10 @@ final class ScanRow: Identifiable {
     var asksForWeight = false
     /// Read from the package before it was put in.
     var readDate: LocalDate?
+    /// Read from a shop's label, of one item in grams, for the form that opens with "Add by hand".
+    var readWeight: Int?
+    /// The lines of that label, which may contain the name.
+    @ObservationIgnored var labelText: [String]?
     /// The parent product's total, as of the last answer.
     var total: Int?
 
@@ -214,6 +218,16 @@ final class ScanRow: Identifiable {
         }
     }
 
+    /// Whether a shop's label the camera sees next is meant for it. Goes on until weight and date are known.
+    var canGetLabel: Bool {
+        guard readWeight == nil || readDate == nil else { return false }
+        return switch phase {
+        case .lookingUp, .waiting, .asking: direction != .takeOut && ScannedCode.isShopInternal(code)
+        case .shopInternal: mode != .takeOut
+        default: false
+        }
+    }
+
     var wantsExpiry: Bool {
         guard direction == .putIn, asksForExpiry else { return false }
         return phase == .counting ? target.count > 0 : phase == .waiting && readDate == nil
@@ -271,6 +285,9 @@ nonisolated struct SavedScan: Codable, Equatable {
     var scans: Int
     var leftover: Int?
     var readDate: LocalDate?
+    /// Not in what older versions of the app have written, like the next one.
+    var readWeight: Int?
+    var labelText: [String]?
     var lookup: BarcodeLookup?
     var product: Product?
     var mayHaveBeenSent = false
@@ -299,7 +316,7 @@ nonisolated struct SavedScan: Codable, Equatable {
         let scan: SavedScan?
 
         private enum CodingKeys: String, CodingKey {
-            case code, mode, direction, scans, leftover, readDate, mayHaveBeenSent, progress
+            case code, mode, direction, scans, leftover, readDate, readWeight, mayHaveBeenSent, progress
         }
 
         private struct Counts: Decodable {
@@ -319,6 +336,7 @@ nonisolated struct SavedScan: Codable, Equatable {
                 scans: (try? container.decode(Int.self, forKey: .scans)) ?? 1,
                 leftover: try? container.decode(Int.self, forKey: .leftover),
                 readDate: try? container.decode(LocalDate.self, forKey: .readDate),
+                readWeight: try? container.decode(Int.self, forKey: .readWeight),
                 mayHaveBeenSent: (try? container.decode(Bool.self, forKey: .mayHaveBeenSent)) ?? false)
             if container.contains(.progress), (try? container.decodeNil(forKey: .progress)) != true {
                 // The last request may have arrived, and its id cannot be relied on. So the user has to decide.
@@ -344,7 +362,7 @@ extension ScanRow {
             leavesWhenEmpty: leavesWhenEmpty)
         return SavedScan(
             code: code, mode: mode, direction: direction, scans: scans, leftover: leftover, readDate: readDate,
-            lookup: lookup, product: product, mayHaveBeenSent: mayHaveBeenSent, progress: progress)
+            readWeight: readWeight, labelText: labelText, lookup: lookup, product: product, mayHaveBeenSent: mayHaveBeenSent, progress: progress)
     }
 
     convenience init(_ saved: SavedScan) {
@@ -352,6 +370,8 @@ extension ScanRow {
         direction = saved.direction
         leftover = saved.leftover
         readDate = saved.readDate
+        readWeight = saved.readWeight
+        labelText = saved.labelText
         lookup = saved.lookup
         product = saved.product
         isNew = false

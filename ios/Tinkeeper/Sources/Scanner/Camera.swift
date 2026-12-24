@@ -5,6 +5,14 @@ import SwiftUI
 import Synchronization
 import Vision
 
+/// What the text in front of the camera is read for.
+nonisolated enum ReadingGoal: Equatable {
+    /// The expiry date of a package.
+    case date
+    /// Weight, expiry date and name on the label of a shop that has this barcode.
+    case label(barcode: String)
+}
+
 /// The scanner's camera as the views see it.
 @Observable
 final class Camera {
@@ -17,6 +25,7 @@ final class Camera {
     @ObservationIgnored let capture = CameraCapture()
     @ObservationIgnored private var filter = RepeatFilter()
     @ObservationIgnored private var vote = DateVote()
+    @ObservationIgnored private var labelVote = LabelVote()
     @ObservationIgnored private var shouldRun = false
     private let clock = ContinuousClock()
 
@@ -27,25 +36,40 @@ final class Camera {
         }
     }
 
-    /// Reads printed dates until cancelled, while ``readsDates`` is set.
-    func dates(_ read: (_ date: LocalDate, _ hasPassed: Bool) -> Void) async {
-        for await lines in capture.texts where state == .running && readsDates {
+    /// Reads printed dates and labels until cancelled, while there is a ``goal``.
+    func texts(
+        date: (_ date: LocalDate, _ hasPassed: Bool) -> Void, label: (LabelVote.Found) -> Void
+    ) async {
+        for await lines in capture.texts where state == .running {
             let today = LocalDate(.now)
-            let found = PrintedDate.find(in: lines, today: today) ?? PrintedDate.findPassed(in: lines, today: today)
-            if let date = vote.add(found) { read(date, date < today) }
+            switch goal {
+            case nil: break
+            case .date:
+                let found = PrintedDate.find(in: lines, today: today) ?? PrintedDate.findPassed(in: lines, today: today)
+                if let read = vote.add(found) { date(read, read < today) }
+            case let .label(barcode):
+                let found = labelVote.add(lines, barcode: barcode, today: today)
+                capture.reader.turn = labelVote.turn
+                label(found)
+            }
         }
     }
 
-    /// Reading text takes power, so it is only done while a date is of use.
-    var readsDates = false {
+    /// Reading text takes power, so it is only done while it is of use.
+    var goal: ReadingGoal? {
         didSet {
-            vote.reset()
-            capture.reader.readsText = readsDates
+            guard goal != oldValue else { return }
+            forgetText()
+            capture.reader.readsText = goal != nil
         }
     }
 
     /// What was seen so far belongs to the item before.
-    func forgetDate() { vote.reset() }
+    func forgetText() {
+        vote.reset()
+        labelVote = LabelVote()
+        capture.reader.turn = .none
+    }
 
     func run(_ on: Bool) async {
         shouldRun = on
@@ -196,6 +220,7 @@ nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBuff
         var isBusy = false
         /// The visible part, in the sensor's own orientation with the origin at the top left.
         var area = CGRect(x: 0, y: 0, width: 1, height: 1)
+        var turn = LabelVote.Turn.none
     }
 
     private let state = Mutex(State())
@@ -210,6 +235,12 @@ nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBuff
         set { state.withLock { $0.readsText = newValue } }
     }
 
+    /// For text that does not stand upright.
+    var turn: LabelVote.Turn {
+        get { state.withLock(\.turn) }
+        set { state.withLock { $0.turn = newValue } }
+    }
+
     var area: CGRect {
         get { state.withLock(\.area) }
         set { state.withLock { $0.area = newValue } }
@@ -217,30 +248,37 @@ nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBuff
 
     func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let pixels = CMSampleBufferGetImageBuffer(buffer) else { return }
-        let area: CGRect? = state.withLock {
+        let wanted: (area: CGRect, turn: LabelVote.Turn)? = state.withLock {
             guard $0.readsText, !$0.isBusy else { return nil }
             $0.isBusy = true
-            return $0.area
+            return ($0.area, $0.turn)
         }
-        guard let area else { return }
-        let image = Self.visiblePart(of: CIImage(cvPixelBuffer: pixels), area: area)
+        guard let wanted else { return }
+        let image = Self.visiblePart(of: CIImage(cvPixelBuffer: pixels), area: wanted.area, turn: wanted.turn)
         Task {
             let lines = await Self.lines(in: image)
-            if !lines.isEmpty { continuation.yield(lines) }
+            // For a label, an empty picture means that the next one is tried another way.
+            continuation.yield(lines)
             // A short rest keeps the phone cool.
             try? await Task.sleep(for: .milliseconds(80))
             state.withLock { $0.isBusy = false }
         }
     }
 
-    /// Cut out and turned upright. The app only runs in portrait.
-    static func visiblePart(of image: CIImage, area: CGRect) -> CIImage {
+    /// Cut out and turned upright, and then by `turn`. The app only runs in portrait.
+    static func visiblePart(of image: CIImage, area: CGRect, turn: LabelVote.Turn = .none) -> CIImage {
         let size = image.extent.size
         // Core Image counts from the bottom.
         let part = CGRect(
             x: area.minX * size.width, y: (1 - area.maxY) * size.height,
             width: area.width * size.width, height: area.height * size.height)
-        return image.cropped(to: part).oriented(.right)
+        let upright = image.cropped(to: part).oriented(.right)
+        return switch turn {
+        case .none: upright
+        case .right: upright.oriented(.right)
+        case .half: upright.oriented(.down)
+        case .left: upright.oriented(.left)
+        }
     }
 
     static func lines(in image: CIImage) async -> [String] {

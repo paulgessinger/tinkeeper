@@ -235,6 +235,70 @@ import Testing
         #expect(api.sent.isEmpty)
     }
 
+    // MARK: Labels of shops
+
+    private let label = "2010694000970"
+
+    @Test func labelIsReadForTheForm() async throws {
+        api.unknown(label, .shopInternal)
+        await scan(label, mode: .putIn)
+        let row = session.rows[0], date = try #require(LocalDate("2027-03-12"))
+        #expect(session.readingGoal == .label(barcode: label))
+        session.labelRead(.init(text: ["Schinken"]))
+        #expect(row.labelText == ["Schinken"])
+        #expect(session.readingGoal != nil, "Nothing was found yet")
+        session.labelRead(.init(weight: 345, text: ["Schinken", "0,345 kg"]))
+        #expect(row.readWeight == 345)
+        #expect(session.feedback?.text == "345 g")
+        #expect(session.readingGoal == .label(barcode: label), "The date is missing")
+        session.labelRead(.init(weight: 345, expiresOn: date))
+        #expect(row.readDate == date)
+        #expect(session.readingGoal == nil)
+        #expect(ScanText.read(for: row) == ["345 g", ScanText.date(date)])
+        #expect(api.sent.isEmpty, "It only fills in the form")
+    }
+
+    @Test func laterDateOnTheLabelReplacesTheFirst() async throws {
+        api.unknown(label, .shopInternal)
+        await scan(label, mode: .putIn)
+        let sold = try #require(LocalDate("2027-03-10")), used = try #require(LocalDate("2027-03-12"))
+        session.labelRead(.init(expiresOn: sold))
+        session.labelRead(.init(expiresOn: used))
+        #expect(session.rows[0].readDate == used)
+        #expect(session.readingGoal != nil)
+    }
+
+    @Test func offeredDateIsKeptAndTheWeightStillRead() async throws {
+        api.unknown(label, .shopInternal)
+        await scan(label, mode: .putIn)
+        let passed = try #require(LocalDate("2026-03-10")), later = try #require(LocalDate("2027-03-12"))
+        session.labelRead(.init(passedOn: passed))
+        #expect(session.rows[0].readDate == nil)
+        #expect(session.offeredDate == passed)
+        session.useOfferedDate()
+        #expect(session.offeredDate == nil)
+        session.labelRead(.init(weight: 345, expiresOn: later))
+        #expect(session.rows[0].readDate == passed, "Chosen by the user")
+        #expect(session.rows[0].readWeight == 345)
+        #expect(session.readingGoal == nil)
+    }
+
+    @Test func labelBelongsToTheLastScan() async {
+        api.unknown(label, .shopInternal)
+        api.addProduct("Tin", code: "1")
+        await scan(label, mode: .putIn)
+        await scan("1", mode: .putIn)
+        #expect(session.readingGoal == .date)
+        session.labelRead(.init(weight: 345))
+        #expect(session.rows.allSatisfy { $0.readWeight == nil })
+    }
+
+    @Test func takingOutReadsNoLabel() async {
+        api.unknown(label, .shopInternal)
+        await scan(label, mode: .takeOut)
+        #expect(session.readingGoal == nil)
+    }
+
     // MARK: Failing
 
     @Test(arguments: [true, false])

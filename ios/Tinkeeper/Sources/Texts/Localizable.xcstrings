@@ -36,6 +36,24 @@
         }
       }
     },
+    "add_name_on_label" : {
+      "comment" : "A button that looks for this name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Etikett: „%1$(name)@“"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the label: “%1$(name)@”"
+          }
+        }
+      }
+    },
     "add_new_named" : {
       "comment" : "Below what a search has found. The name was typed, and becomes that of the parent product.",
       "extractionState" : "manual",
@@ -4168,6 +4186,24 @@
         }
       }
     },
+    "scan_announce_weight" : {
+      "comment" : "Read aloud once the weight was read from a label.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiegt %1$(weight)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weighs %1$(weight)@"
+          }
+        }
+      }
+    },
     "scan_barcode_field" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4756,6 +4792,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "The barcode, then the expiry date"
+          }
+        }
+      }
+    },
+    "scan_next_label" : {
+      "comment" : "What to hold in front of the camera, after the barcode of something weighed in the shop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt das ganze Etikett mit Gewicht und Datum"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now the whole label, with weight and date"
           }
         }
       }
@@ -8228,6 +8282,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optional"
+          }
+        }
+      }
+    },
+    "weight_read" : {
+      "comment" : "Below the field for a weight.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Etikett gelesen. Vergleiche es vor dem Speichern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read from the label. Compare it before saving."
           }
         }
       }

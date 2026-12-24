@@ -31,11 +31,17 @@ final class AddByHand {
     /// From the scan of a barcode that cannot be used, or as usual.
     let count: Int
     let expiresOn: LocalDate?
+    /// Of one item, in grams.
+    let weight: Int?
 
-    init(api: any TinkeeperAPI, start: Start, count: Int = 1, expiresOn: LocalDate? = nil, locations: [Location]) {
+    init(
+        api: any TinkeeperAPI, start: Start, count: Int = 1, expiresOn: LocalDate? = nil, weight: Int? = nil,
+        locations: [Location]
+    ) {
         self.api = api
         self.count = count
         self.expiresOn = expiresOn
+        self.weight = weight
         self.locations = locations
         switch start {
         case .search, .productOf:
@@ -108,7 +114,7 @@ final class AddByHand {
     /// Each form has ids of its own, which it keeps when something is sent again.
     private func newForm(named name: String? = nil) -> SortingModel {
         SortingModel(
-            api: api, byHand: count, expiresOn: expiresOn, locations: locations, parent: name == nil ? parent : nil,
-            newParentName: name)
+            api: api, byHand: count, expiresOn: expiresOn, weight: weight, locations: locations,
+            parent: name == nil ? parent : nil, newParentName: name)
     }
 }

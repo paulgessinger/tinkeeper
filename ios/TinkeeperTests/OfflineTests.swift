@@ -223,6 +223,21 @@ private nonisolated func event(in parent: ParentSummary) -> StockEvent {
         #expect(Set(api.stockLots(of: tin).map(\.expiresOn)) == [date, other])
     }
 
+    /// The label of a shop can be read before the server has said what its barcode is.
+    @Test func labelsAreKept() async throws {
+        let code = "2010694000970", date = try #require(LocalDate("2027-03-31"))
+        api.unknown(code, .shopInternal)
+        let session = await scanOffline(code)
+        #expect(session.rows[0].phase == .waiting)
+        session.labelRead(.init(weight: 345, expiresOn: date, text: ["Schinken"]))
+        session.close()
+        let row = try #require(await openAgain().rows.first)
+        #expect(row.phase == .shopInternal)
+        #expect(row.readWeight == 345)
+        #expect(row.readDate == date)
+        #expect(row.labelText == ["Schinken"])
+    }
+
     @Test func countsCanBeChangedWhileWaiting() async {
         let tin = api.addProduct("Tin", code: "1")
         let session = await scanOffline("1", "2")

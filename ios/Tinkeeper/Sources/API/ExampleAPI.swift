@@ -55,14 +55,14 @@ nonisolated struct ExampleAPI: TinkeeperAPI {
     func updateProduct(_ id: UUID, _ request: ProductUpdate) async throws -> Product { try knownProduct() }
     func addBarcode(_ barcode: Barcode, to productId: UUID) async throws -> Product { try knownProduct() }
 
-    /// Known, found or not found, for the codes in the example files.
+    /// Known, found, not found or of a shop, for the codes in the example files.
     func lookUp(_ code: String) async throws -> BarcodeLookup {
         for name in ["lookup-known", "lookup-found"] {
             let lookup = try Self.load(name, as: BarcodeLookup.self)
             if lookup.code == code { return lookup }
         }
         return BarcodeLookup(
-            code: code, status: .notFound, itemsPerScan: 1, product: nil, info: nil, suggestedParent: nil)
+            code: code, status: ScannedCode.isShopInternal(code) ? .shopInternal : .notFound, itemsPerScan: 1, product: nil, info: nil, suggestedParent: nil)
     }
 
     func picture(at path: String) async throws -> Data { throw APIError.unexpectedResponse(status: 404) }

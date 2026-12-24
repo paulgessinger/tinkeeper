@@ -3,6 +3,16 @@ import Testing
 @testable import Tinkeeper
 
 @Suite struct ScannedCodeTests {
+    /// The same as `is_shop_internal` on the server.
+    @Test func barcodesOfShops() {
+        for code in ["2010694000970", "0210694000978", "0410694000976", "01234565"] {
+            #expect(ScannedCode.isShopInternal(code), "\(code)")
+        }
+        for code in ["4000000002741", "20123451", "0012345678905", ""] {
+            #expect(!ScannedCode.isShopInternal(code), "\(code)")
+        }
+    }
+
     @Test(arguments: [
         ("04252614", "042100005264"), ("01234565", "012345000065"), ("01234505", "012000003455"),
         ("01234531", "012300000451"), ("01234543", "012340000053"), ("425261", "042100005264"),

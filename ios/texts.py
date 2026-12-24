@@ -179,10 +179,10 @@ SHOWN = re.compile(
 )
 # Anything else is a text if it has several words, or one that starts like a sentence.
 LIKE_A_TEXT = re.compile(r"[^\W\d_] [^\W\d_]|^\W*[A-ZÄÖÜ][a-zäöü]")
-# Names, and what only developers see.
+# Names, and what only developers or the language model of the phone see.
 NOT_SHOWN = re.compile(
-    r"\b(verbatim|debugDescription|forHTTPHeaderField|service|DispatchSerialQueue\(label): $"
-    r"|\b(fatalError|setValue)\($|\binfo\?\[$"
+    r"\b(verbatim|debugDescription|forHTTPHeaderField|service|DispatchSerialQueue\(label|Guide\(description): $"
+    r"|\b(Instructions|Prompt|fatalError|setValue)\($|\binfo\?\[$"
 )
 
 

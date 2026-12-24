@@ -36,7 +36,7 @@ struct ScanList: View {
             isEmpty = row.target.count == 0
             hasDate = row.expiresOn != nil
             wantsExpiry = row.wantsExpiry
-            hasWeight = row.weight != nil
+            hasWeight = row.weight != nil || row.readWeight != nil
             wantsWeight = row.wantsWeight
             failure = row.failure
             notice = row.notice
@@ -298,17 +298,17 @@ private struct ScanRowView: View {
         case .waiting:
             var parts = [String(localized: row.direction == .takeOut ? .scanWaitingTakeOut : .scanWaitingPutIn)]
             if row.scannedItems != row.waitingCount { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
+            if let weight = row.readWeight { parts.append(StockText.weight(weight)) }
             return parts.joined(separator: ", ")
         case .asking:
             var parts = row.isUnknown ? [String(localized: .scanNewProduct)] : []
             if row.scannedItems > 1 { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
-            if let date = row.readDate { parts.append(ScanText.date(date)) }
-            return parts.joined(separator: ", ")
+            return (parts + ScanText.read(for: row)).joined(separator: ", ")
         case .deleted: return String(localized: .scanDeleted)
         case .choosingLot: return String(localized: .lotWhich)
         case .notInStock: return String(localized: .scanNotInStockHint)
         case .shopInternal:
-            return [String(localized: .scanShopOnly), row.readDate.map(ScanText.date)].compactMap(\.self).joined(separator: ", ")
+            return ([String(localized: .scanShopOnly)] + ScanText.read(for: row)).joined(separator: ", ")
         case let .sorted(parent):
             if parent.isEmpty { return String(localized: .scanRemoved) }
             return [String(localized: row.parent == nil ? .scanAddedTo(parent: parent) : .scanAdded), ScanText.weight(of: row)]

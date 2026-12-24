@@ -82,8 +82,11 @@ struct WeightRow: View {
 struct WeightNote: View {
     let weight: WeightDraft
     let count: Int
+    /// What a shop's label says.
+    var read: Int?
 
     var body: some View {
+        if let read, weight.grams == read { Text(.weightRead).foregroundStyle(Theme.secondary) }
         if let note = weight.note(count: count) {
             Text(note).foregroundStyle(weight.isInvalid ? Theme.attention : Theme.secondary)
         }

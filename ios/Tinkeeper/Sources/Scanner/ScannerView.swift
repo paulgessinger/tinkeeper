@@ -74,9 +74,12 @@ struct ScannerView: View {
             if new == .active { Task { await session.reconnect() } }
         }
         .task { await camera.codes(session.scanned) }
-        .task { await camera.dates { session.dateRead($0, hasPassed: $1) } }
-        .onChange(of: session.scanCount) { camera.forgetDate() }
-        .onChange(of: session.awaitsDate) { _, new in camera.readsDates = new }
+        .task { await camera.texts(date: { session.dateRead($0, hasPassed: $1) }, label: session.labelRead) }
+        .onChange(of: session.scanCount) { camera.forgetText() }
+        .onChange(of: session.readingGoal) { _, new in
+            camera.goal = new
+            if case .label = new { LabelName.prepare() }
+        }
         .task(id: runsCamera) { await camera.run(runsCamera) }
         .onDisappear { Task { [camera] in await camera.run(false) } }
         .sensoryFeedback(.impact(weight: .medium), trigger: session.scanCount)
@@ -178,7 +181,13 @@ struct ScannerView: View {
         isTyping || camera.state == .missing || camera.state == .denied
     }
 
-    private var showsHint: Bool { session.awaitsDate || session.rows.isEmpty && session.mode != .takeOut }
+    private var hint: LocalizedStringResource {
+        if session.rows.isEmpty { return .scanNextFirst }
+        if case .label = session.readingGoal { return .scanNextLabel }
+        return .scanNextThen
+    }
+
+    private var showsHint: Bool { session.readingGoal != nil || session.rows.isEmpty && session.mode != .takeOut }
 
     @ViewBuilder private var middle: some View {
         switch camera.state {
@@ -203,7 +212,7 @@ struct ScannerView: View {
                             Button(.scanExpiredUse(date: ScanText.date(date))) { session.useOfferedDate() }
                                 .buttonStyle(PillStyle(kind: .attention, height: 44))
                         } else {
-                            Text(session.rows.isEmpty ? .scanNextFirst : .scanNextThen)
+                            Text(hint)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 14)
@@ -273,7 +282,8 @@ struct ScannerView: View {
 
     private func addSheet(_ adding: Adding) -> some View {
         AddSheet(
-            api: api, start: session.parentOfNext.map { .productOf($0) } ?? .search, count: adding.row?.scans ?? 1, expiresOn: adding.row?.readDate,
+            api: api, start: session.parentOfNext.map { .productOf($0) } ?? .search, count: adding.row?.scans ?? 1,
+            expiresOn: adding.row?.readDate, weight: adding.row?.readWeight, labelText: adding.row?.labelText ?? [],
             locations: session.locations,
             onAdded: { added in
                 session.parentOfNext = nil

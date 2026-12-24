@@ -6,8 +6,8 @@ import Testing
     private let api = FakeAPI()
     private let date = LocalDate("2027-03-12")!
 
-    private func opened(_ start: AddByHand.Start = .search, count: Int = 1, expiresOn: LocalDate? = nil) -> AddByHand {
-        AddByHand(api: api, start: start, count: count, expiresOn: expiresOn, locations: [api.pantry, api.cellar])
+    private func opened(_ start: AddByHand.Start = .search, count: Int = 1, expiresOn: LocalDate? = nil, weight: Int? = nil) -> AddByHand {
+        AddByHand(api: api, start: start, count: count, expiresOn: expiresOn, weight: weight, locations: [api.pantry, api.cellar])
     }
 
     private func entry(_ model: AddByHand) throws -> SortEntry { try #require(model.form?.current) }
@@ -156,6 +156,29 @@ import Testing
         #expect(api.sent == [.add(
             id: api.sent[0].id, productId: made.id, locationId: api.pantry.id, expiresOn: nil, weight: 500, count: 2)])
         #expect(entry.itemWeight == 500, "Still known afterwards, for the list of the scanner")
+    }
+
+    @Test func weightFromTheLabelOfAnExistingParent() async throws {
+        let model = opened(weight: 345)
+        model.choose(api.addParent("Ham"))
+        let form = try #require(model.form), entry = try entry(model)
+        #expect(entry.asksForWeight, "Even though the parent product does not ask")
+        #expect(entry.itemWeight == 345)
+        entry.weight.text = "350"
+        #expect(await form.save(entry))
+        #expect(api.lots.map(\.weight) == [350])
+    }
+
+    @Test(arguments: [true, false])
+    func weightFromTheLabelOfANewParent(keeps: Bool) async throws {
+        let model = opened(weight: 345)
+        model.addNewProduct(named: "Ham")
+        let form = try #require(model.form), entry = try entry(model)
+        #expect(entry.newParent.asksForWeight)
+        entry.newParent.asksForWeight = keeps
+        #expect(await form.save(entry))
+        #expect(api.parentRequests[0].asksForWeight == keeps)
+        #expect(api.lots.map(\.weight) == [keeps ? 345 : nil])
     }
 
     @Test func confirmedWithUndo() async throws {

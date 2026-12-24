@@ -11,6 +11,9 @@ nonisolated struct AddedItems: Equatable {
 /// Puts something in without scanning it, see ``AddByHand``.
 struct AddSheet: View {
     @State private var model: AddByHand
+    /// The lines of a shop's label, and the name found in them.
+    private let labelText: [String]
+    @State private var nameOnLabel: String?
     /// Leads to the scanner, for another product of this parent product. Called before the sheet closes, so whoever
     /// shows it has to wait until it is gone. Nil where that makes no sense.
     private let onScan: ((ParentSummary) -> Void)?
@@ -21,11 +24,12 @@ struct AddSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     init(
-        api: any TinkeeperAPI, start: AddByHand.Start, count: Int = 1, expiresOn: LocalDate? = nil, locations: [Location],
-        onScan: ((ParentSummary) -> Void)? = nil, onAdded: @escaping (AddedItems) -> Void = { _ in }
+        api: any TinkeeperAPI, start: AddByHand.Start, count: Int = 1, expiresOn: LocalDate? = nil, weight: Int? = nil,
+        labelText: [String] = [], locations: [Location], onScan: ((ParentSummary) -> Void)? = nil, onAdded: @escaping (AddedItems) -> Void = { _ in }
     ) {
         _model = State(initialValue: AddByHand(
-            api: api, start: start, count: count, expiresOn: expiresOn, locations: locations))
+            api: api, start: start, count: count, expiresOn: expiresOn, weight: weight, locations: locations))
+        self.labelText = labelText
         self.onScan = onScan
         self.onAdded = onAdded
     }
@@ -49,9 +53,13 @@ struct AddSheet: View {
 
     private var search: some View {
         ParentSearch(
-            hint: .addSearchHint, search: model.api.parents(matching:), newName: { $0.isEmpty ? nil : $0 },
+            hint: .addSearchHint, suggestion: nameOnLabel, search: model.api.parents(matching:), newName: { $0.isEmpty ? nil : $0 },
             newTitle: { .addNewNamed(name: $0) }, offersNewLast: true, choose: model.choose,
             create: model.addNewProduct(named:))
+            .task {
+                guard nameOnLabel == nil, let name = await LabelName.suggest(from: labelText) else { return }
+                withAnimation(Skeleton.fade) { nameOnLabel = name }
+            }
             .navigationTitle(.addTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -66,7 +74,7 @@ struct AddSheet: View {
             if let detail = model.detail {
                 AddStockPage(
                     detail: detail, locations: model.locations, count: model.count, expiresOn: model.expiresOn,
-                    isPushed: !isRoot,
+                    readWeight: model.weight, isPushed: !isRoot,
                     onScan: onScan.map { scan in
                         {
                             scan(detail.parent)

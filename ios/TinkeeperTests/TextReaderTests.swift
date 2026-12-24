@@ -26,4 +26,26 @@ import UIKit
         #expect(lines == ["Mindestens haltbar bis:", "12.03.2027"])
         #expect(PrintedDate.find(in: lines, today: try #require(LocalDate("2026-12-22")))?.description == "2027-03-12")
     }
+
+    /// A label that sticks on the package sideways.
+    @Test(arguments: [(CGImagePropertyOrientation.left, LabelVote.Turn.right), (.right, .left), (.down, .half)])
+    func readsTurnedLabels(lies: CGImagePropertyOrientation, turn: LabelVote.Turn) async throws {
+        let size = CGSize(width: 900, height: 900)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let drawn = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            let font: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 60), .foregroundColor: UIColor.black]
+            for (line, text) in ["Hinterschinken", "0,345 kg", "19,90 €/kg", "6,87 €"].enumerated() {
+                (text as NSString).draw(at: CGPoint(x: 100, y: 150 + 150 * line), withAttributes: font)
+            }
+        }
+        // As the sensor sees it: turned like the package, and lying on the side.
+        let picture = CIImage(cgImage: try #require(drawn.cgImage)).oriented(lies).oriented(.left)
+        let sensor = picture.transformed(by: .init(translationX: -picture.extent.minX, y: -picture.extent.minY))
+        let image = TextReader.visiblePart(of: sensor, area: CGRect(x: 0, y: 0, width: 1, height: 1), turn: turn)
+        let label = ShopLabel(lines: await TextReader.lines(in: image), barcode: nil)
+        #expect(label.confirmedWeight == 345)
+    }
 }

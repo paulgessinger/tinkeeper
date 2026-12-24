@@ -80,6 +80,8 @@ class CodeTests(unittest.TestCase):
             'Image(systemName: "plus")',
             'Button(.commonSave, systemImage: "checkmark")',
             'Text(verbatim: "Tinkeeper")',
+            '@Guide(description: "The name on the label")',
+            'Instructions("Copy the name")',
             'Text("\\(count)")',
             'Text("\\(name)\\u{00A0}\\(arrow)")',
             'let place = /"Two words"/',

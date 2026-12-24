@@ -33,8 +33,14 @@ case "rules":
         [String: String].self, from: Data(contentsOf: URL(filePath: arguments[2])))
     for line in try String(contentsOfFile: arguments[1], encoding: .utf8).split(separator: "\n") {
         let page = try JSONDecoder().decode(Page.self, from: Data(line.utf8))
-        let label = Rules.label(from: page, barcode: barcodes[page.picture])
-        print(page.picture, String(decoding: try encoder.encode(label), as: UTF8.self), separator: "\t")
+        let answer = RulesAnswer(page, barcode: barcodes[page.picture])
+        print(page.picture, String(decoding: try encoder.encode(answer), as: UTF8.self), separator: "\t")
+    }
+case "names":
+    // names <pages.jsonl>: what the app would suggest
+    for line in try String(contentsOfFile: arguments[1], encoding: .utf8).split(separator: "\n") {
+        let page = try JSONDecoder().decode(Page.self, from: Data(line.utf8))
+        print(page.picture, await LabelName.suggest(from: page.lines.map(\.text)) ?? "", separator: "\t")
     }
 case "model":
     // model <pages.jsonl> [<folder with the pictures>]: from the recognised text, or from the picture itself
@@ -54,5 +60,5 @@ case "model":
         }
     }
 default:
-    print("usage: label-reading languages | read <languages> <turn> <picture>... | rules <pages> <barcodes> | model <pages> [<folder>]")
+    print("usage: label-reading languages | read <languages> <turn> <picture>... | rules <pages> <barcodes> | names <pages> | model <pages> [<folder>]")
 }

@@ -12,6 +12,8 @@ struct AddStockPage: View {
     let onSaved: (AddedItems) -> Void
     let close: () -> Void
     private let hasReadDate: Bool
+    /// From a shop's label.
+    private let readWeight: Int?
 
     @State private var id = UUID()
     @State private var productId: UUID?
@@ -19,11 +21,11 @@ struct AddStockPage: View {
     @State private var locationId: UUID
     @State private var hasDate: Bool
     @State private var date: LocalDate?
-    @State private var weight = WeightDraft()
+    @State private var weight: WeightDraft
 
     init(
-        detail: ParentDetail, locations: [Location], count: Int = 1, expiresOn: LocalDate? = nil, isPushed: Bool = false,
-        onScan: (() -> Void)?, onNewProduct: @escaping () -> Void, onSaved: @escaping (AddedItems) -> Void,
+        detail: ParentDetail, locations: [Location], count: Int = 1, expiresOn: LocalDate? = nil, readWeight: Int? = nil,
+        isPushed: Bool = false, onScan: (() -> Void)?, onNewProduct: @escaping () -> Void, onSaved: @escaping (AddedItems) -> Void,
         close: @escaping () -> Void
     ) {
         self.detail = detail
@@ -34,6 +36,8 @@ struct AddStockPage: View {
         self.onSaved = onSaved
         self.close = close
         hasReadDate = expiresOn != nil
+        self.readWeight = readWeight
+        _weight = State(initialValue: WeightDraft(readWeight))
         _productId = State(initialValue: detail.products.count == 1 ? detail.products[0].id : nil)
         _count = State(initialValue: count)
         _locationId = State(initialValue: detail.parent.defaultLocationId)
@@ -43,7 +47,11 @@ struct AddStockPage: View {
 
     private var product: Product? { detail.products.first { $0.id == productId } }
 
-    private var asksForWeight: Bool { product.map { detail.parent.asksForWeight(ofSize: $0.info.size) } ?? false }
+    /// Like the date, a weight that was read is shown even if the parent product does not ask for it.
+    private var asksForWeight: Bool {
+        guard let product, product.info.size == nil else { return false }
+        return detail.parent.asksForWeight || readWeight != nil
+    }
 
     private var request: EventRequest? {
         guard let productId, !hasDate || date != nil, !asksForWeight || !weight.isInvalid else { return nil }
@@ -101,7 +109,7 @@ struct AddStockPage: View {
                     WeightRow(weight: $weight)
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
-                        WeightNote(weight: weight, count: count)
+                        WeightNote(weight: weight, count: count, read: readWeight)
                         if !weight.isInvalid { notCounted }
                     }
                 }

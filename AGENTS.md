@@ -4,7 +4,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 ## Status
 
-Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Not there yet: photo recognition. Reading expiry dates with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. The iPhone app also shows saved data and keeps scans without a connection. `docs/design.md`, "Next steps", lists what is planned and what was put off.
+Tinkeeper is a self-hosted household food inventory: an iPhone app backed by a small server. **The first playable version works**: scanning, sorting out unknown products, stock, moving items, merging parent products, minimums by number or amount, history with undo, several households, and the web interface. People sign in with passkeys and join through invites. Not there yet: photo recognition. Reading expiry dates, and the labels of weighed food, with the camera is new and has not been tried on real packages. The Android app does all of this except scanning and sorting out unknown products. The iPhone app also shows saved data and keeps scans without a connection. `docs/design.md`, "Next steps", lists what is planned and what was put off.
 
 The server can be put on the public internet, but has not been yet. `docs/plans/households.md` has the steps and says which are done.
 
@@ -76,6 +76,7 @@ iOS:
 - What is kept on the phone is in `Sources/Local`: `OfflineCopy` is only a copy and can be lost, `ScanStore` holds scans the server does not have. A page loads with `PageLoader` and a `SavedPage`, which fall back to the copy.
 - Colours and the wide font come from `Design/Theme.swift`.
 - **Texts are never written in the code.** Add an entry to `Sources/Texts/Localizable.xcstrings`, in English and German, with a key such as `stock_put_in`, and use the symbol Xcode generates for it: `Text(.stockPutIn)`, or `String(localized: .eventAdded(count: 2, product: name))`. Placeholders are numbered and named, `%1$(count)lld` or `%2$(product)@`. Set `extractionState` to `manual`, or there is no symbol. Write whole sentences, use the German terms in `docs/design.md`, "Texts and languages", and run `just check-texts`.
+- Label reading (`Scanner/ShopLabel.swift`, `LabelName.swift`) was measured on real photos. After changing its rules, measure again: `tools/label-reading/README.md`.
 - A page that loads shows grey shapes in the places of its content, not a spinner: `skeleton(isLoading:)` in `Design/Skeleton.swift`, on Android `design/Skeleton.kt`. Spinners are for something being sent.
 - A new `ErrorCode` of the server needs a text in `APIError.text(for:message:)`.
 - Where the design leaves something open, follow the owner's other apps: `~/dev/parton` (networking, keychain, project setup) and `~/dev/obelisk` (iOS 27 look, tabs, small helpers).

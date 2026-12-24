@@ -19,6 +19,11 @@ enum ScanText {
         row.weight.map { StockText.weight($0, count: row.target.count) }
     }
 
+    /// Weight and date read before it was put in.
+    static func read(for row: ScanRow) -> [String] {
+        [row.readWeight.map { StockText.weight($0) }, row.readDate.map(date)].compactMap(\.self)
+    }
+
     /// "4 000000 002741", as printed.
     static func barcode(_ code: String) -> String {
         guard code.count == 13 else { return code }

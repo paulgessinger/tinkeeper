@@ -39,6 +39,8 @@ final class SortEntry: Identifiable {
     var hasChosenLocation = false
     /// Of one item. Kept while the field for it is hidden, see ``asksForWeight``.
     var weight = WeightDraft()
+    /// What a shop's label says. The field for it is then shown even if the parent product does not ask.
+    let readWeight: Int?
     /// For all items, once the user has chosen one. Until then each keeps the date it was scanned with.
     private(set) var expiresOn: LocalDate?
     private var hasChosenExpiry = false
@@ -63,6 +65,7 @@ final class SortEntry: Identifiable {
         id = code
         self.code = code
         self.items = items
+        readWeight = nil
         info = items.lazy.compactMap(\.info).first
         scans = items.reduce(0) { $0 + $1.scans }
         locationId = items.lazy.compactMap(\.locationId).first
@@ -72,12 +75,16 @@ final class SortEntry: Identifiable {
     }
 
     /// Something without a usable barcode.
-    init(byHand scans: Int, expiresOn: LocalDate? = nil) {
+    init(byHand scans: Int, expiresOn: LocalDate? = nil, readWeight: Int? = nil) {
         id = UUID().uuidString
         code = nil
         items = []
         self.scans = scans
         self.expiresOn = expiresOn
+        self.readWeight = readWeight
+        weight = WeightDraft(readWeight)
+        // It is weighed every time.
+        newParent.asksForWeight = readWeight != nil
         isPrepared = true
     }
 
@@ -132,7 +139,8 @@ final class SortEntry: Identifiable {
     /// Follows the parent product and the size, both of which may be chosen in the same form.
     var asksForWeight: Bool {
         let asks = switch parent {
-        case let .existing(parent): parent.asksForWeight
+        // Also the new one after it was stored, which was switched off if the user did not want it.
+        case let .existing(parent): parent.asksForWeight || readWeight != nil && newParent.asksForWeight
         case .new: newParent.asksForWeight
         case nil: false
         }
