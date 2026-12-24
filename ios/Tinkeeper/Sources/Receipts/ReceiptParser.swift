@@ -118,7 +118,7 @@ nonisolated enum ReceiptParser {
         let header = lines.prefix(min(6, items)).flatMap { [folded($0), folded($0).filter { !$0.isWhitespace }] }
         let end = totalAt.map { lines[$0...].map(folded) } ?? []
         for line in header + end {
-            for chain in Chain.allCases where Pattern("\\b\(folded(chain.rawValue))\\b").matches(line) {
+            for chain in Chain.allCases where Pattern(#"\b\#(folded(chain.rawValue))\b"#).matches(line) {
                 return chain
             }
         }
@@ -196,9 +196,9 @@ private nonisolated struct ChainRules {
     func number(_ line: String) -> String? {
         let labels = switch chain {
         // REWE prints "Beleg-Nr." for the card and "Bon-Nr.:5107" for the receipt.
-        case .rewe: "Bon-Nr"
-        default: "Bon-Nr|Bonnr|Bon Nr|Beleg-Nr|Belegnr|Bonnummer|Belegnummer|Ticket|Beleg"
+        case .rewe: #"Bon-Nr"#
+        default: #"Bon-Nr|Bonnr|Bon Nr|Beleg-Nr|Belegnr|Bonnummer|Belegnummer|Ticket|Beleg"#
         }
-        return Pattern("(?i)(?:\(labels))\\.?\\s*:?\\s*(\\d{2,})").first(line)?.parts[1]
+        return Pattern(#"(?i)(?:\#(labels))\.?\s*:?\s*(\d{2,})"#).first(line)?.parts[1]
     }
 }

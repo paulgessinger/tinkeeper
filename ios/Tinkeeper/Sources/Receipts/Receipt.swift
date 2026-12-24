@@ -25,26 +25,27 @@ nonisolated struct Receipt: Codable, Hashable, Sendable {
     var items: [ReceiptLine] { lines.filter { $0.kind == .item } }
 }
 
+/// The names are the same in every language.
 nonisolated enum Chain: String, Codable, CaseIterable, Sendable {
-    case rewe = "REWE"
-    case lidl = "Lidl"
-    case aldi = "Aldi"
-    case edeka = "Edeka"
-    case penny = "Penny"
-    case netto = "Netto"
-    case kaufland = "Kaufland"
-    case migros = "Migros"
-    case coop = "Coop"
-    case denner = "Denner"
-    case carrefour = "Carrefour"
-    case spar = "Spar"
-    case billa = "Billa"
-    case hofer = "Hofer"
+    case rewe = #"REWE"#
+    case lidl = #"Lidl"#
+    case aldi = #"Aldi"#
+    case edeka = #"Edeka"#
+    case penny = #"Penny"#
+    case netto = #"Netto"#
+    case kaufland = #"Kaufland"#
+    case migros = #"Migros"#
+    case coop = #"Coop"#
+    case denner = #"Denner"#
+    case carrefour = #"Carrefour"#
+    case spar = #"Spar"#
+    case billa = #"Billa"#
+    case hofer = #"Hofer"#
 }
 
 nonisolated enum Currency: String, Codable, Sendable {
-    case euro = "EUR"
-    case franc = "CHF"
+    case euro = #"EUR"#
+    case franc = #"CHF"#
 }
 
 nonisolated struct ReceiptLine: Codable, Hashable, Sendable {
