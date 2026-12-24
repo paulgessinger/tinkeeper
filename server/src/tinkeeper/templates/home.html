@@ -10,7 +10,10 @@
     <input type="search" id="q" name="q" value="{{ query }}" maxlength="200" autocomplete="off">
     <button class="soft">Search</button>
   </form>
-  <a class="button" href="/put-in">Put in</a>
+  <div class="actions">
+    <a class="button" href="/scan">Scan</a>
+    <a class="button soft" href="/put-in">Put in</a>
+  </div>
 </div>
 
 {% if stock.inbox_count %}

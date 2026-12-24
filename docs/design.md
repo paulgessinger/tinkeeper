@@ -459,7 +459,7 @@ The login page has a button for passkeys and nothing else.
 - User verification (Face ID or similar) is required and checked by the server.
 - Challenges are signed by the server and expire after 10 minutes, so handing them out takes no memory. Only the used ones are remembered, because each works once.
 - Whatever decides who has access needs a passkey used in the last 10 minutes: adding or removing passkeys, links, roles and removing members. A stolen session alone is then not enough to get in for good or to lock people out. One that is stolen within these minutes is.
-- A session on the web lasts 30 days after signing in, however much it is used (proposed on 24 December 2026, before it was 12 hours). With 12 hours, somebody who has the pages on their phone signs in every day. A longer session does not decide who has access, because of the rule above. Whoever steals one can read and change the stock and the products for that long. With one of an administrator they can also change locations and the name of the household, end sessions and withdraw links. It is not extended while it is used, so a stolen one ends as well, and reading a page writes nothing. Whoever loses a phone can end its session on the account page, or an administrator can end all of them. The sessions of the apps stay at one year.
+- A session on the web lasts 30 days after signing in, however much it is used (decided by the owner on 24 December 2026, before it was 12 hours). With 12 hours, somebody who has the pages on their phone signs in every day. A longer session does not decide who has access, because of the rule above. Whoever steals one can read and change the stock and the products for that long. With one of an administrator they can also change locations and the name of the household, end sessions and withdraw links. It is not extended while it is used, so a stolen one ends as well, and reading a page writes nothing. Whoever loses a phone can end its session on the account page, or an administrator can end all of them. The sessions of the apps stay at one year.
 - They are bound to the server's domain and do not survive a change of it. The domain has to be final before anyone is invited.
 - The public address is a setting. Passkeys, invite links and secure cookies use it, not what the request says.
 
@@ -492,10 +492,11 @@ Decided by the owner on 24 December 2026: everyone in the household can edit the
   - **Products**: a table of all of them, with a search and the filter "Unused". Creating, editing, merging and deleting, also several at once. Barcodes can be added, which looks them up, and removed.
   - **Put in**: one field for a name or a barcode. A barcode scanner that types works with it. It searches before it creates anything, as in "Adding without a barcode".
   - **Inbox**: sorting out what was scanned and is not known. All scans of a barcode are one entry, as in the app: they become the same product in the same place, and keep the expiry dates they were scanned with unless one is chosen for all. What is scanned after the page was opened waits for the next time.
+  - **Scan**: reading barcodes with the camera, see below.
 - **Household administrators**: locations, members and invites.
 - **Server administrators**: households, recovery links, state of the Open Food Facts copy and the button to update it.
 
-Plain HTML from the server, no JavaScript build. Only the pages that use passkeys have a small script. All editing works without one.
+Plain HTML from the server, no JavaScript build. Only the page for scanning and those that use passkeys have a script. All editing works without one.
 
 - Every form that changes the stock carries the id of its event, made with the page. Sending it twice, for example with a double click, counts once. Going back and sending it with something else in it is refused, and says so.
 - The corrected count is sent with the count that the page showed, so that the event stays relative and other changes made meanwhile are not lost.
@@ -506,12 +507,34 @@ Plain HTML from the server, no JavaScript build. Only the pages that use passkey
 - Only files that are the same for everyone are compressed, not the pages. A page can show what is in its address next to what the household has. Another site could open it with its own guesses, and somebody who listens could tell from the compressed size which of them are right (BREACH). Compressing the pages would need protection against that, and they are small enough without.
 - What cannot be undone (deleting, merging, discarding a scan) or can change a product's name (removing a barcode) has a page of its own that asks first.
 
-Next, each on its own:
+### Scanning
 
-1. **Scanning with the camera** in the browser, on one page with a script. Safari has no detector for barcodes that is switched on, so it needs one in WebAssembly from this server, and a wider content security policy for this page only.
-2. **Without a connection**: only if it is missed.
+One page, with the modes of the app: Ask, Put in and Take out. It works as described under "Stock", with these details:
 
-Reading expiry dates and labels stays in the iPhone app.
+- The camera starts when the page opens, and stops when it is hidden. If it may not be used, if there is none, or if the address does not start with https, the page says what to do. A barcode can always be typed, also without a script.
+- Each scan gets a row with what became of it, newest first. The questions are in the row, so that scanning can go on: put in or take out, and which item. An answer to "Ask" does not change the mode.
+- What was put in goes where it is usually kept. If the parent product asks for expiry dates, the row has a field for it. Unknown products go to the inbox. A shop's own barcode only leads to the search by name.
+- If a barcode stands for more items than there are of the chosen one, the rest gets a row of its own.
+- The server makes the rows and decides everything about them. The script sends the same form that also works by hand, and shows the answer.
+- Each scan has an id from the browser. What is stored for it gets the same id, and what follows from it (undoing, a date, the rest of a pack) gets one that is derived from it. So everything can be sent again without counting twice.
+- If the server does not answer, the row says so and can be sent again, which also happens by itself when the connection is back. Only the open page keeps these scans, so it asks before it is closed.
+- Only this page may run WebAssembly and send something from a script (`wasm-unsafe-eval` and `connect-src 'self'` in its content security policy). The pictures never leave the device.
+
+Safari has no detector for barcodes that is switched on, so the page has one in WebAssembly, from this server: **ZXing-C++**, as zxing-wasm. It is 1 MB, which browsers keep, and is described in `server/src/tinkeeper/static/zxing/README.md`. It was compared with ZBar on simulated clips of a second, 15 pictures each, moving and coming into focus. They were made from photos of Open Food Facts, 178 for choosing the settings and 146 others for checking them:
+
+| | Read in two pictures, of 178 | Of 146 | Time for a picture, on a Mac |
+| --- | --- | --- | --- |
+| ZXing, as it is used | 140 | 102 | 9 ms |
+| ZBar | 63 | 50 | 25 ms |
+
+- On single photos that are sharp, ZBar is slightly better: 153 instead of 146 right, of 1158, most of which show no barcode.
+- A code only counts after it was read twice. While one is in view, another one needs four readings, and only the first code found in a picture is used. Without the last two rules, 5 of the 146 clips also gave a wrong code, with them 1. They were made after seeing these, so new photos may give more. 300 clips without a barcode gave none.
+- UPC-E, the short form on some American packages, is not read by the camera, because most wrong readings were of this kind. It can be typed.
+- The same code counts again after it was out of view for 1.5 seconds.
+
+It was tried in Chromium with a recorded picture as the camera, and in WebKit with a drawn one. It has **not been tried with the camera of a phone**.
+
+Next, only if it is missed: scanning without a connection. Reading expiry dates and labels stays in the iPhone app.
 
 ## Hosting (proposed)
 

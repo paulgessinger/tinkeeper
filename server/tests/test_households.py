@@ -21,7 +21,7 @@ from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, HOUSEHOLD_ID, PANTRY, USER_ID, demo_id
 from tinkeeper.households import create_household
-from tinkeeper.routes import account, api, changes, server, signin, web
+from tinkeeper.routes import account, api, changes, scan, server, signin, web
 from tinkeeper.routes import inbox as inbox_pages
 from tinkeeper.routes import products as product_pages
 from tinkeeper.schema import (
@@ -382,6 +382,15 @@ CASES: list[Case] = [
     ("POST", "/inbox/{own_waiting}/discard", WAITING, lambda n, i: {"items": i}),
     ("GET", "/?location={id}", PANTRY, nothing),
     ("GET", "/history?before={id}", EVENT, nothing),
+    (
+        "POST",
+        "/scan",
+        LOT,
+        lambda n, i: n.form(code=EGGS_CODE, mode="take_out", lot_id=i),
+    ),
+    ("POST", "/scan/{id}/undo", EVENT, nothing),
+    ("POST", "/scan/{id}/undo", WAITING, nothing),
+    ("POST", "/scan/{id}/expiry", EVENT, lambda n, i: {"expires_on": "2027-05-01"}),
     ("POST", "/settings/locations/{id}", PANTRY, lambda n, i: {"name": "Mine"}),
     ("POST", "/settings/locations/{id}/delete", CELLAR, nothing),
     ("POST", "/settings/users/{id}/end-sessions", USER_ID, nothing),
@@ -411,6 +420,8 @@ WITHOUT_IDS = {
     # Web pages: routes/inbox.py
     ("GET", "/put-in"),
     ("GET", "/inbox"),
+    # Web pages: routes/scan.py
+    ("GET", "/scan"),
     ("GET", "/login"),
     ("POST", "/login"),
     ("GET", "/confirm"),
@@ -451,7 +462,17 @@ def without_names(path: str) -> str:
 def test_every_route_is_considered() -> None:
     routes = {
         (method, without_names(route.path))
-        for part in (api, signin, web, changes, product_pages, inbox_pages, account, server)
+        for part in (
+            api,
+            signin,
+            web,
+            changes,
+            product_pages,
+            inbox_pages,
+            scan,
+            account,
+            server,
+        )
         for route in part.router.routes
         if isinstance(route, APIRoute) and route.path.strip("/") not in web.ICON_TYPES
         for method in route.methods or ()

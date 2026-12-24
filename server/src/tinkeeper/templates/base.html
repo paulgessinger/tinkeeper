@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="{{ static_file("style.css") }}">
   <link rel="stylesheet" href="{{ static_file("packages.css") }}">
   {% if has_script %}<script src="{{ static_file("tinkeeper.js") }}" defer></script>{% endif %}
+  {% block scripts %}{% endblock %}
 </head>
 <body{% block body_class %}{% endblock %}>
   {% if user %}

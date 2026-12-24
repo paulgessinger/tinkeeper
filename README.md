@@ -10,7 +10,7 @@ Know what food is at home. Tinkeeper is a self-hosted food inventory for a few h
 - Totals by what something is ("Canned tomatoes"), regardless of brand
 - A history in which every change can be undone
 - Product data from Open Food Facts, which can be corrected locally
-- A simple web interface to look at the stock and edit it
+- A web interface to look at the stock and edit it, which can also scan
 - Several households on one server, which see nothing of each other
 - Sign-in with passkeys, and accounts only through invite links
 
@@ -39,6 +39,6 @@ The Android app is explained in [android/README.md](android/README.md).
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE).
+The code is under the [MIT licence](LICENSE), except the barcode reader of the web interface in `server/src/tinkeeper/static/zxing`. It is mostly under the Apache License 2.0; [LICENSES.txt](server/src/tinkeeper/static/zxing/LICENSES.txt) has all of its licences.
 
 Product data comes from [Open Food Facts](https://world.openfoodfacts.org) and is not covered by it. The database is available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), its contents under the [Database Contents License](https://opendatacommons.org/licenses/dbcl/1-0/), and product pictures under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). This repository contains a few of its records as test data in `server/tests/openfoodfacts`.

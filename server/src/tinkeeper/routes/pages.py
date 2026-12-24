@@ -178,8 +178,12 @@ def page(
     session: SignedIn | None = None,
     *,
     has_script: bool = False,
+    scans: bool = False,
 ) -> Response:
+    """Only with ``scans`` may a page run WebAssembly and send something from a script."""
     scripts = "script-src 'self'; " if has_script else ""
+    if scans:
+        scripts = "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; "
     headers = {
         "Cache-Control": "no-store",
         # No form-action: it would also block the redirect to the app.
