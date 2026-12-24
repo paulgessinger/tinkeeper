@@ -65,6 +65,8 @@ final class ScanSession {
     @ObservationIgnored private var isClosed = false
     /// Barcodes that got a photo in this session.
     @ObservationIgnored private var photographed: Set<String> = []
+    /// Barcodes that were in the list in this session.
+    @ObservationIgnored private var listed: Set<String> = []
 
     /// Goes on with what is left from last time.
     init(api: any TinkeeperAPI, local: LocalStore? = nil, parentOfNext: ParentSummary? = nil) {
@@ -76,6 +78,7 @@ final class ScanSession {
         rows = saved.map(ScanRow.init)
         for row in rows where row.phase == .lookingUp && row.direction != nil { row.phase = .waiting }
         restored = rows
+        listed = Set(rows.map { ScannedCode.normalised($0.code) })
     }
 
     // MARK: State for the views
@@ -165,6 +168,7 @@ final class ScanSession {
     func scanned(_ code: String, at now: Date = .now) {
         scanCount += 1
         let row = ScanRow(code: code, mode: mode)
+        dropPhotoOfRemoved(ScannedCode.normalised(code))
         takePhoto(of: row, at: now)
         rows.insert(row, at: 0)
         datedNext = row
@@ -226,6 +230,14 @@ final class ScanSession {
 
     // MARK: Photos
 
+    /// A product that was removed from the list and is scanned again starts without a photo. It is not dropped earlier,
+    /// as removing can be undone. One from before this session belongs to what waits in the inbox.
+    private func dropPhotoOfRemoved(_ code: String) {
+        let isKnown = !listed.insert(code).inserted
+        guard isKnown, !rows.contains(where: { ScannedCode.normalised($0.code) == code && $0.needsPhoto != false }) else { return }
+        photos.remove(code)
+    }
+
     private func takePhoto(of row: ScanRow, at now: Date) {
         let last = taking
         taking = PhotoTaking(row: row, at: now)
@@ -236,7 +248,7 @@ final class ScanSession {
 
     /// The camera has taken a picture, which it does all the time while ``takesPhotos``.
     func photoTaken(_ photo: PackagePhoto) {
-        guard let current = taking else { return }
+        guard let current = taking, !current.isTooEarly(photo) else { return }
         guard current.row.needsPhoto != false, !current.isOver(at: photo.takenAt) else { taking = nil; return }
         guard taking?.add(photo) == true else { return }
         keepPhoto()
@@ -858,6 +870,7 @@ final class ScanSession {
     }
 
     private func forget(_ row: ScanRow) {
+        if taking?.row === row { taking = nil }
         rows.removeAll { $0 === row }
         changes.removeAll { $0.row === row }
         save()

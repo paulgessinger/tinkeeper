@@ -138,19 +138,26 @@ final class SortingModel {
             }
         }
         entry.isPrepared = true
-        await readPhoto(of: entry)
     }
 
     func photo(of entry: SortEntry) -> PackagePhoto? { entry.code.flatMap { photos[$0] } }
 
-    /// The form can be used meanwhile.
-    private func readPhoto(of entry: SortEntry) async {
-        guard entry.info == nil, entry.product == nil, let photo = photo(of: entry) else { return }
+    /// The user took a photo so that it is read, which the ones the scanner takes by itself are not. It replaces that one
+    /// and fills what is still empty. The form can be used meanwhile.
+    func readPhoto(_ photo: PackagePhoto, of entry: SortEntry) async {
+        guard !entry.isReadingPhoto, let code = entry.code else { return }
+        photos.save(photo, for: code)
         entry.isReadingPhoto = true
+        entry.isPhotoUnreadable = false
         defer { entry.isReadingPhoto = false }
         // Those of the household are the most likely ones.
         let brands = (try? await api.products())?.parents.flatMap(\.products).compactMap(\.info.brand) ?? []
-        entry.onPhoto = await read(photo, Array(Set(brands)).sorted())
+        let found = await read(photo, Array(Set(brands)).sorted())
+        // Saved or added to another product meanwhile.
+        guard !entry.isProductFixed, entry.attachTo == nil else { return }
+        guard let found else { entry.isPhotoUnreadable = true; return }
+        entry.details.useMissing(from: found, insteadOf: entry.onPhoto)
+        entry.onPhoto = found
     }
 
     // MARK: Choices

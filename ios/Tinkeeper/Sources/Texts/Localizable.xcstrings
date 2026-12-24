@@ -3879,6 +3879,24 @@
         }
       }
     },
+    "photo_fill_in" : {
+      "comment" : "Button that opens the camera. Name, brand and size are read from the photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Foto ausfüllen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fill in from a photo"
+          }
+        }
+      }
+    },
     "photo_hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3947,20 +3965,20 @@
         }
       }
     },
-    "photo_use_all" : {
-      "comment" : "Below the photo of a package.",
+    "photo_unreadable" : {
+      "comment" : "Below the button to fill in from a photo.",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eintragen, was darauf steht"
+            "value" : "Auf dem Foto war nichts zu erkennen. Versuch es näher und gerade von vorn, oder trag es selbst ein."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fill in what it says"
+            "value" : "Nothing could be read on the photo. Try closer and straight from the front, or type it in."
           }
         }
       }

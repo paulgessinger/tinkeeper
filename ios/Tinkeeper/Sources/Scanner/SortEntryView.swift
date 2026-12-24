@@ -62,6 +62,7 @@ struct SortEntryView: View {
     @State private var asksToDiscard = false
     @State private var contribution: Contribution?
     @State private var enlarges = false
+    @State private var photographs = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private let inset: CGFloat = 20
@@ -70,10 +71,10 @@ struct SortEntryView: View {
         ScrollView {
             if entry.isPrepared {
                 VStack(alignment: .leading, spacing: 24) {
-                    if let photo = model.photo(of: entry) { self.photo(photo).padding(.horizontal, inset) }
                     VStack(alignment: .leading, spacing: 0) {
                         header
                         Theme.shelf.frame(height: 3)
+                        photoText.padding(.horizontal, inset)
                         details.padding(.horizontal, inset)
                     }
                     parentSection.disabled(entry.isParentFixed)
@@ -137,25 +138,50 @@ struct SortEntryView: View {
     private var offered: ProductInfo? { entry.info ?? entry.onPhoto }
     private var offeredFrom: FieldSource { entry.info == nil ? .photo : .openFoodFacts }
 
+    /// Stands where the drawing is otherwise, which the shape and the colours below show anyway.
     private func photo(_ photo: PackagePhoto) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button { enlarges = true } label: {
-                PhotoView(photo: photo, fits: true).frame(maxWidth: .infinity).frame(height: 200).clipShape(.rect(cornerRadius: 16))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(.photoOfPackage)
-            if entry.isReadingPhoto {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(.photoReading)
-                }
-                .font(.subheadline).foregroundStyle(Theme.secondary).frame(minHeight: 44)
-            } else if let found = entry.onPhoto, canEdit, entry.details.canUse(found) {
-                Button(.photoUseAll, systemImage: "text.viewfinder") { entry.details.useMissing(from: found) }
-                    .font(.callout.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 44)
-            }
+        Button { enlarges = true } label: {
+            PhotoView(photo: photo).frame(width: 96, height: 128).clipShape(.rect(cornerRadius: 12))
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(.photoOfPackage)
+        .padding(.bottom, 16)
         .sheet(isPresented: $enlarges) { PhotoSheet(title: entry.title, photo: photo) }
+    }
+
+    /// A photo on purpose, as the one from scanning is often of the wrong side.
+    @ViewBuilder private var photoText: some View {
+        if entry.isReadingPhoto {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(.photoReading)
+            }
+            .font(.subheadline).foregroundStyle(Theme.secondary).frame(minHeight: 48)
+        } else if !isFound, canEdit, entry.code != nil, PackageCamera.isAvailable {
+            VStack(alignment: .leading, spacing: 0) {
+                Button(entry.onPhoto == nil ? .photoFillIn : .photoRetake, systemImage: "camera", action: takePhoto)
+                    .font(.callout.weight(.semibold)).foregroundStyle(Theme.tint).frame(minHeight: 48)
+                if entry.isPhotoUnreadable {
+                    Text(.photoUnreadable).font(.footnote).foregroundStyle(Theme.secondary).padding(.bottom, 12)
+                }
+            }
+            .fullScreenCover(isPresented: $photographs) { PackageCamera(onPhoto: read).ignoresSafeArea() }
+        }
+    }
+
+    private func takePhoto() {
+        #if DEBUG && targetEnvironment(simulator)
+        if let image = PackageCamera.standIn { return read(image) }
+        #endif
+        photographs = true
+    }
+
+    private func read(_ image: UIImage) {
+        Task {
+            guard let photo = await PackagePhoto.byHand(image) else { return }
+            await model.readPhoto(photo, of: entry)
+            if entry.isPhotoUnreadable { AccessibilityNotification.Announcement(String(localized: .photoUnreadable)).post() }
+        }
     }
 
     private var isFound: Bool { entry.info != nil }
@@ -164,10 +190,14 @@ struct SortEntryView: View {
 
     private var header: some View {
         HStack(alignment: .bottom, spacing: 22) {
-            PackageView(
-                shape: entry.details.shape ?? .other, look: entry.details.look,
-                productId: entry.product?.id ?? entry.newProductId, scale: 3.4)
-                .frame(minWidth: 72)
+            if let photo = model.photo(of: entry) {
+                self.photo(photo)
+            } else {
+                PackageView(
+                    shape: entry.details.shape ?? .other, look: entry.details.look,
+                    productId: entry.product?.id ?? entry.newProductId, scale: 3.4)
+                    .frame(minWidth: 72)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 if canEdit {
                     NameField(details: $entry.details, prompt: parentAsName, lookedUp: offered, source: offeredFrom)

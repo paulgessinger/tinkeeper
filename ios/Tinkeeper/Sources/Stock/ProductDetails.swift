@@ -93,8 +93,16 @@ nonisolated struct ProductDetails: Equatable {
         return fields
     }
 
-    func canUse(_ info: ProductInfo) -> Bool { !missing(from: info).isEmpty }
-    mutating func useMissing(from info: ProductInfo) { for field in missing(from: info) { use(field, from: info) } }
+    /// Fills what is empty, or still as `before` had filled it.
+    mutating func useMissing(from info: ProductInfo, insteadOf before: ProductInfo? = nil) {
+        var fields = missing(from: info)
+        if let before {
+            if info.name != nil, before.name != nil, isSame(.name, as: before) { fields.append(.name) }
+            if info.brand != nil, before.brand != nil, isSame(.brand, as: before) { fields.append(.brand) }
+            if info.size != nil, before.size != nil, isSame(.size, as: before) { fields.append(.size) }
+        }
+        for field in fields { use(field, from: info) }
+    }
 
     /// Takes over what the product database says.
     mutating func use(_ field: ProductField, from info: ProductInfo) {

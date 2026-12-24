@@ -16,11 +16,14 @@ struct PhotoTaking {
     private(set) var photo: PackagePhoto?
     /// What `photo` has replaced.
     private var before: PackagePhoto?
+    /// What was seen earlier may be another package.
+    private let since: Date
     private var until: Date
 
     /// `isAsked` if the user wants a new one, for which there is no hurry.
     init(row: ScanRow, at now: Date, isAsked: Bool = false) {
         self.row = row
+        since = now
         until = isAsked ? .distantFuture : now + Self.patience
     }
 
@@ -29,10 +32,12 @@ struct PhotoTaking {
         self.row = row
         photo = other.photo
         before = other.before
+        since = other.since
         until = other.until
     }
 
     func isOver(at now: Date) -> Bool { now > until }
+    func isTooEarly(_ photo: PackagePhoto) -> Bool { photo.takenAt < since }
 
     /// True if it is better than what there was.
     mutating func add(_ new: PackagePhoto) -> Bool {

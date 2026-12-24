@@ -44,7 +44,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: Tinkeeper uses the camera to scan barcodes and to remember what new products look like.
+        NSCameraUsageDescription: Tinkeeper uses the camera to scan barcodes and to take photos of new products.
         NSLocalNetworkUsageDescription: Tinkeeper connects to your server if it is on your home network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

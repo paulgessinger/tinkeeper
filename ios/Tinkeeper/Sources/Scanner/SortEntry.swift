@@ -24,9 +24,11 @@ final class SortEntry: Identifiable {
     var info: ProductInfo?
     /// Open Food Facts was asked and does not have it.
     var isMissingUpstream = false
-    /// Name, brand and size as read from the photo. Only suggestions.
+    /// Name, brand and size as read from the photo the user took for that.
     var onPhoto: ProductInfo?
     var isReadingPhoto = false
+    /// Nothing was found on the last one.
+    var isPhotoUnreadable = false
     var details = ProductDetails()
     var parent: ParentChoice?
     var isSuggestion = false

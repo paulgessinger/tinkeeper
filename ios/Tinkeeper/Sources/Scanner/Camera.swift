@@ -270,11 +270,13 @@ nonisolated final class TextReader: NSObject, AVCaptureVideoDataOutputSampleBuff
             return ($0.area, $0.turn, $0.takesPhotos)
         }
         guard let wanted else { return }
+        // Reading takes a while, and there may be another scan meanwhile.
+        let takenAt = Date.now
         let image = Self.visiblePart(of: CIImage(cvPixelBuffer: pixels), area: wanted.area, turn: wanted.turn)
         Task {
             let lines = await Self.printed(in: image)
             let photo = wanted.photo ? jpeg(image).map {
-                PackagePhoto(jpeg: $0, likeness: PackageFront.likeness(lines), takenAt: .now)
+                PackagePhoto(jpeg: $0, likeness: PackageFront.likeness(lines), takenAt: takenAt)
             } : nil
             // For a label, an empty picture means that the next one is tried another way.
             continuation.yield((lines.map(\.text), photo))

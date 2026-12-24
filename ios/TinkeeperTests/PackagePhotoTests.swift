@@ -48,6 +48,37 @@ import Testing
         #expect(session.photos["9"]?.likeness == 0.8)
     }
 
+    @Test func removedAndScannedAgainStartsOver() async {
+        await scan("9")
+        session.photoTaken(photo(1.4, after: 1))
+        session.discard(session.rows[0])
+        await session.idle()
+        #expect(session.rows.isEmpty)
+        #expect(session.photos["9"] != nil, "Removing can be undone")
+        await scan("9", after: 5)
+        #expect(session.photos["9"] == nil)
+        session.photoTaken(photo(-1, after: 5.3))
+        #expect(session.photos["9"]?.likeness == -1)
+    }
+
+    @Test func anotherRowKeepsThePhoto() async {
+        await scan("9")
+        session.photoTaken(photo(1, after: 1))
+        await scan("8", after: 10)
+        session.discard(session.rows[0])
+        await session.idle()
+        await scan("9", after: 20)
+        #expect(session.photos["9"]?.likeness == 1)
+    }
+
+    @Test func aPictureFromBeforeTheScanIsNotUsed() async {
+        await scan("9", after: 10)
+        session.photoTaken(photo(1, after: 9.8))
+        #expect(session.photos["9"] == nil)
+        session.photoTaken(photo(-1, after: 10.2))
+        #expect(session.photos["9"]?.likeness == -1)
+    }
+
     @Test func aPhotoFromBeforeTheAnswerIsKept() async {
         session.scanned("9", at: start)
         session.photoTaken(photo(-1, after: 0.1))
@@ -124,14 +155,34 @@ import Testing
         await model.load()
         let entry = model.entries[0]
         await model.prepare(entry)
-        #expect(entry.details.name.isEmpty, "It is only a suggestion")
-        #expect(entry.onPhoto?.name == "Potatoes")
+        #expect(entry.onPhoto == nil, "Only a photo taken for that is read")
         entry.details.brand = "REWE"
-        entry.details.useMissing(from: entry.onPhoto!)
+        await model.readPhoto(photo(0.4, after: 30), of: entry)
+        #expect(session.photos["9"]?.takenAt == start + 30)
         #expect(entry.details.info == ProductInfo(name: "Potatoes", brand: "REWE", size: Size(value: 1500, unit: .gram)))
         model.chooseNewParent(for: entry)
         #expect(await model.save(entry))
         #expect(session.photos.photos.isEmpty)
+    }
+
+    @Test func anotherPhotoCorrectsTheFirst() async {
+        await scan("9")
+        let model = SortingModel(
+            api: api, scanned: session.waitingItems, locations: session.locations, photos: session.photos)
+        await model.load()
+        let entry = model.entries[0]
+        await model.prepare(entry)
+        model.read = { _, _ in ProductInfo(name: "Drillinge", brand: "Drillinge") }
+        await model.readPhoto(photo(1, after: 30), of: entry)
+        entry.details.name = "Waxy potatoes"
+        model.read = { _, _ in ProductInfo(name: "Potatoes", brand: "REWE") }
+        await model.readPhoto(photo(1, after: 40), of: entry)
+        #expect(entry.details.name == "Waxy potatoes", "Typed by the user")
+        #expect(entry.details.brand == "REWE")
+        model.read = { _, _ in nil }
+        await model.readPhoto(photo(1, after: 50), of: entry)
+        #expect(entry.isPhotoUnreadable)
+        #expect(entry.details.brand == "REWE")
     }
 
     @Test func keptOnThePhoneForAWeek() throws {

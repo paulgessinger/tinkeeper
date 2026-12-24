@@ -8,13 +8,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tinkeeper verwendet die Kamera, um Barcodes zu scannen und sich zu merken, wie neue Produkte aussehen."
+            "value" : "Tinkeeper verwendet die Kamera, um Barcodes zu scannen und neue Produkte zu fotografieren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tinkeeper uses the camera to scan barcodes and to remember what new products look like."
+            "value" : "Tinkeeper uses the camera to scan barcodes and to take photos of new products."
           }
         }
       }
