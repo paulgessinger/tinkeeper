@@ -29,6 +29,50 @@ To change the contract: change the models, run `just openapi`, update the exampl
 - **Shop-internal barcodes** cannot be stored on a product or in the inbox (`invalid_barcode`).
 - **`unavailable`** means that the product database could not be asked. The app treats the item like an unknown one; its information may appear in the inbox later.
 
+## Receipts (proposed, not built yet)
+
+See "Receipts" in `docs/design.md`. Not in `openapi.json` or `examples/` until the server has the routes; the iPhone app has the types in `Receipts/ReceiptsAPI.swift` and answers them with example data. Amounts are whole cents, weights whole grams, levels `sure`, `likely`, `guess` or `unknown`.
+
+`POST /api/v1/receipts`, what the phone read:
+
+```json
+{
+  "id": "…", "chain": "REWE", "date": "2026-12-21", "time": "09:15", "number": "4321",
+  "currency": "EUR", "total": 1903,
+  "lines": [
+    {"id": "…", "kind": "item", "text": "GOESS.RADL.0,00", "amount": 639, "count": 6,
+     "count_from_deposit": true, "unit_price": null, "grams": null, "deposit": 48, "discount": 0},
+    {"id": "…", "kind": "bag", "text": "TRAGETASCHE", "amount": 25, "count": 1, "count_from_deposit": false,
+     "unit_price": null, "grams": null, "deposit": 0, "discount": 0}
+  ]
+}
+```
+
+The answer, also of `GET /api/v1/receipts/{id}` and of the changes below, is the receipt with each line as sent, plus:
+
+```json
+{
+  "already_read": false, "adds_up": true,
+  "lines": [{
+    "id": "…", "state": null, "level": "guess", "product_id": null, "event_id": null,
+    "candidates": [
+      {"product": null, "found": {"code": "9000000000001", "brand": "Gösser", "name": "Natur Radler", "quantity": "0,5 l"}},
+      {"product": {"…": "a Product, as GET /products has it"}, "found": null}
+    ]
+  }]
+}
+```
+
+`state` is `null` while a line is open, `put_in` or `not_food`. Only item lines have a level and candidates. `GET /api/v1/receipts` returns the open ones without their lines.
+
+`POST /api/v1/receipts/{id}/put-in`:
+
+```json
+{"lines": [{"line_id": "…", "event_id": "…", "product_id": "…", "location_id": "…", "count": 6, "weight": null, "expires_on": null}]}
+```
+
+Each line becomes an `add` with that event id, and the price per item is the line's amount divided by `count`. Sending it again has no further effect, as with events. A line that was put in already is refused with `already_resolved`. `POST` and `DELETE /api/v1/receipts/{id}/lines/{line_id}/not-food` mark a line and take it back.
+
 ## Signing in
 
 1. The app opens `/login?client=app&state=<random>&code_challenge=<S256>` on the server in a system browser sheet.

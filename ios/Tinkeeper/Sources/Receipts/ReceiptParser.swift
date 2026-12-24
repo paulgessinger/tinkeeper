@@ -48,11 +48,26 @@ nonisolated enum ReceiptParser {
             }
         }
 
+        for index in receipt.lines.indices where receipt.lines[index].kind == .item {
+            countBottles(&receipt.lines[index])
+        }
+
         let after = lines[(totalAt ?? lines.startIndex)...]
         receipt.date = after.lazy.compactMap(findDate).first ?? lines.lazy.compactMap(findDate).first
         receipt.time = after.lazy.compactMap(findTime).first ?? lines.lazy.compactMap(findTime).first
         receipt.number = lines.lazy.compactMap(rules.number).first
         return receipt
+    }
+
+    /// Deposit per bottle, as it is most often: one-way, returnable plastic, returnable glass. In cents.
+    static let depositPerBottle = [25, 15, 8]
+
+    /// `PFAND 0,48` after a drink without a count is most likely six bottles.
+    private static func countBottles(_ line: inout ReceiptLine) {
+        guard line.deposit > 0, line.count == 1, line.grams == nil,
+              let each = depositPerBottle.first(where: { line.deposit % $0 == 0 }), line.deposit / each > 1 else { return }
+        line.count = line.deposit / each
+        line.countFromDeposit = true
     }
 
     // MARK: Lines

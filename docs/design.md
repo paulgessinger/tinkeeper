@@ -348,7 +348,7 @@ Decided by the owner on 23 December 2026:
 
 - The phone recognizes the text with `RecognizeDocumentsRequest`, which keeps rows and columns, so the price column can be told apart from the names.
 - A parser per chain (REWE, Lidl, Aldi, Edeka, Migros, Coop, Carrefour…) and a general fallback turn it into the shop, date and time, the receipt number, the lines and the total. A line is an item when it ends in a price and a tax letter (`6,39 A`). Lines for deposit, bags, discounts and payment are left out; a discount is taken off the line above it.
-- Counts come from lines such as `2 Stk x 1,29`. A deposit line is a hint as well: `PFAND 0,48` after a drink is most likely six bottles at 0,08.
+- Counts come from lines such as `2 Stk x 1,29`. A deposit line is a hint as well: `PFAND 0,48` after a drink is most likely six bottles at 0,08. The phone tries 0,25 (one-way), 0,15 (returnable plastic) and 0,08 (returnable glass), in this order, and takes the first that divides the deposit; the count can be changed.
 - Weighed food has a line such as `1,236 kg x 1,99 EUR/kg` above its price. That is one item with its own weight, see "Weight of single items". The weight is only used if weight × price per kilo = price, the same check as for labels of weighed food, and is rounded to whole grams (1236 g). It is shown even if the parent product does not ask for weights, except for products with a size. For a new parent product, "Ask for weight" is then switched on.
 - If the lines do not add up to the total, the list says so, as a line was probably missed.
 - The same receipt again (same shop, date, time and receipt number) opens the one already read.
@@ -414,6 +414,34 @@ Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), al
 ### Prices
 
 A price belongs to the "add" event, not to the lot: a lot is unique by product, location and date, so two purchases at different prices often end up in the same lot. The event stores the price per item (the line's amount divided by its count) and the currency, and refers to the receipt line it came from. A lot's price, where one is wanted, is worked out from its "add" events. Items put in by scanning have no price. What prices are shown, and where, is still open.
+
+### Storage (proposed)
+
+Three tables, with `household_id` in every key, like all household tables:
+
+- **receipts**: id from the phone, chain, date, time, receipt number, currency, total, who read it and when. Unique by household, chain, date, time and number, so that the same receipt opens the one already read. A receipt is open while one of its item lines is.
+- **receipt_lines**: receipt, id from the phone, position, kind (`item`, `deposit`, `bag`), text, amount, count, unit price, grams, deposit, discount, and what became of it: nothing yet, `put_in` with the product and the "add" event, or `not_food`. "Later" leaves a line as it is and needs no state of its own.
+- **receipt_links**: chain and `receipts.link_key` of the line, which keeps the digits, to a child product. Made or replaced whenever a line is put in. A link to a deleted product is ignored.
+
+The "add" event gets a price per item, a currency and the receipt line, as said under "Prices".
+
+### Routes (proposed)
+
+The JSON is in `api/README.md`, "Receipts". Every request that creates something has an id from the phone, as elsewhere.
+
+- `POST /api/v1/receipts`: what the phone read. The server matches the lines and answers with the receipt and, for each item line, its level and up to three candidates. Sending it again, or the same receipt with another id, returns the one already stored, with `already_read`.
+- `GET /api/v1/receipts`: the open receipts of the household, newest first, for the home screen.
+- `GET /api/v1/receipts/{id}`: one receipt as it is now, matched again for the lines that are still open.
+- `POST /api/v1/receipts/{id}/put-in`: one or more lines, each with an event id, the product, location, count and weight. Each becomes one "add" event with the price, and a remembered link. A product from Open Food Facts is created first, with its barcode, as when sorting out a scan.
+- `POST /api/v1/receipts/{id}/lines/{line_id}/not-food` and `DELETE` of the same: "Not food", and back.
+- Undoing the "add" of a line opens the line again.
+
+### In the iPhone app
+
+- The way in is "Read a receipt" in the menu of the home screen. It only shows while the server can do it; until then only in debug builds.
+- The photo comes from the document camera (VisionKit), which finds the edges of the paper and straightens it, or from the photo library.
+- A debug build shows the rows that were recognized and can copy them, to collect the layouts of other chains. Only text is copied, never the picture.
+- **Without a server** (the coming local mode, `plans/local-mode.md`) receipts are left out at first: matching needs the copy of Open Food Facts on the server. Matching against the household's own products alone could work on the phone later.
 
 ## Login (proposed)
 
