@@ -1,6 +1,6 @@
 # Plan: using the app without a server, and syncing
 
-Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The iPhone app contains them, but does not use them yet. The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
+Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The iPhone app uses them without a server (step 2) and with one (step 4, first part). The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
 
 ## Goal
 
@@ -35,7 +35,7 @@ Three things in one SQLite file:
 
 After each sync, in one transaction: write the new confirmed rows, remove the answered commands, make the shown tables a copy of the confirmed ones, and run the rest of the queue on them again. Copying everything sounds wasteful but is simple and cannot drift. Measured with SQLite on a Mac: about 10 ms for 300 parent products, 600 products and 5,000 lots, about 30 ms with 10,000 events as well. It has to be measured again on a phone. In the simulator, with 300 products, 4,800 lots and as many events: 18 ms to open it, 4 ms for each change, 140 ms for the list of all products.
 
-`OfflineCopy` goes away. Of `ScanStore`, only the questions that are not answered yet remain. `PackagePhotos` stays as it is: the photos of unknown products never leave the phone, so they are not part of syncing.
+`OfflineCopy` goes away. So does `ScanStore`, as scans are commands like all other changes. `PackagePhotos` stays as it is: the photos of unknown products never leave the phone, so they are not part of syncing.
 
 ## The rules in Rust
 
@@ -260,11 +260,12 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 5. Android | The same with the same rules, when it is taken up again |
 
 - Steps 1 and 2 are done. It was used by hand in the simulator only, not on an iPhone. The tables for confirmed rows come with step 4. The owner has seen the first page, the settings, "Delete all data…", "Use without a server" and the page for locations, and accepted them for now. They are not decided for good.
-- Step 3 is done, no app uses it yet. `server/tests/test_sync.py` has the random phones with the real database and requests, and checks that whatever writes on the server reaches them.
+- Step 3 is done. `server/tests/test_sync.py` has the random phones with the real database and requests, and checks that whatever writes on the server reaches them.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup, about 700 MB on disk. In the app, the rules take 1.5 MB.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.
-- For step 4: a phone removes its confirmed rows and starts from the beginning after an update of the app, because an older one leaves out what it does not know. It leaves events without changes out of the history, as the server does. While it is online it still looks up new barcodes with `GET /barcodes/{code}`: syncing only brings what the server knows already.
+- Step 4 is done in three parts. **The first is built**: syncing for somebody who signs in with nothing on the phone. Without the confirmed rows being copied, as planned above: the phone keeps them (`is_own` is 0) and the rows that came out of its queue over them. After each sync only the second kind is made again. **Missing**: connecting a household from the iPhone to an empty one on the server, and to one that has something in it.
+- In step 4, a phone removes its confirmed rows and starts from the beginning after an update of the app, because an older one leaves out what it does not know. It leaves events without changes out of the history, as the server does. While it is online it looks up new barcodes with `GET /barcodes/{code}`: syncing only brings what the server knows already.
 - The other routes of the API stay for the web and Android.
 
 ## Decisions

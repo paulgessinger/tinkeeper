@@ -30,7 +30,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - When an item is taken out, the app asks which one.
 - Every product has exactly one parent product.
 - Expiring items are shown on the home screen only. No notifications.
-- Without a connection, the app shows the stock as last loaded, and all changes are kept on the phone until they can be sent. So far this works for scans only, see `plans/local-mode.md`.
+- Without a connection, the app shows the stock as last loaded, and all changes can be made and are kept on the phone until they can be sent. See "Connection".
 - Each parent product has a default location, which can be changed per item.
 - No shopping list for now.
 - Terms follow Grocy: parent products and child products, not groups.
@@ -312,27 +312,32 @@ Decided: after a shop's own barcode, the camera reads the weight and the expiry 
 
 ### Connection
 
-Decided: without a connection the app shows saved data, and scans are kept for later. The details are proposed, and only the iPhone app does this so far:
+Decided: without a connection the app shows what it had last, and all changes can be made. They are sent later. What is clear by then is resolved without asking, and only the rest is listed. The details are proposed, and only the iPhone app does this so far:
 
-- **Saved data**: the stock, the pages of all parent products, which also make up the list of all products, and the newest page of the history. After the stock has loaded, the app loads the pages that have changed in the background, and all of them once a day. Saved data is shown when the server cannot be reached or takes longer than half a second, always with the time it is from.
-- **Scans** wait in the scan list, with their direction, number and expiry date, which can still be changed. Products of the household have their names; whether anything else is known only turns out later. Which item to take out is also asked later.
-- They are sent when the scanner is open and the connection is back, or the next time it is opened. The home screen says how many are waiting.
-- Unfinished scans are saved before anything is sent, with the ids of their requests, so that ending the app at any point neither loses them nor counts them twice. If an update of the app cannot read how far a scan got, it asks again what to do with it and says that it may have been sent. Questions not yet answered are lost if the scanner is closed, after a warning.
-- All of this belongs to one user of one server. Signing out deletes it, after asking if scans are waiting. If the session ends by itself it stays, until somebody else signs in.
-- **All other changes** need the server: using, moving, editing and deleting on the pages, and sorting out unknown products.
+- **The household is on the phone**, in a database of its own, and all pages read it from there, with and without a connection. So they open at once, and the rules (`rules/`) work out the stock on the phone as the server does. `plans/local-mode.md` describes it, and "Syncing" in `../api/README.md` the requests.
+- **When it syncs**: after each change, when the app is opened, every 30 seconds while it is in front, when the connection is back, and by pulling down.
+- **A line at the top** says when there is no connection, from when the data is, and how many changes are not sent yet. It also says if the server is too old for the app, or for a change.
+- **Changes that did not work** because somebody else was faster are on the home screen, "1 change did not work". Nothing of such a change was done. The list says what it was and why, and offers what is still possible: "Choose another one" for an item that is gone, "Sort again" for something put into a product that was deleted, and "Forget it". `plans/local-mode.md`, "Changes that overlap", says which changes end up there.
+- **New barcodes** need a connection. Without one, the scan goes to the inbox, and the app asks for the name as soon as it can.
+- **Receipts** also need one, as only the server matches them. Without it, "Read a receipt" is not offered.
+- **Scans** are changes like all others. Only a question that is not answered yet, such as which item to take, is lost when the scanner is closed, after a warning.
+- **The first time**, everything has to arrive before anything is shown. After an update of the app everything is loaded again, as the new version may know more, and the old data stays until then.
+- **Signing out** deletes all of it, after trying to send what is waiting, and asking if that did not work. If the session ends by itself it stays, until somebody else signs in.
 
-Two things make this safe, and are what more offline changes would build on:
+Two things make this safe:
 
-- Each event has an id created on the phone, so sending it twice does not count it twice.
-- Events say "add 2" rather than "set to 5", so changes made by two people at once both count.
+- Each change has an id created on the phone, so sending it twice does not count it twice.
+- Changes of stock say "add 2" rather than "set to 5", so changes made by two people at once both count.
 
-Making all changes offline would mean that the phone works out the stock itself, shows changes that are not sent, and handles those the server refuses later. The server records when a change arrives, not when it was made, so the history would need another field for that.
+The history shows when a change was made, and is sorted by it, not by when it arrived.
 
 ### API versions
 
 There will be two apps, and people do not update at the same time. Changes within `/api/v1` therefore have to work with apps that are already installed: new fields are optional, and nothing is removed or renamed.
 
-New values of a field that exists, such as another type of event, break this today: both apps then refuse the whole answer. Until they skip what they do not know, the server and all phones are updated together. This has to be solved before others are invited.
+New values of a field that exists, such as another type of event, are only a problem for the Android app, which then refuses the whole answer. The iPhone app gets the stock as rows and works out the rest itself, so another type of event only leaves a line in the history that it cannot describe. Before others are invited, Android has to skip what it does not know, too.
+
+The iPhone app needs a server with `POST /api/v1/sync`. With an older one it says that the server has to be updated. A server that does not understand a change of a newer app leaves it on the phone, which says the same.
 
 ## Receipts (proposed)
 
@@ -646,13 +651,13 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
 - **Reading the labels of weighed food** in the iPhone app is built, and has to be tried in shops.
 - **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
-- **Saved data without a connection in the Android app**, and keeping scans once it has a scanner. See "Connection".
+- **Working without a connection in the Android app**, with the rules and syncing as on the iPhone. See "Connection".
 - **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products, deleting, choosing the colour of a package, photos of unknown products and adding products to Open Food Facts are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 
 ### Requested
 
 - **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
-- **Using the app without a server**: works in the iPhone app. Syncing it with a server later is planned in `plans/local-mode.md`.
+- **Using the app without a server**: works in the iPhone app. Connecting it to a server later is being built: `plans/local-mode.md`, step 4.
 
 ### Put off
 
@@ -668,5 +673,4 @@ Described above or worth doing, but not built:
 
 - The Android app and the web interface in German.
 - Offering to rename a parent when a second product joins it.
-- Making all changes without a connection, not only scans.
 - Trying the app with VoiceOver and with Reduce Motion.
