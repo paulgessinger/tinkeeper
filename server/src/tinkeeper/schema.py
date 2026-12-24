@@ -12,9 +12,9 @@ Deleted products and parent products stay, because lots and events refer to them
 ``in_household`` leaves them out, and the tests check that every query does, too.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Final, override
-from uuid import UUID
+from uuid import UUID, uuid5
 
 from sqlalchemy import (
     JSON,
@@ -333,6 +333,19 @@ Index(
     postgresql_where=lots.c.expires_on.is_(None),
 )
 
+_LOTS = UUID("5d0a3c1e-7c0b-4f0e-9a53-2b8f1f6f4c77")
+
+
+def id_of_lot(
+    product_id: UUID, location_id: UUID, expires_on: date | None, weight: int | None
+) -> UUID:
+    """Everybody gets the same id for the same lot, also a phone without a connection.
+
+    Never change this: `rules/src/rows.rs` does the same.
+    """
+    return uuid5(_LOTS, f"{product_id}/{location_id}/{expires_on or ''}/{weight or 0}")
+
+
 # `request` is the request as received, to tell a resent event from a reused id.
 events = Table(
     "events",
@@ -345,6 +358,10 @@ events = Table(
     Column("user_id", Uuid, nullable=False),
     Column("undoes", Uuid),
     Column("request", JSON, nullable=False),
+    # What one item cost. Here and not in the lot, where purchases at several prices can end up.
+    Column("price", Float),
+    Column("currency", String),
+    Column("receipt_line_id", Uuid),
     Column("created_at", UtcDateTime, nullable=False),
     UniqueConstraint("household_id", "id"),
     UniqueConstraint("household_id", "undoes"),
@@ -356,6 +373,8 @@ events = Table(
         name="type",
     ),
     CheckConstraint("(type = 'undo') = (undoes IS NOT NULL)", name="undo"),
+    CheckConstraint("price >= 0", name="price_value"),
+    CheckConstraint("(price IS NULL) = (currency IS NULL)", name="price"),
     Index("ix_events_household", "household_id", "seq"),
     Index("ix_events_product", "household_id", "product_id", "seq"),
 )

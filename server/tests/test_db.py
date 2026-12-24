@@ -2,13 +2,13 @@ import sqlite3
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from conftest import TODAY
+from conftest import TODAY, lot_of
 from sqlalchemy import (
     Column,
     Connection,
@@ -38,6 +38,7 @@ from tinkeeper.models import AddRequest, ParentCreate, TakeRequest, User
 from tinkeeper.schema import (
     event_changes,
     events,
+    id_of_lot,
     locations,
     lots,
     metadata,
@@ -126,12 +127,17 @@ def old_database(db: Connection, path: Path, revision: str) -> None:
                 "events": events.c.id.in_(changes),
                 "event_changes": event_changes.c.lot_id.in_(weighed),
             }
+            random_ids = {lot_id: uuid4() for lot_id in db.scalars(select(lots.c.id))}
             for table in metadata.sorted_tables:
                 known = {column["name"] for column in inspect(old).get_columns(table.name)}
                 query = select(*(column for column in table.c if column.name in known))
                 if table.name in left_out:
                     query = query.where(~left_out[table.name])
                 rows = [dict(row) for row in db.execute(query).mappings()]
+                for row in rows:
+                    for column in ("id", "lot_id"):
+                        if row.get(column) in random_ids:
+                            row[column] = random_ids[row[column]]
                 if rows:
                     names = [column for column in table.c if column.name in known]
                     old.execute(insert(Table(table.name, MetaData(), *map(_plain, names))), rows)
@@ -144,7 +150,7 @@ def _plain(column: Column[Any]) -> Column[Any]:
     return Column(column.name, column.type)
 
 
-@pytest.mark.parametrize("revision", ["households_0001", "households_0002", "households_0003"])
+@pytest.mark.parametrize("revision", [f"households_{number:04}" for number in range(1, 5)])
 def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision: str) -> None:
     path = tmp_path / "old.sqlite3"
     old_database(db, path, revision)
@@ -155,7 +161,7 @@ def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision
         test_migrations_have_the_same_checks(upgraded)
         test_migrations_match_the_schema(upgraded)
         test_migrations_have_the_same_columns_and_indexes(upgraded)
-        knew_weights = revision == "households_0003"
+        knew_weights = revision >= "households_0003"
         for table in (parents, products, lots, events, event_changes):
             # Without the parent product that asks for weights, which older ones cannot store.
             is_weighed = table is parents and not knew_weights
@@ -187,7 +193,7 @@ def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision
 
         # Deleting works, and the name can be used again.
         oil = demo.demo_id("Olive oil")
-        lot_id = demo.demo_id("lot 1 0")
+        lot_id = lot_of(1, 0)
         use = TakeRequest(type="use", id=uuid4(), lot_id=lot_id, count=1)
         record_event(upgraded, demo.HOUSEHOLD_ID, demo_user, use)
         delete_parent(upgraded, demo.HOUSEHOLD_ID, oil)
@@ -271,3 +277,18 @@ def test_only_one_transaction_at_a_time(db: Connection, settings: Settings) -> N
         with pytest.raises(OperationalError, match="locked"), transaction(other):
             pass
     engine.dispose()
+
+
+def test_ids_of_lots_never_change() -> None:
+    """The same as in `rules/src/rows.rs`."""
+    product_id = UUID("11111111-1111-4111-8111-111111111111")
+    location_id = UUID("22222222-2222-4222-8222-222222222222")
+    day = date(2027, 5, 1)
+    ids = [
+        id_of_lot(product_id, location_id, *of) for of in ((None, None), (day, None), (day, 480))
+    ]
+    assert [str(lot_id) for lot_id in ids] == [
+        "52614e00-23ab-5bcd-b7ce-d89d0a351b34",
+        "ed9fa3b8-17f1-56dc-9d6e-fe9f733ea134",
+        "d2713e47-a02a-5aae-b513-4b73d620de16",
+    ]

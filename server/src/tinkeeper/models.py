@@ -398,6 +398,13 @@ class Stock(Response):
 # Events
 
 
+class Price(BaseModel):
+    """What one item cost."""
+
+    value: Annotated[float, Field(ge=0, le=1_000_000, allow_inf_nan=False)]
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$", description="ISO 4217, such as EUR")]
+
+
 class AddRequest(Request):
     type: Literal["add"]
     id: UUID
@@ -406,6 +413,8 @@ class AddRequest(Request):
     expires_on: ExpiryDate | None = None
     weight: Weight | None = Field(default=None, description="Of one item, in grams")
     count: Count
+    price: Price | None = Field(default=None, description="Of one item")
+    receipt_line_id: UUID | None = None
 
 
 class TakeRequest(Request):

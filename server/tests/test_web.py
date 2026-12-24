@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import TODAY
+from conftest import TODAY, lot_of
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, delete, insert, select, update
@@ -89,7 +89,7 @@ def change(db: Connection, request: EventRequest) -> None:
 
 
 def take(count: int = 1) -> TakeRequest:
-    return TakeRequest(type="use", id=uuid4(), lot_id=demo_id("lot 5 0"), count=count)
+    return TakeRequest(type="use", id=uuid4(), lot_id=lot_of(5, 0), count=count)
 
 
 # Stock
@@ -126,7 +126,7 @@ def test_use_soon(browser: TestClient, db: Connection) -> None:
         for number, days in ((8, -1), (9, 3)):
             db.execute(
                 update(schema.lots)
-                .where(schema.lots.c.id == demo_id(f"lot {number} 0"))
+                .where(schema.lots.c.id == lot_of(number, 0))
                 .values(expires_on=today + timedelta(days=days))
             )
     page = browser.get("/").text
@@ -352,7 +352,7 @@ def test_parent_without_products(browser: TestClient, db: Connection) -> None:
 
 
 def test_moves_say_where_things_went(browser: TestClient, db: Connection) -> None:
-    lot_id = demo_id("lot 3 0")
+    lot_id = lot_of(3, 0)
     move = MoveRequest(type="move", id=uuid4(), lot_id=lot_id, location_id=FREEZER, count=2)
     change(db, move)
     assert "Moved 2 Rauch Apple juice to Freezer" in text(browser.get("/history").text)
@@ -361,7 +361,7 @@ def test_moves_say_where_things_went(browser: TestClient, db: Connection) -> Non
 
 
 def test_new_dates_in_the_history(browser: TestClient, db: Connection) -> None:
-    lot_id = demo_id("lot 3 0")
+    lot_id = lot_of(3, 0)
     before = db.execute(select(lots.c.expires_on).where(lots.c.id == lot_id)).scalar_one()
     db.rollback()
     new = SetExpiryRequest(
@@ -383,7 +383,7 @@ def test_weights_in_the_history(browser: TestClient, db: Connection) -> None:
         changes = page.split('<ul class="changes">')[1]
         return text(changes.split("</li>")[0]).split(" Part of")[0]
 
-    frozen = demo_id("lot 11 2")
+    frozen = lot_of(11, 2)
     new = SetWeightRequest(type="set_weight", id=uuid4(), lot_id=frozen, weight=1200, count=1)
     change(db, new)
     assert latest() == "Changed the weight of 1 Bag of cherries to 1.2 kg"
@@ -428,7 +428,7 @@ def test_history(browser: TestClient, db: Connection) -> None:
 def test_deleted_parents_in_the_history(browser: TestClient, db: Connection) -> None:
     oil = demo_id("Olive oil")
     link = f'Part of <a href="/parents/{oil}">Olive oil</a>'
-    change(db, TakeRequest(type="use", id=uuid4(), lot_id=demo_id("lot 1 0"), count=1))
+    change(db, TakeRequest(type="use", id=uuid4(), lot_id=lot_of(1, 0), count=1))
     assert link in browser.get("/history").text
     delete_product(db, HOUSEHOLD_ID, demo_id("Monini Classico"))
     page = browser.get("/history")

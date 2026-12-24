@@ -5,6 +5,7 @@ from collections.abc import Generator
 from uuid import UUID, uuid4
 
 import pytest
+from conftest import lot_of
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -20,8 +21,8 @@ from tinkeeper.routes.forms import ParentDraft, ProductDraft
 SAME_SITE = {"Origin": "http://testserver"}
 TOMATOES, CHERRIES = demo_id("Canned tomatoes"), demo_id("Cherries")
 MUTTI = demo_id("Mutti Peeled tomatoes")
-JUICE = demo_id("lot 3 0")
-FROZEN = demo_id("lot 11 2")
+JUICE = lot_of(3, 0)
+FROZEN = lot_of(11, 2)
 FORMS: list[tuple[str, dict[str, str]]] = [
     (f"/products/{MUTTI}/add", {"location_id": str(PANTRY), "count": "1"}),
     (f"/lots/{JUICE}", {"type": "use", "count": "1"}),

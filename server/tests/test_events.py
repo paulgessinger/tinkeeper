@@ -5,6 +5,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from conftest import lot_of
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy import Connection, func, insert, select, update
@@ -15,18 +16,18 @@ from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, demo_id
 from tinkeeper.schema import event_changes, events, lots, products
 
 CHERRIES = demo_id("Bag of cherries")
-BAG_500 = demo_id("lot 11 0")
-BAG_480 = demo_id("lot 11 1")
+BAG_500 = lot_of(11, 0)
+BAG_480 = lot_of(11, 1)
 """Hold one bag each, in the pantry, without a date."""
-FROZEN = demo_id("lot 11 2")
+FROZEN = lot_of(11, 2)
 """Holds two bags of 450 g."""
 JUICE = demo_id("Rauch Apple juice")
 OIL = demo_id("Monini Classico")
-OIL_LOT = demo_id("lot 1 0")
+OIL_LOT = lot_of(1, 0)
 """Holds one bottle."""
-JUICE_LOT = demo_id("lot 3 0")
+JUICE_LOT = lot_of(3, 0)
 """Holds six cartons in the cellar."""
-SPAGHETTI_LOT = demo_id("lot 2 0")
+SPAGHETTI_LOT = lot_of(2, 0)
 """Holds two boxes."""
 
 
@@ -484,6 +485,41 @@ def test_undo_reverses_every_change_or_none(client: TestClient, db: Connection) 
     result = send(client, undo(moved["event"]))
     assert (result["event"]["delta"], len(result["lots"])) == (0, 2)
     assert (count_of(db, JUICE_LOT), count_of(db, UUID(target))) == (6, 0)
+
+
+def test_prices_belong_to_the_event(client: TestClient, db: Connection) -> None:
+    line = uuid4()
+    prices = ({"value": 1.29, "currency": "EUR"}, {"value": 0, "currency": "CHF"}, None)
+    requests = [add(price=price, receipt_line_id=str(line)) for price in prices]
+    responses = [client.post("/api/v1/events", json=request) for request in requests]
+    assert [response.status_code for response in responses] == [200] * 3
+    (lot,) = responses[-1].json()["lots"]
+    assert lot["count"] == 3
+
+    stored = select(events.c.price, events.c.currency).where(events.c.receipt_line_id == line)
+    assert db.execute(stored.order_by(events.c.seq)).all() == [
+        (1.29, "EUR"),
+        (0, "CHF"),
+        (None, None),
+    ]
+    again = client.post("/api/v1/events", json=requests[0]).json()
+    assert again["replayed"]
+    other = requests[0] | {"price": {"value": 1.19, "currency": "EUR"}}
+    assert client.post("/api/v1/events", json=other).json()["error"]["code"] == "id_reused"
+
+
+@pytest.mark.parametrize(
+    "price",
+    [
+        {"value": -0.01, "currency": "EUR"},
+        {"value": 1_000_001, "currency": "EUR"},
+        {"value": 1, "currency": "eur"},
+        {"value": 1, "currency": "€"},
+        {"value": 1},
+    ],
+)
+def test_prices_that_are_refused(client: TestClient, price: dict[str, Any]) -> None:
+    assert client.post("/api/v1/events", json=add(price=price)).status_code == 422
 
 
 def test_history(client: TestClient) -> None:

@@ -4,7 +4,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import TODAY
+from conftest import TODAY, lot_of
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, event, insert, update
@@ -88,7 +88,7 @@ def test_stock(client: TestClient) -> None:
 
 @pytest.mark.parametrize(("days", "shown"), [(-3, True), (0, True), (14, True), (15, False)])
 def test_use_soon(client: TestClient, db: Connection, days: int, shown: bool) -> None:
-    lot_id = demo_id("lot 6 0")
+    lot_id = lot_of(6, 0)
     with transaction(db):
         expires_on = TODAY + timedelta(days=days)
         db.execute(update(lots).where(lots.c.id == lot_id).values(expires_on=expires_on))
@@ -97,7 +97,7 @@ def test_use_soon(client: TestClient, db: Connection, days: int, shown: bool) ->
 
 
 def test_use_soon_has_the_weight(client: TestClient, db: Connection) -> None:
-    lot_id = demo_id("lot 6 0")
+    lot_id = lot_of(6, 0)
     with transaction(db):
         db.execute(update(lots).where(lots.c.id == lot_id).values(expires_on=TODAY, weight=480))
     use_soon = client.get("/api/v1/stock").json()["use_soon"]
@@ -219,7 +219,7 @@ def test_get_parent(client: TestClient) -> None:
         "Peeled tomatoes",
     ]
     assert detail["last_event"]["product_name"] == "Cirio Chopped tomatoes"
-    use = {"type": "use", "id": str(uuid4()), "lot_id": str(demo_id("lot 4 0")), "count": 1}
+    use = {"type": "use", "id": str(uuid4()), "lot_id": str(lot_of(4, 0)), "count": 1}
     client.post("/api/v1/events", json=use)
     assert client.get(url).json()["last_event"]["id"] == use["id"]
     assert error(client.get(f"/api/v1/parents/{uuid4()}")) == "not_found"
@@ -338,7 +338,7 @@ def test_invalid_minimums(client: TestClient, value: float, unit: str) -> None:
 
 
 CHERRIES = demo_id("Bag of cherries")
-BAG_500, BAG_480, FROZEN = (demo_id(f"lot 11 {index}") for index in range(3))
+BAG_500, BAG_480, FROZEN = (lot_of(11, index) for index in range(3))
 """One bag, one bag and two bags of 450 g."""
 
 

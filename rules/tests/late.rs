@@ -1,0 +1,651 @@
+//! Commands that arrive after others have changed something: what is done without asking, and what
+//! is refused, so that the app can list it. The table "Changes that overlap" in
+//! `docs/plans/local-mode.md` has the same cases.
+
+use chrono::{DateTime, TimeDelta};
+use serde_json::{Value, json};
+use tinkeeper_rules::apply::{Answer, Sender};
+use tinkeeper_rules::command::Command;
+use tinkeeper_rules::household::Household;
+use tinkeeper_rules::refusal::Code;
+use tinkeeper_rules::rows::{Event, LotRef, ProductField, Row, Thing, Time, User};
+use uuid::Uuid;
+
+const PANTRY: Uuid = Uuid::from_u128(11);
+const CELLAR: Uuid = Uuid::from_u128(12);
+const FREEZER: Uuid = Uuid::from_u128(13);
+const PASTA: Uuid = Uuid::from_u128(21);
+const RICE: Uuid = Uuid::from_u128(22);
+const PENNE: Uuid = Uuid::from_u128(31);
+const BASMATI: Uuid = Uuid::from_u128(32);
+const CODE: &str = "3017620422003";
+
+const ANNA: Uuid = Uuid::from_u128(1);
+const BEN: Uuid = Uuid::from_u128(2);
+
+struct Server {
+    home: Household,
+    last: u128,
+}
+
+/// Who sends something, and what the phone knew.
+#[derive(Clone, Copy)]
+struct Phone {
+    user_id: Uuid,
+    seen: i64,
+}
+
+fn time(minutes: i64) -> Time {
+    DateTime::from_timestamp(1_800_000_000, 0).unwrap() + TimeDelta::minutes(minutes)
+}
+
+impl Server {
+    /// Pasta with penne, rice with basmati, and three places. Nothing is at home.
+    fn new() -> Self {
+        let mut home = Household::default();
+        for (id, name) in [(ANNA, "Anna"), (BEN, "Ben")] {
+            home.load(Row::User(User { id, name: name.into() }));
+        }
+        let mut server = Self { home, last: 1000 };
+        let anna = server.phone(ANNA);
+        for (id, name) in [(PANTRY, "Pantry"), (CELLAR, "Cellar"), (FREEZER, "Freezer")] {
+            let new = json!({"type": "create_location", "location_id": id, "name": name});
+            server.done(anna, new);
+        }
+        for (id, name) in [(PASTA, "Pasta"), (RICE, "Rice")] {
+            server.done(anna, create_parent(id, name));
+        }
+        server.done(anna, create_product(PENNE, PASTA, None));
+        server.done(anna, create_product(BASMATI, RICE, Some(CODE)));
+        server
+    }
+
+    /// One that knows everything until now.
+    fn phone(&self, user_id: Uuid) -> Phone {
+        Phone { user_id, seen: self.home.change }
+    }
+
+    fn send_as(&mut self, phone: Phone, id: Uuid, content: Value) -> Answer {
+        let now = time(self.last as i64);
+        let command = json!({"id": id, "made_at": now, "seen": phone.seen, "content": content});
+        let command = Command::read(&command.to_string()).unwrap();
+        let user_id = phone.user_id;
+        self.home.answer(&command, &Sender { user_id, device_id: Some(user_id), now })
+    }
+
+    fn send(&mut self, phone: Phone, content: Value) -> (Uuid, Answer) {
+        self.last += 1;
+        let id = Uuid::from_u128(self.last);
+        (id, self.send_as(phone, id, content))
+    }
+
+    fn done(&mut self, phone: Phone, content: Value) -> Uuid {
+        let (id, answer) = self.send(phone, content);
+        assert_eq!(answer.refusal, None);
+        id
+    }
+
+    /// Nothing changed, and nobody has to do anything about it.
+    fn ignored(&mut self, phone: Phone, content: Value) {
+        let before: Vec<_> = self.home.rows().collect();
+        let (_, answer) = self.send(phone, content);
+        assert_eq!((answer.refusal, answer.rows), (None, vec![]));
+        assert!(self.home.rows().eq(before));
+    }
+
+    fn refused(&mut self, phone: Phone, content: Value, code: Code) {
+        let before: Vec<_> = self.home.rows().collect();
+        let (_, answer) = self.send(phone, content);
+        assert_eq!(answer.refusal.map(|refusal| refusal.code), Some(code));
+        assert!(self.home.rows().eq(before));
+    }
+
+    fn event(&self, id: Uuid) -> &Event {
+        &self.home.events[&id]
+    }
+
+    fn count(&self, lot: LotRef) -> i64 {
+        self.home.lots.get(&lot.id()).map_or(0, |lot| lot.count)
+    }
+
+    fn counts<const N: usize>(&self, lots: [LotRef; N]) -> [i64; N] {
+        lots.map(|lot| self.count(lot))
+    }
+
+    fn total(&self, product_id: Uuid) -> i64 {
+        self.home.product(product_id).unwrap().count
+    }
+}
+
+fn create_parent(id: Uuid, name: &str) -> Value {
+    json!({"type": "create_parent", "parent_id": id, "name": name, "default_location_id": PANTRY})
+}
+
+fn create_product(id: Uuid, parent_id: Uuid, code: Option<&str>) -> Value {
+    let barcode = code.map(|code| json!({"code": code, "items_per_scan": 1}));
+    json!({
+        "type": "create_product", "product_id": id, "parent_id": parent_id, "barcode": barcode,
+        "edits": {"name": "Mine"},
+    })
+}
+
+fn penne(location_id: Uuid) -> LotRef {
+    LotRef { product_id: PENNE, location_id, expires_on: None, weight: None }
+}
+
+fn dated(lot: LotRef, date: &str) -> LotRef {
+    LotRef { expires_on: Some(date.parse().unwrap()), ..lot }
+}
+
+fn add(lot: LotRef, count: i64) -> Value {
+    let LotRef { product_id, location_id, expires_on, weight } = lot;
+    json!({
+        "type": "add", "product_id": product_id, "location_id": location_id,
+        "expires_on": expires_on, "weight": weight, "count": count,
+    })
+}
+
+fn take(lot: LotRef, count: i64) -> Value {
+    json!({"type": "use", "lot": lot, "count": count})
+}
+
+fn move_to(lot: LotRef, count: i64, location_id: Uuid) -> Value {
+    json!({"type": "move", "lot": lot, "count": count, "location_id": location_id})
+}
+
+fn set_expiry(lot: LotRef, count: i64, date: &str) -> Value {
+    json!({"type": "set_expiry", "lot": lot, "count": count, "expires_on": date})
+}
+
+fn undo(id: Uuid) -> Value {
+    json!({"type": "undo", "event_id": id})
+}
+
+/// Both know of this many penne in the pantry.
+fn with_penne(count: i64) -> (Server, Phone, Phone) {
+    let mut server = Server::new();
+    server.done(server.phone(ANNA), add(penne(PANTRY), count));
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    (server, anna, ben)
+}
+
+// Taking out
+
+#[test]
+fn both_put_in_and_take_out() {
+    let (mut server, anna, ben) = with_penne(5);
+    server.done(anna, add(penne(PANTRY), 2));
+    server.done(ben, add(penne(PANTRY), 1));
+    server.done(anna, take(penne(PANTRY), 1));
+    server.done(ben, take(penne(PANTRY), 3));
+    assert_eq!(server.count(penne(PANTRY)), 4);
+}
+
+#[test]
+fn both_take_the_last_one() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(anna, take(penne(PANTRY), 1));
+    let late = server.done(ben, take(penne(PANTRY), 1));
+    assert_eq!(server.count(penne(PANTRY)), 0);
+    assert_eq!((server.event(late).changes.len(), server.event(late).short), (0, 1));
+    // There is nothing to see in the history, and nothing comes back.
+    assert!(server.home.history(None, 10).unwrap().events.iter().all(|event| event.id != late));
+    server.done(ben, undo(late));
+    assert_eq!(server.count(penne(PANTRY)), 0);
+}
+
+#[test]
+fn undo_gives_back_only_what_was_taken() {
+    let (mut server, anna, ben) = with_penne(3);
+    server.done(anna, take(penne(PANTRY), 1));
+    let late = server.done(ben, take(penne(PANTRY), 3));
+    assert_eq!((server.count(penne(PANTRY)), server.event(late).short), (0, 1));
+    server.done(ben, undo(late));
+    assert_eq!(server.count(penne(PANTRY)), 2);
+}
+
+#[test]
+fn nobody_can_say_which_others_were_meant() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(anna, add(dated(penne(CELLAR), "2027-05-01"), 2));
+    server.done(anna, take(penne(PANTRY), 1));
+    server.refused(ben, take(penne(PANTRY), 1), Code::NotEnoughStock);
+    // Also if it is only about some of them
+    server.done(anna, add(penne(PANTRY), 1));
+    server.refused(ben, take(penne(PANTRY), 2), Code::NotEnoughStock);
+}
+
+#[test]
+fn taking_out_of_a_product_that_was_deleted() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(anna, take(penne(PANTRY), 1));
+    server.done(anna, json!({"type": "delete_product", "product_id": PENNE}));
+    // It could only be deleted because nothing was left, so there is nothing to ask.
+    let late = server.done(ben, take(penne(PANTRY), 1));
+    assert_eq!(server.event(late).short, 1);
+    server.refused(ben, add(penne(PANTRY), 1), Code::NotFound);
+}
+
+#[test]
+fn somebody_who_waits_is_still_told() {
+    let (mut server, anna, _) = with_penne(1);
+    let command = |id: u128, content: Value| {
+        let command = json!({"id": Uuid::from_u128(id), "made_at": time(9000), "content": content});
+        Command::read(&command.to_string()).unwrap()
+    };
+    let sender = Sender { user_id: anna.user_id, device_id: None, now: time(9000) };
+    let before = server.home.clone();
+    let form = [command(1, add(penne(CELLAR), 1)), command(2, take(penne(PANTRY), 2))];
+    let (index, refusal) = server.home.apply(&form, &sender).unwrap_err();
+    assert_eq!((index, refusal.code), (1, Code::NotEnoughStock));
+    // Nothing of the form was done, and its ids can be used again after correcting it.
+    assert_eq!(server.home, before);
+    let form = [form[0].clone(), command(2, take(penne(PANTRY), 1))];
+    let applied = server.home.apply(&form, &sender).unwrap();
+    assert_eq!(applied.repeated, [false, false]);
+    assert_eq!(server.home.change, before.change + 1);
+    assert_eq!(server.home.apply(&form, &sender).unwrap().repeated, [true, true]);
+    assert_eq!(server.counts([penne(PANTRY), penne(CELLAR)]), [0, 1]);
+}
+
+// Items that were moved, or got another date
+
+#[test]
+fn an_item_is_followed_to_where_it_went() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(anna, add(penne(FREEZER), 5));
+    server.done(anna, move_to(penne(PANTRY), 1, CELLAR));
+    server.done(anna, set_expiry(penne(CELLAR), 1, "2027-05-01"));
+    let late = server.done(ben, take(penne(PANTRY), 1));
+    let there = dated(penne(CELLAR), "2027-05-01");
+    assert_eq!(server.counts([penne(PANTRY), there, penne(FREEZER)]), [0, 0, 5]);
+    assert_eq!(server.event(late).short, 0);
+    server.done(ben, undo(late));
+    assert_eq!(server.count(there), 1);
+}
+
+#[test]
+fn only_as_many_are_followed_as_were_moved() {
+    let (mut server, anna, ben) = with_penne(3);
+    server.done(anna, add(penne(CELLAR), 5));
+    server.done(anna, take(penne(PANTRY), 2));
+    server.done(anna, move_to(penne(PANTRY), 1, CELLAR));
+    server.refused(ben, take(penne(PANTRY), 2), Code::NotEnoughStock);
+    server.done(ben, take(penne(PANTRY), 1));
+    assert_eq!(server.count(penne(CELLAR)), 5);
+}
+
+#[test]
+fn not_if_they_went_to_several_places() {
+    let (mut server, anna, ben) = with_penne(2);
+    server.done(anna, move_to(penne(PANTRY), 1, CELLAR));
+    server.done(anna, move_to(penne(PANTRY), 1, FREEZER));
+    server.refused(ben, take(penne(PANTRY), 1), Code::NotEnoughStock);
+    // All of them are clear again.
+    server.done(anna, take(penne(CELLAR), 1));
+    server.done(ben, take(penne(PANTRY), 1));
+    assert_eq!(server.total(PENNE), 0);
+}
+
+#[test]
+fn not_if_the_phone_knew_of_the_move() {
+    // Moved long ago
+    let (mut server, anna, _) = with_penne(2);
+    server.done(anna, move_to(penne(PANTRY), 1, CELLAR));
+    let ben = server.phone(BEN);
+    server.done(anna, take(penne(PANTRY), 1));
+    server.refused(ben, take(penne(PANTRY), 1), Code::NotEnoughStock);
+
+    // Moved by the same phone, which the server hears at the same time
+    let (mut server, anna, ben) = with_penne(2);
+    server.done(anna, take(penne(PANTRY), 1));
+    server.done(ben, move_to(penne(PANTRY), 1, CELLAR));
+    server.refused(ben, take(penne(PANTRY), 1), Code::NotEnoughStock);
+
+    // Moved back
+    let (mut server, anna, ben) = with_penne(1);
+    let moved = server.done(anna, move_to(penne(PANTRY), 1, CELLAR));
+    server.done(anna, undo(moved));
+    server.done(anna, take(penne(PANTRY), 1));
+    server.done(anna, add(penne(CELLAR), 1));
+    server.refused(ben, take(penne(PANTRY), 1), Code::NotEnoughStock);
+}
+
+#[test]
+fn both_move_the_same_item() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(anna, move_to(penne(PANTRY), 1, CELLAR));
+    let same = server.done(ben, move_to(penne(PANTRY), 1, CELLAR));
+    assert_eq!((server.count(penne(CELLAR)), server.event(same).changes.len()), (1, 0));
+    // The last one to arrive wins.
+    let carol = Phone { user_id: Uuid::from_u128(3), ..ben };
+    server.done(carol, move_to(penne(PANTRY), 1, FREEZER));
+    assert_eq!(server.counts([penne(PANTRY), penne(CELLAR), penne(FREEZER)]), [0, 0, 1]);
+}
+
+#[test]
+fn moving_what_was_taken_out() {
+    let (mut server, anna, ben) = with_penne(2);
+    server.done(anna, take(penne(PANTRY), 1));
+    let late = server.done(ben, move_to(penne(PANTRY), 2, CELLAR));
+    assert_eq!((server.count(penne(CELLAR)), server.event(late).short), (1, 1));
+    let shown = server.home.event_result(late, false).unwrap().event;
+    assert_eq!(shown.moved.unwrap().count, 1);
+    server.done(anna, take(penne(CELLAR), 1));
+    server.done(ben, set_expiry(penne(PANTRY), 1, "2027-05-01"));
+    assert_eq!(server.total(PENNE), 0);
+}
+
+#[test]
+fn corrections_are_about_one_place() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(anna, move_to(penne(PANTRY), 1, CELLAR));
+    // Ben has seen that it is not there.
+    let late = json!({"type": "correct", "lot": penne(PANTRY), "delta": -1});
+    let late = server.done(ben, late);
+    assert_eq!((server.count(penne(CELLAR)), server.event(late).short), (1, 1));
+}
+
+// Undoing
+
+#[test]
+fn both_undo_the_same_change() {
+    let (mut server, _, _) = with_penne(3);
+    let taken = server.done(server.phone(ANNA), take(penne(PANTRY), 1));
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    server.done(anna, undo(taken));
+    server.ignored(ben, undo(taken));
+    assert_eq!(server.count(penne(PANTRY)), 3);
+}
+
+#[test]
+fn undoing_what_is_partly_gone() {
+    let mut server = Server::new();
+    let added = server.done(server.phone(ANNA), add(penne(PANTRY), 3));
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    server.done(ben, take(penne(PANTRY), 1));
+    let undoing = server.done(anna, undo(added));
+    assert_eq!((server.count(penne(PANTRY)), server.event(undoing).short), (0, 1));
+
+    let mut server = Server::new();
+    let added = server.done(server.phone(ANNA), add(penne(PANTRY), 1));
+    let anna = server.phone(ANNA);
+    server.done(ben, add(penne(CELLAR), 1));
+    server.done(ben, take(penne(PANTRY), 1));
+    server.refused(anna, undo(added), Code::CannotUndo);
+}
+
+#[test]
+fn undoing_a_move_of_what_was_moved_on() {
+    let (mut server, _, _) = with_penne(2);
+    let moved = server.done(server.phone(ANNA), move_to(penne(PANTRY), 2, CELLAR));
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    server.done(ben, move_to(penne(CELLAR), 2, FREEZER));
+    server.done(ben, take(penne(FREEZER), 1));
+    server.done(anna, undo(moved));
+    assert_eq!(server.counts([penne(PANTRY), penne(CELLAR), penne(FREEZER)]), [1, 0, 0]);
+}
+
+#[test]
+fn undoing_what_did_nothing() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(
+        anna,
+        json!({"type": "add", "product_id": BASMATI, "location_id": CELLAR, "count": 1}),
+    );
+    server.done(anna, add(penne(CELLAR), 1));
+    server.done(anna, take(penne(PANTRY), 1));
+    let (refused, answer) = server.send(ben, take(penne(PANTRY), 1));
+    assert!(answer.refusal.is_some());
+    server.ignored(ben, undo(refused));
+    server.refused(ben, undo(Uuid::from_u128(9)), Code::NotFound);
+}
+
+#[test]
+fn undoing_after_the_product_was_deleted() {
+    let mut server = Server::new();
+    let added = server.done(server.phone(ANNA), add(penne(PANTRY), 1));
+    let taken = server.done(server.phone(BEN), take(penne(PANTRY), 1));
+    let anna = server.phone(ANNA);
+    server.done(server.phone(BEN), json!({"type": "delete_product", "product_id": PENNE}));
+    server.refused(anna, undo(taken), Code::CannotUndo);
+    // Nothing of it is left to take away.
+    server.done(anna, undo(added));
+    assert!(server.home.products[&PENNE].deleted_at.is_some());
+}
+
+// Products and parent products
+
+#[test]
+fn both_create_the_same_product() {
+    let mut server = Server::new();
+    let ben = server.phone(BEN);
+    let mine = Uuid::from_u128(41);
+    server.done(ben, create_product(mine, PASTA, Some(CODE)));
+    assert_eq!(server.home.current(Thing::Product, mine), BASMATI);
+    assert!(!server.home.products.contains_key(&mine));
+
+    // What goes into it counts, with all that follows.
+    let lot = LotRef { product_id: mine, ..penne(PANTRY) };
+    let added = server.done(ben, add(lot, 3));
+    server.done(ben, take(lot, 1));
+    server.done(ben, move_to(lot, 1, CELLAR));
+    assert_eq!((server.total(BASMATI), server.event(added).product_id), (2, BASMATI));
+
+    // Ben changes only his own.
+    let before = server.home.products[&BASMATI].clone();
+    for content in [
+        json!({"type": "edit_product", "product_id": mine, "edits": {"name": "Other"}}),
+        json!({"type": "edit_product", "product_id": mine, "parent_id": PASTA}),
+        json!({"type": "remove_barcode", "product_id": mine, "code": CODE}),
+        json!({"type": "set_barcode", "product_id": mine, "code": CODE, "items_per_scan": 6}),
+        json!({"type": "delete_product", "product_id": mine}),
+        create_product(mine, PASTA, None),
+    ] {
+        server.ignored(ben, content);
+    }
+    assert_eq!(server.home.products[&BASMATI], before);
+    // A barcode that nobody knew takes nothing away.
+    let new = json!({
+        "type": "set_barcode", "product_id": mine, "code": "4000000000013", "items_per_scan": 6
+    });
+    server.done(ben, new);
+    assert_eq!(server.home.owner("4000000000013"), Some(BASMATI));
+}
+
+#[test]
+fn both_create_the_same_parent_product_and_location() {
+    let mut server = Server::new();
+    let ben = server.phone(BEN);
+    let (attic, noodles) = (Uuid::from_u128(51), Uuid::from_u128(52));
+    let new = json!({"type": "create_location", "location_id": attic, "name": "CELLAR"});
+    server.done(ben, new);
+    server.done(ben, create_parent(noodles, "pasta"));
+    let product = Uuid::from_u128(53);
+    server.done(ben, create_product(product, noodles, None));
+    server.done(ben, add(LotRef { product_id: product, ..penne(attic) }, 1));
+    assert_eq!(server.home.products[&product].parent_id, PASTA);
+    assert_eq!(server.home.product(product).unwrap().lots[0].location_id, CELLAR);
+    let edit = json!({"type": "edit_parent", "parent_id": noodles, "name": "Noodles"});
+    server.ignored(ben, edit);
+    server.ignored(ben, json!({"type": "delete_parent", "parent_id": noodles}));
+    server.ignored(ben, json!({"type": "delete_location", "location_id": attic}));
+    // With its new name it would be there twice.
+    let edit = json!({"type": "edit_parent", "parent_id": PASTA, "name": "RICE"});
+    server.refused(ben, edit, Code::NameTaken);
+}
+
+#[test]
+fn both_change_a_parent_product() {
+    let mut server = Server::new();
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    let minimum = json!({"value": 2, "unit": "items"});
+    let edit = json!({"type": "edit_parent", "parent_id": PASTA, "name": "Noodles"});
+    server.done(anna, edit);
+    let edit = json!({"type": "edit_parent", "parent_id": PASTA, "minimum": minimum});
+    server.done(ben, edit);
+    let pasta = &server.home.parents[&PASTA];
+    assert_eq!((pasta.name.as_str(), pasta.minimum.unwrap().value), ("Noodles", 2.0));
+    let edit = json!({"type": "edit_parent", "parent_id": PASTA, "no_minimum": true});
+    server.done(anna, edit);
+    assert_eq!(server.home.parents[&PASTA].minimum, None);
+}
+
+#[test]
+fn one_changes_the_shape_and_the_other_the_colour() {
+    let mut server = Server::new();
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    let navy = json!({"drawing": "tin", "palette": "navy"});
+    let edit = |edits: Value| json!({"type": "edit_product", "product_id": PENNE, "edits": edits});
+    server.done(anna, edit(json!({"shape": "tin"})));
+    server.done(anna, edit(json!({"shape": "box"})));
+    server.done(ben, edit(json!({"look": navy})));
+    let shown = server.home.product(PENNE).unwrap();
+    assert_eq!((shown.info.shape.as_deref(), shown.info.look), (Some("box"), None));
+    assert!(!shown.edited_fields.contains(&ProductField::Look));
+    server.done(anna, edit(json!({"shape": "tin"})));
+    server.done(ben, edit(json!({"look": navy})));
+    assert!(server.home.product(PENNE).unwrap().info.look.is_some());
+}
+
+#[test]
+fn one_merges_and_the_other_goes_on() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(anna, json!({"type": "merge_parent", "parent_id": PASTA, "into_id": RICE}));
+    server.done(ben, add(penne(PANTRY), 1));
+    let product = Uuid::from_u128(61);
+    server.done(ben, create_product(product, PASTA, None));
+    assert_eq!(server.home.products[&product].parent_id, RICE);
+    server.ignored(ben, json!({"type": "edit_parent", "parent_id": PASTA, "name": "Noodles"}));
+    server.ignored(ben, json!({"type": "merge_parent", "parent_id": PASTA, "into_id": RICE}));
+    // The other way round it is the same.
+    server.ignored(ben, json!({"type": "merge_parent", "parent_id": RICE, "into_id": PASTA}));
+    let shelf = server.home.parent_detail(RICE).unwrap();
+    assert_eq!((shelf.parent.count, shelf.products.len()), (2, 3));
+}
+
+#[test]
+fn one_deletes_and_the_other_goes_on() {
+    let mut server = Server::new();
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    server.done(anna, json!({"type": "delete_parent", "parent_id": PASTA}));
+    server.refused(ben, add(penne(PANTRY), 1), Code::NotFound);
+    server.refused(ben, create_product(Uuid::from_u128(71), PASTA, None), Code::NotFound);
+    // Nobody needs to know that these had no effect.
+    server.ignored(ben, json!({"type": "delete_parent", "parent_id": PASTA}));
+    server.ignored(ben, json!({"type": "delete_product", "product_id": PENNE}));
+    server.ignored(ben, json!({"type": "edit_parent", "parent_id": PASTA, "name": "Noodles"}));
+    let edit = json!({"type": "edit_product", "product_id": PENNE, "edits": {"name": "Other"}});
+    server.ignored(ben, edit);
+}
+
+#[test]
+fn what_is_used_again_is_not_deleted() {
+    let mut server = Server::new();
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    server.done(anna, add(penne(FREEZER), 1));
+    server.ignored(ben, json!({"type": "delete_product", "product_id": PENNE}));
+    server.ignored(ben, json!({"type": "delete_parent", "parent_id": PASTA}));
+    server.ignored(ben, json!({"type": "delete_location", "location_id": FREEZER}));
+    server.done(anna, create_product(Uuid::from_u128(72), RICE, None));
+    let delete = json!({"type": "delete_parent", "parent_id": RICE, "product_count": 1});
+    server.ignored(ben, delete);
+}
+
+// Inbox
+
+#[test]
+fn both_sort_out_the_same_scan() {
+    let mut server = Server::new();
+    let item = Uuid::from_u128(81);
+    let scan = json!({"type": "add_to_inbox", "item_id": item, "code": CODE, "scans": 2});
+    server.done(server.phone(ANNA), scan);
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    let resolve = |product_id: Uuid| {
+        json!({
+            "type": "resolve_inbox", "item_id": item, "product_id": product_id,
+            "location_id": PANTRY,
+        })
+    };
+    let done = server.done(anna, resolve(BASMATI));
+    server.ignored(ben, resolve(BASMATI));
+    assert_eq!(server.total(BASMATI), 2);
+    server.refused(ben, resolve(PENNE), Code::AlreadyResolved);
+    let discard = json!({"type": "discard_inbox", "item_id": item});
+    server.refused(ben, discard.clone(), Code::AlreadyResolved);
+    server.done(anna, undo(done));
+    server.done(ben, discard);
+    assert_eq!(server.home.list_inbox(), vec![]);
+}
+
+#[test]
+fn a_barcode_that_was_removed_meanwhile() {
+    let mut server = Server::new();
+    let item = Uuid::from_u128(81);
+    let scan = json!({"type": "add_to_inbox", "item_id": item, "code": CODE, "scans": 1});
+    server.done(server.phone(ANNA), scan);
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    let remove = json!({"type": "remove_barcode", "product_id": BASMATI, "code": CODE});
+    server.done(anna, remove.clone());
+    server.ignored(ben, remove);
+    // Nothing is lost: the scan still waits. What was put in directly does not need the barcode.
+    let resolve = json!({
+        "type": "resolve_inbox", "item_id": item, "product_id": BASMATI, "location_id": PANTRY
+    });
+    server.refused(ben, resolve, Code::InvalidRequest);
+    assert_eq!(server.home.list_inbox().len(), 1);
+    server.done(ben, add(LotRef { product_id: BASMATI, ..penne(PANTRY) }, 1));
+}
+
+// Sending again
+
+#[test]
+fn answers_stay_the_same() {
+    let (mut server, anna, ben) = with_penne(1);
+    server.done(anna, add(penne(CELLAR), 1));
+    server.done(anna, take(penne(PANTRY), 1));
+    let id = Uuid::from_u128(91);
+    let first = server.send_as(ben, id, take(penne(PANTRY), 1));
+    assert_eq!(first.refusal.as_ref().unwrap().code, Code::NotEnoughStock);
+    // By now it would be possible, but Ben may have been told already.
+    server.done(anna, add(penne(PANTRY), 1));
+    let again = server.send_as(ben, id, take(penne(PANTRY), 1));
+    assert_eq!((again.refusal, again.is_repeated), (first.refusal, true));
+    let other = server.send_as(ben, id, take(penne(CELLAR), 1));
+    assert_eq!(other.refusal.unwrap().code, Code::IdReused);
+}
+
+#[test]
+fn a_clock_that_is_ahead() {
+    let mut server = Server::new();
+    let command = json!({
+        "id": Uuid::from_u128(92), "made_at": "2099-01-01T00:00:00Z", "seen": 0,
+        "content": add(penne(PANTRY), 1),
+    });
+    let command = Command::read(&command.to_string()).unwrap();
+    let sender = Sender { user_id: BEN, device_id: Some(BEN), now: time(5000) };
+    server.home.answer(&command, &sender);
+    assert_eq!(server.event(command.id).made_at, time(5000));
+}
+
+#[test]
+fn prices_belong_to_the_event() {
+    let mut server = Server::new();
+    let anna = server.phone(ANNA);
+    let line = Uuid::from_u128(93);
+    let bought = |value: f64, currency: &str| {
+        let mut content = add(penne(PANTRY), 6);
+        content["price"] = json!({"value": value, "currency": currency});
+        content["receipt_line_id"] = json!(line);
+        content
+    };
+    let first = server.done(anna, bought(1.29, "EUR"));
+    let second = server.done(anna, bought(0.99, "EUR"));
+    assert_eq!(server.count(penne(PANTRY)), 12);
+    let price = |id: Uuid| server.event(id).price.clone().unwrap().value;
+    assert_eq!([price(first), price(second)], [1.29, 0.99]);
+    assert_eq!(server.event(first).receipt_line_id, Some(line));
+    for wrong in [bought(-1.0, "EUR"), bought(1.0, "€"), bought(1.0, "eur"), bought(1e9, "EUR")] {
+        server.refused(anna, wrong, Code::InvalidRequest);
+    }
+}

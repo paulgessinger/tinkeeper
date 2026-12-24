@@ -155,7 +155,7 @@ def fill(
         for index, (count, location_id, days) in enumerate(product.lots):
             expires_on = None if days is None else today + timedelta(days=days)
             weight = product.weights[index] if product.weights else None
-            lot_id = demo_id(f"lot {number} {index}")
+            lot_id = demo_lot(number, index, today)
             request = AddRequest(
                 type="add",
                 id=demo_id(f"event {number} {index}"),
@@ -192,6 +192,18 @@ def fill(
                     **here, event_id=request.id, lot_id=lot_id, delta=count
                 )
             )
+
+
+def demo_lot(number: int, index: int, today: date) -> UUID:
+    """The id of a lot of the product with this number, counted from 1."""
+    product = PRODUCTS[number - 1]
+    _, location_id, days = product.lots[index]
+    return schema.id_of_lot(
+        product.id,
+        location_id,
+        None if days is None else today + timedelta(days=days),
+        product.weights[index] if product.weights else None,
+    )
 
 
 def _barcode(number: int) -> str:
