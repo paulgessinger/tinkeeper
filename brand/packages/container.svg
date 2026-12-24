@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="34" height="21" viewBox="0 0 34 21">
+  <!-- Frosted translucent container body -->
+  <path d="M2.6 5.4H31.4L30 18.8Q29.7 21 27.5 21H6.5Q4.3 21 4 18.8z" fill="#e3ecea"/>
+  <!-- Leftover food visible inside -->
+  <path d="M4.2 10.2H29.8L28.7 18.4Q28.5 19.6 27.3 19.6H6.7Q5.5 19.6 5.3 18.4z" fill="#c45338"/>
+  <path d="M4.2 10.2H29.8L29.6 11.4H4.4z" fill="#000" opacity=".1"/>
+  <path d="M7.2 12.6H12.8M17.5 13.8H22.2M10.4 16.4H15.8" fill="none" stroke="#fff" stroke-width=".9" stroke-linecap="round" opacity=".25"/>
+  <!-- Glassy sheen across container wall -->
+  <path d="M6.2 6.4H9.2L7.6 19.6H5.1zM10.6 6.4H11.8L10.2 19.6H9z" fill="#fff" opacity=".35"/>
+  <path d="M27.6 6H31.3L30 18.8Q29.7 21 27.5 21H25.2Q27.1 20.5 27.3 18.8z" fill="#000" opacity=".1"/>
+  <path d="M2.6 5.4H31.4L30 18.8Q29.7 21 27.5 21H6.5Q4.3 21 4 18.8z" fill="none" stroke="#3c7a89" stroke-width=".5" opacity=".45"/>
+  <!-- Under-lid shadow & silicone seal -->
+  <path d="M2.7 5.8H31.3L31.1 6.9H2.9z" fill="#000" opacity=".14"/>
+  <!-- Snap-lock lid -->
+  <rect x="3.8" y="0" width="26.4" height="2.4" rx=".9" fill="#3c7a89"/>
+  <rect x="1.2" y="1.6" width="31.6" height="4.2" rx="1.3" fill="#3c7a89"/>
+  <rect x="4.8" y=".55" width="24.4" height=".55" rx=".27" fill="#fff" opacity=".38"/>
+  <rect x="1.8" y="4.7" width="30.4" height="1.1" rx=".55" fill="#000" opacity=".18"/>
+  <!-- Side snap-lock clips -->
+  <rect x="0" y="3.2" width="3.4" height="6.2" rx="1.1" fill="#3c7a89"/>
+  <rect x="30.6" y="3.2" width="3.4" height="6.2" rx="1.1" fill="#3c7a89"/>
+  <rect x=".6" y="4.1" width=".8" height="4" rx=".4" fill="#fff" opacity=".32"/>
+  <rect x="31.3" y="4.1" width=".8" height="4" rx=".4" fill="#fff" opacity=".25"/>
+  <path d="M0 7.6H3.4V8.3Q3.4 9.4 2.3 9.4H1.1Q0 9.4 0 8.3zM30.6 7.6H34V8.3Q34 9.4 32.9 9.4H31.7Q30.6 9.4 30.6 8.3z" fill="#000" opacity=".18"/>
+</svg>

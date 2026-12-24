@@ -166,6 +166,21 @@ private fun ShapeChoice(
 
 private fun title(shape: PackageShape): String = when (shape) {
     PackageShape.SODAGLASS -> "Glass soda"
+    PackageShape.FLATTIN -> "Flat tin"
+    PackageShape.FILMTRAY -> "Wrapped tray"
+    PackageShape.SPOUT -> "Spout pouch"
+    PackageShape.ZIPBAG -> "Freezer bag"
+    PackageShape.WHEEL -> "Cheese wheel"
+    PackageShape.PARCEL -> "Deli wrap"
+    PackageShape.VACUUM -> "Vacuum pack"
+    PackageShape.BAGINBOX -> "Bag-in-box"
+    PackageShape.SIXPACK -> "Six-pack"
+    PackageShape.DASHER -> "Sauce bottle"
+    PackageShape.MILL -> "Grinder"
+    PackageShape.CLIPJAR -> "Clip jar"
+    PackageShape.VEG -> "Vegetable"
+    PackageShape.HERBPOT -> "Herb pot"
+    PackageShape.POPSICLE -> "Ice bar"
     else -> title(shape.name)
 }
 

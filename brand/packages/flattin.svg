@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="30" height="14" viewBox="0 0 30 14">
+  <!-- Ring-pull tab -->
+  <path d="M16.5 2.5C17.2 .6 19.6 .3 22 .5C23.7 .6 24.4 1.5 23.6 2.5" fill="none" stroke="#a2ada8" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M17.2 1.8C18.1 .9 20.1 .7 22 .9" fill="none" stroke="#fff" stroke-width=".45" stroke-linecap="round" opacity=".6"/>
+  <rect x="13.2" y="1.4" width="4.4" height="1.4" rx=".7" fill="#c6cecb"/>
+  <!-- Can body -->
+  <rect x=".6" y="2.8" width="28.8" height="10.4" rx="1.4" fill="#c6cecb"/>
+  <!-- Label band -->
+  <rect x=".6" y="4.7" width="28.8" height="6.8" fill="#35638c"/>
+  <rect x=".6" y="5.2" width="28.8" height=".45" fill="#f7eed8" opacity=".75"/>
+  <rect x=".6" y="10.55" width="28.8" height=".45" fill="#f7eed8" opacity=".75"/>
+  <!-- Label medallion -->
+  <rect x="7" y="5.6" width="16" height="5" rx="2.5" fill="#f7eed8"/>
+  <path d="M10.4 8.1C11.5 6.8 13.7 6.8 15 8.1C13.7 9.4 11.5 9.4 10.4 8.1z" fill="#c84b31"/>
+  <path d="M14.7 8.1L16.3 6.9V9.3z" fill="#c84b31"/>
+  <circle cx="11.7" cy="7.85" r=".35" fill="#f7eed8"/>
+  <rect x="17.3" y="7.1" width="4" height="1" rx=".5" fill="#35638c"/>
+  <rect x="17.3" y="8.6" width="2.8" height=".75" rx=".37" fill="#35638c" opacity=".6"/>
+  <!-- Light -->
+  <rect x="2.6" y="3.8" width="2.2" height="8.6" fill="#fff" opacity=".28"/>
+  <rect x="5.5" y="3.8" width=".7" height="8.6" fill="#fff" opacity=".18"/>
+  <rect x="25.6" y="3.8" width="3.8" height="8.6" fill="#000" opacity=".11"/>
+  <!-- Rims -->
+  <rect y="2.2" width="30" height="2.2" rx="1.1" fill="#a2ada8"/>
+  <rect y="11.9" width="30" height="2.1" rx="1.05" fill="#a2ada8"/>
+  <rect x="1.2" y="2.65" width="27.6" height=".55" rx=".27" fill="#fff" opacity=".45"/>
+  <rect x="1.2" y="12.35" width="27.6" height=".5" rx=".25" fill="#fff" opacity=".32"/>
+</svg>

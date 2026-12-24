@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="18" viewBox="0 0 36 18">
+  <!-- Cling film translucent envelope over tray -->
+  <path d="M2.2 9.2C3.6 3.1 7.8 1.6 18 1.6C28.2 1.6 32.4 3.1 33.8 9.2z" fill="#fff" opacity=".24"/>
+  <!-- Food mound inside -->
+  <path d="M4.2 9.8C4.6 4.4 8.4 2.5 18 2.5C27.6 2.5 31.4 4.4 31.8 9.8z" fill="#c85a52"/>
+  <path d="M6.8 6.8C8.4 4.8 11.2 4.1 14 4.3M20.5 4.4C23.4 4.2 26.8 5 28.6 6.8M9 8.2C11.2 7.3 13.8 7.5 15.6 8.3" fill="none" stroke="#fff" stroke-width=".8" stroke-linecap="round" opacity=".3"/>
+  <path d="M24 2.9C29 3.7 31.4 5.5 31.8 9.8H28.4C28.1 6.2 26.5 4.2 24 2.9z" fill="#000" opacity=".14"/>
+  <!-- Cling film wrap sheen (contained within film envelope) -->
+  <path d="M9.8 2.6C11 2.2 12.2 2 13.4 1.9L10.3 9.2H7.2zM14.8 1.8L16 1.7L12.9 9.2H11.7z" fill="#fff" opacity=".34"/>
+  <path d="M2.5 9.1C3.8 3.2 8 1.8 18 1.8C28 1.8 32.2 3.2 33.5 9.1" fill="none" stroke="#fff" stroke-width=".8" opacity=".48"/>
+  <!-- Supermarket weight label on film -->
+  <rect x="11.5" y="2.8" width="13.4" height="5.8" rx=".9" fill="#faf7ef"/>
+  <rect x="11.5" y="2.8" width="13.4" height="1.2" rx=".6" fill="#c85a52" opacity=".85"/>
+  <rect x="12.9" y="4.8" width="6.4" height="1.1" rx=".55" fill="#3f464d"/>
+  <rect x="12.9" y="6.6" width="4.4" height=".8" rx=".4" fill="#3f464d" opacity=".55"/>
+  <path d="M20.6 4.7h.5v2.8h-.5zM21.6 4.7h.35v2.8h-.35zM22.4 4.7h.6v2.8h-.6zM23.4 4.7h.4v2.8h-.4z" fill="#3f464d" opacity=".65"/>
+  <!-- Foam / plastic tray -->
+  <path d="M1 9.6H35L32.6 16.5Q32.1 18 30.5 18H5.5Q3.9 18 3.4 16.5z" fill="#3f464d"/>
+  <path d="M4.2 11.4H6.4L7.8 17.4H6.1z" fill="#fff" opacity=".2"/>
+  <path d="M30.5 10.6H34.7L32.6 16.5Q32.1 18 30.5 18H28.3Q29.7 17.6 30.1 16.5z" fill="#000" opacity=".16"/>
+  <path d="M8.5 13.8H27.5" fill="none" stroke="#fff" stroke-width=".6" stroke-linecap="round" opacity=".18"/>
+  <path d="M1.4 10.7H34.6L34.3 11.4H1.7z" fill="#000" opacity=".2"/>
+  <!-- Tray rim -->
+  <rect y="8.7" width="36" height="2.1" rx="1.05" fill="#3f464d"/>
+  <rect x="1.2" y="9.15" width="33.6" height=".55" rx=".27" fill="#fff" opacity=".32"/>
+  <!-- Film sheen across rim -->
+  <path d="M25.6 8.7H28L25.4 18H23.2z" fill="#fff" opacity=".14"/>
+</svg>

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="34" viewBox="0 0 16 34">
+  <!-- Wooden stick -->
+  <rect x="6.1" y="22.5" width="3.8" height="11.5" rx="1.9" fill="#d9aa6e"/>
+  <path d="M8.5 22.5H9.9V32.1A1.9 1.9 0 0 1 8.4 33.95C8.55 33.4 8.5 32.8 8.5 32.1Z" fill="#000" opacity=".13"/>
+  <rect x="6.1" y="23.8" width="3.8" height="1.8" fill="#000" opacity=".2"/>
+  <path d="M7 26V32.1" fill="none" stroke="#fff" stroke-width=".6" stroke-linecap="round" opacity=".32"/>
+  <!-- Frozen bar body -->
+  <path d="M1 7.5A7 7 0 0 1 15 7.5V21.6A2.6 2.6 0 0 1 12.4 24.2H3.6A2.6 2.6 0 0 1 1 21.6Z" fill="#73442d"/>
+  <!-- Dipped top coating -->
+  <path d="M1 7.5A7 7 0 0 1 15 7.5V9.5C13.6 10.6 12.2 10.5 11.2 9.4C10.2 8.2 8.8 8.4 7.8 10.2C6.8 11.8 5.2 11.6 4.2 10C3.2 8.6 2 9.2 1 9.6Z" fill="#4a2819"/>
+  <path d="M1 9.6C2 9.2 3.2 8.6 4.2 10C5.2 11.6 6.8 11.8 7.8 10.2C8.8 8.4 10.2 8.2 11.2 9.4C12.2 10.5 13.6 10.6 15 9.5" fill="none" stroke="#000" stroke-width=".6" opacity=".16"/>
+  <!-- Molded vertical grooves -->
+  <g fill="none" stroke="#000" stroke-width="1.2" stroke-linecap="round" opacity=".1">
+    <path d="M5.4 12.8V21.2"/>
+    <path d="M10.6 12.8V21.2"/>
+  </g>
+  <g fill="none" stroke="#fff" stroke-width=".55" stroke-linecap="round" opacity=".22">
+    <path d="M4.8 12.8V21"/>
+    <path d="M10 12.8V21"/>
+  </g>
+  <!-- Right & bottom shade -->
+  <path d="M11.6 1.5A7 7 0 0 1 15 7.5V21.6A2.6 2.6 0 0 1 12.4 24.2H11.2C12.6 22.8 12.8 18 12.8 7.8C12.8 5 12.4 3 11.6 1.5Z" fill="#000" opacity=".14"/>
+  <path d="M1.2 22.4H14.8A2.6 2.6 0 0 1 12.4 24.2H3.6A2.6 2.6 0 0 1 1.2 22.4Z" fill="#000" opacity=".12"/>
+  <!-- Left glossy highlight -->
+  <path d="M3.1 8.2C3.1 5.1 4.6 3.1 6.8 2.3" fill="none" stroke="#fff" stroke-width="1.35" stroke-linecap="round" opacity=".46"/>
+  <path d="M3.1 12V20.8" fill="none" stroke="#fff" stroke-width="1.05" stroke-linecap="round" opacity=".28"/>
+</svg>

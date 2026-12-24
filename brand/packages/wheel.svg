@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="30" height="18" viewBox="0 0 30 18">
+  <!-- Cylindrical cheese wheel / wooden round box body -->
+  <path d="M.5 5.2V13.4A14.5 4.6 0 0 0 29.5 13.4V5.2z" fill="#ddb87a"/>
+  <!-- Side shading from left to right (exact ellipse boundary coordinates) -->
+  <path d="M.5 5.2V13.4A14.5 4.6 0 0 0 29.5 13.4V5.2z" fill="#000" opacity=".08"/>
+  <path d="M2.2 7.36V15.56A14.5 4.6 0 0 0 5.8 16.95V8.75A14.5 4.6 0 0 1 2.2 7.36z" fill="#fff" opacity=".28"/>
+  <path d="M23.5 8.93V17.13A14.5 4.6 0 0 0 29.5 13.4V5.2A14.5 4.6 0 0 1 23.5 8.93z" fill="#000" opacity=".15"/>
+  <!-- Lid skirt decorative band -->
+  <path d="M.5 9.1A14.5 4.6 0 0 0 29.5 9.1V10.9A14.5 4.6 0 0 1 .5 10.9z" fill="#2f5d8c" opacity=".88"/>
+  <path d="M.5 8.9A14.5 4.6 0 0 0 29.5 8.9" fill="none" stroke="#fff" stroke-width=".45" opacity=".36"/>
+  <!-- Lid overlap shadow step -->
+  <path d="M.5 11.15A14.5 4.6 0 0 0 29.5 11.15" fill="none" stroke="#000" stroke-width=".55" opacity=".18"/>
+  <!-- Subtle wooden box vertical seam on right -->
+  <path d="M21.8 13.7V17.4" fill="none" stroke="#000" stroke-width=".45" opacity=".18"/>
+  <path d="M22.3 13.6V17.3" fill="none" stroke="#fff" stroke-width=".4" opacity=".28"/>
+  <!-- Small curved front paper seal crossing the lid seam -->
+  <path d="M12.2 12.6Q15 13.1 17.8 12.6V15.5Q15 16 12.2 15.5z" fill="#fbf4e2"/>
+  <path d="M13.5 14Q15 14.3 16.5 14" fill="none" stroke="#2f5d8c" stroke-width=".75" stroke-linecap="round" opacity=".82"/>
+  <!-- Bottom edge shade -->
+  <path d="M.5 12.6A14.5 4.6 0 0 0 29.5 12.6V13.4A14.5 4.6 0 0 1 .5 13.4z" fill="#000" opacity=".14"/>
+  <!-- Top elliptical face -->
+  <ellipse cx="15" cy="5.2" rx="14.5" ry="4.6" fill="#ddb87a"/>
+  <ellipse cx="15" cy="5.2" rx="14.5" ry="4.6" fill="#fff" opacity=".22"/>
+  <ellipse cx="15" cy="5.2" rx="14.2" ry="4.3" fill="none" stroke="#fff" stroke-width=".55" opacity=".46"/>
+  <!-- Round top label peeking in perspective -->
+  <ellipse cx="15" cy="5.2" rx="11.2" ry="3.35" fill="#fbf4e2"/>
+  <ellipse cx="15" cy="5.2" rx="9.5" ry="2.65" fill="none" stroke="#2f5d8c" stroke-width=".45" opacity=".76"/>
+  <rect x="11.2" y="4" width="7.6" height="1.2" rx=".6" fill="#2f5d8c"/>
+  <rect x="12.6" y="5.7" width="4.8" height=".75" rx=".37" fill="#2f5d8c" opacity=".6"/>
+</svg>

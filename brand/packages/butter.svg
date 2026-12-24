@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="16" viewBox="0 0 28 16">
+  <!-- Chubby 250g wrapped butter brick -->
+  <path d="M2.6 .8H25.4Q26.3 .8 26.9 1.6L28 3.8V14.8Q28 16 26.8 16H1.2Q0 16 0 14.8V3.8L1.1 1.6Q1.7 .8 2.6 .8z" fill="#dfb23c"/>
+  <!-- Top facet catching overhead light -->
+  <path d="M2.6 .8H25.4Q26.3 .8 26.9 1.6L28 3.8H0L1.1 1.6Q1.7 .8 2.6 .8z" fill="#fff" opacity=".32"/>
+  <path d="M3.2 1.3H9.2L7.4 3.4H1.4z" fill="#fff" opacity=".34"/>
+  <!-- Top edge highlight and subtle front-ridge shadow -->
+  <path d="M.4 3.8H27.6" fill="none" stroke="#fff" stroke-width=".5" opacity=".45"/>
+  <rect y="3.9" width="28" height=".7" fill="#000" opacity=".12"/>
+  <!-- Folded parchment/foil end triangles -->
+  <path d="M0 3.8L4.5 9.9L0 16z" fill="#000" opacity=".09"/>
+  <path d="M28 3.8L23.5 9.9L28 16z" fill="#000" opacity=".15"/>
+  <path d="M.2 4L4.5 9.9L.4 15.6" fill="none" stroke="#fff" stroke-width=".45" opacity=".42"/>
+  <path d="M27.8 4L23.5 9.9L27.6 15.6" fill="none" stroke="#000" stroke-width=".45" opacity=".15"/>
+  <!-- Bottom shade -->
+  <path d="M0 14.7H28V14.8Q28 16 26.8 16H1.2Q0 16 0 14.8z" fill="#000" opacity=".14"/>
+  <!-- Clean classic dairy label cartouche -->
+  <rect x="5.6" y="5.1" width="16.8" height="9.2" rx="1.5" fill="#fdf7e2"/>
+  <rect x="6.5" y="6" width="15" height="7.4" rx=".9" fill="none" stroke="#2b5b8e" stroke-width=".55" opacity=".72"/>
+  <rect x="8.6" y="7.65" width="10.8" height="1.8" rx=".9" fill="#2b5b8e"/>
+  <rect x="10.4" y="10.65" width="7.2" height="1.15" rx=".57" fill="#2b5b8e" opacity=".6"/>
+</svg>

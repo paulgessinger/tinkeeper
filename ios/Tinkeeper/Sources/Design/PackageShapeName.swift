@@ -48,6 +48,33 @@ nonisolated extension PackageShape {
         case .oiltin: .shapeOiltin
         case .juicebox: .shapeJuicebox
         case .jerrycan: .shapeJerrycan
+        case .flattin: .shapeFlattin
+        case .filmtray: .shapeFilmtray
+        case .sachet: .shapeSachet
+        case .spout: .shapeSpout
+        case .container: .shapeContainer
+        case .zipbag: .shapeZipbag
+        case .wheel: .shapeWheel
+        case .parcel: .shapeParcel
+        case .roll: .shapeRoll
+        case .butter: .shapeButter
+        case .vacuum: .shapeVacuum
+        case .baginbox: .shapeBaginbox
+        case .sixpack: .shapeSixpack
+        case .sparkling: .shapeSparkling
+        case .spirits: .shapeSpirits
+        case .spray: .shapeSpray
+        case .dasher: .shapeDasher
+        case .mill: .shapeMill
+        case .clipjar: .shapeClipjar
+        case .capsules: .shapeCapsules
+        case .spaghetti: .shapeSpaghetti
+        case .veg: .shapeVeg
+        case .bulb: .shapeBulb
+        case .herbpot: .shapeHerbpot
+        case .baguette: .shapeBaguette
+        case .bun: .shapeBun
+        case .popsicle: .shapePopsicle
         case .other: .shapeOther
         }
     }

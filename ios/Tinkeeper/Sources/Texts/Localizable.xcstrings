@@ -5667,6 +5667,40 @@
         }
       }
     },
+    "shape_baginbox" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapfbox"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bag-in-box"
+          }
+        }
+      }
+    },
+    "shape_baguette" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baguette"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baguette"
+          }
+        }
+      }
+    },
     "shape_bar" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5769,6 +5803,40 @@
         }
       }
     },
+    "shape_bulb" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Knolle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bulb"
+          }
+        }
+      }
+    },
+    "shape_bun" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brötchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bun"
+          }
+        }
+      }
+    },
     "shape_bunch" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5782,6 +5850,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bunch"
+          }
+        }
+      }
+    },
+    "shape_butter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Butterstück"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Butter"
           }
         }
       }
@@ -5820,6 +5905,23 @@
         }
       }
     },
+    "shape_capsules" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capsules"
+          }
+        }
+      }
+    },
     "shape_carton" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5854,6 +5956,23 @@
         }
       }
     },
+    "shape_clipjar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bügelglas"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clip jar"
+          }
+        }
+      }
+    },
     "shape_cone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5867,6 +5986,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cone"
+          }
+        }
+      }
+    },
+    "shape_container" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorratsdose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Container"
           }
         }
       }
@@ -5901,6 +6037,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cup"
+          }
+        }
+      }
+    },
+    "shape_dasher" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Würzflasche"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sauce bottle"
+          }
+        }
+      }
+    },
+    "shape_filmtray" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folienschale"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrapped tray"
+          }
+        }
+      }
+    },
+    "shape_flattin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flachdose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flat tin"
           }
         }
       }
@@ -5952,6 +6139,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Head"
+          }
+        }
+      }
+    },
+    "shape_herbpot" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kräutertopf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herb pot"
           }
         }
       }
@@ -6037,6 +6241,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Loaf"
+          }
+        }
+      }
+    },
+    "shape_mill" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mühle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grinder"
           }
         }
       }
@@ -6144,6 +6365,40 @@
         }
       }
     },
+    "shape_parcel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metzgerpapier"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deli wrap"
+          }
+        }
+      }
+    },
+    "shape_popsicle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stieleis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ice bar"
+          }
+        }
+      }
+    },
     "shape_portion" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6191,6 +6446,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Punnet"
+          }
+        }
+      }
+    },
+    "shape_roll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rolle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roll"
+          }
+        }
+      }
+    },
+    "shape_sachet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tütchen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sachet"
           }
         }
       }
@@ -6246,6 +6535,23 @@
         }
       }
     },
+    "shape_sixpack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sechserpack"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Six-pack"
+          }
+        }
+      }
+    },
     "shape_soda" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6280,13 +6586,98 @@
         }
       }
     },
-    "shape_squeeze" : {
+    "shape_spaghetti" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nudelpackung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spaghetti"
+          }
+        }
+      }
+    },
+    "shape_sparkling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sparkling"
+          }
+        }
+      }
+    },
+    "shape_spirits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spirituose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spirits"
+          }
+        }
+      }
+    },
+    "shape_spout" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quetschbeutel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spout pouch"
+          }
+        }
+      }
+    },
+    "shape_spray" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprühdose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spray"
+          }
+        }
+      }
+    },
+    "shape_squeeze" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quetschflasche"
           }
         },
         "en" : {
@@ -6366,6 +6757,40 @@
         }
       }
     },
+    "shape_vacuum" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vakuumpackung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vacuum pack"
+          }
+        }
+      }
+    },
+    "shape_veg" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gemüse"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vegetable"
+          }
+        }
+      }
+    },
     "shape_wedge" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6383,6 +6808,23 @@
         }
       }
     },
+    "shape_wheel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Käselaib"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cheese wheel"
+          }
+        }
+      }
+    },
     "shape_wine" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6396,6 +6838,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wine"
+          }
+        }
+      }
+    },
+    "shape_zipbag" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gefrierbeutel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freezer bag"
           }
         }
       }

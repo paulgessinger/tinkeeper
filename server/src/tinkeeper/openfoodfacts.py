@@ -214,15 +214,21 @@ _SHAPE_WORDS: tuple[tuple[PackageShape, frozenset[str]], ...] = (
             ]
         ),
     ),
+    (
+        PackageShape.SPRAY,
+        frozenset(["aerosol", "spray", "spruhdose", "spruhflasche", "vaporisateur"]),
+    ),
     (PackageShape.CAN, frozenset(["canette", "getrankedose"])),
     (
         PackageShape.TIN,
         frozenset(["can", "tin", "dose", "dosen", "konservendose", "blechdose"]),
     ),
+    (PackageShape.CLIPJAR, frozenset(["bugelglas", "weckglas", "clipjar", "bailjar"])),
     (
         PackageShape.JAR,
         frozenset(["jar", "bocal", "bocaux", "konservenglas", "schraubglas", "einmachglas"]),
     ),
+    (PackageShape.SIXPACK, frozenset(["sixpack", "sechserpack", "sechsertrager"])),
     (PackageShape.CRATE, frozenset(["bierkasten", "getrankekasten"])),
     (PackageShape.JERRYCAN, frozenset(["jerrycan", "kanister", "bidon"])),
     (PackageShape.SQUEEZE, frozenset(["squeeze"])),
@@ -232,18 +238,40 @@ _SHAPE_WORDS: tuple[tuple[PackageShape, frozenset[str]], ...] = (
     ),
     (PackageShape.JUG, frozenset(["jug"])),
     (PackageShape.TUBE, frozenset({"tube"})),
+    (
+        PackageShape.MILL,
+        frozenset(
+            ["grinder", "mill", "muhle", "gewurzmuhle", "pfeffermuhle", "salzmuhle", "moulin"]
+        ),
+    ),
     (PackageShape.SHAKER, frozenset(["shaker", "streuer", "saupoudreur"])),
     (PackageShape.PUNNET, frozenset(["punnet"])),
     (PackageShape.CLAMSHELL, frozenset(["clamshell"])),
     (PackageShape.MULTIPACK, frozenset(["multipack"])),
     (PackageShape.CANISTER, frozenset(["canister"])),
     (PackageShape.BUCKET, frozenset(["bucket", "eimer", "seau", "seaux"])),
+    (PackageShape.HERBPOT, frozenset(["blumentopf", "krautertopf", "kraeutertopf", "plantpot"])),
     (PackageShape.TUB, frozenset(["tub", "pot", "cup", "becher", "plastikbecher", "gobelet"])),
     (PackageShape.FOIL, frozenset(["aluschale"])),
-    (PackageShape.TRAY, frozenset(["tray", "barquette", "schale"])),
+    (PackageShape.TRAY, frozenset(["eierkarton", "eierschachtel"])),
+    (PackageShape.FILMTRAY, frozenset(["tray", "barquette", "schale"])),
+    (PackageShape.BAGINBOX, frozenset(["baginbox", "bib", "cubi", "cubitainer", "zapfbox"])),
+    (
+        PackageShape.CAPSULES,
+        frozenset(["pod", "kapsel", "kapseln", "kaffeekapsel", "kaffeekapseln", "dosette"]),
+    ),
     (PackageShape.BOX, frozenset(["box", "boite", "schachtel", "faltschachtel", "etui"])),
+    (PackageShape.SPOUT, frozenset(["gourde", "quetschbeutel", "spout"])),
+    (
+        PackageShape.VACUUM,
+        frozenset(["vacuum", "vakuum", "vakuumverpackung", "vakuumbeutel", "vakuumpackung"]),
+    ),
+    (PackageShape.PARCEL, frozenset(["metzgerpapier"])),
+    (PackageShape.ROLL, frozenset(["roll", "rolle", "rouleau", "rouleaux"])),
     (PackageShape.POUCH, frozenset(["pouch", "doypack", "standbeutel"])),
     (PackageShape.NET, frozenset(["net", "netz", "filet"])),
+    (PackageShape.SACHET, frozenset(["tutchen", "beutelchen"])),
+    (PackageShape.ZIPBAG, frozenset(["ziplock", "ziploc", "zipbag", "gefrierbeutel"])),
     (PackageShape.BAG, frozenset(["bag", "sachet", "beutel", "plastikbeutel", "tute", "sac"])),
 )
 _PARTS = frozenset(
@@ -276,10 +304,32 @@ _CONSERVED = frozenset(["canned", "conserve", "konserve"])
 _CATEGORY_SHAPES: dict[str, PackageShape] = {
     "waters": PackageShape.BOTTLE,
     "wines": PackageShape.WINE,
+    "sparkling-wines": PackageShape.SPARKLING,
+    "champagnes": PackageShape.SPARKLING,
+    "proseccos": PackageShape.SPARKLING,
+    "cavas": PackageShape.SPARKLING,
+    "cremants": PackageShape.SPARKLING,
+    "sekts": PackageShape.SPARKLING,
+    "spirits": PackageShape.SPIRITS,
+    "whiskies": PackageShape.SPIRITS,
+    "gins": PackageShape.SPIRITS,
+    "rums": PackageShape.SPIRITS,
+    "vodkas": PackageShape.SPIRITS,
+    "liqueurs": PackageShape.SPIRITS,
+    "brandies": PackageShape.SPIRITS,
+    "eaux-de-vie": PackageShape.SPIRITS,
+    "schnapps": PackageShape.SPIRITS,
     "beers": PackageShape.BEER,
+    "cooking-sprays": PackageShape.SPRAY,
     "vinegars": PackageShape.BOTTLE,
     "vegetable-oils": PackageShape.BOTTLE,
     "olive-oils": PackageShape.BOTTLE,
+    "soy-sauces": PackageShape.DASHER,
+    "hot-sauces": PackageShape.DASHER,
+    "worcestershire-sauces": PackageShape.DASHER,
+    "fish-sauces": PackageShape.DASHER,
+    "teriyaki-sauces": PackageShape.DASHER,
+    "balsamic-glazes": PackageShape.DASHER,
     "ketchup": PackageShape.SQUEEZE,
     "jams": PackageShape.JAR,
     "honeys": PackageShape.JAR,
@@ -291,6 +341,17 @@ _CATEGORY_SHAPES: dict[str, PackageShape] = {
     "fruit-juices": PackageShape.CARTON,
     "breakfast-cereals": PackageShape.BOX,
     "dry-pastas": PackageShape.BOX,
+    "spaghetti": PackageShape.SPAGHETTI,
+    "spaghettis": PackageShape.SPAGHETTI,
+    "linguine": PackageShape.SPAGHETTI,
+    "bucatini": PackageShape.SPAGHETTI,
+    "fettuccine": PackageShape.SPAGHETTI,
+    "tagliatelle": PackageShape.SPAGHETTI,
+    "soba-noodles": PackageShape.SPAGHETTI,
+    "coffee-capsules": PackageShape.CAPSULES,
+    "coffee-pods": PackageShape.CAPSULES,
+    "espresso-capsules": PackageShape.CAPSULES,
+    "tea-capsules": PackageShape.CAPSULES,
     "frozen-pizzas": PackageShape.BOX,
     "fish-fingers": PackageShape.BOX,
     "tea-bags": PackageShape.BOX,
@@ -302,17 +363,53 @@ _CATEGORY_SHAPES: dict[str, PackageShape] = {
     "eggs": PackageShape.TRAY,
     "strawberries": PackageShape.PUNNET,
     "blueberries": PackageShape.PUNNET,
-    "butters": PackageShape.BAR,
+    "butters": PackageShape.BUTTER,
+    "salted-butters": PackageShape.BUTTER,
+    "unsalted-butters": PackageShape.BUTTER,
+    "fresh-yeasts": PackageShape.BUTTER,
     "chocolate-bars": PackageShape.BAR,
     "breads": PackageShape.LOAF,
+    "baguettes": PackageShape.BAGUETTE,
+    "garlic-breads": PackageShape.BAGUETTE,
+    "bread-rolls": PackageShape.BUN,
+    "buns": PackageShape.BUN,
+    "burger-buns": PackageShape.BUN,
+    "brioche-buns": PackageShape.BUN,
+    "puff-pastries": PackageShape.ROLL,
+    "pizza-doughs": PackageShape.ROLL,
+    "shortcrust-pastries": PackageShape.ROLL,
+    "pie-doughs": PackageShape.ROLL,
     "hard-cheeses": PackageShape.WEDGE,
+    "camemberts": PackageShape.WHEEL,
+    "bries": PackageShape.WHEEL,
+    "soft-cheeses-with-bloomy-rind": PackageShape.WHEEL,
+    "tommes": PackageShape.WHEEL,
     "feta": PackageShape.BLOCK,
     "halloumi": PackageShape.BLOCK,
     "hams": PackageShape.PACK,
     "sliced-cheeses": PackageShape.PACK,
+    "smoked-salmons": PackageShape.VACUUM,
+    "cooked-beetroots": PackageShape.VACUUM,
     "ice-cream-cones": PackageShape.CONE,
+    "ice-cream-bars": PackageShape.POPSICLE,
+    "water-ices": PackageShape.POPSICLE,
+    "popsicles": PackageShape.POPSICLE,
+    "ice-lollies": PackageShape.POPSICLE,
     "onions": PackageShape.NET,
     "potatoes": PackageShape.NET,
+    "carrots": PackageShape.VEG,
+    "cucumbers": PackageShape.VEG,
+    "zucchinis": PackageShape.VEG,
+    "courgettes": PackageShape.VEG,
+    "leeks": PackageShape.VEG,
+    "parsnips": PackageShape.VEG,
+    "garlic": PackageShape.BULB,
+    "garlics": PackageShape.BULB,
+    "shallots": PackageShape.BULB,
+    "fennels": PackageShape.BULB,
+    "beetroots": PackageShape.BULB,
+    "fresh-herbs": PackageShape.HERBPOT,
+    "potted-herbs": PackageShape.HERBPOT,
     "bananas": PackageShape.BUNCH,
     "apples": PackageShape.FRUIT,
     "lemons": PackageShape.FRUIT,
@@ -322,6 +419,16 @@ _CATEGORY_SHAPES: dict[str, PackageShape] = {
     "cauliflowers": PackageShape.HEAD,
     "salamis": PackageShape.SAUSAGE,
     "chorizos": PackageShape.SAUSAGE,
+    "canned-tunas": PackageShape.FLATTIN,
+    "canned-sardines": PackageShape.FLATTIN,
+    "canned-mackerels": PackageShape.FLATTIN,
+    "canned-anchovies": PackageShape.FLATTIN,
+    "baking-powders": PackageShape.SACHET,
+    "vanilla-sugars": PackageShape.SACHET,
+    "dry-yeasts": PackageShape.SACHET,
+    "dehydrated-soups": PackageShape.SACHET,
+    "seasoning-mixes": PackageShape.SACHET,
+    "dry-sauces": PackageShape.SACHET,
     "crisps": PackageShape.BAG,
     "flours": PackageShape.BAG,
     "rices": PackageShape.BAG,
@@ -334,10 +441,28 @@ def _shape(payload: dict[str, Any]) -> PackageShape | None:
     usual = next((_CATEGORY_SHAPES[c] for c in reversed(categories) if c in _CATEGORY_SHAPES), None)
     shape = _packaging_shape(payload)
     # The packaging only says that it is a bottle, the category which kind.
-    if shape == PackageShape.BOTTLE and usual in (PackageShape.WINE, PackageShape.BEER):
+    if shape == PackageShape.BOTTLE and usual in (
+        PackageShape.WINE,
+        PackageShape.BEER,
+        PackageShape.SPARKLING,
+        PackageShape.SPIRITS,
+        PackageShape.DASHER,
+    ):
         return usual
     if shape == PackageShape.BOTTLE and "sodas" in categories:
         return PackageShape.SODA_GLASS if _is_glass(payload) else PackageShape.SODA
+    if shape == PackageShape.TIN and usual == PackageShape.FLATTIN:
+        return usual
+    if shape == PackageShape.FILMTRAY and usual == PackageShape.TRAY:
+        return usual
+    if shape == PackageShape.BAG and usual in (
+        PackageShape.SACHET,
+        PackageShape.VACUUM,
+        PackageShape.SPAGHETTI,
+    ):
+        return usual
+    if shape in (PackageShape.BOX, PackageShape.TIN) and usual == PackageShape.CAPSULES:
+        return usual
     return shape or usual
 
 
@@ -401,8 +526,18 @@ def _shape_from_words(parts: Iterable[frozenset[str]]) -> PackageShape | None:
             shapes = shapes - {PackageShape.BOX} | {PackageShape.TIN}
         if PackageShape.TIN in shapes and words & {"drink", "beverage", "boisson", "getranke"}:
             shapes = shapes - {PackageShape.TIN} | {PackageShape.CAN}
-        if words & {"egg", "oeuf"} and PackageShape.BOX in shapes:
+        if words & {"egg", "oeuf", "eier"} and shapes & {PackageShape.BOX, PackageShape.FILMTRAY}:
             shapes = {PackageShape.TRAY}
+        if {"bag", "in", "box"} <= words:
+            shapes = shapes - {PackageShape.BAG, PackageShape.BOX} | {PackageShape.BAGINBOX}
+        if {"six", "pack"} <= words:
+            shapes = shapes | {PackageShape.SIXPACK}
+        if {"sous", "vide"} <= words:
+            shapes = shapes | {PackageShape.VACUUM}
+        if (words & {"butcher", "boucher", "metzger"}) and (words & {"paper", "papier"}):
+            shapes = shapes | {PackageShape.PARCEL}
+        if (words & {"clip", "bail"}) and ("jar" in words):
+            shapes = shapes - {PackageShape.JAR} | {PackageShape.CLIPJAR}
         found |= shapes
     return next((shape for shape, _ in _SHAPE_WORDS if shape in found), None)
 
