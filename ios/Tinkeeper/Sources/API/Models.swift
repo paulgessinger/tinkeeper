@@ -219,7 +219,9 @@ nonisolated struct Stock: Codable, Hashable {
 
 /// A change to send. Keep the same `id` when sending it again, so that it counts once.
 nonisolated enum EventRequest: Codable, Hashable, Identifiable {
-    case add(id: UUID, productId: UUID, locationId: UUID, expiresOn: LocalDate?, weight: Int? = nil, count: Int)
+    case add(
+        id: UUID, productId: UUID, locationId: UUID, expiresOn: LocalDate?, weight: Int? = nil, count: Int,
+        receipt: ReceiptMark? = nil)
     case use(id: UUID, lotId: UUID, count: Int)
     case discard(id: UUID, lotId: UUID, count: Int)
     case move(id: UUID, lotId: UUID, locationId: UUID, count: Int)
@@ -231,27 +233,31 @@ nonisolated enum EventRequest: Codable, Hashable, Identifiable {
 
     var id: UUID {
         switch self {
-        case let .add(id, _, _, _, _, _), let .use(id, _, _), let .discard(id, _, _),
+        case let .add(id, _, _, _, _, _, _), let .use(id, _, _), let .discard(id, _, _),
              let .move(id, _, _, _), let .setExpiry(id, _, _, _), let .setWeight(id, _, _, _), let .correct(id, _, _),
              let .undo(id, _): id
         }
     }
 
     private enum CodingKeys: String, CodingKey {
-        case type, id, productId, locationId, expiresOn, weight, count, lotId, delta, eventId
+        case type, id, productId, locationId, expiresOn, weight, count, lotId, delta, eventId, price, receiptLineId
     }
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         switch self {
-        case let .add(_, productId, locationId, expiresOn, weight, count):
+        case let .add(_, productId, locationId, expiresOn, weight, count, receipt):
             try container.encode("add", forKey: .type)
             try container.encode(productId, forKey: .productId)
             try container.encode(locationId, forKey: .locationId)
             try container.encode(expiresOn, forKey: .expiresOn)
             try container.encode(weight, forKey: .weight)
             try container.encode(count, forKey: .count)
+            if let receipt {
+                try container.encode(receipt.lineId, forKey: .receiptLineId)
+                try container.encodeIfPresent(receipt.price(of: count), forKey: .price)
+            }
         case let .use(_, lotId, count), let .discard(_, lotId, count):
             let isUse = if case .use = self { true } else { false }
             try container.encode(isUse ? "use" : "discard", forKey: .type)
@@ -293,7 +299,14 @@ nonisolated enum EventRequest: Codable, Hashable, Identifiable {
         case .add:
             try .add(
                 id: id, productId: value(.productId), locationId: value(.locationId), expiresOn: expiresOn,
-                weight: weight, count: value(.count))
+                weight: weight, count: value(.count),
+                receipt: container.decodeIfPresent(UUID.self, forKey: .receiptLineId).map { lineId in
+                    let price = try container.decodeIfPresent(Price.self, forKey: .price)
+                    let count: Int = try value(.count)
+                    return ReceiptMark(
+                        lineId: lineId, amount: price.map { Int(($0.value * Double(count) * 100).rounded()) } ?? 0,
+                        currency: price?.currency ?? "")
+                })
         case .use: try .use(id: id, lotId: value(.lotId), count: value(.count))
         case .discard: try .discard(id: id, lotId: value(.lotId), count: value(.count))
         case .move:
@@ -429,4 +442,24 @@ nonisolated struct ErrorResponse: Codable, Hashable {
     }
 
     let error: Detail
+}
+
+/// The line of a receipt that an "add" puts in, see "Receipts" in `docs/design.md`.
+nonisolated struct ReceiptMark: Codable, Hashable, Sendable {
+    let lineId: UUID
+    /// Of the whole line, in cents.
+    let amount: Int
+    let currency: String
+
+    /// Of one item, not rounded to cents, so that the amount of the line can be found again.
+    func price(of count: Int) -> Price? {
+        guard amount > 0, count > 0 else { return nil }
+        return Price(value: Double(amount) / 100 / Double(count), currency: currency)
+    }
+}
+
+/// What one item cost.
+nonisolated struct Price: Codable, Hashable, Sendable {
+    let value: Double
+    let currency: String
 }

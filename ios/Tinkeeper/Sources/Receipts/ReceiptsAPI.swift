@@ -1,9 +1,10 @@
 import Foundation
 
-/// What the app asks of the server about receipts, see "Receipts" in `api/README.md`. Proposed: the server has no
-/// routes for it yet, so only ``ExampleAPI`` answers. Of its own, so that ``TinkeeperAPI`` does not change; where
-/// the API at hand does not have it, the way into receipts is hidden.
+/// What the app asks of the server about receipts, see "Receipts" in `api/README.md`. Of its own, so that
+/// ``TinkeeperAPI`` does not change; where the API at hand does not have it, the way into receipts is hidden.
 nonisolated protocol ReceiptsAPI: Sendable {
+    /// False for a server that is older than receipts, or cannot be asked now.
+    func canReadReceipts() async -> Bool
     /// Matches the lines. The same receipt again returns the one stored, with `alreadyRead`.
     func readReceipt(_ request: ReceiptCreate) async throws -> ReceiptDetail
     func receipt(_ id: UUID) async throws -> ReceiptDetail
@@ -114,24 +115,37 @@ nonisolated struct ReceiptCandidate: Codable, Hashable, Sendable {
     var found: FoundProduct?
 }
 
+/// New for the household: from Open Food Facts, or a barcode that was scanned.
 nonisolated struct FoundProduct: Codable, Hashable, Sendable {
     var code: String
-    var brand: String?
-    var name: String?
-    var quantity: String?
+    var info: ProductInfo
+    var suggestedParent: ParentRef?
 }
 
 nonisolated struct ReceiptPutIn: Codable, Hashable, Sendable {
     var lines: [Line]
 
+    /// With `code` and `parentId`, the product is new and is created with `productId`.
     nonisolated struct Line: Codable, Hashable, Sendable {
         var lineId: UUID
         var eventId: UUID
         var productId: UUID
+        var code: String?
+        var parentId: UUID?
         var locationId: UUID
         var count: Int
         /// Of one item, in grams.
         var weight: Int?
         var expiresOn: LocalDate?
     }
+}
+
+/// A receipt with lines still to put in.
+nonisolated struct ReceiptSummary: Codable, Hashable, Sendable, Identifiable {
+    let id: UUID
+    var chain: Chain?
+    var date: LocalDate?
+    var time: String?
+    var openCount: Int
+    var createdAt: Date
 }

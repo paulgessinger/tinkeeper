@@ -45,6 +45,8 @@ struct StockView: View {
     @State private var scansFor: ParentSummary?
     @State private var isAsking = false
     @State private var isReadingReceipt = false
+    /// An older server has no receipts.
+    @State private var canReadReceipts = false
     @State private var stock = PageLoader<Stock>()
     @State private var found = PageLoader<[ParentSummary]>()
     @State private var filter = StockList.Filter.all
@@ -102,6 +104,7 @@ struct StockView: View {
                 }
             }
             .sheet(isPresented: $isReadingReceipt) { ReceiptFlow(api: api) }
+            .task { canReadReceipts = await ReceiptModel.isAvailable(with: api) }
             .navigationDestination(for: ParentRoute.self) { route in
                 ParentView(
                     api: api, route: route, locations: stock.value?.locations ?? [], onScan: onScan,
@@ -169,8 +172,10 @@ struct StockView: View {
                         ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
                     }
                     // Only where the server can match the lines, see "Receipts" in the design.
-                    if ReceiptModel.isAvailable(with: api) {
-                        Button(.receiptTitle, systemImage: "receipt") { isReadingReceipt = true }
+                    if canReadReceipts {
+                        Section {
+                            Button(.receiptTitle, systemImage: "receipt") { isReadingReceipt = true }
+                        }
                     }
                 }
                 .tint(Theme.ink)

@@ -142,3 +142,28 @@ nonisolated struct ServerAPI: TinkeeperAPI {
         throw APIError.rejected(code: answer.error.code, message: answer.error.message)
     }
 }
+
+extension ServerAPI: ReceiptsAPI {
+    func canReadReceipts() async -> Bool {
+        do {
+            let _: [ReceiptSummary] = try await call("GET", "receipts")
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func readReceipt(_ request: ReceiptCreate) async throws -> ReceiptDetail {
+        try await call("POST", "receipts", body: request)
+    }
+
+    func receipt(_ id: UUID) async throws -> ReceiptDetail { try await call("GET", "receipts/\(id)") }
+
+    func putIn(_ request: ReceiptPutIn, on receiptId: UUID) async throws -> ReceiptDetail {
+        try await call("POST", "receipts/\(receiptId)/put-in", body: request)
+    }
+
+    func setNotFood(_ isNotFood: Bool, line lineId: UUID, on receiptId: UUID) async throws -> ReceiptDetail {
+        try await call(isNotFood ? "POST" : "DELETE", "receipts/\(receiptId)/lines/\(lineId)/not-food")
+    }
+}

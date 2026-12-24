@@ -20,6 +20,8 @@ final class SortingModel {
     private let scanned: [InboxItem]?
     /// Chosen beforehand for the first of them, unless it turns out to be known.
     private let parentOfFirst: ParentSummary?
+    /// The line of a receipt that the one thing without a barcode puts in.
+    private var receipt: ReceiptMark?
 
     /// All waiting items.
     init(api: any TinkeeperAPI, photos: PackagePhotos = PackagePhotos()) {
@@ -45,8 +47,9 @@ final class SortingModel {
     /// One thing without a usable barcode: of this parent product, which then cannot be changed, or of a new one.
     init(
         api: any TinkeeperAPI, byHand count: Int, expiresOn: LocalDate? = nil, weight: Int? = nil,
-        locations: [Location], parent: ParentSummary? = nil, newParentName: String? = nil
+        locations: [Location], parent: ParentSummary? = nil, newParentName: String? = nil, receipt: ReceiptMark? = nil
     ) {
+        self.receipt = receipt
         self.api = api
         photos = PackagePhotos()
         scanned = []
@@ -378,7 +381,7 @@ final class SortingModel {
         } else if difference > 0 {
             request = .add(
                 id: UUID(), productId: product.id, locationId: location, expiresOn: entry.expiresOn,
-                weight: entry.itemWeight, count: difference)
+                weight: entry.itemWeight, count: difference, receipt: entry.code == nil ? receipt : nil)
         } else if let lotId = entry.lotId {
             request = .correct(id: UUID(), lotId: lotId, delta: difference)
         } else {

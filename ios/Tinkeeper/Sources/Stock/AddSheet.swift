@@ -16,6 +16,8 @@ struct AddSheet: View {
     @State private var nameOnLabel: String?
     /// Typed into the search already.
     private let query: String?
+    /// The line of a receipt that this puts in.
+    private let receipt: ReceiptMark?
     /// Leads to the scanner, for another product of this parent product. Called before the sheet closes, so whoever
     /// shows it has to wait until it is gone. Nil where that makes no sense.
     private let onScan: ((ParentSummary) -> Void)?
@@ -27,10 +29,12 @@ struct AddSheet: View {
 
     init(
         api: any TinkeeperAPI, start: AddByHand.Start, count: Int = 1, expiresOn: LocalDate? = nil, weight: Int? = nil,
-        labelText: [String] = [], query: String? = nil, locations: [Location], onScan: ((ParentSummary) -> Void)? = nil, onAdded: @escaping (AddedItems) -> Void = { _ in }
+        labelText: [String] = [], query: String? = nil, receipt: ReceiptMark? = nil, locations: [Location], onScan: ((ParentSummary) -> Void)? = nil, onAdded: @escaping (AddedItems) -> Void = { _ in }
     ) {
         _model = State(initialValue: AddByHand(
-            api: api, start: start, count: count, expiresOn: expiresOn, weight: weight, locations: locations))
+            api: api, start: start, count: count, expiresOn: expiresOn, weight: weight, locations: locations,
+            receipt: receipt))
+        self.receipt = receipt
         self.labelText = labelText
         self.query = query
         self.onScan = onScan
@@ -77,7 +81,7 @@ struct AddSheet: View {
             if let detail = model.detail {
                 AddStockPage(
                     detail: detail, locations: model.locations, count: model.count, expiresOn: model.expiresOn,
-                    readWeight: model.weight, isPushed: !isRoot,
+                    readWeight: model.weight, receipt: receipt, isPushed: !isRoot,
                     onScan: onScan.map { scan in
                         {
                             scan(detail.parent)

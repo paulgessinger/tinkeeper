@@ -56,12 +56,32 @@ import Testing
         #expect(model.notFood.isEmpty)
     }
 
-    @Test func aLineSettledByHandIsDone() async throws {
-        let model = try await read()
+    @Test func addingByHandWithTheMarkPutsTheLineIn() async throws {
+        let api = ExampleAPI()
+        let model = ReceiptModel(api: api)
+        await model.read(rows: ExampleReceipt.lines)
         let banana = try line("BANANE", in: model)
-        model.settled(banana, as: "Bananas")
+        let mark = try #require(model.mark(of: banana))
+        #expect(mark.price(of: 2)?.value == 2.46 / 2)
+        let product = try #require(try await api.products().parents.first?.products.first)
+        let location = try #require(try await api.stock().locations.first)
+        _ = try await api.send(.add(
+            id: UUID(), productId: product.id, locationId: location.id, expiresOn: nil, count: 2, receipt: mark))
+        await model.reload()
         #expect(model.done.contains { $0.id == banana.id })
         #expect(!model.toLookAt.contains { $0.id == banana.id })
+    }
+
+    @Test func aCandidateFromOpenFoodFactsIsPutInAsANewProduct() async throws {
+        let model = try await read()
+        let radler = try line("GOESS", in: model)
+        let found = try #require(radler.candidates.compactMap(\.found).first)
+        let parent = try #require(model.parents.values.first)
+        let location = try #require(model.locations.first)
+        #expect(await model.putIn(radler, new: found, in: parent.id, location: location.id, count: 6))
+        let done = try #require(model.line(radler.id))
+        #expect(done.state == .putIn)
+        #expect(done.candidates.first?.found?.code == found.code)
     }
 
     @Test func textsForTheForm() {

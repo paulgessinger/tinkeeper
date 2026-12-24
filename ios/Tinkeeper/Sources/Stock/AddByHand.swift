@@ -33,15 +33,18 @@ final class AddByHand {
     let expiresOn: LocalDate?
     /// Of one item, in grams.
     let weight: Int?
+    /// The line of a receipt that this puts in.
+    let receipt: ReceiptMark?
 
     init(
         api: any TinkeeperAPI, start: Start, count: Int = 1, expiresOn: LocalDate? = nil, weight: Int? = nil,
-        locations: [Location]
+        locations: [Location], receipt: ReceiptMark? = nil
     ) {
         self.api = api
         self.count = count
         self.expiresOn = expiresOn
         self.weight = weight
+        self.receipt = receipt
         self.locations = locations
         switch start {
         case .search, .productOf:
@@ -115,6 +118,6 @@ final class AddByHand {
     private func newForm(named name: String? = nil) -> SortingModel {
         SortingModel(
             api: api, byHand: count, expiresOn: expiresOn, weight: weight, locations: locations,
-            parent: name == nil ? parent : nil, newParentName: name)
+            parent: name == nil ? parent : nil, newParentName: name, receipt: receipt)
     }
 }
