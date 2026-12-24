@@ -20,8 +20,8 @@ nonisolated protocol TinkeeperAPI: Sendable {
 
     /// Everything, also what Home hides.
     func products() async throws -> ProductList
-    /// With its products. Deleting something again does no harm.
-    func deleteParent(_ id: UUID) async throws
+    /// With its products, but only if it has this many. Deleting something again does no harm.
+    func deleteParent(_ id: UUID, productCount: Int) async throws
     func deleteProduct(_ id: UUID) async throws
 
     func createProduct(_ request: ProductCreate) async throws -> Product
@@ -50,6 +50,15 @@ nonisolated enum APIError: LocalizedError, Equatable {
 
     var isUnreachable: Bool { if case .unreachable = self { true } else { false } }
 
+    /// Whether the request may have been carried out. Something between the app and the server can answer for it.
+    var isUnsure: Bool {
+        switch self {
+        case .unreachable: true
+        case let .unexpectedResponse(status): status >= 500
+        case .rejected, .signedOut: false
+        }
+    }
+
     var errorDescription: String? {
         switch self {
         case let .rejected(code, message): String(localized: Self.text(for: code, message: message))
@@ -68,6 +77,7 @@ nonisolated enum APIError: LocalizedError, Equatable {
         case "not_found": .errorNotFound
         case "not_enough_stock": .errorNotEnoughStock
         case "still_in_stock": .errorStillInStock
+        case "products_changed": .errorProductsChanged
         case "already_undone": .errorAlreadyUndone
         case "cannot_undo": .errorCannotUndo
         case "name_taken": .errorNameTaken

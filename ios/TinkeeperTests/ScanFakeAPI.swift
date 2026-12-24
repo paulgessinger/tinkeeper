@@ -97,6 +97,11 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     func stockLots(of product: Product) -> [Lot] { lots.filter { $0.productId == product.id && $0.count > 0 } }
     func removeAll(of product: Product) { lots.indices.forEach { if lots[$0].productId == product.id { lots[$0].count = 0 } } }
 
+    /// The oldest one that waits.
+    func releaseFirst() {
+        if !held.isEmpty { held.removeFirst().resume() }
+    }
+
     func release() {
         isHeld = false
         held.forEach { $0.resume() }
@@ -220,12 +225,15 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         }
     }
 
-    @MainActor func deleteParent(_ id: UUID) async throws {
+    @MainActor func deleteParent(_ id: UUID, productCount: Int) async throws {
         deletions.append(id)
         try await perform(.deleteParent) {
             guard !deletedIds.contains(id) else { return }
             guard parentsById[id] != nil else { throw rejected("not_found") }
             guard summary(id).count == 0 else { throw rejected("still_in_stock") }
+            guard productsById.values.count(where: { $0.parent.id == id }) == productCount else {
+                throw rejected("products_changed")
+            }
             for product in productsById.values where product.parent.id == id { productsById[product.id] = nil }
             parentsById[id] = nil
             deletedIds.insert(id)

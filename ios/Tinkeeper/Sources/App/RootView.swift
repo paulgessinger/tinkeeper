@@ -60,7 +60,7 @@ private struct MainView: View {
             scan = Scan()
             page = old
         }
-        .stockChangeProblem(changes, isEnabled: scan == nil)
+        .stockChangeProblem(changes, isEnabled: scan == nil && !isSorting)
         .fullScreenCover(item: $scan) {
             model.stockChanged()
         } content: {

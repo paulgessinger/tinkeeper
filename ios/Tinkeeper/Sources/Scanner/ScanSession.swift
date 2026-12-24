@@ -50,6 +50,8 @@ final class ScanSession {
     @ObservationIgnored private var queue: [ScanRow] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var saved: [SavedScan] = []
+    /// Left from last time and not looked at yet.
+    @ObservationIgnored private var restored: [ScanRow] = []
     /// False if the phone is full, for example.
     private var canSave = true
     @ObservationIgnored private var reconnecting: Task<Void, Never>?
@@ -64,6 +66,7 @@ final class ScanSession {
         saved = local?.scans.load() ?? []
         rows = saved.map(ScanRow.init)
         for row in rows where row.phase == .lookingUp && row.direction != nil { row.phase = .waiting }
+        restored = rows
     }
 
     // MARK: State for the views
@@ -99,8 +102,11 @@ final class ScanSession {
 
     func start() async {
         await loadLocations()
-        // Even without a connection, to show what is known by now.
-        for row in rows.reversed() where row.phase == .lookingUp || (row.phase == .counting && row.canWait) { enqueue(row) }
+        // Closed before the answer came. What is sent now could not be saved, and would be sent again next time.
+        guard !isClosed else { return }
+        // Even without a connection, to show what is known by now. Not what was scanned meanwhile, which is on its way.
+        for row in restored.reversed() where row.phase == .lookingUp || (row.phase == .counting && row.canWait) { enqueue(row) }
+        restored = []
         if !isOffline { sendWaiting() }
     }
 
@@ -334,6 +340,13 @@ final class ScanSession {
         row.phase = .sorted(text)
     }
 
+    /// Products were deleted on a page over the scanner, which may not be the one of their rows, after a merge.
+    func refresh(deletedParents: Set<UUID>, deletedProducts: Set<UUID>, besides opened: UUID) async {
+        await refresh(opened)
+        let parents = rows.filter { $0.product.map { deletedProducts.contains($0.id) } ?? false }.compactMap(\.parent?.id)
+        for id in deletedParents.union(parents).subtracting([opened]) { await refresh(id) }
+    }
+
     /// The page of a parent product was open, where anything about it may have changed, also what is part of it.
     func refresh(_ parentId: UUID) async {
         guard !isOffline else { return }
@@ -423,6 +436,7 @@ final class ScanSession {
     // MARK: Work, in order
 
     private func enqueue(_ row: ScanRow) {
+        guard !isClosed else { return }
         if !queue.contains(where: { $0 === row }) { queue.append(row) }
         save()
         guard worker == nil else { return }
@@ -442,6 +456,8 @@ final class ScanSession {
     }
 
     private func lookUp(_ row: ScanRow) async {
+        // Counted with another row, or removed.
+        guard rows.contains(where: { $0 === row }) else { return }
         guard !isOffline else { return await wait(row) }
         do {
             if row.needsLookup {

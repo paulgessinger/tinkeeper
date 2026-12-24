@@ -132,7 +132,7 @@ The large number always counts items, as the drawings do. If the parent product 
 - Deleting a parent product also deletes its products. Their barcodes are free again, so scanning one starts over as with an unknown product. The name of a parent product can be used again too.
 - A parent product stays when its last product is deleted.
 - The history keeps the changes and the names, but they no longer lead to a page if the parent product is gone. Changes of deleted products cannot be undone.
-- The app asks first, as it cannot be undone.
+- The app asks first, as it cannot be undone. If somebody has added a product to the parent product since, nothing is deleted and the app says so.
 
 Proposed details, as built in the iPhone app:
 

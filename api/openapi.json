@@ -366,7 +366,7 @@
       },
       "delete": {
         "summary": "Delete Parent",
-        "description": "With its products. Refused with ``still_in_stock`` if one of them is at home.",
+        "description": "With its products. Refused with ``still_in_stock`` if one of them is at home, and with\n``products_changed`` if there are not ``product_count`` of them.",
         "operationId": "delete_parent_api_v1_parents__parent_id__delete",
         "security": [
           {
@@ -382,6 +382,23 @@
               "type": "string",
               "format": "uuid",
               "title": "Parent Id"
+            }
+          },
+          {
+            "name": "product_count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Count"
             }
           }
         ],
@@ -1285,6 +1302,7 @@
           "id_reused",
           "not_enough_stock",
           "still_in_stock",
+          "products_changed",
           "already_undone",
           "cannot_undo",
           "name_taken",

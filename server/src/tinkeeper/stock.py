@@ -261,8 +261,14 @@ def update_parent(
         return _summary(db, household_id, parent_id)
 
 
-def delete_parent(db: Connection, household_id: UUID, parent_id: UUID) -> None:
-    """With its products, or not at all. Sent again, nothing changes."""
+def delete_parent(
+    db: Connection, household_id: UUID, parent_id: UUID, product_count: int | None = None
+) -> None:
+    """With its products, or not at all. Sent again, nothing changes.
+
+    ``product_count`` is how many products somebody was told about. With another number it is
+    refused, so that nothing is deleted that they do not know of.
+    """
     with transaction(db):
         # Also keeps others from putting another product into it.
         if not hold(db, parents, household_id, parent_id):
@@ -271,7 +277,10 @@ def delete_parent(db: Connection, household_id: UUID, parent_id: UUID) -> None:
             raise TinkeeperError(ErrorCode.NOT_FOUND, "This parent product does not exist")
         in_parent = in_household(products, household_id) & (products.c.parent_id == parent_id)
         children = select(products.c.id).where(in_parent).with_for_update()
-        mark_deleted(db, household_id, db.scalars(children).all())
+        ids = db.scalars(children).all()
+        mark_deleted(db, household_id, ids)
+        if product_count is not None and product_count != len(ids):
+            raise TinkeeperError(ErrorCode.PRODUCTS_CHANGED, "It has other products by now")
         db.execute(
             update(parents)
             .where(one(parents, household_id, parent_id))

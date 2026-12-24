@@ -12,6 +12,7 @@ class ErrorCode(StrEnum):
     ID_REUSED = "id_reused"
     NOT_ENOUGH_STOCK = "not_enough_stock"
     STILL_IN_STOCK = "still_in_stock"
+    PRODUCTS_CHANGED = "products_changed"
     ALREADY_UNDONE = "already_undone"
     CANNOT_UNDO = "cannot_undo"
     NAME_TAKEN = "name_taken"

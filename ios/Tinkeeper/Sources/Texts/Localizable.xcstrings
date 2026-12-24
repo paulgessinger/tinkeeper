@@ -945,6 +945,23 @@
         }
       }
     },
+    "delete_running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird gelöscht…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deleting…"
+          }
+        }
+      }
+    },
     "delete_several_not_yet" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1213,6 +1230,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This does not exist any more."
+          }
+        }
+      }
+    },
+    "error_products_changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Produkte darin haben sich geändert. Sieh sie dir zuerst an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It has other products by now. Look at them first."
           }
         }
       }

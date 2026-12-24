@@ -730,7 +730,7 @@ import Testing
         await scan("3", mode: .takeOut)
         #expect(session.rows.map(\.phase) == [.counting, .asking, .notInStock, .counting])
         session.parentOfNext = try await api.parent(tin.parent.id).parent
-        try await api.deleteParent(tin.parent.id)
+        try await api.deleteParent(tin.parent.id, productCount: 2)
         await session.refresh(tin.parent.id)
 
         #expect(session.rows.map(\.phase) == [.counting, .asking, .deleted, .deleted])
@@ -761,13 +761,22 @@ import Testing
         #expect(session.rows[0].total == 1)
     }
 
+    /// The page was opened for one parent product, and led to another one by merging.
+    @Test func refreshingAfterDeletingOnThePageOfAnother() async throws {
+        let tin = api.addProduct("Tin", code: "1", parent: "Tins", lots: [(api.pantry, nil, 1)])
+        await scan("1", mode: .takeOut)
+        try await api.deleteProduct(tin.id)
+        await session.refresh(deletedParents: [], deletedProducts: [tin.id], besides: UUID())
+        #expect(session.rows.map(\.phase) == [.deleted])
+    }
+
     /// Without a barcode to look up.
     @Test func whatWasAddedByHandLeadsNowhereAfterDeleting() async throws {
         let parent = api.addParent("Cherries")
         let product = try await api.createProduct(ProductCreate(id: UUID(), parentId: parent.id))
         session.markAdded(AddedItems(product: product, count: 1), for: nil)
         #expect(session.rows[0].parent?.id == parent.id)
-        try await api.deleteParent(parent.id)
+        try await api.deleteParent(parent.id, productCount: 1)
         await session.refresh(parent.id)
         #expect(session.rows[0].parent == nil)
     }

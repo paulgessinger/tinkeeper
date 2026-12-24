@@ -364,6 +364,56 @@ private nonisolated func event(in parent: ParentSummary) -> StockEvent {
         #expect(store.scans.load().count == 1)
     }
 
+    /// Closed while the first answer was still on its way.
+    @Test func closingBeforeItHasOpenedSendsNothing() async throws {
+        let bag = api.addProduct("Bag", code: "1", asksForWeight: true)
+        let session = ScanSession(api: api, local: store)
+        await session.start()
+        session.mode = .putIn
+        await scan("1", in: session)
+        api.isUnreachable = true
+        session.setWeight(of: session.rows[0], to: 500)
+        await session.idle()
+        session.close()
+
+        api.isUnreachable = false
+        api.isHeld = true
+        let hasty = ScanSession(api: api, local: store)
+        let calls = api.log.count
+        let opening = Task { await hasty.start() }
+        while api.log.count == calls { await Task.yield() }
+        hasty.close()
+        api.release()
+        await opening.value
+        await hasty.idle()
+
+        _ = await openAgain()
+        #expect(api.count(of: bag) == 1)
+        #expect(api.stockLots(of: bag).map(\.weight) == [500])
+    }
+
+    /// The first answer came while the same product was looked up again.
+    @Test(arguments: [ScanSession.Mode.putIn, .takeOut])
+    func scanningWhileItOpensCountsOnce(mode: ScanSession.Mode) async throws {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 10)])
+        let session = ScanSession(api: api, local: store)
+        session.mode = mode
+        await scan("1", in: session)
+        api.isHeld = true
+        let calls = api.log.count
+        let opening = Task { await session.start() }
+        while api.log.count == calls { await Task.yield() }
+        // Only this answer comes, and the lookup is held.
+        session.scanned("1")
+        while api.log.count == calls + 1 { await Task.yield() }
+        api.releaseFirst()
+        await opening.value
+        api.release()
+        await session.idle()
+        #expect(session.itemCount == 2)
+        #expect(api.count(of: tin) == (mode == .putIn ? 12 : 8))
+    }
+
     // MARK: Written by another version of the app
 
     /// Changes the file as if another version had written it.

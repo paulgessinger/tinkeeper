@@ -118,6 +118,18 @@ import Testing
         #expect(selection.items(in: after).map(\.count) == [1])
     }
 
+    /// Somebody else has given it another name, which does not match the search.
+    @Test func anotherNameLeavesTheSelection() async throws {
+        let before = try await list()
+        var selection = ProductSelection()
+        selection.chooseAll(of: ProductListing.entries(in: before, filter: .all, query: "salt"))
+        var after = before
+        let index = try #require(after.parents.firstIndex { $0.parent.name == "Salt" })
+        after.parents[index].parent.name = "Pepper"
+        selection.keep(ProductListing.entries(in: after, filter: .all, query: "salt", chosen: selection))
+        #expect(selection.isEmpty)
+    }
+
     @Test func onlyWhatIsStillThere() async throws {
         let list = try await list()
         var selection = ProductSelection()
@@ -250,10 +262,32 @@ import Testing
         #expect(try await api.products().parents.isEmpty)
     }
 
-    /// Merged into another one, for example.
-    @Test func whatIsGoneAlreadyIsNoFailure() async {
+    /// Merged into another one, for example, where its products still are.
+    @Test func whatIsGoneAlreadyWasNotDeleted() async {
         api.failures[.deleteParent] = [.rejected("not_found")]
-        #expect(await changes.delete(parents("A")) == [])
+        let items = parents("A")
+        #expect(await changes.delete(items) == [DeletionFailure(item: items[0], reason: "This does not exist any more.")])
+        #expect(changes.confirmation == nil)
+    }
+
+    /// Somebody else has added a product since the question was asked.
+    @Test func onlyWhatTheQuestionSaid() async throws {
+        let tin = api.addProduct("Tin", code: "1")
+        let asked = Deletable(try await api.parent(tin.parent.id).parent)
+        api.addProduct("Jar", code: "2")
+        let failures = await changes.delete([asked])
+        #expect(failures?.map(\.reason) == ["It has other products by now. Look at them first."])
+        #expect(try await api.parent(tin.parent.id).products.count == 2)
+    }
+
+    /// The page may be gone by then, so it is not kept there.
+    @Test func failuresAreReported() async {
+        #expect(changes.problem == nil)
+        api.failures[.deleteParent] = [.rejected("still_in_stock")]
+        await changes.delete(parents("A"))
+        #expect(changes.problem?.title == "“A” was not deleted")
+        #expect(changes.problem?.request == nil)
+        #expect(!changes.isDeleting && !changes.isSending)
     }
 
     @Test func nothingElseIsSentMeanwhile() async {
@@ -311,7 +345,7 @@ import Testing
         await page.load(model, .parent(id)) { [api] in try await api.parent(id) }
         #expect(page.value != nil)
         #expect(await store.copy.parent(id) != nil)
-        try await api.deleteParent(id)
+        try await api.deleteParent(id, productCount: 1)
         await page.load(model, .parent(id)) { [api] in try await api.parent(id) }
         #expect(page.value == nil)
         #expect(page.problem == "This does not exist any more.")

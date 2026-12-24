@@ -176,6 +176,22 @@ def test_delete_a_parent(client: TestClient, db: Connection) -> None:
     deleted(client, "products", MUTTI)
 
 
+def test_only_the_products_somebody_knows_of(client: TestClient, db: Connection) -> None:
+    """Somebody else may have added one since the list was loaded."""
+    for product_id in (MUTTI, CIRIO):
+        use_up(client, db, product_id)
+    new_product(client, TOMATOES)
+    before = stored(db), client.get("/api/v1/products").json()
+    path = f"/api/v1/parents/{TOMATOES}"
+    response = client.delete(path, params={"product_count": 2})
+    assert (response.status_code, error(response)) == (409, "products_changed")
+    assert (stored(db), client.get("/api/v1/products").json()) == before
+    assert client.delete(path, params={"product_count": -1}).status_code == 422
+    for _ in range(2):  # Also when the answer was lost
+        assert client.delete(path, params={"product_count": 3}).status_code == 204
+    assert "Canned tomatoes" not in everything(client)
+
+
 def test_delete_a_parent_without_products(client: TestClient) -> None:
     rice = new_parent(client, "Rice")
     deleted(client, "parents", rice)

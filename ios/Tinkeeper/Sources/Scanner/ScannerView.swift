@@ -104,9 +104,9 @@ struct ScannerView: View {
             }
                 .onDisappear {
                     Task {
-                        await session.refresh(route.id)
-                        // It may have been another one by then, after a merge.
-                        for id in stockChanges.deletedParents where id != route.id { await session.refresh(id) }
+                        await session.refresh(
+                            deletedParents: stockChanges.deletedParents, deletedProducts: stockChanges.deletedProducts,
+                            besides: route.id)
                     }
                 }
         }

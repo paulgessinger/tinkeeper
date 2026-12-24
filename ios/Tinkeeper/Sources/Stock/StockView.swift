@@ -179,7 +179,9 @@ struct StockView: View {
 
     @ViewBuilder private func content(_ stock: Stock) -> some View {
         let isHomeList = trimmedQuery.isEmpty
-        let parents = isHomeList ? StockList.parents(in: stock, filter: filter, order: order) : results(in: stock)
+        // What was deleted goes at once, also if the stock cannot be loaded again.
+        let parents = (isHomeList ? StockList.parents(in: stock, filter: filter, order: order) : results(in: stock))
+            .filter { !changes.deletedParents.contains($0.id) }
         LazyVStack(alignment: .leading, spacing: 0) {
             if let notice = self.stock.notice {
                 PageNoticeView(notice: notice) { await load() }

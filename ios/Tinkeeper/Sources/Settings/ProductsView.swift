@@ -69,7 +69,8 @@ struct ProductsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isSelecting)
         .toolbar { toolbar(entries) }
-        .deletes($deletion) { _ in keepSelection() }
+        .deletes($deletion)
+        .onChange(of: changes.isSending) { keepSelection() }
     }
 
     private func load() async {
@@ -84,10 +85,11 @@ struct ProductsView: View {
         selection.keep(ProductListing.entries(in: list, filter: filter, query: query.trimmed))
     }
 
-    /// What was not deleted stays chosen.
+    /// What was not deleted stays chosen, unless it is not shown any more, for example with another name.
     private func keepSelection() {
         guard isSelecting, let list, !selection.isEmpty else { return }
         selection.keep(list)
+        selection.keep(ProductListing.entries(in: list, filter: filter, query: query.trimmed, chosen: selection))
         if selection.isEmpty { stopSelecting() }
     }
 

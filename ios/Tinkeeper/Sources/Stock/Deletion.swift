@@ -128,15 +128,15 @@ nonisolated struct DeletionDialog {
 }
 
 extension View {
-    /// Asks before something is deleted, does it, and says what could not be deleted. `onDeleted` gets the rest.
-    func deletes(_ dialog: Binding<DeletionDialog>, onDeleted: @escaping ([Deletable]) -> Void = { _ in }) -> some View {
-        modifier(DeletionAlert(dialog: dialog, onDeleted: onDeleted))
+    /// Asks before something is deleted, and does it. ``stockChangeProblem(_:isEnabled:)`` says what could not be
+    /// deleted, as this page may be gone by then.
+    func deletes(_ dialog: Binding<DeletionDialog>) -> some View {
+        modifier(DeletionAlert(dialog: dialog))
     }
 }
 
 private struct DeletionAlert: ViewModifier {
     @Binding var dialog: DeletionDialog
-    let onDeleted: ([Deletable]) -> Void
     @Environment(StockChanges.self) private var changes
 
     func body(content: Content) -> some View {
@@ -144,22 +144,13 @@ private struct DeletionAlert: ViewModifier {
             Text(verbatim: dialog.prompt?.title ?? ""), isPresented: $dialog.isShown, presenting: dialog.prompt
         ) { prompt in
             if case let .question(items, _) = prompt {
-                Button(.deleteAction, role: .destructive) { delete(items) }
+                Button(.deleteAction, role: .destructive) { Task { await changes.delete(items) } }
                 Button(.commonCancel, role: .cancel) {}
             } else {
                 Button(.commonOk, role: .cancel) {}
             }
         } message: { prompt in
             Text(verbatim: prompt.message)
-        }
-    }
-
-    private func delete(_ items: [Deletable]) {
-        Task {
-            guard let failures = await changes.delete(items) else { return }
-            let left = Set(failures.map(\.item))
-            onDeleted(items.filter { !left.contains($0) })
-            if !failures.isEmpty { dialog.show(.failed(failures)) }
         }
     }
 }

@@ -20,14 +20,18 @@ final class StockChanges {
     }
 
     struct Problem {
+        /// Nil for the usual one.
+        var title: String?
         let message: String
         /// Nil if sending it again would not help.
         let request: EventRequest?
     }
 
     private(set) var isSending = false
+    /// For long enough to say so.
+    private(set) var isDeleting = false
     var confirmation: Confirmation?
-    /// Of a change made with ``perform(_:)``.
+    /// Of a change made with ``perform(_:)``, or of deleting. Shown wherever the user is by then.
     var problem: Problem?
     /// From here, since the app was opened. Their pages close.
     private(set) var deletedParents: Set<UUID> = []
@@ -75,22 +79,29 @@ final class StockChanges {
         }
     }
 
-    /// One after the other, and all of them even if some are refused. Returns what may still be there, or nil if
-    /// that does not matter any more.
-    func delete(_ items: [Deletable]) async -> [DeletionFailure]? {
+    /// One after the other, and all of them even if some are refused. Reports and returns what may still be there,
+    /// or nil if that does not matter any more.
+    @discardableResult func delete(_ items: [Deletable]) async -> [DeletionFailure]? {
         guard !isSending else { return nil }
         isSending = true
-        defer { isSending = false }
+        let isSlow = Task {
+            try await Task.sleep(for: .milliseconds(500))
+            isDeleting = true
+        }
+        defer {
+            isSlow.cancel()
+            (isSending, isDeleting) = (false, false)
+        }
         var deleted: [Deletable] = [], failures: [DeletionFailure] = []
         for (index, item) in items.enumerated() {
             do {
                 try await delete(item)
                 deleted.append(item)
             } catch {
-                let isUnreachable = (error as? APIError)?.isUnreachable == true
+                let isUnsure = (error as? APIError)?.isUnsure == true
                 guard let reason = model.report(error) else { return nil }
-                failures.append(DeletionFailure(item: item, reason: reason, isUnsure: isUnreachable))
-                guard isUnreachable else { continue }
+                failures.append(DeletionFailure(item: item, reason: reason, isUnsure: isUnsure))
+                guard isUnsure else { continue }
                 // Each of the others would only take as long to fail.
                 failures += items[(index + 1)...].map { DeletionFailure(item: $0, reason: reason) }
                 break
@@ -99,20 +110,24 @@ final class StockChanges {
         if !deleted.isEmpty { await forget(deleted) }
         // Also if something was refused, as then the page is out of date.
         model.stockChanged()
+        if !failures.isEmpty {
+            let prompt = DeletionPrompt.failed(failures)
+            problem = Problem(title: prompt.title, message: prompt.message, request: nil)
+        }
         return failures
     }
 
     private func delete(_ item: Deletable) async throws {
         func send() async throws {
-            do {
-                if item.isParent { try await api.deleteParent(item.id) } else { try await api.deleteProduct(item.id) }
-            } catch APIError.rejected(code: "not_found", message: _) {
-                // Merged into another one meanwhile, for example. There is nothing left to delete.
+            if let productCount = item.productCount {
+                try await api.deleteParent(item.id, productCount: productCount)
+            } else {
+                try await api.deleteProduct(item.id)
             }
         }
         do {
             try await send()
-        } catch APIError.unreachable {
+        } catch let error as APIError where error.isUnsure {
             // It may have arrived. Sending it again does no harm.
             try await send()
         }
@@ -158,7 +173,8 @@ extension View {
     /// covers this view, as only what is on top can show it.
     func stockChangeProblem(_ changes: StockChanges, isEnabled: Bool = true) -> some View {
         alert(
-            changes.problem?.request == nil ? .changeNothing : .changeNotSaved,
+            Text(verbatim: changes.problem?.title
+                ?? String(localized: changes.problem?.request == nil ? .changeNothing : .changeNotSaved)),
             isPresented: Binding { isEnabled && changes.problem != nil } set: { if !$0 { changes.problem = nil } },
             presenting: changes.problem
         ) { problem in
@@ -182,7 +198,18 @@ struct ChangeConfirmation: View {
 
     var body: some View {
         ZStack {
-            if let confirmation = changes.confirmation {
+            if changes.isDeleting {
+                HStack(spacing: 12) {
+                    ProgressView()
+                    Text(.deleteRunning).font(.subheadline.weight(.medium))
+                }
+                .padding(.horizontal, 20)
+                .frame(minHeight: 52)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.bottom, 8)
+                .accessibilityElement(children: .combine)
+                .transition(.opacity)
+            } else if let confirmation = changes.confirmation {
                 HStack(spacing: 12) {
                     Text(confirmation.text)
                         .font(.subheadline.weight(.medium))
@@ -213,6 +240,7 @@ struct ChangeConfirmation: View {
             }
         }
         .animation(.snappy, value: changes.confirmation)
+        .animation(.snappy, value: changes.isDeleting)
         .sensoryFeedback(trigger: changes.confirmation) { _, new in new == nil ? nil : .success }
     }
 }
