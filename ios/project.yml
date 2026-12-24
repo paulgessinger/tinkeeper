@@ -20,6 +20,8 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: NO
     LOCALIZED_STRING_SWIFTUI_SUPPORT: NO
     TARGETED_DEVICE_FAMILY: "1"
+    # The rules are not built for simulators on Intel.
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 targets:
   Tinkeeper:
     type: application
@@ -37,6 +39,8 @@ targets:
       - path: ../api/examples
         type: folder
         buildPhase: resources
+    dependencies:
+      - target: TinkeeperRules
     info:
       path: Tinkeeper/Info.plist
       properties:
@@ -63,12 +67,37 @@ targets:
       configs:
         Release:
           EXCLUDED_SOURCE_FILE_NAMES: examples
+  # The rules for stock and products, from rules/. A target of its own, because the generated Swift
+  # does not work with MainActor as the default.
+  TinkeeperRules:
+    type: framework
+    platform: iOS
+    sources:
+      - path: ../rules/apps/build/ios/TinkeeperRules.swift
+        group: TinkeeperRules
+    dependencies:
+      - framework: ../rules/apps/build/ios/TinkeeperRulesFFI.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).rules
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        # Only what Swift needs, or everything in the library is kept, which is three times as much.
+        OTHER_LDFLAGS: -Wl,-exported_symbol,_$s* -Wl,-dead_strip
   TinkeeperTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [TinkeeperTests]
+    sources:
+      - path: TinkeeperTests
+      # An example of every command
+      - path: ../rules/tests/commands.json
+        type: file
+        buildPhase: resources
     dependencies:
       - target: Tinkeeper
+      - target: TinkeeperRules
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_IDENTIFIER).tests

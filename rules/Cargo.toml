@@ -6,7 +6,7 @@ description = "What a change of the household does, for the server and the apps"
 publish = false
 
 [workspace]
-members = ["python"]
+members = ["apps", "python"]
 
 [dependencies]
 caseless = "0.2"
@@ -24,6 +24,13 @@ fastrand = "2"
 # The random phones take a minute without it.
 [profile.test]
 opt-level = 2
+
+# Small, because it goes into the apps.
+[profile.apps]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
 
 [lints.clippy]
 all = "warn"

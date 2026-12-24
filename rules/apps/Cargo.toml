@@ -1,0 +1,35 @@
+[package]
+name = "tinkeeper-rules-apps"
+version = "0.1.0"
+edition = "2024"
+description = "The rules for the apps, see rules/README.md"
+publish = false
+
+[lib]
+name = "tinkeeper_rules_apps"
+crate-type = ["staticlib", "lib"]
+# There is nothing to test here that the tests of the apps do not.
+test = false
+doctest = false
+
+[[bin]]
+name = "bindings"
+path = "src/bindings.rs"
+test = false
+required-features = ["bindings"]
+
+[features]
+# Writes the Swift for the library. Only for the computer that builds it.
+bindings = ["uniffi/cli"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["serde"] }
+serde = "1"
+serde_json = "1"
+tinkeeper-rules = { path = ".." }
+thiserror = "2"
+uniffi = "0.33"
+uuid = "1"
+
+[lints.clippy]
+all = "warn"

@@ -1,0 +1,8 @@
+[bindings.swift]
+module_name = "TinkeeperRules"
+
+[bindings.swift.custom_types.Uuid]
+type_name = "UUID"
+imports = ["Foundation"]
+lift = "UUID(uuidString: {})!"
+lower = "{}.uuidString"
