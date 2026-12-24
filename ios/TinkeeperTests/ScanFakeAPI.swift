@@ -12,7 +12,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         case rejected(String)
     }
 
-    enum Call: String { case stock, parents, parent, createParent, createProduct, updateProduct, addBarcode, lookUp, send, inbox, addToInbox, resolve, discard }
+    enum Call: String { case stock, parents, parent, createParent, createProduct, updateProduct, addBarcode, lookUp, send, inbox, addToInbox, resolve, discard, products, deleteParent, deleteProduct }
 
     let pantry = Location(id: UUID(), name: "Pantry"), cellar = Location(id: UUID(), name: "Cellar")
     private(set) var parentsById: [UUID: ParentSummary] = [:]
@@ -22,6 +22,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     private(set) var inboxItems: [InboxItem] = []
     private var events: [UUID: (request: EventRequest, lotId: UUID, delta: Int)] = [:]
     private var undone: Set<UUID> = []
+    private var deletedIds: Set<UUID> = []
 
     private(set) var sent: [EventRequest] = []
     private(set) var log: [Call] = []
@@ -36,6 +37,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     var isUnreachable = false
     /// Newest first.
     var historyEvents: [StockEvent] = []
+    /// What was asked to be deleted, in order.
+    private(set) var deletions: [UUID] = []
     private(set) var loadedParents: [UUID] = []
     /// Answers wait until ``release()``.
     var isHeld = false
@@ -203,6 +206,40 @@ final class FakeAPI: nonisolated TinkeeperAPI {
             productsById[productId]?.barcodes.removeAll { $0.code == barcode.code }
             productsById[productId]?.barcodes.append(barcode)
             return try productsById[productId] ?? { throw rejected("not_found") }()
+        }
+    }
+
+    @MainActor func products() async throws -> ProductList {
+        try await perform(.products) {
+            ProductList(parents: parentsById.values.sorted { $0.name < $1.name }.map { parent in
+                ParentProducts(
+                    parent: summary(parent.id),
+                    products: productsById.values.filter { $0.parent.id == parent.id }.sorted { $0.displayName < $1.displayName }
+                        .map(current))
+            })
+        }
+    }
+
+    @MainActor func deleteParent(_ id: UUID) async throws {
+        deletions.append(id)
+        try await perform(.deleteParent) {
+            guard !deletedIds.contains(id) else { return }
+            guard parentsById[id] != nil else { throw rejected("not_found") }
+            guard summary(id).count == 0 else { throw rejected("still_in_stock") }
+            for product in productsById.values where product.parent.id == id { productsById[product.id] = nil }
+            parentsById[id] = nil
+            deletedIds.insert(id)
+        }
+    }
+
+    @MainActor func deleteProduct(_ id: UUID) async throws {
+        deletions.append(id)
+        try await perform(.deleteProduct) {
+            guard !deletedIds.contains(id) else { return }
+            guard let product = productsById[id] else { throw rejected("not_found") }
+            guard count(of: product) == 0 else { throw rejected("still_in_stock") }
+            productsById[id] = nil
+            deletedIds.insert(id)
         }
     }
 

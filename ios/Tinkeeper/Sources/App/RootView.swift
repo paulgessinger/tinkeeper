@@ -47,7 +47,7 @@ private struct MainView: View {
                 HistoryView(api: api, onScan: { scan = Scan(parent: $0) })
             }
             Tab(.settingsTitle, systemImage: "slider.horizontal.3", value: .settings) {
-                SettingsView(api: api)
+                SettingsView(api: api, onScan: { scan = Scan(parent: $0) })
             }
             Tab(.tabScan, systemImage: "barcode.viewfinder", value: .scan, role: .prominent) {
                 Color.clear

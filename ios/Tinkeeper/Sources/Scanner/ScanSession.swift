@@ -337,17 +337,23 @@ final class ScanSession {
     /// The page of a parent product was open, where anything about it may have changed, also what is part of it.
     func refresh(_ parentId: UUID) async {
         guard !isOffline else { return }
-        var products: [String: Product] = [:]
+        var products: [String: Product] = [:], unknown: [String: BarcodeLookup] = [:]
         parents = [:]
         // Again if something was sent meanwhile, as the answers may be older than that.
         repeat {
             await idle()
             for code in Set(rows.filter { $0.parent?.id == parentId }.map(\.code)) where !code.isEmpty {
-                products[code] = try? await api.lookUp(code).product
+                guard let lookup = try? await api.lookUp(code) else { continue }
+                products[code] = lookup.product
+                unknown[code] = lookup.product == nil ? lookup : nil
             }
             await refreshSorted(of: parentId, known: products)
             for id in Set(products.values.map(\.parent.id)) { _ = try? await parent(id) }
         } while worker != nil
+        for row in rows where row.product?.parent.id == parentId {
+            if let lookup = unknown[row.code] { markDeleted(row, lookup) }
+        }
+        await refreshParentOfNext(parentId)
         for row in rows where row.parent?.id == parentId {
             guard let product = products[row.code] else { continue }
             if row.product != nil { row.product = product }
@@ -364,6 +370,31 @@ final class ScanSession {
         for row in rows where row.total != nil {
             if let parent = row.product.flatMap({ parents[$0.parent.id] }) { row.total = parent.count }
         }
+    }
+
+    /// Its product is gone, and its barcode free again. What is still open starts over as something unknown.
+    private func markDeleted(_ row: ScanRow, _ lookup: BarcodeLookup) {
+        switch row.phase {
+        case .asking, .waiting:
+            row.lookup = lookup
+            row.product = nil
+        case .choosingLot, .counting, .notInStock:
+            changes.removeAll { $0.row === row }
+            if datedNext === row { datedNext = nil }
+            (row.pending, row.failure, row.notice) = (nil, nil, nil)
+            row.phase = .deleted
+        case .lookingUp, .failed, .shopInternal, .sorted, .deleted: break
+        }
+        save()
+    }
+
+    private func refreshParentOfNext(_ parentId: UUID) async {
+        guard parentOfNext?.id == parentId else { return }
+        do {
+            _ = try await api.parent(parentId)
+        } catch APIError.rejected(code: "not_found", message: _) {
+            if parentOfNext?.id == parentId { parentOfNext = nil }
+        } catch {}
     }
 
     /// What was added by hand cannot be looked up by a barcode. If it is not part of this parent product any more,

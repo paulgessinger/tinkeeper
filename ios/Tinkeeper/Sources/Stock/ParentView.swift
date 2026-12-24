@@ -50,6 +50,7 @@ struct ParentView: View {
     /// To be opened once the sheet has gone.
     @State private var scansFor: ParentSummary?
     @State private var isSlow = false
+    @State private var deletion = DeletionDialog()
 
     private var name: String { page.value?.parent.name ?? route.name }
 
@@ -126,9 +127,12 @@ struct ParentView: View {
         } content: {
             chooser
         }
+        .deletes($deletion)
     }
 
     private func load() async {
+        // It closes now, and should not change before it has gone.
+        if page.value != nil, changes.deletedParents.contains(route.id) { return }
         await page.load(model, .parent(route.id)) { try await api.parent(route.id) }
     }
 
@@ -154,6 +158,21 @@ struct ParentView: View {
                             }
                         }
                     }
+                    Section {
+                        if !detail.products.isEmpty {
+                            Menu(.deleteProduct, systemImage: "trash") {
+                                ForEach(detail.products) { product in
+                                    Button(StockText.title(of: product), role: .destructive) {
+                                        deletion.ask([Deletable(product)])
+                                    }
+                                }
+                            }
+                        }
+                        Button(.deleteParent, systemImage: "trash", role: .destructive) {
+                            deletion.ask([Deletable(detail.parent)])
+                        }
+                    }
+                    .disabled(changes.isSending)
                 }
             }
             .tint(Theme.ink)
@@ -663,6 +682,9 @@ struct ParentSheet: View {
                 }
         }
         .stockChangeProblem(changes)
+        .onChange(of: changes.deletedParents) { _, deleted in
+            if deleted.contains(route.id) { dismiss() }
+        }
     }
 }
 

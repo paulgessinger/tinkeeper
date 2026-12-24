@@ -46,6 +46,11 @@ nonisolated enum StockText {
         return "\(brand) \(product.displayName)"
     }
 
+    /// "Mutti Peeled tomatoes, 400 g", where products that only differ in size have to be told apart.
+    static func title(of product: Product) -> String {
+        [name(of: product), product.info.size.map(size)].compactMap(\.self).joined(separator: ", ")
+    }
+
     static func names(of ids: [UUID], in locations: [Location]) -> [String] {
         ids.compactMap { id in locations.first { $0.id == id }?.name }
     }
@@ -58,6 +63,14 @@ nonisolated enum StockText {
     /// "7 at home, 2 products"
     static func atHome(_ parent: ParentSummary) -> String {
         [String(localized: .countAtHome(count: parent.count)), productCount(of: parent)].compactMap(\.self).joined(separator: ", ")
+    }
+
+    /// "7 at home, 2 products, keep 4", or "None at home"
+    static func summary(of parent: ParentSummary) -> String {
+        [
+            parent.count == 0 ? String(localized: .parentNoneAtHome) : String(localized: .countAtHome(count: parent.count)),
+            productCount(of: parent), parent.minimum.map { String(localized: .stockKeep(minimum: minimum($0))) },
+        ].compactMap(\.self).joined(separator: ", ")
     }
 
     /// "Canned tomatoes, 7, Pantry and Cellar, 2 products", or "Cherries, 4, Pantry, 1.88 kg"

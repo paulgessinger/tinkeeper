@@ -90,6 +90,12 @@ final class AppModel {
         countScans()
     }
 
+    /// For pages that need no more than the names of the places. First those saved on the phone, if there are any.
+    func loadLocations(from api: any TinkeeperAPI, _ use: ([Location]) -> Void) async {
+        if let stock = await local?.copy.stock?.value { use(stock.locations) }
+        if let stock = try? await api.stock() { use(stock.locations) }
+    }
+
     // MARK: Without a connection
 
     func reachedServer() {

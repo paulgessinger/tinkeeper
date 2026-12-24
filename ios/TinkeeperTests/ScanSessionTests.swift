@@ -719,6 +719,59 @@ import Testing
         #expect(api.log.count == calls)
     }
 
+    /// Nothing leads to the page of what was deleted there.
+    @Test func refreshingAfterDeleting() async throws {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 1)])
+        api.addProduct("Jar", code: "2")
+        api.addProduct("Other", code: "3", parent: "Other", lots: [(api.pantry, nil, 1)])
+        await scan("1", mode: .takeOut)
+        await scan("2")
+        await scan("2", mode: .ask)
+        await scan("3", mode: .takeOut)
+        #expect(session.rows.map(\.phase) == [.counting, .asking, .notInStock, .counting])
+        session.parentOfNext = try await api.parent(tin.parent.id).parent
+        try await api.deleteParent(tin.parent.id)
+        await session.refresh(tin.parent.id)
+
+        #expect(session.rows.map(\.phase) == [.counting, .asking, .deleted, .deleted])
+        #expect(session.rows.map(\.parent?.name) == ["Other", nil, nil, nil])
+        #expect(session.rows[1].isUnknown, "Its barcode is free again")
+        #expect(session.parentOfNext == nil)
+        #expect(session.rows[2].canBeRemoved && session.rows[3].canBeRemoved)
+        #expect(session.unsentRows.count == 1)
+        session.undoLast()
+        await session.idle()
+        #expect(session.rows.map(\.phase) == [.asking, .deleted, .deleted], "Only what still exists can be undone")
+        #expect(!session.canUndo)
+
+        session.choose(.putIn, for: session.rows[0])
+        await session.idle()
+        #expect(api.inboxItems.map(\.code) == ["2"])
+    }
+
+    @Test func refreshingAfterDeletingOnlyAProduct() async throws {
+        let tin = api.addProduct("Tin", code: "1", lots: [(api.pantry, nil, 1)])
+        api.addProduct("Jar", code: "2")
+        await scan("1", mode: .takeOut)
+        await scan("2", mode: .putIn)
+        try await api.deleteProduct(tin.id)
+        await session.refresh(tin.parent.id)
+        #expect(session.rows.map(\.phase) == [.counting, .deleted])
+        #expect(session.rows[0].parent?.id == tin.parent.id)
+        #expect(session.rows[0].total == 1)
+    }
+
+    /// Without a barcode to look up.
+    @Test func whatWasAddedByHandLeadsNowhereAfterDeleting() async throws {
+        let parent = api.addParent("Cherries")
+        let product = try await api.createProduct(ProductCreate(id: UUID(), parentId: parent.id))
+        session.markAdded(AddedItems(product: product, count: 1), for: nil)
+        #expect(session.rows[0].parent?.id == parent.id)
+        try await api.deleteParent(parent.id)
+        await session.refresh(parent.id)
+        #expect(session.rows[0].parent == nil)
+    }
+
     @Test func sortedRowsKnowTheirParent() async {
         await scan("9", mode: .putIn)
         #expect(session.rows[0].parent == nil)

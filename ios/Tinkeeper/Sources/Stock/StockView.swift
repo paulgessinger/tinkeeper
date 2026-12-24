@@ -126,6 +126,7 @@ struct StockView: View {
         .showsTabBar(isHome)
         .animation(.default, value: isHome)
         .onChange(of: path) { isLeavingPage = false }
+        .onChange(of: changes.deletedParents) { path.removeAll { changes.deletedParents.contains($0.id) } }
     }
 
     private func addSheet(_ start: AddByHand.Start) -> some View {
@@ -300,21 +301,7 @@ struct StockView: View {
     }
 
     private func chip(_ title: String, _ value: StockList.Filter) -> some View {
-        let isOn = filter == value
-        return Button {
-            filter = value
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(isOn ? Theme.background : Theme.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(isOn ? Theme.ink : Theme.fill, in: .capsule)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        FilterChip(title: title, isOn: filter == value) { filter = value }
     }
 
     private func waiting(_ text: LocalizedStringResource, icon: String, action: @escaping () -> Void) -> some View {

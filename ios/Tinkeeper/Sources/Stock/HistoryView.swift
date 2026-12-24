@@ -76,19 +76,21 @@ struct HistoryView: View {
         .showsTabBar(isHistory)
         .animation(.default, value: isHistory)
         .onChange(of: path) { isLeavingPage = false }
+        .onChange(of: changes.deletedParents) { path.removeAll { changes.deletedParents.contains($0.id) } }
         .task { await loadLocations() }
     }
 
-    private func loadLocations() async {
-        if let stock = await model.local?.copy.stock?.value, locations.isEmpty { locations = stock.locations }
-        if let stock = try? await api.stock() { locations = stock.locations }
-    }
+    private func loadLocations() async { await model.loadLocations(from: api) { locations = $0 } }
 
     private func row(_ event: StockEvent) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Button { path.append(ParentRoute(event.parent)) } label: { summary(event) }
-                .buttonStyle(.plain)
-            if event.canBeUndone {
+            if changes.hasPage(event) {
+                Button { path.append(ParentRoute(event.parent)) } label: { summary(event) }
+                    .buttonStyle(.plain)
+            } else {
+                summary(event)
+            }
+            if changes.canUndo(event) {
                 Menu(.commonMore, systemImage: "ellipsis") { undoButton(event) }
                     .labelStyle(.iconOnly)
                     .foregroundStyle(Theme.secondary)
@@ -104,7 +106,7 @@ struct HistoryView: View {
         .listRowSeparatorTint(Theme.hairline)
         .accessibilityElement(children: .combine)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if event.canBeUndone { undoButton(event).tint(Theme.brand) }
+            if changes.canUndo(event) { undoButton(event).tint(Theme.brand) }
         }
     }
 
@@ -120,7 +122,7 @@ struct HistoryView: View {
                 Text(StockText.sentence(for: event))
                     .strikethrough(event.isUndone)
                     .foregroundStyle(event.isUndone || event.type == .undo ? Theme.secondary : Theme.ink)
-                PartOfLabel(parent: event.parent.name)
+                PartOfLabel(parent: event.parent.name, hasPage: changes.hasPage(event))
                 Text(detail(event)).font(.subheadline).foregroundStyle(Theme.secondary)
             }
             .multilineTextAlignment(.leading)
@@ -320,7 +322,7 @@ nonisolated struct HistoryDay: Identifiable, Equatable {
 
 nonisolated extension StockEvent {
     var isUndone: Bool { undoneBy != nil }
-    var canBeUndone: Bool { type != .undo && !isUndone }
+    var canBeUndone: Bool { type != .undo && !isUndone && !parentDeleted }
 }
 
 private extension StockEvent.Kind {

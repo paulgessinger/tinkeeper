@@ -23,6 +23,8 @@ final class ScanRow: Identifiable {
         case shopInternal
         /// Was unknown and has been sorted out since. Says where it went.
         case sorted(String)
+        /// Was counted, and its product was deleted since.
+        case deleted
     }
 
     nonisolated struct Place: Codable, Equatable {
@@ -120,7 +122,7 @@ final class ScanRow: Identifiable {
     /// What it is part of, once that is known.
     var parent: ParentRef? {
         switch phase {
-        case .lookingUp, .failed, .shopInternal: nil
+        case .lookingUp, .failed, .shopInternal, .deleted: nil
         case .sorted: sortedParent
         case .waiting, .asking, .choosingLot, .counting, .notInStock: product?.parent
         }
@@ -151,7 +153,7 @@ final class ScanRow: Identifiable {
     /// How many items it stands for in the list.
     var itemCount: Int {
         switch phase {
-        case .counting, .sorted: target.count
+        case .counting, .sorted, .deleted: target.count
         case .waiting: scannedItems
         default: 0
         }
@@ -170,7 +172,7 @@ final class ScanRow: Identifiable {
         switch phase {
         case .lookingUp, .waiting, .failed, .asking, .choosingLot: true
         case .counting: !isUpToDate
-        case .notInStock, .shopInternal, .sorted: false
+        case .notInStock, .shopInternal, .sorted, .deleted: false
         }
     }
 
@@ -183,7 +185,7 @@ final class ScanRow: Identifiable {
     var canBeRemoved: Bool {
         switch phase {
         case .lookingUp: false
-        case .waiting, .failed, .asking, .choosingLot, .notInStock, .shopInternal, .sorted: true
+        case .waiting, .failed, .asking, .choosingLot, .notInStock, .shopInternal, .sorted, .deleted: true
         case .counting: stored.isEmpty && (failure != nil || isUpToDate)
         }
     }

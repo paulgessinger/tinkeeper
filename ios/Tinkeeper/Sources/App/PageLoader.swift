@@ -5,6 +5,8 @@ import SwiftUI
 nonisolated struct SavedPage<Value: Codable & Sendable>: Sendable {
     let read: @Sendable (OfflineCopy) async -> Saved<Value>?
     let write: @Sendable (OfflineCopy, Value) async -> Void
+    /// The server says that there is no such page any more.
+    var remove: @Sendable (OfflineCopy) async -> Void = { _ in }
 }
 
 nonisolated extension SavedPage where Value == Stock {
@@ -16,12 +18,19 @@ nonisolated extension SavedPage where Value == User {
 }
 
 nonisolated extension SavedPage where Value == ParentDetail {
-    static func parent(_ id: UUID) -> Self { .init { await $0.parent(id) } write: { await $0.save($1) } }
+    static func parent(_ id: UUID) -> Self {
+        .init { await $0.parent(id) } write: { await $0.save($1) } remove: { await $0.remove(parents: [id]) }
+    }
 }
 
 nonisolated extension SavedPage where Value == [ParentSummary] {
     /// The copy has all of them anyway.
     static func search(_ query: String) -> Self { .init { await $0.parents(matching: query) } write: { _, _ in } }
+}
+
+nonisolated extension SavedPage where Value == ProductList {
+    /// Made of the pages of all parent products, which are saved anyway.
+    static var products: Self { .init { await $0.products } write: { _, _ in } }
 }
 
 /// What to say above a page that does not show the current state.
@@ -83,6 +92,14 @@ final class PageLoader<Value: Codable & Sendable> {
                 if let copy { await page.write(copy, new) }
             } catch {
                 let message = model.report(error)
+                if case .rejected(code: "not_found", _)? = error as? APIError {
+                    if let copy { await page.remove(copy) }
+                    guard current == latest else { return }
+                    // Nothing of it is true any more, also not what is being read from the copy.
+                    latest += 1
+                    (value, date, isStandingIn, isOffline, problem) = (nil, nil, false, false, message)
+                    return
+                }
                 await showSaved(page, from: copy, for: current)
                 guard current == latest else { return }
                 problem = message

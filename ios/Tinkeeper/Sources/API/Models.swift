@@ -171,6 +171,19 @@ nonisolated struct ParentDetail: Codable, Hashable {
     var lastEvent: StockEvent?
 }
 
+nonisolated struct ParentProducts: Codable, Hashable, Identifiable {
+    var parent: ParentSummary
+    /// All of them, also those that are not at home now.
+    var products: [Product]
+
+    var id: UUID { parent.id }
+}
+
+nonisolated struct ProductList: Codable, Hashable {
+    /// By name, also those without products.
+    var parents: [ParentProducts]
+}
+
 nonisolated struct ExpiringLot: Codable, Hashable, Identifiable {
     let lotId: UUID
     let productId: UUID

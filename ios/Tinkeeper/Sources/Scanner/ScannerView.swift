@@ -14,6 +14,7 @@ struct ScannerView: View {
     @State private var isFinishing = false
     @State private var asksToLeave = false
     @State private var sortsBeforeLeaving = false
+    @Environment(StockChanges.self) private var stockChanges
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -101,7 +102,13 @@ struct ScannerView: View {
                 session.parentOfNext = $0
                 openedParent = nil
             }
-                .onDisappear { Task { await session.refresh(route.id) } }
+                .onDisappear {
+                    Task {
+                        await session.refresh(route.id)
+                        // It may have been another one by then, after a merge.
+                        for id in stockChanges.deletedParents where id != route.id { await session.refresh(id) }
+                    }
+                }
         }
         .alert(.scanLeaveTitle(count: session.rowsToLose.count), isPresented: $asksToLeave) {
             if session.rows.contains(where: \.hasFailed) {

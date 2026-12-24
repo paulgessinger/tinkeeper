@@ -134,6 +134,14 @@ The large number always counts items, as the drawings do. If the parent product 
 - The history keeps the changes and the names, but they no longer lead to a page if the parent product is gone. Changes of deleted products cannot be undone.
 - The app asks first, as it cannot be undone.
 
+Proposed details, as built in the iPhone app:
+
+- Selecting a parent product includes its products. Selecting all its products does not include the parent product.
+- What is still at home cannot be selected, and the page says why. "Select all" and the selection only cover what the search and the filter show, so nothing hidden is deleted.
+- If some of several cannot be deleted, the others are. The app names what stayed and why, and keeps it selected.
+- If the answer of the server is lost, the app tries once more and then stops, and says that the item may have been deleted already.
+- In the scan list, a line of a deleted product says so and leads nowhere.
+
 ### Merging parent products (proposed)
 
 "Merge into another…" on a parent's page moves all its products, with their stock and history, to another parent, and removes the first one. The other parent keeps its name, default location and expiry setting. It takes over the minimum only if it has none.
@@ -272,12 +280,12 @@ Decided: the order is barcode, date, next barcode, with no tap in between. The d
 
 Decided: without a connection the app shows saved data, and scans are kept for later. The details are proposed, and only the iPhone app does this so far:
 
-- **Saved data**: the stock, the pages of all parent products and the newest page of the history. After the stock has loaded, the app loads the pages that have changed in the background, and all of them once a day. Saved data is shown when the server cannot be reached or takes longer than half a second, always with the time it is from.
+- **Saved data**: the stock, the pages of all parent products, which also make up the list of all products, and the newest page of the history. After the stock has loaded, the app loads the pages that have changed in the background, and all of them once a day. Saved data is shown when the server cannot be reached or takes longer than half a second, always with the time it is from.
 - **Scans** wait in the scan list, with their direction, number and expiry date, which can still be changed. Products of the household have their names; whether anything else is known only turns out later. Which item to take out is also asked later.
 - They are sent when the scanner is open and the connection is back, or the next time it is opened. The home screen says how many are waiting.
 - Unfinished scans are saved before anything is sent, with the ids of their requests, so that ending the app at any point neither loses them nor counts them twice. If an update of the app cannot read how far a scan got, it asks again what to do with it and says that it may have been sent. Questions not yet answered are lost if the scanner is closed, after a warning.
 - All of this belongs to one user of one server. Signing out deletes it, after asking if scans are waiting. If the session ends by itself it stays, until somebody else signs in.
-- **All other changes** need the server: using, moving and editing on the pages, and sorting out unknown products.
+- **All other changes** need the server: using, moving, editing and deleting on the pages, and sorting out unknown products.
 
 Two things make this safe, and are what more offline changes would build on:
 
@@ -482,6 +490,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 | Take out, use | Entnehmen | One word for both. Decided |
 | Discard (stock) | Wegwerfen | Decided |
 | Discard (a scan) | Verwerfen | Nothing is thrown away here. Decided |
+| Delete (for good) | Löschen | Only for products and parent products, which are gone afterwards |
 | Move | Verschieben | |
 | Correct | Korrigieren | |
 | Location | Ort | |
@@ -500,9 +509,9 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
-- **The list of all products, and deleting**, after that.
+- **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
 - **Saved data without a connection in the Android app**, and keeping scans once it has a scanner. See "Connection".
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, the list of all products and deleting are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 
 ### Requested
 
