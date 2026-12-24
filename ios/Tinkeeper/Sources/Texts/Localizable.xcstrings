@@ -4567,6 +4567,24 @@
         }
       }
     },
+    "receipt_ask_scanned" : {
+      "comment" : "On the page of a line whose package was scanned in “Scan the packages”, when nothing is known about the barcode.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast diese Packung für die Zeile gescannt. Wähle ihren Produkttyp, um sie einzuräumen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You scanned this package for the line. Choose its parent product to put it in."
+          }
+        }
+      }
+    },
     "receipt_ask_sure" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6489,6 +6507,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Turn light on"
+          }
+        }
+      }
+    },
+    "scan_line_done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somebody put this line in or left it out already. Send again to put the package in anyway."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jemand hat diese Zeile schon eingeräumt oder weggelassen. Sende erneut, um die Packung trotzdem einzuräumen."
           }
         }
       }

@@ -52,6 +52,8 @@ private struct ReceiptLineView: View {
     @State private var chosen: Int?
     /// Of a product that is new for the household. Suggested as when sorting out a scan.
     @State private var parent: ParentRef?
+    /// Named in the picker, and only created when the line is put in, with its location as the default.
+    @State private var newParent: ParentRef?
     @State private var count: Int
     @State private var location: UUID?
     @State private var isScanning = false
@@ -123,7 +125,8 @@ private struct ReceiptLineView: View {
             ParentPicker(chosenId: parent?.id, search: model.api.parents(matching:), newName: { $0 }) {
                 parent = ParentRef(id: $0.id, name: $0.name)
             } create: { name in
-                Task { await createParent(named: name) }
+                let named = ParentRef(id: UUID(), name: name)
+                (parent, newParent) = (named, named)
             }
         }
     }
@@ -170,18 +173,28 @@ private struct ReceiptLineView: View {
     @ViewBuilder private var question: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let level = line.level { LevelBadge(level: level) }
+                if let level = line.level, !isScanned { LevelBadge(level: level) }
                 Text(questionText).font(.subheadline).foregroundStyle(Theme.secondary)
             }
             VStack(alignment: .leading, spacing: 6) {
-                if let level = line.level { LevelBadge(level: level) }
+                if let level = line.level, !isScanned { LevelBadge(level: level) }
                 Text(questionText).font(.subheadline).foregroundStyle(Theme.secondary)
             }
         }
     }
 
+    /// Scanned for this line in "Scan the packages", which says nothing about having put it in before.
+    private var isScanned: Bool { model.scannedNew[line.id] != nil }
+
+    /// A barcode nothing is known about is named after the line, which says more than its digits.
+    private func title(of candidate: ReceiptCandidate) -> String {
+        if candidate.found?.info == ProductInfo() { return ReceiptText.name(of: line.text) }
+        return ReceiptText.title(of: candidate) ?? ""
+    }
+
     private var questionText: LocalizedStringResource {
-        switch line.level {
+        if isScanned { return .receiptAskScanned }
+        return switch line.level {
         case .sure: .receiptAskSure
         case .likely: .receiptAskLikely
         case .guess: line.candidates.count > 1 ? .receiptAskGuess(count: line.candidates.count) : .receiptAskLikely
@@ -213,7 +226,7 @@ private struct ReceiptLineView: View {
         HStack(spacing: 14) {
             ReceiptPackage(candidate: candidate, lineId: line.id).frame(width: 30, height: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(ReceiptText.title(of: candidate) ?? "").font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(title(of: candidate)).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(source(of: candidate)).font(.subheadline).foregroundStyle(Theme.secondary)
             }
             Spacer(minLength: 0)
@@ -354,6 +367,7 @@ private struct ReceiptLineView: View {
         if let product = candidate.product {
             isDone = await model.putIn(line, product: product, location: location, count: count)
         } else if let found = candidate.found, let parent {
+            if parent == newParent, await !model.createParent(parent, at: location) { return }
             isDone = await model.putIn(line, new: found, in: parent.id, location: location, count: count)
         }
         if isDone {
@@ -388,15 +402,6 @@ private struct ReceiptLineView: View {
         }
     }
 
-    private func createParent(named name: String) async {
-        guard let location = location ?? model.locations.first?.id else { return }
-        do {
-            let created = try await model.api.createParent(ParentCreate(id: UUID(), name: name, defaultLocationId: location))
-            parent = ParentRef(id: created.id, name: created.name)
-        } catch {
-            model.problem = error.localizedDescription
-        }
-    }
 }
 
 /// A product's package, guessed from Open Food Facts for one that is new. Dashed where nothing was found.

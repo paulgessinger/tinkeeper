@@ -688,11 +688,15 @@ final class ScanSession {
             // New for the household: sorted out on the receipt's line, unless it is not on it.
             if receipt.codesBesides.contains(row.code) {
                 row.isBesidesReceipt = true
+            } else if let line = receipt.line(forNew: row.code) {
+                return give(row, to: line, of: receipt)
             } else if let same = rows.first(where: { $0 !== row && $0.phase == .forLine && $0.code == row.code }) {
                 replace(row, with: same)
                 return announce(.scanForLine(line: same.newLine?.text ?? ""))
-            } else if let line = receipt.line(forNew: row.code) {
-                return give(row, to: line, of: receipt)
+            } else if let line = receipt.line(takenBy: row.code) {
+                row.newLine = (line.id, line.text)
+                row.phase = .forLine
+                return announce(.scanForLine(line: line.text))
             } else {
                 if let same = rows.first(where: { $0 !== row && $0.phase == .whichLine && $0.isUnknown && $0.code == row.code }) {
                     same.scans += row.scans
@@ -821,8 +825,23 @@ final class ScanSession {
 
     private func send(_ row: ScanRow) async {
         row.failure = nil
-        if let receipt, let mark = row.receiptMark, let product = row.product, row.stored.isEmpty, row.target.count > 0,
-           !receipt.isTicked(mark.lineId, by: row.id) {
+        if let receipt, row.isLineDone, let product = row.product, row.stored.isEmpty {
+            // Sent again after somebody else put its line in: the next line with the same text, if one is open,
+            // or else not on the receipt. The line that is done stays ticked. The refused "add" was not made.
+            row.isLineDone = false
+            row.pending = nil
+            if let line = receipt.line(for: product) {
+                tie(row, to: line, of: receipt, product: product)
+                row.target.count = receipt.count(of: line)
+            } else {
+                row.receiptMark = nil
+                row.receiptCount = nil
+                row.receiptGrams = nil
+                row.isBesidesReceipt = true
+                row.target.count = row.scannedItems
+            }
+        } else if let receipt, let mark = row.receiptMark, let product = row.product, row.stored.isEmpty,
+                  row.target.count > 0, !receipt.isTicked(mark.lineId, by: row.id) {
             // Brought back after its line was opened again: it ticks the line off once more, if it is still open.
             if let line = receipt.line(mark.lineId), receipt.isOpen(line.id) {
                 receipt.tick(line, with: product, by: row.id)
@@ -854,7 +873,7 @@ final class ScanSession {
                     row.pending = nil
                 } else {
                     row.wasRefused = true
-                    fail(row, message)
+                    fail(row, code == "line_done" ? String(localized: .scanLineDone) : message)
                     return
                 }
             } catch {

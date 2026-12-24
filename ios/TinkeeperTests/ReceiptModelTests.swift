@@ -4,8 +4,11 @@ import Testing
 
 /// The list of a receipt, against the example data. The receipt is made up.
 @Suite struct ReceiptModelTests {
+    /// Of this test alone.
+    private let kept = ReceiptBarcodes(defaults: UserDefaults(suiteName: "ReceiptModelTests.\(UUID())")!)
+
     private func read() async throws -> ReceiptModel {
-        let model = ReceiptModel(api: ExampleAPI())
+        let model = ReceiptModel(api: ExampleAPI(), kept: kept)
         await model.read(rows: ExampleReceipt.lines)
         try #require(model.phase == .read)
         return model
@@ -57,9 +60,51 @@ import Testing
         #expect(model.toLookAt.contains { $0.id == banana.id }, "It is sorted out on the line's page")
     }
 
+    @Test func theScannerKnowsWhatWasScannedBefore() async throws {
+        let model = try await read()
+        let banana = try line("BANANE", in: model)
+        model.scanned([banana.id: FoundProduct(code: "4011", info: ProductInfo(), suggestedParent: nil)])
+        let receipt = try #require(model.scanning())
+        #expect(!receipt.openLines.contains { $0.id == banana.id })
+        #expect(receipt.found[banana.id]?.code == "4011")
+    }
+
+    /// After another line with the same package was put in, its barcode is no longer new.
+    @Test func aBarcodeThatBecameAProductsIsNotNewAnyMore() async throws {
+        let model = try await read()
+        let banana = try line("BANANE", in: model)
+        let oil = try #require(model.product(of: try line("MONINI", in: model)))
+        let code = try #require(oil.barcodes.first?.code)
+        model.scanned([banana.id: FoundProduct(code: code, info: ProductInfo(), suggestedParent: nil)])
+        #expect(model.line(banana.id)?.candidates.first?.found == nil)
+        #expect(model.scanning()?.found[banana.id] == nil)
+    }
+
+    /// A parent product named on a line's page is created where the line is put in, and only once.
+    @Test func aNewParentGetsTheLocationItIsPutIn() async {
+        let api = FakeAPI()
+        let model = ReceiptModel(api: api, kept: kept)
+        let parent = ParentRef(id: UUID(), name: "Passata")
+        let pantry = UUID()
+        #expect(await model.createParent(parent, at: pantry))
+        #expect(await model.createParent(parent, at: pantry))
+        #expect(api.parentRequests.map(\.defaultLocationId) == [pantry])
+    }
+
+    @Test func barcodesScannedForLinesStayWhenTheReceiptIsClosed() async throws {
+        let model = try await read()
+        let banana = try line("BANANE", in: model)
+        model.scanned([banana.id: FoundProduct(code: "4011", info: ProductInfo(), suggestedParent: nil)])
+        let again = ReceiptModel(api: ExampleAPI(), kept: kept)
+        await again.loadOpenReceipts()
+        await again.open(try #require(again.openReceipts.first { $0.id == model.detail?.id }))
+        #expect(again.line(banana.id)?.candidates.first?.found?.code == "4011")
+        #expect(again.scanning()?.found[banana.id]?.code == "4011")
+    }
+
     @Test func anUnfinishedReceiptCanBeOpenedAgain() async throws {
         let read = try await read()
-        let again = ReceiptModel(api: ExampleAPI())
+        let again = ReceiptModel(api: ExampleAPI(), kept: kept)
         await again.loadOpenReceipts()
         let summary = try #require(again.openReceipts.first { $0.id == read.detail?.id })
         #expect(summary.openCount == 7)

@@ -172,6 +172,33 @@ import Testing
         #expect(session.rows[0].phase == .fromReceipt)
     }
 
+    /// Somebody else put the line in while the scanner was open. Sent again, the package is not on the receipt.
+    @Test func aLineDoneElsewhereIsSentAgainWithoutIt() async throws {
+        let radler = api.addProduct("Radler", code: "1")
+        let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        let session = session(beer)
+        api.failures[.send] = [.rejected("line_done")]
+        await scan("1", in: session)
+        session.sendAgain(session.rows[0])
+        await session.idle()
+        #expect(adds.last?.receipt == nil)
+        #expect(api.count(of: radler) == 1)
+        #expect(session.rows[0].hasFailed == false)
+    }
+
+    @Test func aLineDoneElsewhereGivesWayToTheNextWithTheSameText() async throws {
+        let milk = api.addProduct("Milch", code: "1")
+        let first = line("VOLLMILCH", amount: 109, level: .sure, milk)
+        let second = line("VOLLMILCH", amount: 109, level: .sure, milk)
+        let session = session(first, second)
+        api.failures[.send] = [.rejected("line_done")]
+        await scan("1", in: session)
+        session.sendAgain(session.rows[0])
+        await session.idle()
+        #expect(adds.last?.receipt?.lineId == second.id)
+        #expect(session.receipt?.openLines.isEmpty == true)
+    }
+
     @Test func undoingARemovalTicksTheLineAgain() async {
         let radler = api.addProduct("Radler", code: "1")
         let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
@@ -327,5 +354,38 @@ import Testing
         await scan("9", in: session)
         #expect(api.inboxRequests.count == 2, "No question again")
         #expect(session.rows.allSatisfy { $0.phase != .whichLine })
+    }
+
+    @Test func aBarcodeScannedBeforeKeepsItsLine() async throws {
+        api.unknown("9", .notFound)
+        let banana = line("BANANE CHIQUITA", amount: 210, level: .unknown)
+        let other = line("BANANE BIO", amount: 250, level: .unknown)
+        let detail = ReceiptDetail(
+            id: UUID(), chain: .rewe, date: nil, time: nil, number: nil, currency: .euro, total: nil, alreadyRead: false,
+            addsUp: nil, lines: [banana, other])
+        let found = FoundProduct(code: "9", info: ProductInfo(), suggestedParent: nil)
+        let session = ScanSession(api: api, receipt: ReceiptScanning(detail, found: [banana.id: found]))
+        #expect(session.receipt?.openLines.map(\.id) == [other.id])
+        await scan("9", in: session)
+        #expect(session.rows[0].phase == .forLine, "No question: it has its line")
+        #expect(session.rows[0].newLine?.id == banana.id)
+        session.remove(session.rows[0])
+        #expect(session.receipt?.found[banana.id] == found, "Only what this scanner gave is taken back")
+    }
+
+    @Test func aNewBarcodeTakesTheNextLineWithTheSameText() async throws {
+        api.unknown("9", .notFound)
+        let first = line("VOLLMILCH 3,5%", amount: 109, level: .unknown)
+        let other = line("ROTKOHL GLAS", amount: 129, level: .unknown)
+        let second = line("VOLLMILCH 3,5%", amount: 109, level: .unknown)
+        let session = session(first, other, second)
+        await scan("9", in: session)
+        session.choose(first, for: session.rows[0])
+        await scan("9", in: session)
+        #expect(session.rows[0].phase == .forLine)
+        #expect(session.rows[0].newLine?.id == second.id)
+        await scan("9", in: session)
+        #expect(session.rows.count == 2, "Once no such line is left, further scans join a row")
+        #expect(session.receipt?.openLines.map(\.id) == [other.id])
     }
 }
