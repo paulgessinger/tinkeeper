@@ -293,7 +293,7 @@ final class ScanSession {
 
     /// The answer to ``ScanRow/Phase/whichLine``: it is this line, which is ticked off and remembered.
     func choose(_ line: ReceiptLineDetail, for row: ScanRow) {
-        guard row.phase == .whichLine, let receipt, let product = row.product else { return }
+        guard row.phase == .whichLine, let receipt, let product = row.product, receipt.isOpen(line.id) else { return }
         tie(row, to: line, of: receipt, product: product)
         row.phase = .lookingUp
         enqueue(row)
@@ -302,6 +302,8 @@ final class ScanSession {
     /// The answer to ``ScanRow/Phase/whichLine`` or ``ScanRow/Phase/fromReceipt``: count it as usual.
     func countBesidesReceipt(_ row: ScanRow) {
         guard row.phase == .whichLine || row.phase == .fromReceipt else { return }
+        if row.phase == .whichLine, let product = row.product { receipt?.countBesides(product) }
+        row.isOneMore = row.phase == .fromReceipt
         row.isBesidesReceipt = true
         row.receiptCount = nil
         row.phase = .lookingUp
@@ -310,8 +312,9 @@ final class ScanSession {
 
     private func tie(_ row: ScanRow, to line: ReceiptLineDetail, of receipt: ReceiptScanning, product: Product) {
         row.receiptMark = receipt.mark(of: line)
-        row.receiptCount = line.count
-        receipt.tick(line, with: product)
+        row.receiptCount = receipt.count(of: line)
+        row.receiptGrams = line.grams
+        receipt.tick(line, with: product, by: row.id)
     }
 
     func choose(_ lot: Lot, for row: ScanRow) {
@@ -669,17 +672,31 @@ final class ScanSession {
 
     private func putIn(_ row: ScanRow) async throws {
         if let receipt, let product = row.product, row.receiptMark == nil, !row.isBesidesReceipt {
-            // Each line counts once: a further scan of it, or a scan of what is not on it, waits for an answer.
-            if let line = receipt.tickedLine(of: product) {
-                row.receiptCount = line.count
-                row.phase = .fromReceipt
-                return announce(.scanFromReceipt(count: line.count))
-            }
-            guard let line = receipt.line(for: product) else {
-                row.phase = .whichLine
+            // Each line counts once: a further scan of it, or a scan of what is not on it, waits for an answer. Further
+            // scans of the same product share that row.
+            if receipt.besides.contains(product.id) {
+                row.isBesidesReceipt = true
+            } else if let line = receipt.line(for: product) {
+                tie(row, to: line, of: receipt, product: product)
+            } else if !receipt.tickedLines(of: product).isEmpty {
+                let count = receipt.countPutIn(of: product)
+                row.receiptCount = count
+                if let same = rows.first(where: { $0 !== row && $0.phase == .fromReceipt && $0.product?.id == product.id }) {
+                    same.receiptCount = count
+                    replace(row, with: same)
+                } else {
+                    row.phase = .fromReceipt
+                }
+                return announce(.scanFromReceipt(count: count))
+            } else {
+                if let same = rows.first(where: { $0 !== row && $0.phase == .whichLine && $0.product?.id == product.id }) {
+                    same.scans += row.scans
+                    replace(row, with: same)
+                } else {
+                    row.phase = .whichLine
+                }
                 return announce(.scanWhichLine)
             }
-            tie(row, to: line, of: receipt, product: product)
         }
         var place: ScanRow.Place?
         if let product = row.product {
@@ -687,15 +704,18 @@ final class ScanSession {
             place = .init(locationId: parent.defaultLocationId, expiresOn: row.readDate)
             row.asksForExpiry = parent.asksForExpiry && row.readDate == nil
             row.canBeWeighed = parent.asksForWeight(ofSize: product.info.size)
-            row.asksForWeight = row.canBeWeighed
-            if row.canBeWeighed { separate(row) }
+            // The receipt's weight, as when its lines are put in together.
+            if row.canBeWeighed, let grams = row.receiptGrams { place?.weight = grams }
+            row.asksForWeight = row.canBeWeighed && place?.weight == nil
+            // A receipt line is one row, whatever was scanned for it.
+            if row.canBeWeighed, row.receiptMark == nil { separate(row) }
         }
         let waitingExpiry = row.product == nil ? row.readDate : nil
         // A row whose location, date or weight was changed is about other items than this one. What is weighed never
         // shares one, as each of them has its own weight.
         // A row of a receipt line sends that line with its first "add", which another row may have sent already.
         let same = row.canBeWeighed || row.receiptMark != nil ? nil : rows.first {
-            $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id
+            $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id && $0.receiptMark == nil
                 && (row.product != nil || $0.code == row.code) && $0.target.place == place
                 && $0.target.waitingExpiry == waitingExpiry
         }
@@ -769,6 +789,17 @@ final class ScanSession {
 
     private func send(_ row: ScanRow) async {
         row.failure = nil
+        if let receipt, let mark = row.receiptMark, let product = row.product, row.stored.isEmpty, row.target.count > 0,
+           !receipt.isTicked(mark.lineId, by: row.id) {
+            // Brought back after its line was opened again: it ticks the line off once more, if it is still open.
+            if let line = receipt.line(mark.lineId), receipt.isOpen(line.id) {
+                receipt.tick(line, with: product, by: row.id)
+            } else {
+                row.receiptMark = nil
+                row.receiptCount = nil
+                row.isBesidesReceipt = true
+            }
+        }
         while let step = row.pending ?? row.nextStep() {
             row.pending = step
             row.wasRefused = false
@@ -778,6 +809,7 @@ final class ScanSession {
                 try await perform(step, for: row)
                 row.pending = nil
             } catch let APIError.rejected(code, message) {
+                if code == "line_done" { row.isLineDone = true }
                 if isAlreadyDone(step, code: code) {
                     if case .leaveInbox = step, code == "already_resolved", row.storedCount <= row.target.count {
                         // It was to get another date, but is in the stock by now. Do not add it twice.
@@ -798,10 +830,9 @@ final class ScanSession {
                 return
             }
         }
-        if let mark = row.receiptMark, row.storedCount == 0, row.target.count == 0 {
-            // Undone, which opened the line again.
-            receipt?.untick(mark.lineId)
-            row.receiptMark = nil
+        if let mark = row.receiptMark, row.stored.isEmpty, row.target.count == 0 {
+            // Undone, which opened the line again. The mark stays, for undoing this.
+            receipt?.untick(mark.lineId, by: row.id)
         }
         if row.leavesWhenEmpty, row.target.count == 0 {
             // Its changes stay, so that they can still be undone.
@@ -913,6 +944,8 @@ final class ScanSession {
 
     private func forget(_ row: ScanRow) {
         if taking?.row === row { taking = nil }
+        // Its line was ticked off, but nothing went into the stock.
+        if let mark = row.receiptMark, row.stored.isEmpty, !row.isLineDone { receipt?.untick(mark.lineId, by: row.id) }
         rows.removeAll { $0 === row }
         changes.removeAll { $0.row === row }
         save()

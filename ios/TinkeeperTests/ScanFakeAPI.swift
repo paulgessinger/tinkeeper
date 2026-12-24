@@ -22,6 +22,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     private(set) var inboxItems: [InboxItem] = []
     private var events: [UUID: (request: EventRequest, lotId: UUID, delta: Int)] = [:]
     private var undone: Set<UUID> = []
+    /// Receipt lines that were put in, with the "add" that did it. Undoing it opens the line again.
+    private(set) var doneLines: [UUID: UUID] = [:]
     private var deletedIds: Set<UUID> = []
 
     private(set) var sent: [EventRequest] = []
@@ -312,7 +314,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         let index: Int
         let delta: Int
         switch event {
-        case let .add(_, productId, locationId, expiresOn, weight, count, _):
+        case let .add(_, productId, locationId, expiresOn, weight, count, receipt):
+            if let receipt, doneLines[receipt.lineId] != nil { throw rejected("line_done") }
             if let known = lots.firstIndex(where: {
                 $0.productId == productId && $0.locationId == locationId && $0.expiresOn == expiresOn
                     && $0.weight == weight
@@ -342,7 +345,11 @@ final class FakeAPI: nonisolated TinkeeperAPI {
             if case .undo = event { throw rejected("cannot_undo") }
             throw rejected("not_enough_stock")
         }
-        if case let .undo(_, eventId) = event { undone.insert(eventId) }
+        if case let .undo(_, eventId) = event {
+            undone.insert(eventId)
+            doneLines = doneLines.filter { $0.value != eventId }
+        }
+        if case let .add(id, _, _, _, _, _, receipt?) = event { doneLines[receipt.lineId] = id }
         lots[index].count += delta
         events[event.id] = (event, lots[index].id, delta)
         return result(event.id, lots[index].id, replayed: false)

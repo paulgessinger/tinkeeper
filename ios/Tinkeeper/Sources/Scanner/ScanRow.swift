@@ -124,6 +124,12 @@ final class ScanRow: Identifiable {
     var receiptCount: Int?
     /// Counted as usual although the scanner belongs to a receipt: one more, or not on it.
     var isBesidesReceipt = false
+    /// "Put in one more", which is one item, whatever a scan stands for.
+    var isOneMore = false
+    /// Of the receipt line, for a product that is weighed.
+    var receiptGrams: Int?
+    /// The server said the line was put in already, elsewhere. It stays done when the row goes.
+    var isLineDone = false
 
     init(code: String, mode: ScanSession.Mode, scans: Int = 1) {
         self.code = code
@@ -150,6 +156,7 @@ final class ScanRow: Identifiable {
     /// How many items the scans so far stand for.
     var scannedItems: Int {
         if receiptMark != nil, let receiptCount { return receiptCount }
+        if isOneMore { return 1 }
         return leftover ?? scans * (product == nil ? 1 : max(1, lookup?.itemsPerScan ?? 1))
     }
 
@@ -281,6 +288,8 @@ final class ScanRow: Identifiable {
             return .enterInbox(InboxCreate(id: UUID(), code: code, scans: 1, expiresOn: target.waitingExpiry))
         }
         if let last = stored.last {
+            // All of a receipt line goes back the way it came, so that the server opens the line again.
+            if receiptMark != nil, target.count == 0 { return .event(.undo(id: UUID(), eventId: last.id), delta: -last.delta) }
             let moves = storedPlace != target.place
             let undoes = difference.signum() == -last.delta.signum() && abs(last.delta) <= abs(difference)
             if moves || undoes { return .event(.undo(id: UUID(), eventId: last.id), delta: -last.delta) }

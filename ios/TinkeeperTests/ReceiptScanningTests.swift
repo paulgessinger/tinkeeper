@@ -15,11 +15,15 @@ import Testing
         return line
     }
 
-    private func session(_ lines: ReceiptLineDetail...) -> ScanSession {
+    private func session(_ lines: ReceiptLineDetail..., counts: [UUID: Int] = [:]) -> ScanSession {
         let detail = ReceiptDetail(
             id: UUID(), chain: .rewe, date: nil, time: nil, number: nil, currency: .euro, total: nil, alreadyRead: false,
             addsUp: nil, lines: lines)
-        return ScanSession(api: api, receipt: ReceiptScanning(detail))
+        return ScanSession(api: api, receipt: ReceiptScanning(detail, count: { counts[$0.id] ?? $0.count }))
+    }
+
+    private var weights: [Int?] {
+        api.sent.compactMap { if case let .add(_, _, _, _, weight, _, _) = $0 { weight } else { nil } }
     }
 
     private func scan(_ code: String, in session: ScanSession) async {
@@ -119,5 +123,161 @@ import Testing
         await scan("1", in: session)
         #expect(adds.last?.receipt?.lineId == beer.id)
         #expect(api.count(of: radler) == 6)
+    }
+
+    @Test func theSameTextTwiceIsTwoLines() async {
+        let milk = api.addProduct("Milk", code: "1")
+        let first = line("MILCH 3,5%", amount: 109, level: .sure, milk)
+        let second = line("MILCH 3,5%", amount: 109, level: .sure, milk)
+        let other = line("MILCH BIO", amount: 139, level: .guess, milk)
+        let session = session(first, other, second)
+        await scan("1", in: session)
+        await scan("1", in: session)
+        #expect(adds.map(\.receipt?.lineId) == [first.id, second.id])
+        await scan("1", in: session)
+        #expect(adds.count == 2, "A different, weaker line is not ticked by a further scan")
+        #expect(session.rows[0].phase == .fromReceipt)
+        #expect(session.rows[0].receiptCount == 2)
+        #expect(session.receipt?.openLines.map(\.id) == [other.id])
+    }
+
+    @Test func aTickWithoutAnAddIsTakenBack() async {
+        let radler = api.addProduct("Radler", code: "1")
+        let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        let session = session(beer)
+        api.failures[.parent] = [.rejected("not_found")]
+        await scan("1", in: session)
+        session.remove(session.rows[0])
+        #expect(session.receipt?.openLines.map(\.id) == [beer.id])
+
+        api.failures[.send] = [.rejected("invalid_request")]
+        await scan("1", in: session)
+        session.remove(session.rows[0])
+        #expect(session.receipt?.openLines.map(\.id) == [beer.id])
+
+        await scan("1", in: session)
+        #expect(api.count(of: radler) == 6)
+        #expect(api.doneLines[beer.id] != nil)
+    }
+
+    @Test func aLineDoneElsewhereStaysTicked() async {
+        let radler = api.addProduct("Radler", code: "1")
+        let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        let session = session(beer)
+        api.failures[.send] = [.rejected("line_done")]
+        await scan("1", in: session)
+        session.remove(session.rows[0])
+        #expect(session.receipt?.openLines.isEmpty == true)
+        await scan("1", in: session)
+        #expect(session.rows[0].phase == .fromReceipt)
+    }
+
+    @Test func undoingARemovalTicksTheLineAgain() async {
+        let radler = api.addProduct("Radler", code: "1")
+        let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        let session = session(beer)
+        await scan("1", in: session)
+        session.discard(session.rows[0])
+        await session.idle()
+        #expect(api.doneLines[beer.id] == nil)
+        #expect(session.receipt?.openLines.map(\.id) == [beer.id])
+
+        session.undoLast()
+        await session.idle()
+        #expect(api.count(of: radler) == 6)
+        #expect(adds.last?.receipt?.lineId == beer.id)
+        #expect(api.doneLines[beer.id] != nil)
+        #expect(session.receipt?.openLines.isEmpty == true)
+    }
+
+    @Test func discardingWhatWasChangedOpensTheLine() async {
+        let radler = api.addProduct("Radler", code: "1")
+        let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        let session = session(beer)
+        await scan("1", in: session)
+        session.changeCount(of: session.rows[0], by: -1)
+        await session.idle()
+        #expect(api.count(of: radler) == 5)
+        session.discard(session.rows[0])
+        await session.idle()
+        #expect(api.count(of: radler) == 0)
+        #expect(api.doneLines[beer.id] == nil, "App and server agree that the line is open")
+        #expect(session.receipt?.openLines.map(\.id) == [beer.id])
+        await scan("1", in: session)
+        #expect(api.count(of: radler) == 6)
+        #expect(session.rows[0].failure == nil)
+    }
+
+    @Test func furtherScansShareOneRow() async {
+        let radler = api.addProduct("Radler", code: "1", itemsPerScan: 6)
+        let oil = api.addProduct("Oil", code: "2")
+        let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        let monini = line("MONINI CLASSICO", amount: 899, level: .guess)
+        let session = session(beer, monini)
+        await scan("1", in: session)
+        await scan("1", in: session)
+        await scan("1", in: session)
+        #expect(session.rows.filter { $0.phase == .fromReceipt }.count == 1)
+
+        await scan("2", in: session)
+        await scan("2", in: session)
+        let questions = session.rows.filter { $0.phase == .whichLine }
+        #expect(questions.count == 1)
+        #expect(questions.first?.scans == 2)
+        session.choose(monini, for: questions[0])
+        await session.idle()
+        #expect(session.rows.allSatisfy { $0.phase != .whichLine })
+        #expect(api.count(of: oil) == 1, "The line's count")
+    }
+
+    @Test func oneMoreIsOne() async {
+        let radler = api.addProduct("Radler", code: "1", itemsPerScan: 4)
+        let session = session(line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler))
+        await scan("1", in: session)
+        await scan("1", in: session)
+        session.countBesidesReceipt(session.rows[0])
+        await session.idle()
+        #expect(adds.map(\.count) == [6, 1])
+    }
+
+    @Test func notOnTheReceiptHoldsForTheProduct() async {
+        let oil = api.addProduct("Oil", code: "1")
+        let session = session(line("MONINI CLASSICO", amount: 899, level: .guess))
+        await scan("1", in: session)
+        session.countBesidesReceipt(session.rows[0])
+        await session.idle()
+        await scan("1", in: session)
+        #expect(session.rows.allSatisfy { $0.phase != .whichLine })
+        #expect(api.count(of: oil) == 2)
+    }
+
+    @Test func linesDoneBeforeAreKnown() async {
+        let radler = api.addProduct("Radler", code: "1")
+        var beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        beer.state = .putIn
+        beer.productId = radler.id
+        let session = session(beer)
+        await scan("1", in: session)
+        #expect(session.rows[0].phase == .fromReceipt)
+        #expect(session.rows[0].receiptCount == 6)
+        #expect(api.sent.isEmpty)
+    }
+
+    @Test func aCountChangedInTheListCounts() async {
+        let radler = api.addProduct("Radler", code: "1")
+        let beer = line("GOESS.RADL.0,00", amount: 639, count: 6, level: .sure, radler)
+        let session = session(beer, counts: [beer.id: 4])
+        await scan("1", in: session)
+        #expect(adds.map(\.count) == [4])
+    }
+
+    @Test func aWeighedLineBringsItsWeight() async {
+        let bananas = api.addProduct("Bananas", code: "1", asksForWeight: true)
+        var line = line("BANANE CHIQUITA", amount: 210, level: .sure, bananas)
+        line.grams = 1236
+        let session = session(line)
+        await scan("1", in: session)
+        #expect(weights == [1236])
+        #expect(session.rows[0].wantsWeight == false)
     }
 }

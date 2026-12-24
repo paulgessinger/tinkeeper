@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The open lines of a receipt while its packages are scanned, see "Receipts" in `docs/design.md`.
+/// The lines of a receipt while its packages are scanned, see "Receipts" in `docs/design.md`.
 ///
 /// A scanned product ticks off the open line it matches best: the one whose candidates contain it, Sure before
 /// Likely before Guess, and the receipt's order between equal ones. The line's count is put in at once, and its
@@ -10,26 +10,46 @@ import Observation
 final class ReceiptScanning: Identifiable {
     let receiptId: UUID
     let currency: Currency
-    /// The item lines that were open when the scanner opened, in the receipt's order.
+    /// The item lines that were open or put in when the scanner opened, in the receipt's order.
     let lines: [ReceiptLineDetail]
-    /// Ticked off in this scanner: the product of each line.
+    /// What to put in for each line, which may have been changed in the list.
+    private let counts: [UUID: Int]
+    /// The product of each line that is done: put in before, or ticked off in this scanner.
     private(set) var ticked: [UUID: UUID] = [:]
+    /// The row of the scanner that ticked each line off, which alone may open it again.
+    private var tickedBy: [UUID: UUID] = [:]
+    /// Products the user said are not on the receipt. They are counted as usual until the scanner closes.
+    private(set) var besides: Set<UUID> = []
 
-    init(_ detail: ReceiptDetail) {
+    init(_ detail: ReceiptDetail, count: (ReceiptLineDetail) -> Int = \.count) {
         receiptId = detail.id
         currency = detail.currency
-        lines = detail.items.filter { $0.state == nil }
+        lines = detail.items.filter { $0.state == nil || $0.state == .putIn }
+        counts = Dictionary(uniqueKeysWithValues: lines.map { ($0.id, count($0)) })
+        for line in lines where line.state == .putIn {
+            if let product = line.productId { ticked[line.id] = product }
+        }
     }
 
-    var openLines: [ReceiptLineDetail] { lines.filter { ticked[$0.id] == nil } }
+    var openLines: [ReceiptLineDetail] { lines.filter { $0.state == nil && ticked[$0.id] == nil } }
 
-    /// The line this product was ticked off on here, if any.
-    func tickedLine(of product: Product) -> ReceiptLineDetail? {
-        lines.first { ticked[$0.id] == product.id }
+    func count(of line: ReceiptLineDetail) -> Int { counts[line.id] ?? line.count }
+
+    func isOpen(_ lineId: UUID) -> Bool { openLines.contains { $0.id == lineId } }
+
+    /// The lines that are done for this product.
+    func tickedLines(of product: Product) -> [ReceiptLineDetail] {
+        lines.filter { ticked[$0.id] == product.id }
     }
 
-    /// The open line it matches best, if any.
+    /// What was put in from the receipt for this product.
+    func countPutIn(of product: Product) -> Int { tickedLines(of: product).reduce(0) { $0 + count(of: $1) } }
+
+    /// The line a scan of this product ticks off, if any. Once one of its lines is done, only another line with the
+    /// same text is, as shops print a product twice that was bought twice. A different line that is weaker is not.
     func line(for product: Product) -> ReceiptLineDetail? {
+        let done = Set(tickedLines(of: product).map(\.text))
+        guard done.isEmpty else { return openLines.first { done.contains($0.text) } }
         let matching = openLines.enumerated().filter { _, line in
             line.candidates.contains { $0.product?.id == product.id }
         }
@@ -50,8 +70,22 @@ final class ReceiptScanning: Identifiable {
         ReceiptMark(lineId: line.id, amount: line.amount, currency: currency.rawValue)
     }
 
-    func tick(_ line: ReceiptLineDetail, with product: Product) { ticked[line.id] = product.id }
+    func line(_ id: UUID) -> ReceiptLineDetail? { lines.first { $0.id == id } }
 
-    /// Its "add" was undone, which opens the line again on the server.
-    func untick(_ lineId: UUID) { ticked[lineId] = nil }
+    func tick(_ line: ReceiptLineDetail, with product: Product, by rowId: UUID) {
+        ticked[line.id] = product.id
+        tickedBy[line.id] = rowId
+    }
+
+    func isTicked(_ lineId: UUID, by rowId: UUID) -> Bool { tickedBy[lineId] == rowId }
+
+    /// Nothing of the row is in the stock: its "add" was undone, which opens the line again on the server, or never
+    /// made.
+    func untick(_ lineId: UUID, by rowId: UUID) {
+        guard tickedBy[lineId] == rowId else { return }
+        ticked[lineId] = nil
+        tickedBy[lineId] = nil
+    }
+
+    func countBesides(_ product: Product) { besides.insert(product.id) }
 }

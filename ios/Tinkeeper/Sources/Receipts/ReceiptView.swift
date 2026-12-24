@@ -74,7 +74,7 @@ struct ReceiptView: View {
     /// For a large shop probably the fastest way: each package scanned ticks off its line.
     private func scanButton(_ detail: ReceiptDetail) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button(.receiptScanPackages, systemImage: "barcode.viewfinder") { scanning = ReceiptScanning(detail) }
+            Button(.receiptScanPackages, systemImage: "barcode.viewfinder") { scanning = ReceiptScanning(detail, count: model.count(of:)) }
                 .buttonStyle(PillStyle(height: 50, isWide: true))
                 .disabled(!isOnline || model.isSending)
             if !isOnline {
