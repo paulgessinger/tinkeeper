@@ -11,7 +11,7 @@ import logging
 import sqlite3
 import subprocess
 import sys
-from collections.abc import Callable, Generator, Iterable
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -100,6 +100,38 @@ def find(settings: Settings, codes: Iterable[str]) -> dict[str, dict[str, Any]]:
                 for row in db.execute(f"SELECT * FROM products WHERE code IN ({marks})", some):
                     found[row["code"]] = _payload(row)
     return found
+
+
+def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[str, Any]]:
+    """Products whose brand or name has words that start with these, best first, for the lines of
+    receipts. The words are folded like ``receipts.fold`` does, which matches the index.
+
+    If none has all of them, the last ones are left out one by one: receipts add sizes and
+    varieties at the end. Empty without a complete copy.
+    """
+    with _reading(settings) as db:
+        if (
+            not db
+            or not db.execute("SELECT 1 FROM state WHERE covered_until IS NOT NULL").fetchone()
+        ):
+            return []
+        for end in range(len(words), 0, -1):
+            query = " ".join(f'"{word}"*' for word in words[:end] if '"' not in word)
+            try:
+                rows = db.execute(
+                    """SELECT code, name, name_en, brands, quantity FROM (
+                        SELECT rowid, bm25(names, 2.0, 1.0) AS rank FROM names
+                        WHERE names MATCH ? ORDER BY rank LIMIT ?
+                    ) AS found JOIN products ON products.id = found.rowid ORDER BY rank""",
+                    (query, limit),
+                ).fetchall()
+            except sqlite3.OperationalError as error:
+                # A copy of an older version has no index until it is made again.
+                log.warning("The copy of Open Food Facts cannot be searched: %s", error)
+                return []
+            if rows:
+                return [dict(row) for row in rows]
+    return []
 
 
 def _payload(row: sqlite3.Row) -> dict[str, Any]:
