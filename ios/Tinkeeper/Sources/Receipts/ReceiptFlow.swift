@@ -10,6 +10,7 @@ struct ReceiptFlow: View {
     @State private var isTakingPhoto = false
     @State private var showsRows = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(api: any TinkeeperAPI) {
         _model = State(initialValue: ReceiptModel(api: api))
@@ -82,7 +83,18 @@ struct ReceiptFlow: View {
         }
     }
 
+    /// Scrolls only when it does not fit, as with large text.
     private var choosing: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                choices.frame(minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .task { await model.loadOpenReceipts() }
+    }
+
+    private var choices: some View {
         VStack(spacing: 0) {
             Spacer()
             Image(systemName: "receipt")
@@ -118,7 +130,6 @@ struct ReceiptFlow: View {
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 16)
-        .task { await model.loadOpenReceipts() }
     }
 
     /// Without these, the only way back to an unfinished receipt would be another photo of it.
@@ -128,7 +139,9 @@ struct ReceiptFlow: View {
             ForEach(model.openReceipts.prefix(3)) { summary in
                 Button { Task { await model.open(summary) } } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "receipt").foregroundStyle(Theme.tint).accessibilityHidden(true)
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            Image(systemName: "receipt").foregroundStyle(Theme.tint).accessibilityHidden(true)
+                        }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(summary.chain?.rawValue ?? String(localized: .receiptUnknownShop))
                                 .font(.body.weight(.semibold))
