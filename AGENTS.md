@@ -17,7 +17,7 @@ The server can be put on the public internet, but has not been yet. `docs/plans/
     just check-server   # format, lint, type-check, test, also the rules and the importer
     just check-rules    # only the rules, in Rust
     just importer       # build the program that fills the copy of Open Food Facts
-    just test-ios       # check the texts, generate the project, build, test
+    just test-ios       # check the texts, generate the project, build, test; needs Rust from rustup, and says how to get it
     just check-texts    # only the texts of the iPhone app
     just test-android   # unit tests and lint; android/README.md has the setup
     just migration "…"  # draft a migration after changing schema.py
@@ -41,7 +41,7 @@ Debug builds skip signing in with launch arguments: `-examples YES` runs without
 Monorepo:
 
 - `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process, apart from the daily import of Open Food Facts, a small Rust program in `server/importer/`. What a change does is decided in `rules/`. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build; only the pages for scanning and for passkeys have a script. Everyone in the household can change stock and products there; only its administrators can change the settings page.
-- `rules/`: the rules for stock and products, as a Rust library without a database, network or clock. The server uses it through `rules/python/`, which uv builds, and the apps are going to. Read `rules/README.md` before changing a rule.
+- `rules/`: the rules for stock and products, as a Rust library without a database, network or clock. The server uses it through `rules/python/`, which uv builds, the iPhone app through `rules/apps/`, which `just generate` builds. Read `rules/README.md` before changing a rule.
 - `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later.
 - `android/`: native Kotlin app with Jetpack Compose, Android 12 or later. The scanner is still missing. Both apps are the main interface and have the same features.
 - `api/`: the contract between the server and the apps. **Read `api/README.md` before touching any side of it.**
@@ -80,6 +80,7 @@ Server:
 iOS:
 
 - `ios/Tinkeeper.xcodeproj` and `Info.plist` are generated and not committed. Change `project.yml`.
+- The rules are the module `TinkeeperRules`, a target of its own with generated Swift. After changing `rules/`, run `just generate`.
 - Strict concurrency with `MainActor` as the default. Models and services are marked `nonisolated`.
 - Views get the `TinkeeperAPI` protocol, never a concrete client. Tests use Swift Testing.
 - What is kept on the phone is in `Sources/Local`: `OfflineCopy` is only a copy and can be lost, `ScanStore` holds scans the server does not have, `PackagePhotos` pictures of products that are not sorted out, which never leave the phone. A page loads with `PageLoader` and a `SavedPage`, which fall back to the copy.

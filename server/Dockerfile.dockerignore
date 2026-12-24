@@ -7,5 +7,6 @@
 !rules
 server/importer/target
 rules/target
+rules/apps/build
 rules/tests
 **/__pycache__
