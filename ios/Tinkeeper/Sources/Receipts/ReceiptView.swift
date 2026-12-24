@@ -182,7 +182,7 @@ private struct ReceiptRow: View {
                     HStack(spacing: 12) {
                         tick
                         picture.frame(width: 34, height: 44)
-                        if model.isOpen(line), let level = line.level { LevelBadge(level: level) }
+                        if model.isOpen(line), model.scannedNew[line.id] == nil, let level = line.level { LevelBadge(level: level) }
                     }
                     Text(line.text)
                         .font(.caption.monospaced())
@@ -201,7 +201,7 @@ private struct ReceiptRow: View {
                                 .font(.caption.monospaced())
                                 .foregroundStyle(Theme.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            if model.isOpen(line), let level = line.level { LevelBadge(level: level).layoutPriority(1) }
+                            if model.isOpen(line), model.scannedNew[line.id] == nil, let level = line.level { LevelBadge(level: level).layoutPriority(1) }
                         }
                         texts
                     }
@@ -243,7 +243,11 @@ private struct ReceiptRow: View {
 
     private var title: String {
         if let product = shownProduct { return StockText.title(of: product) }
-        if let first = line.candidates.first, let title = ReceiptText.title(of: first) { return title }
+        if let first = line.candidates.first {
+            // A barcode scanned for the line that nothing is known about: the line says more than its digits.
+            if first.found?.info == ProductInfo() { return ReceiptText.name(of: line.text) }
+            if let title = ReceiptText.title(of: first) { return title }
+        }
         if isDone { return ReceiptText.name(of: line.text) }
         return String(localized: .receiptNotFound)
     }
@@ -254,6 +258,9 @@ private struct ReceiptRow: View {
         if isReady, let product = shownProduct {
             let location = model.location(for: product).flatMap { id in model.locations.first { $0.id == id }?.name }
             return [product.parent.name, location, price].compactMap(\.self).joined(separator: ", ")
+        }
+        if !isDone, line.candidates.first?.found?.info == ProductInfo() {
+            return [String(localized: .receiptScannedNew), price].joined(separator: ", ")
         }
         if !isDone, line.level == .guess, line.candidates.count > 1 {
             return String(localized: .receiptMatches(count: line.candidates.count, price: price))

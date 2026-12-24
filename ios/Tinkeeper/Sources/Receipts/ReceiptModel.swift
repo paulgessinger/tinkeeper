@@ -37,8 +37,12 @@ final class ReceiptModel {
     /// What went wrong the last time something was sent.
     var problem: String?
 
-    init(api: any TinkeeperAPI) {
+    /// Where ``scannedNew`` is kept while the receipt is not finished.
+    private let kept: ReceiptBarcodes
+
+    init(api: any TinkeeperAPI, kept: ReceiptBarcodes = ReceiptBarcodes()) {
         self.api = api
+        self.kept = kept
         receipts = api as? any ReceiptsAPI
     }
 
@@ -91,7 +95,10 @@ final class ReceiptModel {
     private func load(_ receipt: () async throws -> ReceiptDetail) async throws {
         async let products = api.products()
         async let stock = api.stock()
-        detail = try await receipt()
+        let detail = try await receipt()
+        self.detail = detail
+        scannedNew = kept.load(detail.id)
+        keepScanned()
         parents = Dictionary(
             try await products.parents.flatMap { parent in parent.products.map { ($0.id, parent.parent) } },
             uniquingKeysWith: { first, _ in first })
@@ -121,7 +128,20 @@ final class ReceiptModel {
     }
 
     /// What was scanned for its lines in the scanner of this receipt.
-    func scanned(_ found: [UUID: FoundProduct]) { scannedNew.merge(found) { _, new in new } }
+    func scanned(_ found: [UUID: FoundProduct]) {
+        scannedNew.merge(found) { _, new in new }
+        keepScanned()
+    }
+
+    /// Only for lines that are still open, and barcodes that are still new: once another line
+    /// with the same package was put in, a product has it, and the line is matched to that.
+    private func keepScanned() {
+        guard let detail else { return }
+        let open = Set(detail.items.filter(isOpen).map(\.id))
+        let known = Set(detail.lines.flatMap { $0.candidates.compactMap(\.product).flatMap(\.barcodes).map(\.code) })
+        scannedNew = scannedNew.filter { open.contains($0.key) && !known.contains($0.value.code) }
+        kept.save(scannedNew, for: detail.id)
+    }
 
     /// A scanned barcode settles an open line for certain, see "Scan the package" in the design.
     private func withScanned(_ line: ReceiptLineDetail) -> ReceiptLineDetail {
@@ -235,6 +255,7 @@ final class ReceiptModel {
         defer { isSending = false }
         do {
             detail = try await request()
+            keepScanned()
             problem = nil
             return true
         } catch {
