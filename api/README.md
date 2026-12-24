@@ -122,6 +122,6 @@ Undoing it opens the line again. `POST` and `DELETE /api/v1/receipts/{id}/lines/
 2. The server signs the user in (with a passkey, or another way that the page offers) and redirects to `tinkeeper://login?code=<one-time code>&state=<same>`.
 3. The app checks `state` and sends `POST /api/v1/session` with the code and its `code_verifier`.
 
-`tinkeeper://connect?server=<address>` is a link for new members. The app fills the address into its sign-in page and does nothing else. It ignores the link while signed in, and refuses addresses that could not be typed either.
+`tinkeeper://connect?server=<address>` is a link for new members. The app fills the address into its sign-in page and does nothing else. If the iPhone app is used without a server, that is the page for connecting its household. The app ignores the link while signed in, and refuses addresses that could not be typed either.
 
 A code works once and for 60 seconds. The challenge is `BASE64URL(SHA256(code_verifier))` without padding. The web interface uses `/login` without parameters and gets a cookie, which the API does not accept.

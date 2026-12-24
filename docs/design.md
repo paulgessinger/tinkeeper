@@ -324,6 +324,16 @@ Decided: without a connection the app shows what it had last, and all changes ca
 - **The first time**, everything has to arrive before anything is shown. After an update of the app everything is loaded again, as the new version may know more, and the old data stays until then.
 - **Signing out** deletes all of it, after trying to send what is waiting, and asking if that did not work. If the session ends by itself it stays, until somebody else signs in.
 
+**A household from before the server** (proposed, iPhone only): whoever has started without a server can connect to one later, with "Connect to a server" in the settings or the link for new members. The household comes along with its whole history. `plans/local-mode.md`, "Connecting a server", has the details.
+
+1. The person signs in as always.
+2. A list shows each location in use on the iPhone, with the one of the same name on the server chosen already. Several can become the same. If one is missing, an administrator adds it on the web, and the list is loaded again.
+3. The app sends everything and says how far it is. This can be closed, and goes on later where it was. The home screen and the settings say that it is not finished.
+4. **Until the server has confirmed everything, the household on the iPhone stays complete and in use.** What is changed meanwhile is sent as well. "Do not connect" stops it at any point: everything stays on the iPhone, and what the server has got already stays there too.
+5. Then the app uses the server, and the household on the iPhone is deleted.
+
+So far this only works if the household on the server has no products. Otherwise the app says so and sends nothing.
+
 Two things make this safe:
 
 - Each change has an id created on the phone, so sending it twice does not count it twice.
@@ -657,7 +667,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 ### Requested
 
 - **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
-- **Using the app without a server**: works in the iPhone app. Connecting it to a server later is being built: `plans/local-mode.md`, step 4.
+- **Using the app without a server**: works in the iPhone app, and it can be connected to a server later, if the household there is empty. Connecting to one that has something in it is being built: `plans/local-mode.md`, step 4.
 
 ### Put off
 

@@ -1,6 +1,6 @@
 # Plan: using the app without a server, and syncing
 
-Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The iPhone app uses them without a server (step 2) and with one (step 4, first part). The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
+Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The iPhone app uses them without a server (step 2) and with one, which can also be connected later (step 4, first two parts). The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
 
 ## Goal
 
@@ -205,12 +205,22 @@ Signing in stays as it is. Then:
   - Locations that hold nothing and are nowhere used in the queue are left out.
   - For one without a counterpart, the person picks one of the household's, or an administrator adds it on the settings page on the web and the app loads the list again.
 - **The household on the server is empty**: the queue is sent, with the whole history. Before, the ids of the server's locations go into it, and `create_location`, `rename_location` and `delete_location` are taken out. The commands get their final form once and are saved before the first is sent, so that sending again finds the same content.
-  - **To check in step 4**: two locations of the phone can become the same one. Then a move between them is one to the same place, and two lots become one. If running the queue again gives wrong counts because of that, the present state is sent instead of the queue, as below, and the app says so.
+  - **Checked**: two locations of the phone can become the same one. Then a move between them is one to the same place, and two lots become one, whose count is the sum of both. Running the queue again therefore never gives other counts, and 20,000 random households did not either. The rules still compare the result with the phone, and if it ever differs, the present state is sent instead of the queue, as below, and the app says so.
 - **It has something in it**, usually because somebody else has started: the app asks (decided by the owner), because it cannot know:
   - *Same food*: what the household knows already keeps its counts. Only products that it does not know are added, with what is there of them. Nothing known is counted twice.
   - *Other food*: the same, but the counts of products that both know are added up.
 
 Uploading can stop and go on at any point. The person on the phone becomes the one who signed in.
+
+### How it is done (built, for an empty household)
+
+- **Two databases.** `household/household.sqlite` stays as it is and in use. The new one, `local/…/household.sqlite`, is that of any phone with a server. The old one keeps where it is going and the commands in their final form (`connection`, `prepared`). They go into the queue of the new one, which sends them like all others.
+- **What decides how to go on** is the server: before anything is sent, the phone loads what is there. If some of its own things are there, it goes on. If the household is empty, it starts, and the locations are matched again. Otherwise it stops. So it does not matter whether an answer was lost, the app was ended, or somebody else of the same household has signed in meanwhile. Commands that arrive twice count once.
+- **What is changed on the phone meanwhile** is prepared in addition, and may need another location matched.
+- **When the old household is deleted**: once the server has answered every command, and nothing was added since, the old database gets a mark (`finished_at`). This is the moment that decides. From then on it is not used any more, then the app switches to the server, keeps the session, and deletes the folder. If the app ends in between, the next launch does the rest. Without the mark, nothing deletes it, apart from "Delete all data…". "The way back" below is about merging, there is none here: the server has the same, with the history.
+- **The session** is kept apart from the usual one until then, so the app always starts with the old household before the mark.
+- **Names and pictures**: the server looks up the barcodes before it gets the commands. What it cannot say then, the phone sends as edits (name, brand, size, shape), so other phones see it too. Pictures cannot be edited. This phone keeps showing its own until the server has them, which looks each one up when a phone asks for the picture. Other phones see the drawing until then.
+- **Refused changes** are not expected in an empty household. If somebody else has put something in at the same time they are listed as always.
 
 ### Merging into a household with stock
 
@@ -264,7 +274,7 @@ Decided by the owner: submit without a demo server first, and only set one up if
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup, about 700 MB on disk. In the app, the rules take 1.5 MB.
 - Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.
-- Step 4 is done in three parts. **The first is built**: syncing for somebody who signs in with nothing on the phone. Without the confirmed rows being copied, as planned above: the phone keeps them (`is_own` is 0) and the rows that came out of its queue over them. After each sync only the second kind is made again. **Missing**: connecting a household from the iPhone to an empty one on the server, and to one that has something in it.
+- Step 4 is done in three parts. **The first is built**: syncing for somebody who signs in with nothing on the phone. Without the confirmed rows being copied, as planned above: the phone keeps them (`is_own` is 0) and the rows that came out of its queue over them. After each sync only the second kind is made again. **The second is built** too: connecting a household from the iPhone to an empty one on the server. **Missing**: connecting to one that has something in it. If somebody stops connecting after a part was sent, that household has something in it, too, which the third part should recognise by the ids.
 - In step 4, a phone removes its confirmed rows and starts from the beginning after an update of the app, because an older one leaves out what it does not know. It leaves events without changes out of the history, as the server does. While it is online it looks up new barcodes with `GET /barcodes/{code}`: syncing only brings what the server knows already.
 - The other routes of the API stay for the web and Android.
 
