@@ -326,7 +326,7 @@ impl Run<'_, '_> {
         Ok(())
     }
 
-    /// Only if it was never used, because lots and the history refer to it.
+    /// Only if it was never used, because lots and the history refer to it, and not the last one.
     fn delete_location(&mut self, id: Uuid) -> Done {
         if self.home().is_gone(Thing::Location, id) {
             return Ok(());
@@ -350,6 +350,11 @@ impl Run<'_, '_> {
             }
             let message = format!("“{name}” cannot be deleted: {reason}");
             return Err(Refusal::new(Code::LocationInUse, message));
+        }
+        // Somebody else can have deleted the others meanwhile.
+        if home.locations.len() == 1 {
+            let message = format!("“{name}” cannot be deleted: it is the only location");
+            return Err(Refusal::new(Code::LastLocation, message));
         }
         self.it.put(Row::Gone(Gone { thing: Thing::Location, id, became: None }));
         Ok(())

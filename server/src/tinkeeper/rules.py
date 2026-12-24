@@ -75,9 +75,6 @@ TABLES = {
 }
 """By their names in the rules. All of them have ``changed``."""
 
-_LOCATION_COMMANDS = ("create_location", "rename_location", "delete_location")
-
-
 # Reading
 
 
@@ -343,10 +340,7 @@ def answer(
         )
         done = json.loads(result)
         refusal: Refusal | None = None
-        # The rules do not know who is an administrator, nor that nobody is one in the app.
-        if command["content"]["type"] in _LOCATION_COMMANDS and not done["is_repeated"]:
-            refusal = Refusal(ErrorCode.NOT_ADMIN, "Locations can only be changed on the web")
-        elif done["refusal"]:
+        if done["refusal"]:
             refusal = Refusal(ErrorCode(done["refusal"]["code"]), done["refusal"]["message"])
         if done["is_repeated"]:
             return refusal

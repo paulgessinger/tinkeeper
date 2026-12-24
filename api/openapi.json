@@ -1687,6 +1687,7 @@
           "already_undone",
           "cannot_undo",
           "name_taken",
+          "last_location",
           "barcode_taken",
           "already_resolved",
           "line_done",

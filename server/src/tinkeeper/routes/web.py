@@ -1,4 +1,5 @@
-"""Web pages that show the stock, and the settings for administrators of the household."""
+"""Web pages that show the stock, and the settings: the locations are for everyone, the rest is only
+for administrators of the household."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -178,7 +179,7 @@ def _product_view(product: Product) -> dict[str, object]:
 
 @router.get("/settings")
 def settings_page(
-    request: Request, db: Db, settings: AppSettings, session: WebAdmin, done: str = ""
+    request: Request, db: Db, settings: AppSettings, session: WebSession, done: str = ""
 ) -> Response:
     return _settings_page(request, db, settings, session, done=DONE.get(done))
 
@@ -204,7 +205,7 @@ def add_location(
     request: Request,
     db: Db,
     settings: AppSettings,
-    session: WebAdmin,
+    session: WebSession,
     name: Annotated[str, Form()] = "",
 ) -> Response:
     try:
@@ -221,7 +222,7 @@ def rename_location(
     request: Request,
     db: Db,
     settings: AppSettings,
-    session: WebAdmin,
+    session: WebSession,
     location_id: UUID,
     name: Annotated[str, Form()] = "",
 ) -> Response:
@@ -237,13 +238,14 @@ def rename_location(
 
 @router.post("/settings/locations/{location_id}/delete", dependencies=FROM_THIS_SITE)
 def delete_location(
-    request: Request, db: Db, settings: AppSettings, session: WebAdmin, location_id: UUID
+    request: Request, db: Db, settings: AppSettings, session: WebSession, location_id: UUID
 ) -> Response:
     try:
         admin.delete_location(db, session.household_id, location_id)
-    except admin.LocationInUse as error:
-        problem = Problem(error, "location")
-        return _settings_page(request, db, settings, session, problem)
+    except (admin.LocationInUse, TinkeeperError) as error:
+        if isinstance(error, TinkeeperError) and error.code != ErrorCode.LAST_LOCATION:
+            raise
+        return _settings_page(request, db, settings, session, Problem(error, "location"))
     return go("/settings", "location-deleted")
 
 
@@ -336,15 +338,18 @@ def _settings_page(
     done: str | None = None,
 ) -> Response:
     context: dict[str, object] = {
-        "household": households.household_name(db, session.household_id),
         "locations": admin.list_locations(db, session.household_id),
-        "users": admin.list_users(db, session.household_id),
-        "invites": invites.open_invites(db, session.household_id),
-        "can_invite": settings.public_url is not None,
-        "dev_login": settings.dev_login,
         "problem": problem,
         "done": done,
     }
+    if session.user.is_admin:
+        context |= {
+            "household": households.household_name(db, session.household_id),
+            "users": admin.list_users(db, session.household_id),
+            "invites": invites.open_invites(db, session.household_id),
+            "can_invite": settings.public_url is not None,
+            "dev_login": settings.dev_login,
+        }
     status_code = 200
     if problem is not None:
         error = problem.error

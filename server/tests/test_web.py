@@ -111,7 +111,7 @@ def test_home(browser: TestClient) -> None:
     assert f'href="/parents/{TOMATOES}"' in found["Canned tomatoes"]
     assert "waiting" not in page.text
     assert "Ada" in page.text and "(administrator)" not in page.text
-    assert "/settings" not in page.text
+    assert "/server" not in page.text
 
 
 def test_reading_changes_nothing(browser: TestClient) -> None:

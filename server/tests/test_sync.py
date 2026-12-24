@@ -201,11 +201,35 @@ def test_one_form_of_a_new_household(app: FastAPI, settings: Settings, db: Conne
     assert phone.rows["product", product]["row"]["barcodes"] == [barcode]
 
 
-def test_locations_are_refused(phone: Phone) -> None:
+def test_locations(phone: Phone, other: Phone, db: Connection) -> None:
+    """Of two phones that were without a connection. All rows arrive on both."""
     phone.sync()
-    command_id = phone.make({"type": "create_location", "location_id": str(uuid4()), "name": "A"})
+    other.sync()
+    attic, twin = str(uuid4()), str(uuid4())
+    new = {"type": "create_location", "location_id": attic, "name": "Attic"}
+    phone.make(new)
+    phone.make({"type": "rename_location", "location_id": str(FRIDGE), "name": "Shed"})
+    phone.make(add() | {"location_id": attic})
+    # The same new one, and names that are free here, but not on the server any more
+    other.make(new | {"location_id": twin})
+    other.make(add() | {"location_id": twin})
+    taken = other.make({"type": "rename_location", "location_id": str(CELLAR), "name": "shed"})
+    # Something is put in there by the first one.
+    phone.make(add() | {"location_id": str(FRIDGE)})
+    other.make({"type": "delete_location", "location_id": str(FRIDGE)})
     phone.sync()
-    assert phone.refused == {command_id: "not_admin"}
+    other.sync()
+    phone.sync()
+    assert (phone.refused, other.refused) == ({}, {taken: "name_taken"})
+    assert phone.rows == other.rows == in_database(db, HOUSEHOLD_ID)
+    names = {k[1]: row["row"]["name"] for k, row in phone.rows.items() if k[0] == "location"}
+    assert names[attic] == "Attic" and names[str(FRIDGE)] == "Shed" and twin not in names
+    in_attic = [
+        row["row"]["count"]
+        for k, row in phone.rows.items()
+        if k[0] == "lot" and row["row"]["location_id"] == attic
+    ]
+    assert in_attic == [2]
 
 
 # In parts
@@ -636,6 +660,7 @@ def test_every_table_is_sent() -> None:
 
 ROUNDS = int(os.environ.get("ROUNDS", "6"))
 CODES = ("96385074", "4006381333931", "4000000000020", "4000000000037", "3017620422003")
+PLACES = ("Pantry", "Cellar", "Attic", "Shed", "Garage")
 
 
 def some_change(random: Random, home: Household) -> Json | None:
@@ -661,8 +686,9 @@ def some_change(random: Random, home: Household) -> Json | None:
         ["add", "use", "discard", "move", "set_expiry", "set_weight", "correct", "undo"]
         + ["add_to_inbox", "resolve_inbox", "discard_inbox", "create_parent", "edit_parent"]
         + ["delete_parent", "merge_parent", "create_product", "edit_product", "delete_product"]
-        + ["set_barcode", "remove_barcode"],
-        [14, 9, 2, 6, 2, 1, 2, 6, 3, 4, 1, 3, 2, 1, 1, 4, 2, 1, 1, 1],
+        + ["set_barcode", "remove_barcode"]
+        + ["create_location", "rename_location", "delete_location"],
+        [14, 9, 2, 6, 2, 1, 2, 6, 3, 4, 1, 3, 2, 1, 1, 4, 2, 1, 1, 1, 2, 2, 3],
     )[0]
     name = random.choice(["Pasta", "PASTA", "Rice", "Milk", "Eggs"])
     code = random.choice(CODES)
@@ -759,6 +785,12 @@ def some_change(random: Random, home: Household) -> Json | None:
                     "code": code,
                     "items_per_scan": random.randint(1, 2),
                 }
+            case "create_location":
+                changed = {"location_id": str(uuid4()), "name": random.choice(PLACES)}
+            case "rename_location":
+                changed = {"location_id": some("location"), "name": random.choice(PLACES)}
+            case "delete_location":
+                changed = {"location_id": some("location")}
             case _:
                 changed = {"product_id": some("product"), "code": code}
     except IndexError, StopIteration:
@@ -772,7 +804,7 @@ def change_on_the_server(random: Random, db: Connection) -> None:
     home = rules.household(db, HOUSEHOLD_ID)
     places = [row["row"] for row in json.loads(home.rows()) if row["table"] == "location"]
     place = random.choice(places)["id"]
-    name = random.choice(["Pantry", "Cellar", "Attic", "Shed", "Garage"])
+    name = random.choice(PLACES)
     what = random.randrange(6)
     try:
         if what == 0:

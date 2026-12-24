@@ -16,6 +16,7 @@ class ErrorCode(StrEnum):
     ALREADY_UNDONE = "already_undone"
     CANNOT_UNDO = "cannot_undo"
     NAME_TAKEN = "name_taken"
+    LAST_LOCATION = "last_location"
     BARCODE_TAKEN = "barcode_taken"
     ALREADY_RESOLVED = "already_resolved"
     LINE_DONE = "line_done"
@@ -48,4 +49,5 @@ class TinkeeperError(Exception):
 
 
 class LocationInUse(Exception):
-    """The message is for people. The API cannot delete locations, so there is no error code."""
+    """The message is for people. There is no error code, because only the web gets this: a
+    location that a phone deletes stays if somebody has used it meanwhile."""

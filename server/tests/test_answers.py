@@ -10,6 +10,7 @@ import pytest
 from conftest import lot_of
 from household_guard import NotNumbered
 from sqlalchemy import Connection, func, insert, select, update
+from test_households import add_user
 from tinkeeper_rules import NotUnderstood
 
 from tinkeeper import kept, products, receipt_store, rules, stock
@@ -18,6 +19,7 @@ from tinkeeper.config import Settings
 from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, USER_ID, demo_id
 from tinkeeper.errors import TinkeeperError
+from tinkeeper.households import create_household
 from tinkeeper.models import AddRequest, MoveRequest, ReceiptCreate, TakeRequest, UndoRequest, User
 from tinkeeper.rules import Refusal
 from tinkeeper.schema import (
@@ -27,6 +29,7 @@ from tinkeeper.schema import (
     events,
     gone,
     households,
+    in_household,
     inbox,
     locations,
     metadata,
@@ -327,18 +330,69 @@ def test_the_same_product_twice(db: Connection, new_product: UUID) -> None:
     )
 
 
-def test_phones_do_not_change_locations(db: Connection) -> None:
-    attic = str(uuid4())
-    new = {"type": "create_location", "location_id": attic, "name": "Attic"}
-    command_id = refused(db, new, "not_admin")
-    refused(db, new, "not_admin", command_id=command_id)
-    rename = {"type": "rename_location", "location_id": str(PANTRY), "name": "Attic"}
-    refused(db, rename, "not_admin")
-    refused(db, {"type": "delete_location", "location_id": str(FREEZER)}, "not_admin")
-    # Also if the rules would say something else about it
-    refused(db, new | {"name": ""}, "not_admin")
-    refused(db, {"type": "delete_location", "location_id": attic}, "not_admin")
-    assert db.scalar(select(func.count()).select_from(locations)) == 4
+def names_of_locations(db: Connection) -> dict[UUID, str]:
+    return {row.id: row.name for row in db.execute(select(locations))}
+
+
+def test_locations(db: Connection, new_product: UUID) -> None:
+    """Two phones change them, and a third thing happens meanwhile."""
+    attic, twin = uuid4(), uuid4()
+    new = {"type": "create_location", "location_id": str(attic), "name": "Attic"}
+    command_id = done(db, new)
+    before = number(db)
+    # Again, under the same id and under another one
+    done(db, new, command_id=command_id)
+    done(db, new)
+    assert number(db) == before
+    assert names_of_locations(db)[attic] == "Attic"
+
+    # The other had the same idea without a connection, and has put something there already.
+    done(db, new | {"location_id": str(twin), "name": "attic"}, phone=OTHER)
+    row = db.execute(select(gone).where(gone.c.id == twin)).one()
+    assert (row.thing, row.became) == ("location", attic)
+    done(db, add(new_product, location_id=twin), phone=OTHER)
+    assert counts(db, new_product) == {attic: 1}
+
+    rename = {"type": "rename_location", "location_id": str(attic), "name": "Loft"}
+    done(db, rename)
+    taken = refused(db, rename | {"name": "pantry"}, "name_taken")
+    refused(db, rename | {"name": "pantry"}, "name_taken", command_id=taken)
+    assert names_of_locations(db)[attic] == "Loft"
+    # Somebody has put something in meanwhile, so it stays.
+    done(db, {"type": "delete_location", "location_id": str(attic)})
+    assert names_of_locations(db)[attic] == "Loft"
+
+
+def test_a_location_is_deleted_meanwhile(db: Connection, new_product: UUID) -> None:
+    shed = uuid4()
+    done(db, {"type": "create_location", "location_id": str(shed), "name": "Shed"})
+    delete = {"type": "delete_location", "location_id": str(shed)}
+    command_id = done(db, delete)
+    done(db, delete, command_id=command_id)
+    done(db, delete, phone=OTHER)
+    done(db, {"type": "rename_location", "location_id": str(shed), "name": "Hut"}, phone=OTHER)
+    refused(db, add(new_product, location_id=shed), "not_found", phone=OTHER)
+    assert shed not in names_of_locations(db)
+    assert counts(db, new_product) == {}
+
+
+def test_the_last_location(db: Connection) -> None:
+    with transaction(db):
+        household_id = create_household(db, "Small")
+        user_id = add_user(db, household_id)
+    in_small = in_household(locations, household_id)
+    *others, last = db.scalars(select(locations.c.id).where(in_small)).all()
+
+    def delete(location_id: UUID) -> Refusal | None:
+        content = {"type": "delete_location", "location_id": str(location_id)}
+        command = {"id": str(uuid4()), "made_at": now().isoformat(), "content": content}
+        return rules.answer(db, household_id, user_id, MINE, command)
+
+    assert [delete(location_id) for location_id in others] == [None] * len(others)
+    refusal = delete(last)
+    assert refusal is not None
+    assert refusal.code == "last_location"
+    assert db.scalars(select(locations.c.id).where(in_small)).all() == [last]
 
 
 def test_lines_of_receipts(db: Connection, settings: Settings, new_product: UUID) -> None:

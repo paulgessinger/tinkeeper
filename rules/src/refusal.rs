@@ -20,9 +20,11 @@ pub enum Code {
     AlreadyResolved,
     /// New: the API could not delete locations before.
     LocationInUse,
+    /// Nothing could be put in any more.
+    LastLocation,
 
     // Only the server refuses with these, as the rules do not know about them.
-    /// Locations, from a phone
+    /// Locations from a phone, until 25 December 2026. Such a refusal can still be stored.
     NotAdmin,
     /// The line of a receipt was put in or left out before.
     LineDone,

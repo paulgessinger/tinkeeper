@@ -283,7 +283,7 @@ def test_join(ada: Person, bob: Person, db: Connection) -> None:
     people = {row.name: row.is_admin for row in db.execute(select(users))}
     assert people == {"Ada": True, "Bob": False}
     assert count(db, households) == 1
-    assert bob.get("/settings").status_code == 403
+    assert "Ada" not in bob.get("/settings").text
     assert "Bob" in ada.get("/settings").text
 
 
@@ -434,7 +434,7 @@ def test_roles(ada: Person, bob: Person) -> None:
     assert bob.get("/settings").status_code == 200
     link = link_in(bob.post("/settings/invites"))
     assert ada.post(f"/settings/users/{bob.id}/role").status_code == 303
-    assert bob.get("/settings").status_code == 403
+    assert "Ada" not in bob.get("/settings").text
     # What they made as administrator does not work any more either.
     dead(open_link(bob.browser, link))
 
@@ -754,7 +754,7 @@ def test_changing_who_has_access_needs_a_recent_passkey(
         response = ada.post(path, is_admin="true")
         assert response.headers["location"] == f"/confirm?then={then}"
     assert [count(db, table) for table in (invites.invites, users, passkeys.passkeys)] == before
-    assert bob.get("/settings").status_code == 403
+    assert "Ada" not in bob.get("/settings").text
     # The rest does not need it.
     assert ada.post("/settings/locations", name="Attic").status_code == 303
     assert confirm(ada, ada.device, "settings").headers["location"] == "/settings"

@@ -476,6 +476,61 @@ fn both_create_the_same_parent_product_and_location() {
 }
 
 #[test]
+fn both_change_the_locations() {
+    let mut server = Server::new();
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    let create =
+        |id: Uuid, name: &str| json!({"type": "create_location", "location_id": id, "name": name});
+    let rename =
+        |id: Uuid, name: &str| json!({"type": "rename_location", "location_id": id, "name": name});
+    let delete = |id: Uuid| json!({"type": "delete_location", "location_id": id});
+    let (attic, shed) = (Uuid::from_u128(51), Uuid::from_u128(52));
+
+    // The same twice, under another id of the command
+    server.done(anna, create(attic, "Attic"));
+    server.ignored(anna, create(attic, "Attic"));
+    // Both give the same one a name: the last one counts.
+    server.done(anna, rename(CELLAR, "Basement"));
+    server.done(ben, rename(CELLAR, "Vault"));
+    assert_eq!(server.home.locations[&CELLAR].name, "Vault");
+    // The name was taken meanwhile, also if only the case is different.
+    server.refused(ben, rename(CELLAR, "ATTIC"), Code::NameTaken);
+    // The old name is free, so this is a new one.
+    server.done(ben, create(shed, "Cellar"));
+    assert_eq!(server.home.locations[&shed].name, "Cellar");
+
+    // Renaming does not matter to whoever puts something in.
+    server.done(ben, add(penne(CELLAR), 1));
+    assert_eq!(server.count(penne(CELLAR)), 1);
+    // One deletes it, and the other did not know.
+    server.done(anna, delete(attic));
+    server.ignored(ben, delete(attic));
+    server.ignored(ben, rename(attic, "Loft"));
+    server.ignored(ben, create(attic, "Attic"));
+    server.refused(ben, add(penne(attic), 1), Code::NotFound);
+    server.done(ben, add(penne(PANTRY), 1));
+    server.refused(ben, move_to(penne(PANTRY), 1, attic), Code::NotFound);
+}
+
+#[test]
+fn one_location_stays() {
+    let mut server = Server::new();
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    let delete = |id: Uuid| json!({"type": "delete_location", "location_id": id});
+    for parent in [PASTA, RICE] {
+        server.done(anna, json!({"type": "delete_parent", "parent_id": parent}));
+    }
+    server.done(anna, delete(PANTRY));
+    server.done(anna, delete(CELLAR));
+    server.refused(ben, delete(FREEZER), Code::LastLocation);
+    // Those that are gone are no problem.
+    server.ignored(ben, delete(CELLAR));
+    let attic = Uuid::from_u128(51);
+    server.done(ben, json!({"type": "create_location", "location_id": attic, "name": "Attic"}));
+    server.done(ben, delete(FREEZER));
+}
+
+#[test]
 fn both_change_a_parent_product() {
     let mut server = Server::new();
     let (anna, ben) = (server.phone(ANNA), server.phone(BEN));

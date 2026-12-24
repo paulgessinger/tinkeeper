@@ -1,4 +1,4 @@
-"""What administrators see and change on the web."""
+"""What is on the settings page. Only the locations are for everyone, see ``routes/web.py``."""
 
 from collections import defaultdict
 from collections.abc import Sequence
