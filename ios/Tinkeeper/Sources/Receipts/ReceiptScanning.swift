@@ -27,7 +27,9 @@ final class ReceiptScanning: Identifiable {
     /// New barcodes the user said are not on the receipt. They go to the inbox until the scanner closes.
     private(set) var codesBesides: Set<String> = []
 
-    init(_ detail: ReceiptDetail, count: (ReceiptLineDetail) -> Int = \.count) {
+    init(
+        _ detail: ReceiptDetail, count: (ReceiptLineDetail) -> Int = \.count, found: [UUID: FoundProduct] = [:]
+    ) {
         receiptId = detail.id
         currency = detail.currency
         lines = detail.items.filter { $0.state == nil || $0.state == .putIn }
@@ -35,6 +37,8 @@ final class ReceiptScanning: Identifiable {
         for line in lines where line.state == .putIn {
             if let product = line.productId { ticked[line.id] = product }
         }
+        // Got a barcode the last time the scanner was open. No row of this one may take it back.
+        self.found = found.filter { id, _ in lines.contains { $0.id == id && $0.state == nil } }
     }
 
     var openLines: [ReceiptLineDetail] {
@@ -102,6 +106,11 @@ final class ReceiptScanning: Identifiable {
     /// The open line one of whose candidates from Open Food Facts has this barcode.
     func line(forNew code: String) -> ReceiptLineDetail? {
         openLines.first { line in line.candidates.contains { $0.found?.code == code } }
+    }
+
+    /// The line a new barcode was scanned for before.
+    func line(takenBy code: String) -> ReceiptLineDetail? {
+        lines.first { found[$0.id]?.code == code }
     }
 
     func choose(_ product: FoundProduct, for line: ReceiptLineDetail, by rowId: UUID) {

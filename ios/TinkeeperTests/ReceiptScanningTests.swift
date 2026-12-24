@@ -328,4 +328,21 @@ import Testing
         #expect(api.inboxRequests.count == 2, "No question again")
         #expect(session.rows.allSatisfy { $0.phase != .whichLine })
     }
+
+    @Test func aBarcodeScannedBeforeKeepsItsLine() async throws {
+        api.unknown("9", .notFound)
+        let banana = line("BANANE CHIQUITA", amount: 210, level: .unknown)
+        let other = line("BANANE BIO", amount: 250, level: .unknown)
+        let detail = ReceiptDetail(
+            id: UUID(), chain: .rewe, date: nil, time: nil, number: nil, currency: .euro, total: nil, alreadyRead: false,
+            addsUp: nil, lines: [banana, other])
+        let found = FoundProduct(code: "9", info: ProductInfo(), suggestedParent: nil)
+        let session = ScanSession(api: api, receipt: ReceiptScanning(detail, found: [banana.id: found]))
+        #expect(session.receipt?.openLines.map(\.id) == [other.id])
+        await scan("9", in: session)
+        #expect(session.rows[0].phase == .forLine, "No question: it has its line")
+        #expect(session.rows[0].newLine?.id == banana.id)
+        session.remove(session.rows[0])
+        #expect(session.receipt?.found[banana.id] == found, "Only what this scanner gave is taken back")
+    }
 }

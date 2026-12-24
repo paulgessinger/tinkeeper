@@ -115,6 +115,11 @@ final class ReceiptModel {
 
     var items: [ReceiptLineDetail] { (detail?.items ?? []).map(withScanned) }
 
+    /// For "Scan the packages": the lines as the list shows them.
+    func scanning() -> ReceiptScanning? {
+        detail.map { ReceiptScanning($0, count: count(of:), found: scannedNew) }
+    }
+
     /// What was scanned for its lines in the scanner of this receipt.
     func scanned(_ found: [UUID: FoundProduct]) { scannedNew.merge(found) { _, new in new } }
 

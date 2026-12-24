@@ -691,6 +691,10 @@ final class ScanSession {
             } else if let same = rows.first(where: { $0 !== row && $0.phase == .forLine && $0.code == row.code }) {
                 replace(row, with: same)
                 return announce(.scanForLine(line: same.newLine?.text ?? ""))
+            } else if let line = receipt.line(takenBy: row.code) {
+                row.newLine = (line.id, line.text)
+                row.phase = .forLine
+                return announce(.scanForLine(line: line.text))
             } else if let line = receipt.line(forNew: row.code) {
                 return give(row, to: line, of: receipt)
             } else {

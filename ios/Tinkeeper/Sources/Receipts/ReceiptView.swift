@@ -25,7 +25,7 @@ struct ReceiptView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     header(detail)
-                    if !model.toLookAt.isEmpty || !model.ready.isEmpty { scanButton(detail) }
+                    if !model.toLookAt.isEmpty || !model.ready.isEmpty { scanButton }
                     if let problem = model.problem {
                         Text(problem).font(.subheadline).foregroundStyle(Theme.attention).padding(.top, 12)
                     }
@@ -74,14 +74,14 @@ struct ReceiptView: View {
     }
 
     /// For a large shop probably the fastest way: each package scanned ticks off its line.
-    private func scanButton(_ detail: ReceiptDetail) -> some View {
+    private var scanButton: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button(.receiptScanPackages, systemImage: "barcode.viewfinder") { 
-                let receipt = ReceiptScanning(detail, count: model.count(of:))
+            Button(.receiptScanPackages, systemImage: "barcode.viewfinder") {
+                let receipt = model.scanning()
                 (scanning, scanned) = (receipt, receipt)
             }
-                .buttonStyle(PillStyle(height: 50, isWide: true))
-                .disabled(!isOnline || model.isSending)
+            .buttonStyle(PillStyle(height: 50, isWide: true))
+            .disabled(!isOnline || model.isSending)
             if !isOnline {
                 Text(.receiptScanNeedsConnection).font(.footnote).foregroundStyle(Theme.secondary)
             }

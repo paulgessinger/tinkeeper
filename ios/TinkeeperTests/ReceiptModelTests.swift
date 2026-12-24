@@ -57,6 +57,15 @@ import Testing
         #expect(model.toLookAt.contains { $0.id == banana.id }, "It is sorted out on the line's page")
     }
 
+    @Test func theScannerKnowsWhatWasScannedBefore() async throws {
+        let model = try await read()
+        let banana = try line("BANANE", in: model)
+        model.scanned([banana.id: FoundProduct(code: "4011", info: ProductInfo(), suggestedParent: nil)])
+        let receipt = try #require(model.scanning())
+        #expect(!receipt.openLines.contains { $0.id == banana.id })
+        #expect(receipt.found[banana.id]?.code == "4011")
+    }
+
     @Test func anUnfinishedReceiptCanBeOpenedAgain() async throws {
         let read = try await read()
         let again = ReceiptModel(api: ExampleAPI())
