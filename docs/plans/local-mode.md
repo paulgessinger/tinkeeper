@@ -1,6 +1,6 @@
 # Plan: using the app without a server, and syncing
 
-Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The iPhone app uses them without a server (step 2) and with one, which can also be connected later (step 4, first two parts). The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
+Status: proposed on 24 December 2026. The rules and the format of the commands are built (`../../rules/README.md`, `../../api/commands.md`), and the server uses them (step 1). The iPhone app uses them without a server (step 2) and with one, which can also be connected later (step 4). Only Android is missing (step 5). The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
 
 ## Goal
 
@@ -212,12 +212,12 @@ Signing in stays as it is. Then:
 
 Uploading can stop and go on at any point. The person on the phone becomes the one who signed in.
 
-### How it is done (built, for an empty household)
+### How it is done
 
 - **Two databases.** `household/household.sqlite` stays as it is and in use. The new one, `local/…/household.sqlite`, is that of any phone with a server. The old one keeps where it is going and the commands in their final form (`connection`, `prepared`). They go into the queue of the new one, which sends them like all others.
-- **What decides how to go on** is the server: before anything is sent, the phone loads what is there. If some of its own things are there, it goes on. If the household is empty, it starts, and the locations are matched again. Otherwise it stops. So it does not matter whether an answer was lost, the app was ended, or somebody else of the same household has signed in meanwhile. Commands that arrive twice count once.
+- **What decides how to go on** is the server: before anything is sent, the phone loads what is there. If some of its own things are there, it goes on. If the household is empty, it starts, and the locations are matched again. Otherwise it asks, see below. So it does not matter whether an answer was lost, the app was ended, or somebody else of the same household has signed in meanwhile. Commands that arrive twice count once.
 - **What is changed on the phone meanwhile** is prepared in addition, and may need another location matched.
-- **When the old household is deleted**: once the server has answered every command and really has everything (see below), and nothing was added since, the old database gets a mark (`finished_at`). This is the moment that decides. From then on it is not used any more, then the app switches to the server, keeps the session, and deletes the folder. If the app ends in between, the next launch does the rest. Without the mark, nothing deletes it, apart from "Delete all data…". "The way back" below is about merging, there is none here: the server has the same, with the history.
+- **When the old household is deleted**: once the server has answered every command and really has everything (see below), and nothing was added since, the old database gets a mark (`finished_at`). This is the moment that decides. From then on it is not used any more, then the app switches to the server, keeps the session, and deletes the folder. If the app ends in between, the next launch does the rest. Without the mark, nothing deletes it, apart from "Delete all data…". There is no way back: the server has the same, with the history.
 - **The session** is kept apart from the usual one until then, so the app always starts with the old household before the mark.
 - **Names and pictures**: the server looks up the barcodes before it gets the commands. What it cannot say then, the phone sends as edits (name, brand, size, shape), so other phones see it too. Pictures cannot be edited. This phone keeps showing its own until the server has them, which looks each one up when a phone asks for the picture. Other phones see the drawing until then.
 - **Whether the server has everything** is checked right before the mark. It must have refused none of the commands. And it must have as many of each product as the phone. Products whose stock somebody else has changed there are left out of that, as nobody can tell which part of a difference was a mistake; the refusals still count for them. If something is missing, the page lists it, also after a restart, and only somebody who has seen this list can finish without it. If more is missing by then, it asks again.
@@ -226,26 +226,42 @@ Uploading can stop and go on at any point. The person on the phone becomes the o
 
 ### Merging into a household with stock
 
-**Only the present state is sent, not the queue**: locations, parent products, products, and one "add" for each lot. Sending years of changes into another household is what would get complicated: old names, things that were renamed, merged or deleted since, moves between two places that are one place there. The history from before therefore does not come along, and the app says so. These commands get their ids once and are saved before the first is sent, so that nothing is added twice.
+Built, in `rules/src/merge.rs` and `Merging.swift`. **Only what is there now is sent, not the queue**: parent products, products, one "add" for each lot, and barcodes that are not sorted out. Sending years of changes into another household is what would get complicated: old names, things that were renamed, merged or deleted since, moves between two places that are one place there. The history from before therefore does not come along, and the app says so.
 
 | | Matched by | If both have it |
 |---|---|---|
 | Location | As above | One location |
 | Parent product | Name, ignoring case | The household's name, minimum and settings stay |
-| Product with a barcode | Any of its barcodes | One product, under the household's parent product. Its local edits stay |
-| Product without a barcode | Its name, under the same parent product | One product |
+| Product with a barcode | Any of its barcodes | One product, under the household's parent product. Its local edits stay, and it gets the barcodes that nobody has |
+| Product without a barcode | Its name, under the same parent product, unless both have a brand and it is another one | One product |
 | Lot | Location, date and weight | One lot |
+| Barcode that is not sorted out | Its code, only with "same food" | It is not sent, as somebody has scanned it there or knows the product |
 
-- **What is not found**: "Pasta" and "Nudeln", or homemade jam under two names, become two. With "Same food", their items are then counted twice.
-- **So the app shows it before**: it loads the household first, then lists what is added, what is known already and which counts would change. Anything can be left out. What slipped through can be corrected afterwards: parent products can be merged. Two products cannot, which may be worth adding.
 - If the barcodes of one product belong to two products of the household, the first barcode decides.
-- **Way back**: the phone keeps its old database for 30 days. The added items are events and can be undone one by one, but there is no undo for the whole merge.
+- A parent product whose products are all known, under another name, is not created. It would be empty, and its minimum would say that something is missing.
+- **What is not found**: "Pasta" and "Nudeln", or homemade jam under two names, become two. With "Same food", their items are then counted twice. The page shows them as new before anything is sent. Parent products can be merged afterwards. Two products cannot, which may be worth adding.
+
+**What is missing is worked out, not remembered.** `merge` compares both households and adds up the events on the server that came from this phone (`prepared_ever` has the ids of all commands it ever made for a server). What is to come from the phone, less what has come, is what it sends. That one comparison answers everything:
+
+- **Interrupted**: commands get their ids once and are saved before the first is sent. They are all sent again until each has an answer. Only then is it compared again.
+- **Changed on the phone while it is going on**: this is allowed, and counts. How many there are is sent as the difference. For what came from the phone, names, minimums, barcodes and deletions follow too, and win over changes that others have made to the same field meanwhile. What only the server has stays. For products that the household knew before, "same food" goes on to mean that its numbers are right, so taking one out on the phone changes nothing there.
+- **"Do not connect", and again later**: its own products are found by their ids. With the other answer, what was added is taken out again, or the other way round. Without an overlap that came from others, there is nothing to ask.
+- **When the old household is deleted**: once comparing finds nothing that is missing, instead of comparing counts, which with "same food" differ on purpose. Refusals only matter if something is missing or a name could not be changed; others were made good by then. If something is still missing after three more tries, for example because somebody else was faster, the page lists it as in an empty household.
+- **What nobody can know**: something of a product had arrived, and then both sides changed it. If one jar is gone here and one there, that can be the same jar or two. The number on the server stays, and the app lists the product, before sending if it knows then, otherwise at the end. The same goes for something that was deleted there after it had arrived: it does not come back.
+- What the first comparison found to be the same stays so (`matches`), also if it gets another name on the phone. "Do not connect" forgets it, so that a wrong match can be corrected with another name.
+
+**If only a part of the history was sent** before "Do not connect", and nobody else has used the household since, the rest follows with the history. Otherwise what is there now is merged.
+
+**Left out**:
+
+- **Going back**: keeping the old database for 30 days would need a page to look at it and a way to leave the server again. The added items are events and can be undone one by one.
+- **Leaving out single products** before sending. They can be deleted afterwards.
 
 Signing out deletes the data on the phone as today, after asking if there is something to send. Going back from a server to a phone alone, with the data, is put off.
 
 ## Without a server
 
-- **Start**: "Start on this iPhone" and "Connect to a server" on the first page. Who was signed in before sees the page for signing in, with "Use without a server" below. The server can be connected later in the settings, from step 4 on. Until then the only way is to delete the data first: "Delete all data…" in the settings leads back to the first page.
+- **Start**: "Start on this iPhone" and "Connect to a server" on the first page. Who was signed in before sees the page for signing in, with "Use without a server" below. The server can be connected later in the settings. "Delete all data…" there leads back to the first page.
 - **Locations** can only be managed on the web today. The app has a page to add, rename and delete them. The last one cannot be deleted. With a server it stays as decided: nobody has administrator rights in the app.
 - **Product data**: the app asks Open Food Facts itself. Their limit of 15 products a minute then applies to each user, by their own documentation. What gets no answer goes to the inbox, as on the server. Answers are used for 30 days, "not found" for 7. The rules convert the records, for the server too. They ask for a name and contact address in the requests and for a short form about the use. So far the app only sends its name and version. **Open**: which address, and who fills in the form.
 - **Privacy**: Open Food Facts then sees the address of the phone and what it scans. The privacy details in the App Store and the settings have to say so.
@@ -271,12 +287,12 @@ Decided by the owner: submit without a demo server first, and only set one up if
 | 4. The iPhone app with a server | Uses the same database, connects and uploads, lists refused changes. `OfflineCopy` goes away |
 | 5. Android | The same with the same rules, when it is taken up again |
 
-- Steps 1 and 2 are done. It was used by hand in the simulator only, not on an iPhone. The tables for confirmed rows come with step 4. The owner has seen the first page, the settings, "Delete all data…", "Use without a server" and the page for locations, and accepted them for now. They are not decided for good.
+- Steps 1 and 2 are done. It was used by hand in the simulator only, not on an iPhone. The owner has seen the first page, the settings, "Delete all data…", "Use without a server" and the page for locations, and accepted them for now. They are not decided for good.
 - Step 3 is done. `server/tests/test_sync.py` has the random phones with the real database and requests, and checks that whatever writes on the server reaches them.
 - **Android is not tried**, only that Kotlin can be generated. Its SDK and NDK are not installed, to save space.
 - Step 2 needs Rust from rustup, about 700 MB on disk. In the app, the rules take 1.5 MB.
-- Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.
-- Step 4 is done in three parts. **The first is built**: syncing for somebody who signs in with nothing on the phone. Without the confirmed rows being copied, as planned above: the phone keeps them (`is_own` is 0) and the rows that came out of its queue over them. After each sync only the second kind is made again. **The second is built** too: connecting a household from the iPhone to an empty one on the server. **Missing**: connecting to one that has something in it. If somebody stops connecting after a part was sent, that household has something in it, too, which the third part should recognise by the ids.
+- Step 2 already writes the queue, so whoever started then can connect a server now. That is why the format of the commands belongs to step 1.
+- Step 4 was done in three parts. **The first is built**: syncing for somebody who signs in with nothing on the phone. Without the confirmed rows being copied, as planned above: the phone keeps them (`is_own` is 0) and the rows that came out of its queue over them. After each sync only the second kind is made again. **The second is built** too: connecting a household from the iPhone to an empty one on the server. **So is the third**: connecting to one that has something in it already. All of it was tried in the simulator only.
 - In step 4, a phone removes its confirmed rows and starts from the beginning after an update of the app, because an older one leaves out what it does not know. It leaves events without changes out of the history, as the server does. While it is online it looks up new barcodes with `GET /barcodes/{code}`: syncing only brings what the server knows already.
 - The other routes of the API stay for the web and Android.
 

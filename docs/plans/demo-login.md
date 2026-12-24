@@ -62,7 +62,7 @@ One change is needed: `fill` also adds a row to `dev_users`, and the server ends
 
 **Signing in again starts from the beginning**, also on the same phone. The app and the web pages do not show the same household either. The notes for the review say so, or it looks like lost data.
 
-**With the mode without a server**: once a phone can connect its own stock to a server, a reviewer who tried that first is asked whether it is the same food, because the demo household is not empty. That is a good way to see the feature. Until then, the notes must say what happens to the stock on the phone.
+**With the mode without a server**: a phone can connect its own stock to a server, so a reviewer who tried that first is asked whether it is the same food if both know a product, because the demo household is not empty. That is a good way to see the feature.
 
 ## Abuse
 

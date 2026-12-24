@@ -14,7 +14,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - Own data model, API and look. No Grocy compatibility.
 - The iPhone and Android apps are the main interface, with the same features. Neither is a companion to the other.
 - The iPhone app requires iOS 27 and a recent iPhone.
-- The Android app is native, written in Kotlin. The apps share data and, once `plans/local-mode.md` is built, the rules for stock as a Rust library, but no other code.
+- The Android app is native, written in Kotlin. The apps share data and later the rules for stock, a Rust library that the server and the iPhone app use, but no other code.
 - Package drawings have one source for the iPhone app, the Android app and the web, see "Package drawings".
 - The web interface is for editing at a desk, and a fallback for people without one of the apps. It is not a third main interface and does not have to do everything they do.
 - A server holds several households of people we know, each with several people. Nobody sees anything of another household.
@@ -317,14 +317,14 @@ Decided: without a connection the app shows what it had last, and all changes ca
 - **The household is on the phone**, in a database of its own, and all pages read it from there, with and without a connection. So they open at once, and the rules (`rules/`) work out the stock on the phone as the server does. `plans/local-mode.md` describes it, and "Syncing" in `../api/README.md` the requests.
 - **When it syncs**: after each change, when the app is opened, every 30 seconds while it is in front, when the connection is back, and by pulling down.
 - **A line at the top** says when there is no connection, from when the data is, and how many changes are not sent yet. It also says if the server is too old for the app, or for a change.
-- **Changes that did not work** because somebody else was faster are on the home screen, "1 change did not work". Nothing of such a change was done. The list says what it was and why, and offers what is still possible: "Choose another one" for an item that is gone, "Sort again" for something put into a product that was deleted, and "Forget it". `plans/local-mode.md`, "Changes that overlap", says which changes end up there.
+- **Changes that did not work** because somebody else was faster are on the home screen, "1 change did not work". Nothing of such a change was done. The list says what it was and why, and offers what is still possible: "Choose another one" for an item that is gone, "Sort again" for something put into a product that was deleted, and "Forget it". "Forget all" asks first. `plans/local-mode.md`, "Changes that overlap", says which changes end up there.
 - **New barcodes** need a connection. Without one, the scan goes to the inbox, and the app asks for the name as soon as it can.
 - **Receipts** also need one, as only the server matches them. Without it, "Read a receipt" is not offered.
 - **Scans** are changes like all others. Only a question that is not answered yet, such as which item to take, is lost when the scanner is closed, after a warning.
 - **The first time**, everything has to arrive before anything is shown. After an update of the app everything is loaded again, as the new version may know more, and the old data stays until then.
 - **Signing out** deletes all of it, after trying to send what is waiting, and asking if that did not work. If the session ends by itself it stays, until somebody else signs in.
 
-**A household from before the server** (proposed, iPhone only): whoever has started without a server can connect to one later, with "Connect to a server" in the settings or the link for new members. The household comes along with its whole history. `plans/local-mode.md`, "Connecting a server", has the details.
+**A household from before the server** (proposed, iPhone only): whoever has started without a server can connect to one later, with "Connect to a server" in the settings or the link for new members. If the household on the server is still empty, it comes along with its whole history. Otherwise what is there now is added to it, see below. `plans/local-mode.md`, "Connecting a server", has the details.
 
 1. The person signs in as always.
 2. A list shows each location in use on the iPhone, with the one of the same name on the server chosen already. Several can become the same. If one is missing, an administrator adds it on the web, and the list is loaded again.
@@ -334,7 +334,13 @@ Decided: without a connection the app shows what it had last, and all changes ca
 
 **If the server does not have everything**, nothing is deleted. The app lists what the server has refused, and products of which it has another number. The person can stop ("Do not connect"), or finish without it after a question. If a matched location is deleted on the server before anything is there, it is matched again.
 
-So far this only works if the household on the server has no products. Otherwise the app says so and sends nothing.
+**If the household on the server has something in it already**, the app asks once the locations are matched, before it sends anything:
+
+- **"Is it the same food?"** (decided by the owner that it asks), only if there are products that both know. "Yes, the same food": their numbers on the server stay. "No, other food": the numbers are added up. Products that the household does not know are added with either answer.
+- **What will happen** is shown for the answer: how many products are new and how many are known, how many items the household has afterwards, and each product with its number before and after. If something changes there in between, it is shown again.
+- **The history stays behind**, and the page says so. The household's names, minimums and settings win for everything it knows.
+- The answer can be changed until "Connect" is tapped. After "Do not connect", it can be another one the next time. What has arrived already is recognised, so nothing counts twice.
+- **"Please check the number"**: if some of a product had arrived, and it was changed both on the iPhone and on the server since, nobody can say how many there are. The number on the server stays, and the app lists the product.
 
 Two things make this safe:
 
@@ -669,7 +675,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 ### Requested
 
 - **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
-- **Using the app without a server**: works in the iPhone app, and it can be connected to a server later, if the household there is empty. Connecting to one that has something in it is being built: `plans/local-mode.md`, step 4.
+- **Using the app without a server**: works in the iPhone app, and it can be connected to a server later, also to a household that has something in it already. Going back to the iPhone alone, with the data, is put off.
 
 ### Put off
 

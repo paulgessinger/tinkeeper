@@ -12,6 +12,8 @@ Phones send them with `POST /api/v1/sync`, see "Syncing" in `README.md`. The iPh
 
 A household that a phone brings along is sent as these commands, with their ids and times, from the first one on. Before, the phone puts in the ids of the server's locations and leaves out the commands that change locations, because the server refuses those from phones. As several locations can become one, a `move` can lead to where the items are already, which does nothing. The phone adds an `edit_product` for what it knows about a product and the server does not. If the server has refused all of them and is still empty, the phone sends them again with other ids. `rules/src/connect.rs` does this.
 
+If the household on the server has something in it already, only what is there now is sent, as new commands (`rules/src/merge.rs`): `create_parent`, `create_product`, `set_barcode`, `add` for each lot and `add_to_inbox`. When somebody connects a second time, or has changed something on the phone meanwhile, there can also be `correct`, edits and deletions for what came from this phone before.
+
 ## One command
 
 ```json

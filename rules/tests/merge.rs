@@ -312,6 +312,11 @@ fn changes_after_a_part_was_sent() {
     let names: BTreeSet<_> = home.parents.values().map(|parent| parent.name.as_str()).collect();
     assert_eq!(names, BTreeSet::from(["Eggs", "Jam", "Marmalade", "Pasta"]));
     assert_eq!(home.parents[&id(130)].minimum.unwrap().value, 3.0);
+    let minimum = json!({"type": "edit_parent", "parent_id": id(130),
+        "minimum": {"value": 5, "unit": "items"}});
+    phone.it.must(1, minimum);
+    phone.send(&mut server, Food::Same);
+    assert_eq!(server.home.parents[&id(130)].minimum.unwrap().value, 5.0);
 
     // Merged and deleted on the phone
     let mut must = |content| phone.it.must(1, content);
@@ -319,8 +324,129 @@ fn changes_after_a_part_was_sent() {
     must(json!({"type": "delete_parent", "parent_id": id(140)}));
     phone.send(&mut server, Food::Same);
     assert_eq!(server.home.products[&id(131)].parent_id, id(220));
+    assert_eq!(server.home.current(Thing::Parent, id(130)), id(220));
     assert!(server.home.parents[&id(140)].deleted_at.is_some());
     assert_eq!(phone.merge(&server, Food::Same, true).commands, []);
+}
+
+/// Others may be using it by now.
+#[test]
+fn only_what_nobody_else_uses_is_deleted() {
+    let (mut phone, mut server) = both(with_jam(household(1, 4, 5)));
+    let mut must = |content| phone.it.must(1, content);
+    must(json!({"type": "create_product", "product_id": id(132), "parent_id": id(130),
+        "edits": {"name": "Cherry"}}));
+    phone.send(&mut server, Food::Same);
+    server.must(
+        2,
+        json!({"type": "create_product", "product_id": id(231), "parent_id": id(130),
+        "edits": {"name": "Plum"}}),
+    );
+    server.must(2, json!({"type": "delete_product", "product_id": id(132)}));
+    // Without any stock, there is no reason to bring it back.
+    assert_eq!(phone.merge(&server, Food::Same, true).commands, []);
+    let lot = json!({"product_id": id(131), "location_id": id(101)});
+    phone.it.must(1, json!({"type": "discard", "lot": lot, "count": 10_000}));
+    phone.it.must(1, json!({"type": "discard", "lot": lot, "count": 2000}));
+    phone.it.must(1, json!({"type": "delete_parent", "parent_id": id(130)}));
+    phone.send(&mut server, Food::Same);
+    assert!(server.home.products[&id(131)].deleted_at.is_some());
+    assert!(server.home.products[&id(231)].deleted_at.is_none());
+    assert!(server.home.parents[&id(130)].deleted_at.is_none());
+}
+
+/// One of them has arrived. The other one is not the same, only because it has no other name.
+#[test]
+fn two_with_the_same_name() {
+    let mut home = with_jam(household(1, 4, 5));
+    home.must(1, json!({"type": "create_product", "product_id": id(132), "parent_id": id(130)}));
+    home.must(1, add(132, 101, 2));
+    for count in 2..6 {
+        let (mut phone, mut server) = both(home.clone());
+        phone.send_part(&mut server, Food::Same, count);
+        assert_eq!(server.home.products.contains_key(&id(132)), count > 2);
+        // Without what was found the first time
+        phone.matches.clear();
+        phone.send(&mut server, Food::Same);
+        assert_eq!([server.count(131), server.count(132)], [12_000, 2]);
+    }
+}
+
+#[test]
+fn barcodes_that_nobody_has_yet() {
+    let mut home = household(1, 4, 5);
+    let set = |product: u128, code: usize, count: i64| {
+        json!({"type": "set_barcode", "product_id": id(product), "code": BARCODES[code],
+            "items_per_scan": count})
+    };
+    home.must(1, set(121, 1, 6));
+    home.must(1, set(121, 2, 6));
+    let (mut phone, mut server) = both(with_jam(home));
+    server.must(2, set(211, 2, 1));
+    phone.send(&mut server, Food::Same);
+    let codes = |server: &Home, product: u128| -> Vec<_> {
+        let barcodes = &server.home.products[&id(product)].barcodes;
+        barcodes.iter().map(|it| (it.code.clone(), it.items_per_scan)).collect()
+    };
+    let known = |code: usize, count: i64| (BARCODES[code].to_owned(), count);
+    assert_eq!(codes(&server, 221), [known(0, 1), known(1, 6)]);
+    assert_eq!(codes(&server, 211), [known(2, 1)]);
+    // Of what came from here, also how many are in a package
+    phone.it.must(1, set(131, 3, 2));
+    phone.send(&mut server, Food::Same);
+    phone.it.must(1, set(131, 3, 4));
+    phone.send(&mut server, Food::Same);
+    assert_eq!(codes(&server, 131), [known(3, 4)]);
+}
+
+/// The same scan was sorted out here and there, and is counted twice if both are added.
+#[test]
+fn sorted_out_on_both_sides() {
+    let mut home = household(1, 4, 0);
+    home.must(
+        1,
+        json!({"type": "add_to_inbox", "item_id": id(150), "code": BARCODES[3],
+        "scans": 2, "location_id": id(101)}),
+    );
+    let (mut phone, mut server) = both(home);
+    phone.send(&mut server, Food::Other);
+    for (home, number) in [(&mut phone.it, 1), (&mut server, 2)] {
+        home.must(
+            number,
+            json!({"type": "create_product", "product_id": id(number * 100 + 31),
+            "parent_id": id(number * 100 + 10),
+            "barcode": {"code": BARCODES[3], "items_per_scan": 1}}),
+        );
+        home.must(
+            number,
+            json!({"type": "resolve_inbox", "item_id": id(150),
+            "product_id": id(number * 100 + 31), "location_id": id(number * 100 + 1)}),
+        );
+    }
+    let merged = phone.send(&mut server, Food::Other);
+    assert_eq!((merged.commands, server.count(231)), (vec![], 2));
+}
+
+#[test]
+fn whether_somebody_else_was_there() {
+    let mut phone = Phone::new(with_jam(household(1, 4, 5)));
+    phone.places = Places::from([(id(101), id(201))]);
+    let mut server = Home::default();
+    server.must(2, json!({"type": "create_location", "location_id": id(201), "name": "Pantry"}));
+    phone.send(&mut server, Food::Same);
+    let is_alone = |server: &Home| phone.it.home.is_origin_of(&server.home, &phone.own);
+    assert!(is_alone(&server));
+    for content in [
+        add(131, 201, 1),
+        json!({"type": "add_to_inbox", "item_id": id(250), "code": BARCODES[3], "scans": 1}),
+        json!({"type": "create_parent", "parent_id": id(230), "name": "Salt",
+            "default_location_id": id(201)}),
+        json!({"type": "create_product", "product_id": id(231), "parent_id": id(130)}),
+    ] {
+        let mut server = server.clone();
+        server.must(2, content);
+        assert!(!is_alone(&server));
+    }
 }
 
 /// Two phones with the same backup, for example. Its things have the same ids, but are known.
