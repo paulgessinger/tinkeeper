@@ -129,7 +129,7 @@ struct ParentView: View {
     }
 
     private func load() async {
-        await page.load(model) { try await api.parent(route.id) }
+        await page.load(model, .parent(route.id)) { try await api.parent(route.id) }
     }
 
     private func use(_ lot: Lot) {
@@ -241,8 +241,8 @@ struct ParentView: View {
 
     @ViewBuilder private func content(_ detail: ParentDetail) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let problem = page.problem {
-                RefreshProblem(message: problem) { await load() }
+            if let notice = page.notice {
+                PageNoticeView(notice: notice) { await load() }
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(detail.parent.name)

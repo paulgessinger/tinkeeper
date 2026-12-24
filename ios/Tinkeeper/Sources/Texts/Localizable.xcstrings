@@ -227,6 +227,23 @@
         }
       }
     },
+    "common_as_of" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stand: %1$(date)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As of %1$(date)@"
+          }
+        }
+      }
+    },
     "common_cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -327,6 +344,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "More"
+          }
+        }
+      }
+    },
+    "common_offline_as_of" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Verbindung. Stand: %1$(date)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection. As of %1$(date)@"
           }
         }
       }
@@ -3833,6 +3867,23 @@
         }
       }
     },
+    "scan_maybe_sent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das wurde vielleicht schon gesendet. Prüfe erst den Vorrat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This may have been sent already. Check the stock first."
+          }
+        }
+      }
+    },
     "scan_mode" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4162,6 +4213,23 @@
         }
       }
     },
+    "scan_offline_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Verbindung. Scans bleiben auf diesem iPhone, bis sie gesendet werden können."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No connection. Scans stay on this iPhone until they can be sent."
+          }
+        }
+      }
+    },
     "scan_open_settings" : {
       "comment" : "The settings of the phone.",
       "extractionState" : "manual",
@@ -4284,6 +4352,23 @@
         }
       }
     },
+    "scan_send_now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send now"
+          }
+        }
+      }
+    },
     "scan_shop_only" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4385,6 +4470,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use the camera"
+          }
+        }
+      }
+    },
+    "scan_waiting_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgehoben, bis es eine Verbindung gibt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept until there is a connection"
+          }
+        }
+      }
+    },
+    "scan_waiting_put_in" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird später eingeräumt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will be put in later"
+          }
+        }
+      }
+    },
+    "scan_waiting_take_out" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird später entnommen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will be taken out later"
           }
         }
       }
@@ -4557,6 +4693,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sign out here only"
+          }
+        }
+      }
+    },
+    "settings_sign_out_scans" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Scan ist noch nicht gesendet und geht verloren."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Scans sind noch nicht gesendet und gehen verloren."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld scan is not sent yet and will be lost."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld scans are not sent yet and will be lost."
+                }
+              }
+            }
           }
         }
       }
@@ -6760,6 +6937,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Put in"
+          }
+        }
+      }
+    },
+    "stock_scans_unsent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Scan ist noch nicht gesendet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Scans sind noch nicht gesendet"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld scan is not sent yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld scans are not sent yet"
+                }
+              }
+            }
           }
         }
       }

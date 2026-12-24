@@ -42,6 +42,8 @@ nonisolated enum APIError: LocalizedError, Equatable {
     case unreachable(String)
     case unexpectedResponse(status: Int)
 
+    var isUnreachable: Bool { if case .unreachable = self { true } else { false } }
+
     var errorDescription: String? {
         switch self {
         case let .rejected(code, message): String(localized: Self.text(for: code, message: message))

@@ -32,6 +32,11 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     private(set) var resolveRequests: [InboxResolve] = []
     /// Taken in order, one per call. Nil lets a call through.
     var failures: [Call: [Failure?]] = [:]
+    /// Nothing arrives.
+    var isUnreachable = false
+    /// Newest first.
+    var historyEvents: [StockEvent] = []
+    private(set) var loadedParents: [UUID] = []
     /// Answers wait until ``release()``.
     var isHeld = false
     private var held: [CheckedContinuation<Void, Never>] = []
@@ -101,6 +106,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         log.append(call)
         if isHeld { await withCheckedContinuation { held.append($0) } }
         await Task.yield()
+        if isUnreachable { throw APIError.unreachable("No answer.") }
         let failure = failures[call].flatMap { $0.isEmpty ? nil : $0[0] }
         if failures[call]?.isEmpty == false { failures[call]?.removeFirst() }
         switch failure {
@@ -123,7 +129,10 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     @MainActor func updateParent(_ id: UUID, _ request: ParentUpdate) async throws -> ParentSummary { throw rejected("not_implemented") }
     @MainActor func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary { throw rejected("not_implemented") }
     @MainActor func picture(at path: String) async throws -> Data { throw rejected("not_found") }
-    @MainActor func history(before: UUID?) async throws -> History { History(events: [], nextBefore: nil) }
+    @MainActor func history(before: UUID?) async throws -> History {
+        if isUnreachable { throw APIError.unreachable("No answer.") }
+        return History(events: historyEvents, nextBefore: nil)
+    }
 
     @MainActor func stock() async throws -> Stock {
         try await perform(.stock) {
@@ -138,7 +147,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     }
 
     @MainActor func parent(_ id: UUID) async throws -> ParentDetail {
-        try await perform(.parent) {
+        loadedParents.append(id)
+        return try await perform(.parent) {
             guard parentsById[id] != nil else { throw rejected("not_found") }
             let products = productsById.values.filter { $0.parent.id == id }.map(current)
             return ParentDetail(parent: summary(id), products: products, lastEvent: nil)

@@ -1,3 +1,4 @@
+import Network
 import SwiftUI
 
 struct ScannerView: View {
@@ -34,9 +35,9 @@ struct ScannerView: View {
     }
 
     /// The next unknown product that is sorted out becomes part of `parentOfNext`, unless the user changes that.
-    init(api: any TinkeeperAPI, parentOfNext: ParentSummary? = nil) {
+    init(api: any TinkeeperAPI, local: LocalStore? = nil, parentOfNext: ParentSummary? = nil) {
         self.api = api
-        _session = State(initialValue: ScanSession(api: api, parentOfNext: parentOfNext))
+        _session = State(initialValue: ScanSession(api: api, local: local, parentOfNext: parentOfNext))
     }
 
     private var isCovered: Bool {
@@ -65,6 +66,12 @@ struct ScannerView: View {
         .ignoresSafeArea(.keyboard)
         .background(Theme.background)
         .task { await session.start() }
+        .task {
+            for await _ in NWPathMonitor().dropFirst() { await session.reconnect() }
+        }
+        .onChange(of: scenePhase) { _, new in
+            if new == .active { Task { await session.reconnect() } }
+        }
         .task { await camera.codes(session.scanned) }
         .task { await camera.dates { session.dateRead($0, hasPassed: $1) } }
         .onChange(of: session.scanCount) { camera.forgetDate() }
@@ -96,11 +103,11 @@ struct ScannerView: View {
             }
                 .onDisappear { Task { await session.refresh(route.id) } }
         }
-        .alert(.scanLeaveTitle(count: session.unsentRows.count), isPresented: $asksToLeave) {
+        .alert(.scanLeaveTitle(count: session.rowsToLose.count), isPresented: $asksToLeave) {
             if session.rows.contains(where: \.hasFailed) {
                 Button(.scanSendAgain) { session.sendAllAgain() }
             }
-            Button(.scanLeave, role: .destructive, action: leave)
+            Button(.scanLeave, role: .destructive, action: leaveAnyway)
             Button(.scanKeepScanning, role: .cancel) {}
         } message: {
             Text(.scanLeaveHint)
@@ -318,11 +325,22 @@ struct ScannerView: View {
             isFinishing = false
             // Something else was opened meanwhile.
             guard !isCovered else { return }
-            if session.unsentRows.isEmpty { leave() } else { asksToLeave = true }
+            if session.rowsToLose.isEmpty { leave() } else { asksToLeave = true }
+        }
+    }
+
+    /// Something may be on its way again, and only the result says whether it has to be kept.
+    private func leaveAnyway() {
+        isFinishing = true
+        Task {
+            await session.idle()
+            isFinishing = false
+            leave()
         }
     }
 
     private func leave() {
+        session.close()
         let items = session.waitingItems
         if sortsBeforeLeaving, !items.isEmpty {
             sorting = Sorting(model: SortingModel(
