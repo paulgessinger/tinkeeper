@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Connection, insert, select
 from typer.testing import CliRunner
 
-from tinkeeper import cli, offcopy, openfoodfacts
+from tinkeeper import cli, offcopy, openfoodfacts, receipts
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import transaction
@@ -560,6 +560,44 @@ def test_records_in_use_are_refreshed(
     # What the export does not have is kept, and so is the name, which is only English there.
     assert payloads[NUTELLA] | from_api == payloads[NUTELLA]
     assert payloads[UNKNOWN] == from_api
+
+
+def test_search_for_receipts(settings: Settings, upstream: Upstream) -> None:
+    """Folded like receipts write names, by the importer and by the server alike."""
+    upstream.export = [
+        line(NUTELLA, "Nuss-Nougat-Creme", brands="Ferrero"),
+        line(SPAGHETTI, "Natur Radler", brands="Gösser"),
+        line(UNKNOWN, "Märzen", brands="Gösser"),
+    ]
+    assert offcopy.search(settings, ["goess"], 3) == []  # No copy yet.
+    upstream.update(settings)
+
+    def codes(*words: str) -> list[str]:
+        return [row["code"] for row in offcopy.search(settings, words, 3)]
+
+    assert codes("goess", "radl") == [SPAGHETTI]
+    assert codes("goesser", "maer") == [UNKNOWN]
+    assert sorted(codes("goess")) == sorted([SPAGHETTI, UNKNOWN])
+    # Words at the end that nothing has are left out.
+    assert codes("nuss", "nougat", "glas") == [NUTELLA]
+    assert codes("xyz") == []
+    assert receipts.searching_copy(settings)(["goess", "radl"], 3) == [
+        receipts.Found(SPAGHETTI, "Gösser", "Natur Radler", None)
+    ]
+
+    # Kept up to date by the changes.
+    radler = {"product_name": "Radler", "brands": "Gösser"}
+    upstream.changes.append([{"code": UNKNOWN, "last_modified_t": 2000, **radler}])
+    upstream.update(settings)
+    assert sorted(codes("goess", "radl")) == sorted([SPAGHETTI, UNKNOWN])
+    assert codes("maer") == []
+
+
+def test_search_in_a_copy_without_index(settings: Settings, upstream: Upstream) -> None:
+    upstream.update(settings)
+    with closing(sqlite3.connect(settings.openfoodfacts_path)) as db:
+        db.execute("DROP TABLE names")
+    assert offcopy.search(settings, ["nutella"], 3) == []
 
 
 # As a process

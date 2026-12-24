@@ -361,7 +361,18 @@ Each line is matched in this order, and the first that finds something wins:
 2. **The household's own products**, by brand and name. There are only a few hundred, so this is done in Python, like `search_parents`, and needs no SQL of SQLite's own.
 3. **Open Food Facts**, with a full-text index (FTS5) in the copy's own file. SQLite's own SQL is acceptable there, as the copy can be rebuilt at any time, and `offcopy.py` already reads it with plain `sqlite3`. Choosing a suggestion brings its barcode, picture and size, as if it had been scanned.
 
-The index belongs to the importer (`server/importer`), like the copy's other tables: `copy.rs` gets the table, and its `VERSION` goes up, so every server imports everything again once. A first import builds the index at the end, like the index of the barcodes; the change files update it in their batches. How much time and space it adds has to be measured. Today the import takes about 40 s and 11 MB of memory; an index of only the German barcodes (386,000 products) was 38 MB on disk.
+The index belongs to the importer (`server/importer`), like the copy's other tables: `copy.rs` gets the table, and its `VERSION` goes up, so every server imports everything again once. A first import builds the index at the end, like the index of the barcodes; after that, triggers keep it up to date. Measured on 24 December 2026 on a Mac (arm64, not in Docker), with the export of that day (4.8 million products) served from the same machine:
+
+| | Without the index | With it |
+|---|---|---|
+| First import | 31 s | 40 s |
+| Two days of changes | 0.8 s | 1.0 s |
+| Most memory of the import | 19 MB | 23 MB |
+| File | 1.78 GB | 1.96 GB, of which 178 MB is the index |
+
+A search takes 1 to 60 ms, a single common word ("BIO") about 0.1 s. Words of one letter are left out, as they match much of the copy, and products without a name are skipped. Brand and name count the same: weighing the brand more put cheese from "Heinrichsthaler Milchwerke" before milk.
+
+The countries where a product is sold would add about 60 MB; 37 % of the products are sold in Germany, Switzerland, France or Austria. They would help to put those first, not to leave others out. Not kept until real receipts show that the order needs it.
 
 Receipts shorten words anywhere and write umlauts out, so both the line and the names are folded the same way (ö → oe, ä → ae, ü → ue, ß → ss, case) and every word of the line is matched as the start of a word. A test on the copy's German barcodes found "REWE Bio passierte Tomaten" from `REWE BIO TOM.PASS.`, but not Barilla's spaghetti, whose barcodes are Italian: filtering the copy by barcode country is wrong. It would need the countries where a product is sold, which the copy does not keep yet.
 

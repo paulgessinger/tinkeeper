@@ -9,6 +9,7 @@
 mod convert;
 mod copy;
 mod download;
+mod names;
 
 use std::error::Error;
 use std::fs::File;
