@@ -108,7 +108,7 @@ What is weighed in the shop has another weight every time, so the weight belongs
 - Weights are whole grams. Volumes are not measured this way.
 - The weight is shown wherever the item is: on the parent's page, in the list for choosing which one to take, and in the history. Items are taken out whole.
 - "Change weight…" in the menu next to an item corrects it, also when part of it is gone. It works like a new expiry date and can be undone. A weight can also be added or removed.
-- If the parent product asks for weights, the scanner puts things in without one, like without a date, and offers to add it in the line of the scan.
+- If the parent product asks for weights, the scanner puts things in without one, like without a date, and offers to add it in the line of the scan. Each scan gets a line of its own, because each item has its own weight.
 
 ### Pieces in a package (decided)
 
@@ -283,6 +283,8 @@ Adding offline use later would mean keeping the stock and unsent events on the p
 
 There will be two apps, and people do not update at the same time. Changes within `/api/v1` therefore have to work with apps that are already installed: new fields are optional, and nothing is removed or renamed.
 
+New values of a field that exists, such as another type of event, break this today: both apps then refuse the whole answer. Until they skip what they do not know, the server and all phones are updated together. This has to be solved before others are invited.
+
 ## Login (proposed)
 
 The app opens the server's login page in the system browser and receives a one-time code that it exchanges for a Tinkeeper session. The exchange is bound to the app instance that started it (PKCE). The apps only ever see Tinkeeper sessions, so they do not depend on how somebody signs in.
@@ -427,7 +429,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
 - **The list of all products, and deleting**, after that.
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces are also only in the iPhone app so far. On hold by the owner.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 
 ### Requested
 

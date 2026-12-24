@@ -7,6 +7,8 @@ import Observation
 final class AddByHand {
     enum Start {
         case search
+        /// A new product of this parent product, which was chosen before scanning. Going back leads to the search.
+        case productOf(ParentSummary)
         /// Putting in one of its products, or a new one if it has none.
         case parent(ParentDetail)
         /// A new product, with this name for its parent product.
@@ -36,7 +38,7 @@ final class AddByHand {
         self.expiresOn = expiresOn
         self.locations = locations
         switch start {
-        case .search:
+        case .search, .productOf:
             root = .search
         case let .parent(detail):
             root = detail.products.isEmpty ? .newProduct : .putIn
@@ -44,6 +46,10 @@ final class AddByHand {
             self.detail = detail
         case .named:
             root = .newProduct
+        }
+        if case let .productOf(parent) = start {
+            self.parent = parent
+            addNewProduct()
         }
         guard root == .newProduct else { return }
         if case let .named(name) = start { form = newForm(named: name) } else { form = newForm() }

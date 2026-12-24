@@ -6,16 +6,18 @@ nonisolated struct WeightDraft: Equatable {
     var unit = SizeUnit.gram
 
     static let units = [SizeUnit.gram, .kilogram]
-    private static let range = 1.0...1_000_000
+    /// Less than the server takes, because "800 kg" was meant to be grams.
+    private static let range = 1.0...100_000
 
+    /// Always in grams. With kilograms chosen beforehand, typing 800 over "1.5" would be 800 kg.
     init(_ grams: Int? = nil) {
-        guard let grams else { return }
-        unit = SizeUnit(for: Double(grams), in: .gram)
-        text = AmountField.format(Double(grams) / unit.factor)
+        if let grams { text = String(grams) }
     }
 
-    /// Nil without a weight, and for what is not one. Less than a gram is not rounded: "1,500 g" was meant to be more.
+    /// Nil without a weight, and for what is not one. Grams have no separator: "1.000 g" was meant to be a thousand,
+    /// and reads as one.
     var grams: Int? {
+        if unit == .gram, text.contains(where: { ",.".contains($0) }) { return nil }
         guard let amount = AmountField.parse(text) else { return nil }
         let value = amount * unit.factor, whole = value.rounded()
         guard abs(value - whole) < 0.001, Self.range.contains(whole) else { return nil }

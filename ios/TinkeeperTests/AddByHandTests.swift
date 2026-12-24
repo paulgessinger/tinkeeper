@@ -201,6 +201,31 @@ import Testing
         #expect(!api.log.contains(.lookUp), "It has no barcode")
     }
 
+    @Test func movedAfterwards() async throws {
+        let bag = api.addProduct("Bag", code: "1", parent: "Cherries")
+        let session = ScanSession(api: api)
+        session.markAdded(AddedItems(product: bag, count: 1), for: nil)
+        await session.refresh(bag.parent.id)
+        #expect(session.rows[0].parent == bag.parent)
+        api.failures[.parent] = [.lost]
+        await session.refresh(bag.parent.id)
+        #expect(session.rows[0].parent == bag.parent)
+        api.move(bag, to: api.addParent("Fruit"))
+        await session.refresh(bag.parent.id)
+        #expect(session.rows[0].parent == nil, "Rather no page than the wrong one")
+    }
+
+    /// "New product…" on its page led to the scanner, but the barcode was no use.
+    @Test func parentChosenBeforeScanning() throws {
+        let cherries = api.addParent("Cherries")
+        let model = AddByHand(api: api, start: .productOf(cherries), count: 2, locations: [api.pantry])
+        #expect(model.root == .search)
+        #expect(model.path == [.newProduct])
+        let entry = try #require(model.form?.entries.first)
+        #expect(entry.parentName == "Cherries")
+        #expect(entry.itemCount == 2)
+    }
+
     @Test func scannedForAParentProduct() async throws {
         let wanted = api.addParent("Cherries"), suggested = api.addParent("Fruit")
         for code in ["8", "9"] {

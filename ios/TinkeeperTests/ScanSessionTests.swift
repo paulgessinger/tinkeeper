@@ -500,6 +500,23 @@ import Testing
         #expect(ScanText.outcome(of: session.rows[0]) != ScanText.outcome(of: session.rows[1]))
     }
 
+    /// Whatever was answered for the first one. Typing its weight must not give it to the second.
+    @Test(arguments: [false, true])
+    func eachOneIsAskedForItsWeight(refused: Bool) async {
+        let bag = bagOfCherries
+        await scan("1", mode: .putIn)
+        let first = session.rows[0]
+        if refused { session.setWeight(of: first, to: nil) }
+        await scan("1", mode: .putIn)
+        #expect(session.rows.count == 2)
+        #expect(session.rows[0].wantsWeight)
+        session.setWeight(of: first, to: 500)
+        await session.idle()
+        #expect(first.target.count == 1)
+        #expect(api.stockLots(of: bag).map(\.weight) == [nil, 500])
+        #expect(api.stockLots(of: bag).map(\.count) == [1, 1])
+    }
+
     @Test func dateAndWeightKeepEachOther() async {
         let bag = bagOfCherries
         await scan("1", mode: .putIn)

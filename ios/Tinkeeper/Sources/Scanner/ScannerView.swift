@@ -259,9 +259,10 @@ struct ScannerView: View {
 
     private func addSheet(_ adding: Adding) -> some View {
         AddSheet(
-            api: api, start: .search, count: adding.row?.scans ?? 1, expiresOn: adding.row?.readDate,
+            api: api, start: session.parentOfNext.map { .productOf($0) } ?? .search, count: adding.row?.scans ?? 1, expiresOn: adding.row?.readDate,
             locations: session.locations,
             onAdded: { added in
+                session.parentOfNext = nil
                 session.markAdded(added, for: adding.row)
                 Task { await session.refresh(added.product.parent.id) }
             })
@@ -315,6 +316,8 @@ struct ScannerView: View {
         Task {
             await session.idle()
             isFinishing = false
+            // Something else was opened meanwhile.
+            guard !isCovered else { return }
             if session.unsentRows.isEmpty { leave() } else { asksToLeave = true }
         }
     }
@@ -333,7 +336,7 @@ struct ScannerView: View {
     private func sort(_ row: ScanRow) {
         Task {
             await session.idle()
-            guard sorting == nil, adding == nil else { return }
+            guard !isCovered else { return }
             if row.phase == .shopInternal {
                 adding = Adding(row: row)
             } else if !session.waitingItems(of: row).isEmpty {

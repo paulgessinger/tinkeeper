@@ -20,11 +20,13 @@ import Testing
         #expect(grams("2", .kilogram) == 2000)
         // Not exact as a binary number.
         #expect(grams("1.001", .kilogram) == 1001)
-        #expect(grams("1000", .kilogram) == 1_000_000)
+        #expect(grams("1.000", .kilogram) == 1000)
+        #expect(grams("100", .kilogram) == 100_000)
+        #expect(grams("800", .kilogram) == nil, "It was meant to be grams")
     }
 
-    /// "1,500 g" may have been meant as 1500.
-    @Test(arguments: ["0", "-5", "much", "1,5", "1,500", "1000001"])
+    /// "1,500 g" and "1.000 g" may have been meant as thousands.
+    @Test(arguments: ["0", "-5", "much", "1,5", "1,500", "1.000", "2,000", "500.", "100001"])
     func whatIsNotAWeight(text: String) {
         var draft = WeightDraft()
         draft.text = text
@@ -39,10 +41,10 @@ import Testing
         #expect(WeightDraft().note(count: 2) == nil)
     }
 
-    @Test(arguments: [1, 480, 999, 1000, 1234, 1_000_000])
+    @Test(arguments: [1, 480, 999, 1000, 1234, 100_000])
     func keepsWhatIsThere(weight: Int) {
         #expect(WeightDraft(weight).grams == weight)
-        #expect(WeightDraft(weight).unit == (weight < 1000 ? .gram : .kilogram))
+        #expect(WeightDraft(weight).unit == .gram, "Another number typed over it is not a thousand times as much")
     }
 
     /// The separator of the phone's language is the one shown, and it is read again.

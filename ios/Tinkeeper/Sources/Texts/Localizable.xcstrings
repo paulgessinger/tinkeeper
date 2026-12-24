@@ -562,13 +562,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das lässt sich nicht mehr rückgängig machen, weil etwas davon schon weg ist."
+            "value" : "Das lässt sich nicht mehr rückgängig machen. Etwas davon ist schon weg, oder das Produkt wurde gelöscht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This cannot be undone any more, because some of it is gone already."
+            "value" : "This cannot be undone any more. Some of it is gone already, or the product was deleted."
           }
         }
       }
@@ -7195,13 +7195,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gib das Gewicht in ganzen Gramm ein, höchstens 1000 kg."
+            "value" : "Gib das Gewicht in ganzen Gramm ein, zum Beispiel 1500, höchstens 100 kg."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter the weight in whole grams, up to 1000 kg."
+            "value" : "Enter the weight in whole grams, such as 1500, up to 100 kg."
           }
         }
       }

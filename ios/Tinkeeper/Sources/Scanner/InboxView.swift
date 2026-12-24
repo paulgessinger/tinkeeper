@@ -126,6 +126,7 @@ struct SortingFlow: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(.commonClose, systemImage: "xmark", action: onClose)
+                            .disabled(model.current?.isSaving == true)
                     }
                 }
         }

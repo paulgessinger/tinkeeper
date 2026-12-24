@@ -267,6 +267,7 @@ final class ScanSession {
             for code in Set(rows.filter { $0.parent?.id == parentId }.map(\.code)) where !code.isEmpty {
                 products[code] = try? await api.lookUp(code).product
             }
+            await refreshSorted(of: parentId, known: products)
             for id in Set(products.values.map(\.parent.id)) { _ = try? await parent(id) }
         } while worker != nil
         for row in rows where row.parent?.id == parentId {
@@ -284,6 +285,24 @@ final class ScanSession {
         // Also of those its products went to.
         for row in rows where row.total != nil {
             if let parent = row.product.flatMap({ parents[$0.parent.id] }) { row.total = parent.count }
+        }
+    }
+
+    /// What was added by hand cannot be looked up by a barcode. If it is not part of this parent product any more,
+    /// its row leads nowhere rather than to the wrong page.
+    private func refreshSorted(of parentId: UUID, known: [String: Product]) async {
+        let sorted = rows.filter { $0.sortedParent?.id == parentId && $0.sortedProductId != nil && known[$0.code] == nil }
+        guard !sorted.isEmpty else { return }
+        let detail: ParentDetail?
+        do {
+            detail = try await api.parent(parentId)
+        } catch APIError.rejected(code: "not_found", message: _) {
+            detail = nil
+        } catch {
+            return
+        }
+        for row in sorted {
+            row.sortedParent = detail?.products.first { $0.id == row.sortedProductId }?.parent
         }
     }
 
@@ -362,8 +381,9 @@ final class ScanSession {
             row.asksForWeight = row.canBeWeighed
         }
         let waitingExpiry = row.product == nil ? row.readDate : nil
-        // A row whose location, date or weight was changed is about other items than this one.
-        let same = rows.first {
+        // A row whose location, date or weight was changed is about other items than this one. What is weighed never
+        // shares one, as each of them has its own weight.
+        let same = row.canBeWeighed ? nil : rows.first {
             $0.phase == .counting && $0.direction == .putIn && $0.product?.id == row.product?.id
                 && (row.product != nil || $0.code == row.code) && $0.target.place == place
                 && $0.target.waitingExpiry == waitingExpiry
