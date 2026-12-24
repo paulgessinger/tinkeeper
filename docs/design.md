@@ -457,6 +457,8 @@ The Shelf look needs a shape for each product. About forty shapes cover most foo
 
 The colour comes from the product picture. Until then it is picked from a fixed palette by the product's id.
 
+**Choosing the colour** (requested by the owner): the form for a product shows the drawing in each palette of its shape, below the shape, after "Auto", which leaves it to the id. The choice (`look`) is a local edit that names the drawing and the palette, because a box can be tall or flat and the two share some palettes. It is dropped when the shape changes to one that does not have it. The Android app draws it but cannot change it yet.
+
 ### One source (decided)
 
 The web and the iPhone app draw from it. Details are in `brand/README.md`.
@@ -543,11 +545,10 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Reading the labels of weighed food** in the iPhone app is built, and has to be tried in shops.
 - **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
 - **Saved data without a connection in the Android app**, and keeping scans once it has a scanner. See "Connection".
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products and deleting are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products, deleting and choosing the colour of a package are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 
 ### Requested
 
-- **Choosing the colour of a package**, such as yellow for a bunch of bananas. Today the product's id picks one of the shape's palettes, so it is chance. Proposed: the form for a product shows the drawing in each palette of the chosen shape, below the shapes, and "Automatic" as now. The name of the palette is stored as a local edit, and dropped when a shape is chosen that does not have it. For boxes it also settles whether the box is tall or flat, which the id decides too.
 - **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
 
 ### Put off

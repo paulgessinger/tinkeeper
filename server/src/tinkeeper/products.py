@@ -28,6 +28,7 @@ from tinkeeper.models import (
     ProductInfo,
     ProductUpdate,
 )
+from tinkeeper.packages import fits
 from tinkeeper.schema import (
     WITH_DELETED,
     barcodes,
@@ -130,6 +131,8 @@ def get_products(
         source = source_of.get(codes[0].code) if codes else None
         edits = edits_of[product_id]
         info = merge(edits, [source] if source else [])
+        if info.look and not fits(info.look, info.shape):
+            info = info.model_copy(update={"look": None})
         result.append(
             Product(
                 id=product_id,
@@ -183,7 +186,7 @@ def create_product(db: Connection, household_id: UUID, request: ProductCreate) -
         _store_edits(db, household_id, request.id, edits)
         if barcode:
             _store_barcode(db, household_id, request.id, barcode)
-        return get_products(db, household_id, [request.id])[0]
+        return _without_wrong_look(db, household_id, request.id)
 
 
 def update_product(
@@ -213,7 +216,23 @@ def update_product(
             )
         )
         _store_edits(db, household_id, product_id, edits | dict.fromkeys(clear))
-        return get_products(db, household_id, [product_id])[0]
+        return _without_wrong_look(db, household_id, product_id)
+
+
+def _without_wrong_look(db: Connection, household_id: UUID, product_id: UUID) -> Product:
+    """Within the caller's transaction. Drops a look that the shape does not have, so that it does
+    not come back with a later shape."""
+    product = get_products(db, household_id, [product_id])[0]
+    if product.info.look or ProductField.LOOK not in product.edited_fields:
+        return product
+    db.execute(
+        delete(product_edits).where(
+            in_household(product_edits, household_id),
+            product_edits.c.product_id == product_id,
+            product_edits.c.field == ProductField.LOOK.value,
+        )
+    )
+    return get_products(db, household_id, [product_id])[0]
 
 
 def rename_product(db: Connection, household_id: UUID, product_id: UUID, name: str) -> None:

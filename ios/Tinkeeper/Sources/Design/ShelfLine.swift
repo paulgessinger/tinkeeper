@@ -5,9 +5,10 @@ nonisolated struct ShelfLine: Hashable {
     struct Item: Hashable {
         let productId: UUID
         let shape: PackageShape
+        let look: PackageLook?
         var isMissing = false
 
-        var width: CGFloat { PackageArt(shape: shape, productId: productId).size.width }
+        var width: CGFloat { PackageArt(shape: shape, look: look, productId: productId).size.width }
     }
 
     private(set) var items: [Item] = []
@@ -24,7 +25,7 @@ nonisolated struct ShelfLine: Hashable {
         let missing = parent.missing?.count ?? 0
         let ghost = Item(
             productId: parent.missing?.productId ?? parent.id, shape: parent.missing?.shape ?? .other,
-            isMissing: true)
+            look: parent.missing?.look, isMissing: true)
 
         // Every width includes the gap after it, so the line may be one gap longer.
         func space(_ scale: CGFloat) -> CGFloat { width / scale + Self.gap }
@@ -63,7 +64,7 @@ nonisolated struct ShelfLine: Hashable {
 }
 
 nonisolated private extension Package {
-    var item: ShelfLine.Item { ShelfLine.Item(productId: productId, shape: shape) }
+    var item: ShelfLine.Item { ShelfLine.Item(productId: productId, shape: shape, look: look) }
 }
 
 struct ShelfLineView: View {
@@ -113,9 +114,9 @@ struct ShelfLineView: View {
             let item = place.item
             ZStack(alignment: .bottom) {
                 if item.isMissing {
-                    PackageView(shape: item.shape, productId: item.productId, isMissing: true, scale: line.scale)
+                    PackageView(shape: item.shape, look: item.look, productId: item.productId, isMissing: true, scale: line.scale)
                 } else {
-                    PackageView(shape: item.shape, productId: item.productId, scale: line.scale)
+                    PackageView(shape: item.shape, look: item.look, productId: item.productId, scale: line.scale)
                 }
             }
             .transition(reducesMotion ? .opacity : .scale(scale: 0.5, anchor: .bottom).combined(with: .opacity))

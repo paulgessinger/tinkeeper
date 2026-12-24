@@ -178,7 +178,7 @@ struct ProductsView: View {
         ForEach(entry.products) { product in
             row(.product(product.id, of: parent.id), Deletable(product), of: parent) {
                 HStack(spacing: 12) {
-                    let art = PackageArt(shape: product.info.shape ?? .other, productId: product.id)
+                    let art = PackageArt(shape: product.info.shape ?? .other, look: product.info.look, productId: product.id)
                     PackageDrawing(art: art, scale: art.scale(filling: CGSize(width: 32, height: 36)))
                         .frame(width: 32)
                         .accessibilityHidden(true)

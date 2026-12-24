@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
+import com.paulgessinger.tinkeeper.api.PackageLook
 import com.paulgessinger.tinkeeper.api.PackageShape
 import java.util.UUID
 import kotlin.math.ceil
@@ -126,7 +127,7 @@ object Packages {
     private fun parse(path: String): Path = PathParser().parsePathString(path).toPath()
 }
 
-/** What a package looks like, decided by its shape and product alone. */
+/** What a package looks like. Its shape and product decide, unless the user chose a look. */
 data class PackageArt(val name: String, val palette: String) {
     val drawing: Packages.Drawing get() = Packages.drawing(name)
     val width: Float get() = drawing.width
@@ -137,11 +138,15 @@ data class PackageArt(val name: String, val palette: String) {
         min(min(width / this.width, height / this.height), limit)
 
     companion object {
-        fun of(shape: PackageShape, productId: UUID): PackageArt {
+        fun of(shape: PackageShape, look: PackageLook?, productId: UUID): PackageArt {
+            val names = if (shape == PackageShape.BOX) listOf("tall-box", "flat-box") else listOf(shape.key)
+            // A newer server may know more colours.
+            if (look != null && look.drawing in names && look.palette in Packages.drawing(look.drawing).palettes) {
+                return PackageArt(look.drawing, look.palette)
+            }
             val hash = stableHash(productId)
-            // Spaghetti or fish fingers: the contract does not say which kind of box it is.
-            val box = if (hash shr 35 and 1u == 0uL) "tall-box" else "flat-box"
-            val name = if (shape == PackageShape.BOX) box else shape.key
+            // Spaghetti or fish fingers: without a look, the contract does not say which kind of box it is.
+            val name = names[((hash shr 35) % names.size.toULong()).toInt()]
             val palettes = Packages.drawing(name).palettes
             return PackageArt(name, palettes[(hash % palettes.size.toULong()).toInt()])
         }

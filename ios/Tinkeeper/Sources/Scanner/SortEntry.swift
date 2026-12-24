@@ -123,6 +123,7 @@ final class SortEntry: Identifiable {
         if !brand.isEmpty, brand != old.brand { edits.brand = brand }
         if !details.hasSameSize(as: old) { edits.size = details.parsedSize }
         if details.shape != old.shape { edits.shape = details.shape }
+        if details.look != old.look { edits.look = details.look }
         return edits
     }
 

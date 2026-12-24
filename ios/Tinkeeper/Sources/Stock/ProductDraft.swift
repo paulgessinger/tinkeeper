@@ -59,6 +59,7 @@ nonisolated struct ProductDraft: Equatable {
         change(.brand, \.brand, to: Self.text(details.brand))
         change(.size, \.size, to: details.parsedSize)
         change(.shape, \.shape, to: details.shape)
+        change(.look, \.look, to: details.look)
         return update
     }
 

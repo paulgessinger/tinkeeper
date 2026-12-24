@@ -27,11 +27,13 @@
       {
         "product_id": "bc9998c2-8efc-5b33-ba91-0e2208d72bc8",
         "shape": "tin",
+        "look": null,
         "count": 4
       },
       {
         "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
         "shape": "tin",
+        "look": null,
         "count": 3
       }
     ],
@@ -53,6 +55,7 @@
         },
         "categories": null,
         "shape": "tin",
+        "look": null,
         "picture": null
       },
       "display_name": "Peeled tomatoes",
@@ -71,6 +74,7 @@
         },
         "categories": null,
         "shape": "tin",
+        "look": null,
         "picture": null
       },
       "barcodes": [
@@ -114,6 +118,7 @@
         },
         "categories": null,
         "shape": "tin",
+        "look": null,
         "picture": null
       },
       "display_name": "Chopped tomatoes",

@@ -37,6 +37,10 @@ enum class PackageShape {
     val key = name.lowercase()
 }
 
+/** A drawing and its colours, by their names in `packages.json`. */
+@Serializable
+data class PackageLook(val drawing: String, val palette: String)
+
 @Serializable
 enum class ProductField {
     @SerialName("name") NAME,
@@ -44,6 +48,7 @@ enum class ProductField {
     @SerialName("size") SIZE,
     @SerialName("categories") CATEGORIES,
     @SerialName("shape") SHAPE,
+    @SerialName("look") LOOK,
     @SerialName("picture") PICTURE,
 }
 
@@ -54,6 +59,8 @@ data class ProductInfo(
     val size: Size? = null,
     val categories: List<String>? = null,
     val shape: PackageShape? = null,
+    /** Chosen by the user. Without it, the id of the product decides. */
+    val look: PackageLook? = null,
     /** Path on the server. Loading it needs the session, see [TinkeeperApi.picture]. */
     val picture: String? = null,
 )
@@ -65,7 +72,7 @@ data class Location(val id: Id, val name: String)
 data class ParentRef(val id: Id, val name: String)
 
 @Serializable
-data class Package(val productId: Id, val shape: PackageShape, val count: Int)
+data class Package(val productId: Id, val shape: PackageShape, val count: Int, val look: PackageLook? = null)
 
 /** How much should always be at home. */
 @Serializable
@@ -183,6 +190,7 @@ data class ExpiringLot(
     val shape: PackageShape,
     val expiresOn: Day,
     val count: Int,
+    val look: PackageLook? = null,
 )
 
 @Serializable

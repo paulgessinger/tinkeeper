@@ -24,8 +24,15 @@ nonisolated enum PackageShape: String, Codable, CaseIterable {
     }
 }
 
+/// A drawing and its colours, by their names in `packages.json`.
+nonisolated struct PackageLook: Codable, Hashable {
+    /// As the shape. A box is a `tall-box` or a `flat-box`.
+    var drawing: String
+    var palette: String
+}
+
 nonisolated enum ProductField: String, Codable, CaseIterable {
-    case name, brand, size, categories, shape, picture
+    case name, brand, size, categories, shape, look, picture
 }
 
 nonisolated struct ProductInfo: Codable, Hashable {
@@ -34,6 +41,8 @@ nonisolated struct ProductInfo: Codable, Hashable {
     var size: Size?
     var categories: [String]?
     var shape: PackageShape?
+    /// Chosen by the user. Without it, the id of the product decides.
+    var look: PackageLook?
     /// Path on the server. Loading it needs the session, see ``TinkeeperAPI/picture(at:)``.
     var picture: String?
 }
@@ -51,6 +60,7 @@ nonisolated struct ParentRef: Codable, Hashable, Identifiable {
 nonisolated struct Package: Codable, Hashable {
     let productId: UUID
     var shape: PackageShape
+    var look: PackageLook?
     var count: Int
 }
 
@@ -191,6 +201,7 @@ nonisolated struct ExpiringLot: Codable, Hashable, Identifiable {
     let productId: UUID
     var parent: ParentRef
     var shape: PackageShape
+    var look: PackageLook?
     var expiresOn: LocalDate
     /// Of one item, in grams.
     var weight: Int?

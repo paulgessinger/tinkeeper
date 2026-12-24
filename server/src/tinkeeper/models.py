@@ -157,12 +157,20 @@ class PackageShape(StrEnum):
     OTHER = "other"
 
 
+class PackageLook(BaseModel):
+    """A drawing and its colours, by their names in ``brand/packages.json``."""
+
+    drawing: str = Field(description="As the shape. A box is a `tall-box` or a `flat-box`")
+    palette: str
+
+
 class ProductField(StrEnum):
     NAME = "name"
     BRAND = "brand"
     SIZE = "size"
     CATEGORIES = "categories"
     SHAPE = "shape"
+    LOOK = "look"
     PICTURE = "picture"
 
 
@@ -174,6 +182,11 @@ class ProductInfo(BaseModel):
     size: Size | None = None
     categories: list[str] | None = None
     shape: PackageShape | None = None
+    look: PackageLook | None = Field(
+        default=None,
+        description="Chosen by the user. Without it, the id of the product decides. One that the "
+        "shape does not have is dropped",
+    )
     picture: str | None = Field(default=None, description="Path of the picture on this server")
 
     # Not in Size, because the total of a parent product can be more.
@@ -208,6 +221,7 @@ class Package(Response):
 
     product_id: UUID
     shape: PackageShape
+    look: PackageLook | None = None
     count: int
 
 
@@ -364,6 +378,7 @@ class ExpiringLot(Response):
     product_id: UUID
     parent: ParentRef
     shape: PackageShape
+    look: PackageLook | None
     expires_on: date
     weight: int | None = Field(description="Of one item, in grams. None if it was not weighed")
     count: int

@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -11,7 +12,9 @@ from tinkeeper.demo import HOUSEHOLD_ID, demo_id
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
     Barcode,
+    PackageLook,
     PackageShape,
+    Product,
     ProductCreate,
     ProductField,
     ProductInfo,
@@ -146,6 +149,46 @@ def test_update_product(db: Connection) -> None:
     product = update_product(db, HOUSEHOLD_ID, TOMATOES, ProductUpdate(reset=[ProductField.BRAND]))
     assert "brand" not in product.edited_fields
     assert product.parent.id == EGGS
+
+
+def test_look(db: Connection) -> None:
+    def change(**fields: Any) -> Product:
+        return update_product(db, HOUSEHOLD_ID, TOMATOES, ProductUpdate(**fields))
+
+    navy = PackageLook(drawing="tin", palette="navy")
+    product = change(edits=ProductInfo(shape=PackageShape.TIN, look=navy))
+    assert product.info.look == navy
+    assert "look" in product.edited_fields
+    assert change(edits=ProductInfo(name="New")).info.look == navy
+    # Back to automatic
+    product = change(reset=[ProductField.LOOK])
+    assert product.info.look is None
+    assert "look" not in product.edited_fields
+
+    # Another shape does not have it, and it does not come back with the first one.
+    change(edits=ProductInfo(look=navy))
+    product = change(edits=ProductInfo(shape=PackageShape.BOX))
+    assert product.info.look is None
+    assert "look" not in product.edited_fields
+    assert change(edits=ProductInfo(shape=PackageShape.TIN)).info.look is None
+
+    # Boxes have two drawings, whose colours differ.
+    ice = PackageLook(drawing="flat-box", palette="ice")
+    box = ProductInfo(shape=PackageShape.BOX, look=ice)
+    assert change(edits=box).info.look == ice
+    for drawing, palette in (("tall-box", "ice"), ("tin", "navy"), ("box", "ice"), ("?", "?")):
+        wrong = ProductInfo(look=PackageLook(drawing=drawing, palette=palette))
+        assert change(edits=wrong).info.look is None
+
+
+def test_look_of_a_new_product(db: Connection) -> None:
+    kraft = PackageLook(drawing="other", palette="kraft")
+    for look, expected in ((kraft, kraft), (PackageLook(drawing="tin", palette="navy"), None)):
+        create = ProductCreate(id=uuid4(), parent_id=EGGS, edits=ProductInfo(look=look))
+        product = create_product(db, HOUSEHOLD_ID, create)
+        # Without a shape it is drawn as the plain package.
+        assert product.info.look == expected
+        assert create_product(db, HOUSEHOLD_ID, create) == product
 
 
 @pytest.mark.parametrize(

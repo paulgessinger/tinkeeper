@@ -67,7 +67,10 @@ struct ProductFields: View {
             .fixedSize()
         }
         row(.shape) {
-            ShapeField(shape: $details.shape, productId: productId)
+            ShapeField(shape: $details.shape, look: details.look, productId: productId)
+        }
+        row(.look) {
+            LookField(look: $details.look, shape: details.shape ?? .other, productId: productId)
         }
     }
 
@@ -115,7 +118,7 @@ private struct LookedUpValue: View {
         case .brand: info.brand
         case .size: info.size.map(StockText.size)
         case .shape: info.shape.map { PackageShape.name(of: $0) }
-        case .categories, .picture: nil
+        case .look, .categories, .picture: nil
         }
     }
 }
@@ -217,6 +220,7 @@ struct ParentFields: View {
 /// Shows the drawing of a package and opens all of them to choose from.
 struct ShapeField: View {
     @Binding var shape: PackageShape?
+    let look: PackageLook?
     let productId: UUID
     @State private var isChoosing = false
 
@@ -227,7 +231,7 @@ struct ShapeField: View {
             isChoosing = true
         } label: {
             HStack(spacing: 10) {
-                ShapeDrawing(shape: shape, productId: productId, size: CGSize(width: 34, height: 34))
+                ShapeDrawing(shape: shape, look: look, productId: productId, size: CGSize(width: 34, height: 34))
                 Text(PackageShape.name(of: shape)).foregroundStyle(Theme.ink)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.footnote.weight(.semibold)).foregroundStyle(Theme.secondary)
@@ -241,7 +245,7 @@ struct ShapeField: View {
         .accessibilityLabel(.fieldShape)
         .accessibilityValue(PackageShape.name(of: shape))
         .popover(isPresented: $isChoosing) {
-            ShapeChooser(selection: shape, productId: productId) {
+            ShapeChooser(selection: shape, look: look, productId: productId) {
                 shape = $0
                 isChoosing = false
             }
@@ -250,14 +254,68 @@ struct ShapeField: View {
     }
 }
 
+/// The colours of a shape side by side, after the choice to leave it to the app.
+struct LookField: View {
+    @Binding var look: PackageLook?
+    let shape: PackageShape
+    let productId: UUID
+
+    var body: some View {
+        let looks = shape.looks
+        VStack(alignment: .leading, spacing: 4) {
+            choice(nil, label: .fieldLookAuto) {
+                HStack(spacing: 6) {
+                    drawing(nil)
+                    Text(.fieldLookAuto).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, 12)
+            }
+            // Four, as most shapes have that many colours. The two kinds of boxes get a line each.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44, maximum: 56), spacing: 4), count: 4), spacing: 4) {
+                ForEach(Array(looks.enumerated()), id: \.element) { index, look in
+                    choice(look, label: .fieldLookNumber(number: index + 1, count: looks.count)) {
+                        drawing(look).frame(maxWidth: .infinity)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(.fieldLook)
+    }
+
+    private func drawing(_ look: PackageLook?) -> some View {
+        ShapeDrawing(shape: shape, look: look, productId: productId, size: CGSize(width: 34, height: 34))
+    }
+
+    private func choice(
+        _ choice: PackageLook?, label: LocalizedStringResource, @ViewBuilder content: () -> some View
+    ) -> some View {
+        let isOn = choice == look
+        return Button { look = choice } label: {
+            content()
+                .frame(minWidth: 44, minHeight: 48)
+                .background(isOn ? Theme.tint.opacity(0.14) : .clear, in: .rect(cornerRadius: 12))
+                .overlay { if isOn { RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.tint, lineWidth: 2) } }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 private struct ShapeDrawing: View {
     /// Nil draws an outline.
     let shape: PackageShape?
+    let look: PackageLook?
     let productId: UUID
     let size: CGSize
 
     var body: some View {
-        let art = PackageArt(shape: shape ?? .other, productId: productId)
+        let art = PackageArt(shape: shape ?? .other, look: look, productId: productId)
         PackageDrawing(art: art, isMissing: shape == nil, scale: art.scale(filling: size, limit: 1.3))
             .frame(width: size.width, height: size.height, alignment: .bottom)
     }
@@ -265,6 +323,8 @@ private struct ShapeDrawing: View {
 
 private struct ShapeChooser: View {
     let selection: PackageShape?
+    /// Of the selected one.
+    let look: PackageLook?
     let productId: UUID
     let onChoose: (PackageShape?) -> Void
     @ScaledMetric(relativeTo: .caption) private var cellWidth: CGFloat = 72
@@ -288,7 +348,7 @@ private struct ShapeChooser: View {
         let isOn = shape == selection
         return Button { onChoose(shape) } label: {
             VStack(spacing: 6) {
-                ShapeDrawing(shape: shape, productId: productId, size: CGSize(width: 50, height: 42))
+                ShapeDrawing(shape: shape, look: look, productId: productId, size: CGSize(width: 50, height: 42))
                 Text(PackageShape.name(of: shape))
                     .font(.caption.weight(isOn ? .semibold : .regular))
                     .lineLimit(1)

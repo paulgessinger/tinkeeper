@@ -11,6 +11,10 @@
     "size": null,
     "categories": null,
     "shape": null,
+    "look": {
+      "drawing": "carton",
+      "palette": "milk"
+    },
     "picture": null
   }
 }

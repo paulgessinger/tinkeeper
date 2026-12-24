@@ -44,6 +44,7 @@ Each shape has two files: the drawing, such as `tin.svg`, and `tin-missing.svg`,
 - **Opacity** belongs on the shape, or on one group around it.
 - One unit is one point in the lists. The apps enlarge the drawings up to 3.4 times.
 - **Order matters**: the palette is picked by the product's id. Adding, removing or moving a palette changes the colours of existing products.
+- **Names are stored** when somebody chooses the colour of a product. After renaming or removing a palette or a drawing, those products get their automatic colour again.
 
 For a new shape, add its two SVGs, its line in `palettes.json` and a `PackageShape` in `server/src/tinkeeper/models.py` and `ios/Tinkeeper/Sources/API/Models.swift`. Its name goes into the string catalog and `Design/PackageShapeName.swift`. The drawing itself needs no code.
 

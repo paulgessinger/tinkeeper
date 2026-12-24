@@ -176,7 +176,7 @@ fun AddStockSheet(
 @Composable
 private fun ProductLine(product: Product) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        val art = PackageArt.of(product.info.shape ?: PackageShape.OTHER, product.id)
+        val art = PackageArt.of(product.info.shape ?: PackageShape.OTHER, product.info.look, product.id)
         Box(Modifier.width(36.dp), contentAlignment = Alignment.Center) {
             PackageDrawing(art, scale = art.scale(width = 36f, height = 36f, limit = 1.4f))
         }
@@ -392,7 +392,8 @@ fun LotChooserSheet(
 
 @Composable
 private fun LotChoiceRow(choice: LotChoice, locations: List<Location>, onChoose: () -> Unit) {
-    val art = PackageArt.of(choice.product.info.shape ?: PackageShape.OTHER, choice.product.id)
+    val info = choice.product.info
+    val art = PackageArt.of(info.shape ?: PackageShape.OTHER, info.look, choice.product.id)
     val place = StockText.names(listOf(choice.lot.locationId), locations) + "${choice.lot.count} there"
     Column(Modifier.clickable(onClick = onChoose).padding(horizontal = 20.dp)) {
         Row(

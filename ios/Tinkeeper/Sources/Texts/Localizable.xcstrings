@@ -1976,6 +1976,60 @@
         }
       }
     },
+    "field_look" : {
+      "comment" : "The colors in which a package is drawn.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color"
+          }
+        }
+      }
+    },
+    "field_look_auto" : {
+      "comment" : "The app picks the color of the package.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        }
+      }
+    },
+    "field_look_number" : {
+      "comment" : "VoiceOver, for one of the drawings to choose from.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbe %1$(number)lld von %2$(count)lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Color %1$(number)lld of %2$(count)lld"
+          }
+        }
+      }
+    },
     "field_looked_up" : {
       "comment" : "Below a field in which the user has something else.",
       "extractionState" : "manual",

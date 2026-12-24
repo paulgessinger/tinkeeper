@@ -176,7 +176,9 @@ private struct ScanRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            PackageView(shape: row.info?.shape ?? .other, productId: row.product?.id ?? row.sortedProductId ?? row.id, isMissing: isMissing)
+            PackageView(
+                shape: row.info?.shape ?? .other, look: row.info?.look,
+                productId: row.product?.id ?? row.sortedProductId ?? row.id, isMissing: isMissing)
                 .frame(width: 40, height: 44, alignment: .bottom)
             VStack(alignment: .leading, spacing: 8) {
                 summary

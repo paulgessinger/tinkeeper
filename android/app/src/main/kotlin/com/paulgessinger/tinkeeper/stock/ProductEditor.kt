@@ -44,7 +44,6 @@ import com.paulgessinger.tinkeeper.design.Picker
 import com.paulgessinger.tinkeeper.design.SwitchRow
 import com.paulgessinger.tinkeeper.design.TextInput
 import com.paulgessinger.tinkeeper.design.Theme
-import java.util.UUID
 
 @Composable
 fun ProductEditor(api: TinkeeperApi, model: AppModel, product: Product, onClose: () -> Unit) {
@@ -93,7 +92,7 @@ fun ProductEditor(api: TinkeeperApi, model: AppModel, product: Product, onClose:
             )
         }
         FormSection("Shape") {
-            ShapeGrid(product.id, draft.shape, isEnabled = ProductField.SHAPE !in draft.resets) {
+            ShapeGrid(product, draft.shape, isEnabled = ProductField.SHAPE !in draft.resets) {
                 draft = draft.copy(shape = it)
             }
         }
@@ -112,14 +111,14 @@ fun ProductEditor(api: TinkeeperApi, model: AppModel, product: Product, onClose:
 }
 
 @Composable
-private fun ShapeGrid(productId: UUID, selected: PackageShape?, isEnabled: Boolean, onChange: (PackageShape) -> Unit) {
+private fun ShapeGrid(product: Product, selected: PackageShape?, isEnabled: Boolean, onChange: (PackageShape) -> Unit) {
     BoxWithConstraints(Modifier.selectableGroup()) {
         val columns = ((maxWidth + 4.dp) / 78.dp).toInt().coerceAtLeast(1)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             for (shapes in PackageShape.entries.chunked(columns)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (shape in shapes) {
-                        ShapeChoice(shape, productId, shape == selected, isEnabled, Modifier.weight(1f)) {
+                        ShapeChoice(shape, product, shape == selected, isEnabled, Modifier.weight(1f)) {
                             onChange(shape)
                         }
                     }
@@ -133,13 +132,13 @@ private fun ShapeGrid(productId: UUID, selected: PackageShape?, isEnabled: Boole
 @Composable
 private fun ShapeChoice(
     shape: PackageShape,
-    productId: UUID,
+    product: Product,
     isOn: Boolean,
     isEnabled: Boolean,
     modifier: Modifier,
     onChoose: () -> Unit,
 ) {
-    val art = PackageArt.of(shape, productId)
+    val art = PackageArt.of(shape, product.info.look, product.id)
     val corners = RoundedCornerShape(12.dp)
     Column(
         modifier

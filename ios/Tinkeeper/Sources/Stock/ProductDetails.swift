@@ -33,6 +33,7 @@ nonisolated extension ProductField {
         case .size: .fieldSize
         case .categories: .fieldCategories
         case .shape: .fieldShape
+        case .look: .fieldLook
         case .picture: .fieldPicture
         }
     }
@@ -44,12 +45,17 @@ nonisolated struct ProductDetails: Equatable {
     var brand = ""
     var size = ""
     var unit = SizeUnit.gram
-    var shape: PackageShape?
+    var shape: PackageShape? {
+        didSet { if let look, !look.fits(shape) { self.look = nil } }
+    }
+    /// Nil leaves it to the id of the product.
+    var look: PackageLook?
 
     init(_ info: ProductInfo? = nil) {
         name = info?.name ?? ""
         brand = info?.brand ?? ""
         shape = info?.shape
+        look = info?.look
         guard let known = info?.size else { return }
         unit = SizeUnit(for: known.value, in: known.unit)
         size = AmountField.format(known.value / unit.factor)
@@ -80,6 +86,7 @@ nonisolated struct ProductDetails: Equatable {
         case .brand: brand = shown.brand
         case .size: (size, unit) = (shown.size, shown.unit)
         case .shape: shape = shown.shape
+        case .look: look = shown.look
         case .categories, .picture: break
         }
     }
@@ -91,6 +98,7 @@ nonisolated struct ProductDetails: Equatable {
         case .brand: brand.trimmed == info.brand ?? ""
         case .size: hasSameSize(as: info)
         case .shape: shape == info.shape
+        case .look: look == info.look
         case .categories, .picture: true
         }
     }

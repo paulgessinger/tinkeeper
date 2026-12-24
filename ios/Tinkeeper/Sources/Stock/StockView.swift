@@ -527,7 +527,7 @@ private struct UseSoonShelf: View {
     }
 
     private func item(_ lot: ExpiringLot) -> some View {
-        let art = PackageArt(shape: lot.shape, productId: lot.productId)
+        let art = PackageArt(shape: lot.shape, look: lot.look, productId: lot.productId)
         return VStack(alignment: .leading, spacing: 0) {
             PackageDrawing(art: art, scale: art.scale(filling: CGSize(width: 55, height: 42)))
                 .frame(height: standHeight, alignment: .bottom)

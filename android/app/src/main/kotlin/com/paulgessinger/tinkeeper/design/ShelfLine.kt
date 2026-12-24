@@ -1,6 +1,7 @@
 package com.paulgessinger.tinkeeper.design
 
 import com.paulgessinger.tinkeeper.api.Package
+import com.paulgessinger.tinkeeper.api.PackageLook
 import com.paulgessinger.tinkeeper.api.PackageShape
 import com.paulgessinger.tinkeeper.api.ParentSummary
 import java.util.UUID
@@ -15,8 +16,13 @@ class ShelfLine(
     /** Drawings shrink down to this scale before items are left out. */
     smallest: Float = scale,
 ) {
-    data class Item(val productId: UUID, val shape: PackageShape, val isMissing: Boolean = false) {
-        val art = PackageArt.of(shape, productId)
+    data class Item(
+        val productId: UUID,
+        val shape: PackageShape,
+        val look: PackageLook? = null,
+        val isMissing: Boolean = false,
+    ) {
+        val art = PackageArt.of(shape, look, productId)
     }
 
     val items: List<Item>
@@ -70,6 +76,6 @@ class ShelfLine(
         /** Room for "+123" next to the packages. */
         const val LABEL_WIDTH = 38f
 
-        private fun item(it: Package) = Item(it.productId, it.shape)
+        private fun item(it: Package) = Item(it.productId, it.shape, it.look)
     }
 }

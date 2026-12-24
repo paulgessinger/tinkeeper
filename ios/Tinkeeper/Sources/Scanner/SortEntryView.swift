@@ -136,7 +136,9 @@ struct SortEntryView: View {
 
     private var header: some View {
         HStack(alignment: .bottom, spacing: 22) {
-            PackageView(shape: entry.details.shape ?? .other, productId: entry.product?.id ?? entry.newProductId, scale: 3.4)
+            PackageView(
+                shape: entry.details.shape ?? .other, look: entry.details.look,
+                productId: entry.product?.id ?? entry.newProductId, scale: 3.4)
                 .frame(minWidth: 72)
             VStack(alignment: .leading, spacing: 4) {
                 if canEdit {
@@ -283,10 +285,11 @@ struct SortEntryView: View {
         let standing = parent.packages.flatMap { Array(repeating: $0, count: min($0.count, 2)) }.prefix(2)
         return HStack(alignment: .bottom, spacing: 7) {
             ForEach(Array(standing.enumerated()), id: \.offset) { _, package in
-                PackageView(shape: package.shape, productId: package.productId, scale: 1.4)
+                PackageView(shape: package.shape, look: package.look, productId: package.productId, scale: 1.4)
             }
             PackageView(
                 shape: entry.attachTo?.info.shape ?? entry.details.shape ?? .other,
+                look: entry.attachTo.map(\.info.look) ?? entry.details.look,
                 productId: entry.finalProductId, scale: 1.4)
                 .padding(3)
                 .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.tint, lineWidth: 2.5) }

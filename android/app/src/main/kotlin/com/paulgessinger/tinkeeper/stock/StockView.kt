@@ -503,7 +503,7 @@ private fun UseSoonShelf(
 @Composable
 private fun SoonItem(lot: ExpiringLot, standHeight: Dp) {
     Column(Modifier.clearAndSetSemantics {}) {
-        val art = PackageArt.of(lot.shape, lot.productId)
+        val art = PackageArt.of(lot.shape, lot.look, lot.productId)
         Box(Modifier.height(standHeight), contentAlignment = Alignment.BottomStart) {
             PackageDrawing(art, scale = art.scale(width = 55f, height = 42f))
         }

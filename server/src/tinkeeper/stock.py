@@ -121,6 +121,7 @@ def get_stock(db: Connection, household_id: UUID) -> Stock:
             product_id=product.id,
             parent=product.parent,
             shape=_shape(product),
+            look=product.info.look,
             expires_on=lot.expires_on,
             weight=lot.weight,
             count=lot.count,
@@ -386,10 +387,7 @@ def _shelves(
             asks_for_weight=row.asks_for_weight,
             location_ids=sorted({lot.location_id for lot in held}),
             next_expiry=min((lot.expires_on for lot in held if lot.expires_on), default=None),
-            packages=[
-                Package(product_id=product.id, shape=_shape(product), count=product.count)
-                for product in children
-            ],
+            packages=[_package(product, product.count) for product in children],
             missing=missing,
         )
         result.append((summary, products_of[row.id]))
@@ -436,13 +434,12 @@ def _missing(
     model = next((p for p in reversed(candidates) if _usual_amount(p, unit)), None)
     if model is None:
         last = candidates[-1] if candidates else None
-        return Package(
-            product_id=last.id if last else parent_id,
-            shape=_shape(last) if last else PackageShape.OTHER,
-            count=ceil(lacking) if unit == MinimumUnit.ITEMS else 1,
-        )
+        count = ceil(lacking) if unit == MinimumUnit.ITEMS else 1
+        if last is None:
+            return Package(product_id=parent_id, shape=PackageShape.OTHER, count=count)
+        return _package(last, count)
     count = max(1, ceil(lacking / _usual_amount(model, unit) - 1e-6))
-    return Package(product_id=model.id, shape=_shape(model), count=count)
+    return _package(model, count)
 
 
 def _summary(db: Connection, household_id: UUID, parent_id: UUID) -> ParentSummary:
@@ -450,6 +447,12 @@ def _summary(db: Connection, household_id: UUID, parent_id: UUID) -> ParentSumma
     if not shelves:
         raise TinkeeperError(ErrorCode.NOT_FOUND, "This parent product does not exist")
     return shelves[0][0]
+
+
+def _package(product: Product, count: int) -> Package:
+    return Package(
+        product_id=product.id, shape=_shape(product), look=product.info.look, count=count
+    )
 
 
 def _shape(product: Product) -> PackageShape:

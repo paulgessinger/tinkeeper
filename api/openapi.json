@@ -1539,6 +1539,16 @@
           "shape": {
             "$ref": "#/components/schemas/PackageShape"
           },
+          "look": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackageLook"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expires_on": {
             "type": "string",
             "format": "date",
@@ -1567,6 +1577,7 @@
           "product_id",
           "parent",
           "shape",
+          "look",
           "expires_on",
           "weight",
           "count"
@@ -2006,6 +2017,16 @@
           "shape": {
             "$ref": "#/components/schemas/PackageShape"
           },
+          "look": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackageLook"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "count": {
             "type": "integer",
             "title": "Count"
@@ -2019,6 +2040,26 @@
         ],
         "title": "Package",
         "description": "How many items of one product to draw on the shelf."
+      },
+      "PackageLook": {
+        "properties": {
+          "drawing": {
+            "type": "string",
+            "title": "Drawing",
+            "description": "As the shape. A box is a `tall-box` or a `flat-box`"
+          },
+          "palette": {
+            "type": "string",
+            "title": "Palette"
+          }
+        },
+        "type": "object",
+        "required": [
+          "drawing",
+          "palette"
+        ],
+        "title": "PackageLook",
+        "description": "A drawing and its colours, by their names in ``brand/packages.json``."
       },
       "PackageShape": {
         "type": "string",
@@ -2529,6 +2570,7 @@
           "size",
           "categories",
           "shape",
+          "look",
           "picture"
         ],
         "title": "ProductField"
@@ -2588,6 +2630,17 @@
                 "type": "null"
               }
             ]
+          },
+          "look": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PackageLook"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Chosen by the user. Without it, the id of the product decides. One that the shape does not have is dropped"
           },
           "picture": {
             "anyOf": [

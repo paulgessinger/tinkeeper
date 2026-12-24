@@ -64,7 +64,8 @@ struct InboxView: View {
             List(model.waiting) { entry in
                 NavigationLink(value: entry.id) {
                     HStack(spacing: 12) {
-                        PackageView(shape: entry.details.shape ?? .other, productId: entry.newProductId)
+                        PackageView(
+                            shape: entry.details.shape ?? .other, look: entry.details.look, productId: entry.newProductId)
                             .frame(width: 40, height: 44, alignment: .bottom)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.title).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
