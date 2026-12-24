@@ -348,7 +348,7 @@ Decided by the owner on 23 December 2026:
 
 - The phone recognizes the text with `RecognizeDocumentsRequest`, which keeps rows and columns, so the price column can be told apart from the names.
 - A parser per chain (REWE, Lidl, Aldi, Edeka, Migros, Coop, Carrefour…) and a general fallback turn it into the shop, date and time, the receipt number, the lines and the total. A line is an item when it ends in a price and a tax letter (`6,39 A`). Lines for deposit, bags, discounts and payment are left out; a discount is taken off the line above it.
-- Counts come from lines such as `2 Stk x 1,29`. A deposit line is a hint as well: `PFAND 0,48` after a drink is most likely six bottles at 0,08.
+- Counts come from lines such as `2 Stk x 1,29`. A deposit line is a hint as well: `PFAND 0,48` after a drink is most likely six bottles at 0,08. The phone tries 0,25 (one-way), 0,15 (returnable plastic) and 0,08 (returnable glass), in this order, and takes the first that divides the deposit; the count can be changed.
 - Weighed food has a line such as `1,236 kg x 1,99 EUR/kg` above its price. That is one item with its own weight, see "Weight of single items". The weight is only used if weight × price per kilo = price, the same check as for labels of weighed food, and is rounded to whole grams (1236 g). It is shown even if the parent product does not ask for weights, except for products with a size. For a new parent product, "Ask for weight" is then switched on.
 - If the lines do not add up to the total, the list says so, as a line was probably missed.
 - The same receipt again (same shop, date, time and receipt number) opens the one already read.
@@ -415,6 +415,34 @@ Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), al
 
 A price belongs to the "add" event, not to the lot: a lot is unique by product, location and date, so two purchases at different prices often end up in the same lot. The event stores the price per item (the line's amount divided by its count) and the currency, and refers to the receipt line it came from. A lot's price, where one is wanted, is worked out from its "add" events. Items put in by scanning have no price. What prices are shown, and where, is still open.
 
+### Storage (proposed)
+
+Three tables, with `household_id` in every key, like all household tables:
+
+- **receipts**: id from the phone, chain, date, time, receipt number, currency, total, who read it and when. Chain, date, time and number together are its `same_key`, unique in the household and only set if all four are known, so that the same receipt opens the one already read. A receipt is open while one of its item lines is.
+- **receipt_lines**: receipt, id from the phone, position, kind (`item`, `deposit`, `bag`), text, amount, count, whether the count came from the deposit, unit price, grams, deposit, discount, `not_food`, and `event_id`, the "add" it was put in with. The add refers back to the line with `receipt_line_id` and marks it in the same transaction; undoing the add empties `event_id`, which opens the line again. "Later" leaves a line as it is and needs no state of its own.
+- **receipt_links**: `receipts.link_key` of chain and line, which keeps the digits, to a child product. Made or replaced whenever a line is put in. A link to a deleted product is ignored.
+
+The "add" event gets a price per item, a currency and the receipt line, as said under "Prices".
+
+### Routes (proposed)
+
+The JSON is in `api/README.md`, "Receipts". Every request that creates something has an id from the phone, as elsewhere.
+
+- `POST /api/v1/receipts`: what the phone read. The server matches the lines and answers with the receipt and, for each item line, its level and up to three candidates. Sending it again, or the same receipt with another id, returns the one already stored, with `already_read`.
+- `GET /api/v1/receipts`: the open receipts of the household, newest first, for the home screen.
+- `GET /api/v1/receipts/{id}`: one receipt as it is now, matched again for the lines that are still open.
+- `POST /api/v1/receipts/{id}/put-in`: one or more lines, each with an event id, the product, location, count and weight. Each becomes one "add" event with the price, and a remembered link. A product from Open Food Facts is created first, with its barcode, as when sorting out a scan.
+- `POST /api/v1/receipts/{id}/lines/{line_id}/not-food` and `DELETE` of the same: "Not food", and back.
+- Undoing the "add" of a line opens the line again.
+
+### In the iPhone app
+
+- The way in is "Read a receipt" in the menu of the home screen. It only shows while the server can do it; until then only in debug builds.
+- The photo comes from the document camera (VisionKit), which finds the edges of the paper and straightens it, or from the photo library.
+- A debug build shows the rows that were recognized and can copy them, to collect the layouts of other chains. Only text is copied, never the picture.
+- **Without a server** (the coming local mode, `plans/local-mode.md`) receipts are left out at first: matching needs the copy of Open Food Facts on the server. Matching against the household's own products alone could work on the phone later.
+
 ## Login (proposed)
 
 The app opens the server's login page in the system browser and receives a one-time code that it exchanges for a Tinkeeper session. The exchange is bound to the app instance that started it (PKCE). The apps only ever see Tinkeeper sessions, so they do not depend on how somebody signs in.
@@ -428,6 +456,7 @@ The login page has a button for passkeys and nothing else.
 - User verification (Face ID or similar) is required and checked by the server.
 - Challenges are signed by the server and expire after 10 minutes, so handing them out takes no memory. Only the used ones are remembered, because each works once.
 - Whatever decides who has access needs a passkey used in the last 10 minutes: adding or removing passkeys, links, roles and removing members. A stolen session alone is then not enough to get in for good or to lock people out. One that is stolen within these minutes is.
+- A session on the web lasts 30 days after signing in, however much it is used (proposed on 24 December 2026, before it was 12 hours). With 12 hours, somebody who has the pages on their phone signs in every day. A longer session does not decide who has access, because of the rule above. Whoever steals one can read and change the stock and the products for that long. With one of an administrator they can also change locations and the name of the household, end sessions and withdraw links. It is not extended while it is used, so a stolen one ends as well, and reading a page writes nothing. Whoever loses a phone can end its session on the account page, or an administrator can end all of them. The sessions of the apps stay at one year.
 - They are bound to the server's domain and do not survive a change of it. The domain has to be final before anyone is invited.
 - The public address is a setting. Passkeys, invite links and secure cookies use it, not what the request says.
 
@@ -459,7 +488,7 @@ Decided by the owner on 24 December 2026: everyone in the household can edit the
   - **Stock**: putting in, taking out, throwing away, moving, changing the date or weight, correcting the count, and undoing, from the page that shows it and from the history.
   - **Products**: a table of all of them, with a search and the filter "Unused". Creating, editing, merging and deleting, also several at once. Barcodes can be added, which looks them up, and removed.
   - **Put in**: one field for a name or a barcode. A barcode scanner that types works with it. It searches before it creates anything, as in "Adding without a barcode".
-  - **Inbox**: sorting out what was scanned and is not known.
+  - **Inbox**: sorting out what was scanned and is not known. All scans of a barcode are one entry, as in the app: they become the same product in the same place, and keep the expiry dates they were scanned with unless one is chosen for all. What is scanned after the page was opened waits for the next time.
 - **Household administrators**: locations, members and invites.
 - **Server administrators**: households, recovery links, state of the Open Food Facts copy and the button to update it.
 
@@ -469,13 +498,15 @@ Plain HTML from the server, no JavaScript build. Only the pages that use passkey
 - The corrected count is sent with the count that the page showed, so that the event stays relative and other changes made meanwhile are not lost.
 - A form with a mistake is shown again as it was typed, with what to correct. Everything in a form is stored, or nothing.
 - A form for editing only changes what was changed in it, compared with what it started with. What others changed since stays, and all other fields keep following Open Food Facts.
+- On the home screen of a phone the pages open without the browser around them. The list of pages is then at the bottom, as in the apps, instead of at the top. iPhones keep the cookies of the home screen apart from those of Safari, so one signs in there once more.
+- The package drawings are in one file, which browsers keep until it changes. With the drawings inside, the form for a product was 570 kB. Now it is 150 kB, and the drawings are 130 kB once.
+- Only files that are the same for everyone are compressed, not the pages. A page can show what is in its address next to what the household has. Another site could open it with its own guesses, and somebody who listens could tell from the compressed size which of them are right (BREACH). Compressing the pages would need protection against that, and they are small enough without.
 - What cannot be undone (deleting, merging, discarding a scan) or can change a product's name (removing a barcode) has a page of its own that asks first.
 
 Next, each on its own:
 
-1. **On the home screen of a phone**: a layout for it, and sessions longer than 12 hours. What decides who has access needs a recent passkey anyway.
-2. **Scanning with the camera** in the browser, on one page with a script. Safari has no detector for barcodes that is switched on, so it needs one in WebAssembly from this server, and a wider content security policy for this page only.
-3. **Without a connection**: only if it is missed.
+1. **Scanning with the camera** in the browser, on one page with a script. Safari has no detector for barcodes that is switched on, so it needs one in WebAssembly from this server, and a wider content security policy for this page only.
+2. **Without a connection**: only if it is missed.
 
 Reading expiry dates and labels stays in the iPhone app.
 

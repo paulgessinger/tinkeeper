@@ -1,0 +1,223 @@
+import CoreImage
+import Foundation
+import Observation
+
+/// One receipt from the photo to the last line, see "Receipts" in `docs/design.md`: the lines that were matched well
+/// are put in together, the others one at a time.
+@Observable
+final class ReceiptModel {
+    enum Phase: Equatable {
+        case choosing, reading
+        /// With a ``ReceiptDetail``, or only the rows where the API cannot match them.
+        case read
+        case failed(String)
+    }
+
+    let api: any TinkeeperAPI
+    /// Nil where the server cannot do it yet. A debug build then still shows the rows.
+    let receipts: (any ReceiptsAPI)?
+
+    private(set) var phase = Phase.choosing
+    /// What ``ReceiptReader`` recognized, for collecting the layouts of other chains.
+    private(set) var rows: [String] = []
+    private(set) var receipt: Receipt?
+    private(set) var detail: ReceiptDetail?
+    private(set) var locations: [Location] = []
+    /// By product, for its default location.
+    private(set) var parents: [UUID: ParentSummary] = [:]
+    /// Counts changed in the list.
+    private(set) var counts: [UUID: Int] = [:]
+    /// Counted down to 0 in the list, which moves them to the lines to look at.
+    private(set) var unticked: Set<UUID> = []
+    /// Put in with adding without a barcode or sorting out, which this version cannot tell the server yet. By the
+    /// name it was put in as.
+    private(set) var settledHere: [UUID: String] = [:]
+    private(set) var isSending = false
+    /// What went wrong the last time something was sent.
+    var problem: String?
+
+    init(api: any TinkeeperAPI) {
+        self.api = api
+        receipts = api as? any ReceiptsAPI
+    }
+
+    /// Whether the way into receipts shows: only where the server can match them, and in debug builds for the rows.
+    static func isAvailable(with api: any TinkeeperAPI) -> Bool {
+        #if DEBUG
+        true
+        #else
+        api is any ReceiptsAPI
+        #endif
+    }
+
+    // MARK: Reading
+
+    func read(_ image: CIImage) async {
+        phase = .reading
+        await read(rows: await ReceiptReader.rows(in: image))
+    }
+
+    func read(rows: [String]) async {
+        phase = .reading
+        self.rows = rows
+        let receipt = ReceiptParser.parse(rows)
+        guard !receipt.lines.isEmpty else {
+            return phase = .failed(String(localized: rows.isEmpty ? .receiptNoText : .receiptNoLines))
+        }
+        self.receipt = receipt
+        guard let receipts else { return phase = .read }
+        do {
+            async let detail = receipts.readReceipt(ReceiptCreate(receipt))
+            async let products = api.products()
+            async let stock = api.stock()
+            self.detail = try await detail
+            parents = Dictionary(
+                try await products.parents.flatMap { parent in parent.products.map { ($0.id, parent.parent) } },
+                uniquingKeysWith: { first, _ in first })
+            locations = try await stock.locations
+            phase = .read
+        } catch {
+            phase = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Back to taking the photo.
+    func startOver() {
+        (phase, rows, receipt, detail, counts, unticked, settledHere, problem) = (.choosing, [], nil, nil, [:], [], [:], nil)
+    }
+
+    // MARK: The lines
+
+    var items: [ReceiptLineDetail] { detail?.items ?? [] }
+
+    func isOpen(_ line: ReceiptLineDetail) -> Bool { line.state == nil && settledHere[line.id] == nil }
+
+    /// Sure and Likely, ticked to be put in together.
+    var ready: [ReceiptLineDetail] {
+        items.filter { isOpen($0) && $0.level?.isTicked == true && !unticked.contains($0.id) && product(of: $0) != nil }
+    }
+
+    /// Guess and Unknown, and what was unticked.
+    var toLookAt: [ReceiptLineDetail] {
+        let ready = Set(ready.map(\.id))
+        return items.filter { isOpen($0) && !ready.contains($0.id) }
+    }
+
+    var done: [ReceiptLineDetail] { items.filter { $0.state == .putIn || settledHere[$0.id] != nil } }
+    var notFood: [ReceiptLineDetail] { items.filter { $0.state == .notFood } }
+
+    /// The best candidate, if it is one of the household's products.
+    func product(of line: ReceiptLineDetail) -> Product? { line.candidates.first?.product }
+
+    func count(of line: ReceiptLineDetail) -> Int { counts[line.id] ?? line.count }
+
+    func change(_ line: ReceiptLineDetail, by difference: Int) {
+        let count = count(of: line) + difference
+        if count <= 0 {
+            unticked.insert(line.id)
+            counts[line.id] = nil
+        } else {
+            counts[line.id] = count
+        }
+    }
+
+    func location(for product: Product) -> UUID? {
+        parents[product.id]?.defaultLocationId ?? product.lots.first?.locationId ?? locations.first?.id
+    }
+
+    /// What the server knows of a line, as the list shows it.
+    func line(_ id: UUID) -> ReceiptLineDetail? { detail?.lines.first { $0.id == id } }
+
+    /// The deposit printed under a line, which is shown with it.
+    func depositText(of line: ReceiptLineDetail) -> String? {
+        guard line.deposit > 0, let detail else { return nil }
+        return ReceiptText.money(line.deposit, detail.currency)
+    }
+
+    // MARK: Sending
+
+    /// Everything ticked. True if it worked.
+    @discardableResult
+    func putInReady() async -> Bool {
+        let lines = ready.compactMap { line -> ReceiptPutIn.Line? in
+            guard let product = product(of: line), let location = location(for: product) else { return nil }
+            return ReceiptPutIn.Line(
+                lineId: line.id, eventId: UUID(), productId: product.id, locationId: location, count: count(of: line),
+                weight: line.grams, expiresOn: nil)
+        }
+        return await send(ReceiptPutIn(lines: lines))
+    }
+
+    /// One line, as chosen on its own page.
+    @discardableResult
+    func putIn(_ line: ReceiptLineDetail, product: Product, location: UUID, count: Int) async -> Bool {
+        await send(ReceiptPutIn(lines: [ReceiptPutIn.Line(
+            lineId: line.id, eventId: UUID(), productId: product.id, locationId: location, count: count,
+            weight: line.grams, expiresOn: nil)]))
+    }
+
+    @discardableResult
+    func setNotFood(_ isNotFood: Bool, _ line: ReceiptLineDetail) async -> Bool {
+        guard let receipts, let detail else { return false }
+        return await sending { try await receipts.setNotFood(isNotFood, line: line.id, on: detail.id) }
+    }
+
+    /// Put in with adding without a barcode, or by sorting out a barcode. B2 lets that event carry the line.
+    func settled(_ line: ReceiptLineDetail, as name: String) {
+        settledHere[line.id] = name
+    }
+
+    private func send(_ request: ReceiptPutIn) async -> Bool {
+        guard let receipts, let detail, !request.lines.isEmpty else { return false }
+        return await sending { try await receipts.putIn(request, on: detail.id) }
+    }
+
+    private func sending(_ request: () async throws -> ReceiptDetail) async -> Bool {
+        guard !isSending else { return false }
+        isSending = true
+        defer { isSending = false }
+        do {
+            detail = try await request()
+            problem = nil
+            return true
+        } catch {
+            problem = error.localizedDescription
+            return false
+        }
+    }
+}
+
+/// How receipts are put into words.
+nonisolated enum ReceiptText {
+    /// The price of one item, in cents, rounded to the nearest cent.
+    static func each(_ amount: Int, count: Int) -> Int { count > 0 ? (amount + count / 2) / count : amount }
+
+    static func money(_ cents: Int, _ currency: Currency) -> String {
+        (Decimal(cents) / 100).formatted(.currency(code: currency.rawValue))
+    }
+
+    /// "Banane Chiquita" for `BANANE CHIQUITA`, to be corrected in the name field.
+    static func name(of text: String) -> String {
+        text.split(separator: " ").map { word in
+            word.count <= 2 && word.allSatisfy(\.isLetter) ? String(word) : word.prefix(1).uppercased() + word.dropFirst().lowercased()
+        }
+        .joined(separator: " ")
+    }
+
+    /// What can be looked for: the words of the line, without the dots and numbers of abbreviations.
+    static func query(of text: String) -> String {
+        text.split { !$0.isLetter }.filter { $0.count > 1 }.joined(separator: " ").lowercased()
+    }
+
+    /// "GOESS.RADL.0,00 · 3 matches, 6,39 €", the line under the name.
+    static func price(of line: ReceiptLineDetail, _ currency: Currency) -> String {
+        if let grams = line.grams, let unit = line.unitPrice {
+            let weight = (Double(grams) / 1000).formatted(.number.precision(.fractionLength(3)))
+            return String(localized: .receiptWeighed(weight: weight, price: money(unit, currency)))
+        }
+        if line.count > 1, !line.countFromDeposit {
+            return String(localized: .receiptCountTimes(count: line.count, price: money(each(line.amount, count: line.count), currency)))
+        }
+        return money(line.amount, currency)
+    }
+}

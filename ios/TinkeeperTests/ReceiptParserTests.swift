@@ -67,7 +67,8 @@ import UIKit
         let radler = parse(Self.rewe).items[0]
         #expect(radler.amount == 639)
         #expect(radler.deposit == 48)
-        #expect(radler.count == 1)
+        // Six bottles at 0,08, as 0,48 is no multiple of 0,25 or 0,15.
+        #expect((radler.count, radler.countFromDeposit) == (6, true))
     }
 
     @Test func countsAndWeights() {
@@ -127,6 +128,8 @@ import UIKit
         #expect(receipt.currency == .franc)
         #expect(receipt.items.map(\.amount) == [195, 450])
         #expect(receipt.items[1].deposit == 50)
+        // One bottle at 0,25 would be two; that is a guess the list says.
+        #expect(receipt.items[1].countFromDeposit)
         #expect(receipt.total == 695)
         #expect(receipt.addsUp == true)
         #expect(receipt.number == "98765")

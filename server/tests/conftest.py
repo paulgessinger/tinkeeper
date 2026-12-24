@@ -1,21 +1,23 @@
+import json
 from collections.abc import Generator
 from datetime import date, timedelta
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from household_guard import refuse_unscoped_statements
-from sqlalchemy import Connection, Engine, insert
+from sqlalchemy import Connection, Engine, insert, select
+from tinkeeper_rules import Household
 
-from tinkeeper import auth, demo
+from tinkeeper import auth, demo, kept, rules
 from tinkeeper.app import create_app
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import copy_database, migrate, transaction
-from tinkeeper.schema import sessions
+from tinkeeper.schema import households, sessions
 
 TODAY = date(2026, 12, 22)
 TOKEN = "app-token-of-the-demo-user"
@@ -81,7 +83,23 @@ def db(app: FastAPI) -> Generator[Connection]:
                 )
             )
         yield connection
+        connection.rollback()
+        check_kept(connection)
     engine.dispose()
+
+
+def check_kept(db: Connection) -> None:
+    """What is in memory has to be what is in the database, whatever a test has done."""
+
+    def rows(home: Household) -> list[Any]:
+        # What is known about a barcode stays in memory when the barcode is removed.
+        return [row for row in json.loads(home.rows()) if row["table"] != "record"]
+
+    for household_id, number in db.execute(select(households.c.id, households.c.change)).all():
+        home = kept.get(db.engine, household_id)
+        if home is not None and home.change == number:
+            kept.clear()
+            assert rows(home) == rows(rules.household(db, household_id))
 
 
 @pytest.fixture

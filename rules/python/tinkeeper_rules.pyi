@@ -15,6 +15,9 @@ class Household:
     def change(self) -> int:
         """The number of the household that this belongs to."""
 
+    def rows(self) -> str:
+        """All of them, as ``load`` takes them."""
+
     def with_rows(self, rows: str) -> Household:
         """Also has these rows, such as a part of the history."""
 

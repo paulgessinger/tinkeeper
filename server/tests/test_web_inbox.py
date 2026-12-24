@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Generator
-from datetime import date
+from datetime import date, timedelta
 from html import unescape
 from typing import Any
 from uuid import UUID, uuid4
@@ -12,13 +12,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import Connection
+from sqlalchemy import Connection, update
 from test_lookup import NUTELLA, SPAGHETTI, UNKNOWN, Upstream
 from test_web import text
 from test_web_changes import SAME_SITE, browser, follow, number_of_events
 
 from tinkeeper import openfoodfacts, products, stock
+from tinkeeper.clock import now
 from tinkeeper.config import Settings
+from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, FRIDGE, HOUSEHOLD_ID, PANTRY, USER_ID, demo_id
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.models import (
@@ -82,6 +84,11 @@ def parents(db: Connection) -> dict[str, tuple[ParentSummary, list[Product]]]:
     db.rollback()
     entries = stock.list_products(db, HOUSEHOLD_ID).parents
     return {entry.parent.name: (entry.parent, entry.products) for entry in entries}
+
+
+def items(html: str) -> list[str]:
+    """The scans a form is about."""
+    return re.findall(r'name="items" value="([^"]*)"', html)
 
 
 def refused(response: Response, status_code: int, message: str) -> dict[str, str]:
@@ -430,7 +437,7 @@ def test_inbox(browser: TestClient, db: Connection, settings: Settings, waiting:
     page = browser.get("/inbox").text
     row = text(re.findall(r'<ul class="rows">.*?</ul>', page, re.S)[0])
     assert "Nutella Ferrero, 400 g Barcode 3017620422003 Scanned 2 times by Demo" in row
-    assert "For Fridge, by 1 May 2027" in row
+    assert "For Fridge Expiry date 1 May 2027" in row
     assert f'href="/inbox/{waiting}"' in page
     assert 'href="/inbox"' in browser.get("/").text
 
@@ -541,9 +548,144 @@ def test_discard(browser: TestClient, db: Connection, waiting: UUID) -> None:
     assert str(waiting) in browser.get("/inbox").text
     for _ in range(2):
         page = text(follow(browser, browser.post(f"/inbox/{waiting}/discard")))
-    assert "The scan was discarded." in page and "Nothing to sort out." in page
+    assert "The scans were discarded." in page and "Nothing to sort out." in page
     db.rollback()
     assert db.execute(inbox.select().where(inbox.c.household_id == HOUSEHOLD_ID)).one().discarded_at
+
+
+# Several scans of the same barcode
+
+
+@pytest.fixture
+def several(db: Connection, waiting: UUID) -> list[UUID]:
+    """Three times the same product with different dates, and something else in between."""
+    scan(db, UNKNOWN)
+    second = scan(db, NUTELLA, location_id=CELLAR, expires_on=date(2027, 8, 1))
+    result = [waiting, second, scan(db, NUTELLA)]
+    with transaction(db):  # Not all in the same second, which has no order
+        for minutes, item in enumerate(result):
+            created_at = now() - timedelta(minutes=60 - minutes)
+            db.execute(update(inbox).where(inbox.c.id == item).values(created_at=created_at))
+    return result
+
+
+def lots(db: Connection, name: str) -> list[tuple[UUID, date | None, int]]:
+    (product,) = parents(db)[name][1]
+    return [(lot.location_id, lot.expires_on, lot.count) for lot in product.lots]
+
+
+def test_scans_of_a_barcode_are_one_entry(
+    app: FastAPI, browser: TestClient, db: Connection, several: list[UUID]
+) -> None:
+    page = browser.get("/inbox").text
+    rows = [text(row) for row in re.findall(r"<li>\s*<span class=\"stand.*?</li>", page, re.S)]
+    assert len(rows) == 2
+    assert "Scanned 4 times by Demo" in rows[0] and "For Fridge" in rows[0]
+    assert "Expiry dates 1 May 2027, 1 Aug 2027" in rows[0]
+    # Each of them leads to all.
+    for item in several:
+        assert items(browser.get(f"/inbox/{item}").text) == [str(i) for i in several]
+
+
+def test_sort_out_several_scans(browser: TestClient, db: Connection, several: list[UUID]) -> None:
+    before = number_of_events(db)
+    page = browser.get(f"/inbox/{several[0]}").text
+    assert "1 May 2027 (2), 1 Aug 2027 (1), no date (1)" in text(page)
+    form = fields(page) | {"items": items(page), "into": "new", "items_per_scan": "2"}
+    assert form["as_scanned"] == "true"
+    # What is scanned meanwhile was not on the page.
+    later = scan(db, NUTELLA)
+    sent, again = (browser.post(f"/inbox/{several[0]}", data=form) for _ in range(2))
+    assert sent.headers["location"] == again.headers["location"]
+    assert number_of_events(db) == before + 3
+    assert lots(db, "Nutella") == [
+        (FRIDGE, date(2027, 5, 1), 4),
+        (FRIDGE, date(2027, 8, 1), 2),
+        (FRIDGE, None, 2),
+    ]
+    page = follow(browser, sent)
+    assert text(page).count("Undo") == 3 and text(page).count("Put in 2 Ferrero Nutella") == 2
+    assert f'href="/inbox/{later}"' in page
+
+    # Each can be undone, and then waits again.
+    undo = re.findall(r'action="(/events/[^"]*/undo)"', page)[0]
+    follow(browser, browser.post(undo, data={"id": str(uuid4())}))
+    assert len(items(browser.get(f"/inbox/{later}").text)) == 2
+
+
+def test_one_date_for_several_scans(
+    browser: TestClient, db: Connection, several: list[UUID]
+) -> None:
+    page = browser.get(f"/inbox/{several[1]}").text
+    form = fields(page) | {"items": items(page), "into": "new", "expires_on": "2027-09-09"}
+    del form["as_scanned"]
+    again = refused(
+        browser.post(f"/inbox/{several[1]}", data=form | {"items_per_scan": "x"}),
+        422,
+        "Enter the items per barcode",
+    )
+    assert "as_scanned" not in again and again["expires_on"] == "2027-09-09"
+    follow(browser, browser.post(f"/inbox/{several[1]}", data=form))
+    assert lots(db, "Nutella") == [(FRIDGE, date(2027, 9, 9), 4)]
+
+
+def test_some_scans_are_sorted_out_by_someone_else(
+    browser: TestClient, db: Connection, several: list[UUID]
+) -> None:
+    page = browser.get(f"/inbox/{several[0]}").text
+    form = fields(page) | {"items": items(page), "into": "new"}
+    before = parents(db)
+    for item in (several[0], several[2]):
+        stock.discard_inbox_item(db, HOUSEHOLD_ID, item)
+    answer = browser.post(f"/inbox/{several[0]}", data=form)
+    left = refused(answer, 409, "Some of these scans are not waiting any more.")
+    assert parents(db) == before
+    assert items(answer.text) == [str(several[1])]
+    assert left["expires_on"] == "2027-08-01" and "as_scanned" not in left
+    follow(browser, browser.post(f"/inbox/{several[1]}", data=left))
+    assert lots(db, "Nutella") == [(FRIDGE, date(2027, 8, 1), 1)]
+
+
+def test_several_scans_are_all_or_nothing(
+    browser: TestClient, db: Connection, monkeypatch: pytest.MonkeyPatch, several: list[UUID]
+) -> None:
+    before, events = parents(db), number_of_events(db)
+    page = browser.get(f"/inbox/{several[0]}").text
+    form = fields(page) | {"items": items(page), "into": "new"}
+    original = stock.resolve_inbox_item
+
+    def failing(*args: Any) -> Any:
+        if args[3] == several[2]:
+            raise TinkeeperError(ErrorCode.CANNOT_UNDO, "Something came in between")
+        return original(*args)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(stock, "resolve_inbox_item", failing)
+        refused(browser.post(f"/inbox/{several[0]}", data=form), 409, "Something came in between")
+    assert parents(db) == before and number_of_events(db) == events
+    follow(browser, browser.post(f"/inbox/{several[0]}", data=form))
+    assert number_of_events(db) == events + 3
+
+
+def test_scans_of_another_barcode(browser: TestClient, db: Connection, several: list[UUID]) -> None:
+    other = next(i.id for i in stock.list_inbox(db, HOUSEHOLD_ID) if i.code == UNKNOWN)
+    form = fields(browser.get(f"/inbox/{several[0]}").text)
+    form |= {"into": "new", "items": [str(several[0]), str(other)]}
+    for path in (f"/inbox/{several[0]}", f"/inbox/{several[0]}/discard"):
+        assert browser.post(path, data=form).status_code == 404
+    db.rollback()
+    assert len(stock.list_inbox(db, HOUSEHOLD_ID)) == 4
+
+
+def test_discard_several_scans(browser: TestClient, db: Connection, several: list[UUID]) -> None:
+    page = browser.get(f"/inbox/{several[2]}/discard").text
+    assert "scanned 4 times by Demo" in text(page)
+    later = scan(db, NUTELLA)
+    form = {"items": items(page)}
+    page = text(follow(browser, browser.post(f"/inbox/{several[2]}/discard", data=form)))
+    assert "The scans were discarded." in page
+    db.rollback()
+    assert [i.id for i in stock.list_inbox(db, HOUSEHOLD_ID) if i.code == NUTELLA] == [later]
 
 
 @pytest.mark.parametrize("path", ["/products/new", "/inbox/{id}", "/inbox/{id}/discard"])

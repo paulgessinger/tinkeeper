@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "packages.html" import package, symbols %}
+{% from "packages.html" import package %}
 {% import "fields.html" as fields %}
 {% block title %}Change {{ name }} – Tinkeeper{% endblock %}
 {# What was typed, but only in the form that it was typed in. #}
@@ -13,7 +13,6 @@
 {% else %}{{ fields.count(typed(type, "count", otherwise)|trim, [lot.count, 10000]|min, "How many of " ~ lot.count, "count-" ~ type) }}{% endif %}
 {% endmacro %}
 {% block content %}
-{{ symbols([drawing]) }}
 <div class="product-heading">
   <span class="stand">{{ package(drawing, 1.5) }}</span>
   <div class="text">

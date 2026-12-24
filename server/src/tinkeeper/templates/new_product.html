@@ -1,10 +1,8 @@
 {% extends "base.html" %}
-{% from "packages.html" import symbols %}
 {% import "fields.html" as fields %}
 {% import "new_product_fields.html" as new %}
 {% block title %}New product – Tinkeeper{% endblock %}
 {% block content %}
-{{ symbols(choices|drawings_in) }}
 <h1>New product</h1>
 {% if form.code %}<p class="kind secondary">Barcode {{ form.code }}</p>{% endif %}
 {{ new.note(status) }}

@@ -1,21 +1,28 @@
 """What all web pages have in common."""
 
 import hashlib
+from collections.abc import Sequence
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, cast
-from urllib.parse import urlsplit
+from typing import Annotated, Any, cast
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID, uuid4
 
-from fastapi import Depends, HTTPException, Request, Response, status
+from fastapi import Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import TypeAdapter, ValidationError
+from sqlalchemy import Connection
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.types import ASGIApp, Scope
 
-from tinkeeper import presentation
+from tinkeeper import presentation, stock
 from tinkeeper.auth import SignedIn
 from tinkeeper.clock import local
 from tinkeeper.errors import ErrorCode, TinkeeperError
-from tinkeeper.models import Name
+from tinkeeper.models import Event, Name
+from tinkeeper.schema import events
 
 DONE = {
     "location-added": "The location was added.",
@@ -34,6 +41,7 @@ DONE = {
     "session-ended": "The session was ended.",
     "product-created": "The product was created.",
     "scan-discarded": "The scan was discarded.",
+    "scans-discarded": "The scans were discarded.",
     "parent-changed": "The parent product was changed.",
     "parents-merged": "The parent products were merged.",
     "parent-deleted": "The parent product was deleted.",
@@ -51,15 +59,34 @@ STATIC = Path(__file__).parents[1] / "static"
 
 
 def static_file(name: str) -> str:
-    """Its address, which changes with its content. Browsers keep the files for a while without
-    asking, so after an update a page would otherwise be shown with the old style."""
-    version = hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:12]
-    return f"/static/{name}?v={version}"
+    """Its address, which changes with its content, so that browsers can keep it for good."""
+    return f"/static/{name}?v={_version(name, (STATIC / name).stat().st_mtime_ns)}"
+
+
+@lru_cache(maxsize=16)
+def _version(name: str, changed: int) -> str:
+    """``changed`` is only there to read a file again while somebody works on it."""
+    return hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:12]
+
+
+class Static(StaticFiles):
+    """The files that are the same for everyone."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        if scope["query_string"]:  # From static_file
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
+def static_files() -> ASGIApp:
+    """Compressed, unlike the pages. Those show what somebody typed next to what the household
+    has, and how well that compresses would tell a listener whether the two are the same."""
+    return GZipMiddleware(Static(directory=STATIC), compresslevel=6)
 
 
 templates = Jinja2Templates(directory=Path(__file__).parents[1] / "templates")
 cast(dict[str, Any], templates.env.globals).update(
-    shapes=presentation.PACKAGES["shapes"],
     new_id=uuid4,
     static_file=static_file,
 )
@@ -75,7 +102,6 @@ cast(dict[str, Any], templates.env.filters).update(
     describe=presentation.describe,
     shelf=presentation.shelf,
     shape_name=presentation.shape_name,
-    drawings_in=presentation.drawings_in,
 )
 
 
@@ -114,9 +140,20 @@ def go(path: str, done: str | None = None) -> Response:
     return RedirectResponse(f"{path}?done={done}" if done else path, status.HTTP_303_SEE_OTHER)
 
 
-def go_changed(path: str, event_id: UUID) -> Response:
+def go_changed(path: str, *event_ids: UUID) -> Response:
     """Redirect to a page that says what was changed, with a button to undo it."""
-    return RedirectResponse(f"{path}?changed={event_id}", status.HTTP_303_SEE_OTHER)
+    query = urlencode([("changed", event_id) for event_id in event_ids])
+    return RedirectResponse(f"{path}?{query}", status.HTTP_303_SEE_OTHER)
+
+
+type Changed = Annotated[list[UUID], Query(default_factory=list, max_length=1000)]
+"""The events that ``go_changed`` says."""
+
+
+def confirmed(db: Connection, household_id: UUID, changed: Sequence[UUID]) -> list[Event]:
+    if not changed:
+        return []
+    return stock.find_events(db, household_id, events.c.id.in_(changed), len(changed))
 
 
 def is_page(request: Request) -> bool:

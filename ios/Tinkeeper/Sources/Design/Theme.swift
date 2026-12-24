@@ -17,6 +17,8 @@ enum Theme {
     static let onTag = Color(hex: 0x2A1C00)
     /// Outlines of what is missing.
     static let ghost = color(light: 0x7D8A84, dark: 0x82908A)
+    /// The line of a receipt, as it was printed.
+    static let paper = color(light: 0xFAF8F2, dark: 0x1E2420)
 
     /// The sign-in page is green in both appearances.
     static let brand = Color(hex: 0x0F5B46)

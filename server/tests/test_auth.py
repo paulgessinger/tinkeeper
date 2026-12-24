@@ -144,7 +144,7 @@ def test_web_login(browser: TestClient, db: Connection) -> None:
     response = sign_in(browser, "<Ada>", admin=True)
     assert (response.status_code, response.headers["location"]) == (303, "/")
     cookie = response.headers["set-cookie"]
-    for part in ("HttpOnly", "SameSite=lax", "Path=/", "Max-Age=43200"):
+    for part in ("HttpOnly", "SameSite=lax", "Path=/", "Max-Age=2592000"):
         assert part in cookie
     assert "Secure" not in cookie
     home = browser.get("/")

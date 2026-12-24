@@ -62,6 +62,8 @@ nonisolated struct ReceiptLine: Codable, Hashable, Sendable {
     /// In cents, after discounts. Without deposit.
     var amount: Int
     var count: Int = 1
+    /// The count was guessed from the deposit, as the line does not say it.
+    var countFromDeposit = false
     /// In cents, if the receipt says it.
     var unitPrice: Int?
     /// Of weighed food, only if weight × price per kilo = amount.

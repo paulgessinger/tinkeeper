@@ -79,6 +79,10 @@ impl Household {
         self.0.change
     }
 
+    fn rows(&self) -> PyResult<String> {
+        write(&self.0.rows().collect::<Vec<_>>())
+    }
+
     fn with_rows(&self, py: Python<'_>, rows: &str) -> PyResult<Self> {
         py.detach(|| load(self.0.clone(), rows))
     }

@@ -1,14 +1,12 @@
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import cast
 
 from fastapi import FastAPI, Request, Response
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from tinkeeper import admin, auth, products
@@ -69,7 +67,7 @@ def build_app() -> FastAPI:
     app.include_router(api.router)
     for part in (signin, web, changes, product_pages, inbox, account, server):
         app.include_router(part.router)
-    app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"))
+    app.mount("/static", pages.static_files())
 
     @app.exception_handler(TinkeeperError)
     def tinkeeper_error(request: Request, error: TinkeeperError) -> Response:

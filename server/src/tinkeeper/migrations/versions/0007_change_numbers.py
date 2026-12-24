@@ -6,7 +6,7 @@ from alembic import op
 from tinkeeper import schema
 
 revision = "households_0007"
-down_revision = "households_0005"
+down_revision = "households_0006"
 
 
 def upgrade() -> None:

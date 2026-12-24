@@ -128,10 +128,12 @@ def old_database(db: Connection, path: Path, revision: str) -> None:
                 "events": events.c.id.in_(changes),
                 "event_changes": event_changes.c.lot_id.in_(weighed),
             }
-            random_ids = {lot_id: uuid4() for lot_id in db.scalars(select(lots.c.id))}
-            tables = set(inspect(old).get_table_names())
+            has_random_ids = revision < "households_0005"
+            ids = db.scalars(select(lots.c.id)) if has_random_ids else ()
+            random_ids = {lot_id: uuid4() for lot_id in ids}
             for table in metadata.sorted_tables:
-                if table.name not in tables:
+                # Tables that came later, such as those of receipts.
+                if not inspect(old).has_table(table.name):
                     continue
                 known = {column["name"] for column in inspect(old).get_columns(table.name)}
                 query = select(*(column for column in table.c if column.name in known))
@@ -158,7 +160,7 @@ def _plain(column: Column[Any]) -> Column[Any]:
     return Column(column.name, column.type)
 
 
-@pytest.mark.parametrize("revision", [f"households_{number:04}" for number in range(1, 5)])
+@pytest.mark.parametrize("revision", [f"households_{number:04}" for number in range(1, 7)])
 def test_upgrades_a_database_with_stock(db: Connection, tmp_path: Path, revision: str) -> None:
     path = tmp_path / "old.sqlite3"
     old_database(db, path, revision)

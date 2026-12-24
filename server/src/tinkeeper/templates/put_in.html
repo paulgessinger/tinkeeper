@@ -1,11 +1,8 @@
 {% extends "base.html" %}
-{% from "packages.html" import package, symbols %}
+{% from "packages.html" import package %}
 {% import "fields.html" as fields %}
 {% block title %}Put in – Tinkeeper{% endblock %}
 {% block content %}
-{% set drawings = [] %}
-{% for _, products in found or [] %}{% for product in products %}{{ drawings.append(product.drawing) or "" }}{% endfor %}{% endfor %}
-{{ symbols(drawings) }}
 <h1>Put in</h1>
 {{ fields.problem_note(problem) }}
 <form class="stacked" role="search" action="/put-in">
