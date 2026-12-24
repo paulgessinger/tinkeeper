@@ -40,7 +40,7 @@ Debug builds skip signing in with launch arguments: `-examples YES` runs without
 
 Monorepo:
 
-- `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process, apart from the daily import of Open Food Facts, a small Rust program in `server/importer/`. What a change does is decided in `rules/`. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build. Everyone in the household can change stock and products there; only its administrators can change the settings page.
+- `server/`: Python (FastAPI) with SQLite, in Docker on x86, reachable over Tailscale. One process, apart from the daily import of Open Food Facts, a small Rust program in `server/importer/`. What a change does is decided in `rules/`. Memory target 256 MB, hard limit 512 MB. Also serves the web interface as plain HTML with no JavaScript build; only the pages for scanning and for passkeys have a script. Everyone in the household can change stock and products there; only its administrators can change the settings page.
 - `rules/`: the rules for stock and products, as a Rust library without a database, network or clock. The server uses it through `rules/python/`, which uv builds, and the apps are going to. Read `rules/README.md` before changing a rule.
 - `ios/`: SwiftUI app generated with XcodeGen, iOS 27 or later.
 - `android/`: native Kotlin app with Jetpack Compose, Android 12 or later. The scanner is still missing. Both apps are the main interface and have the same features.
@@ -67,6 +67,7 @@ Server:
 - A route that works without a session needs `LIMITED` from `public.py`, and every web form `FROM_THIS_SITE` from `routes/pages.py`. Tests check the first.
 - A web form is read into a draft of plain text (`routes/forms.py`), so that it can be shown again with what was typed; `routes/changes.py` is the pattern. Its fields are macros in `templates/fields.html`. FastAPI reads an empty field as missing. What does not exist is always a 404, never a message in the form.
 - Templates link style sheets and scripts with `static_file(name)`, so that browsers load them again after a change.
+- The rules for scanning on the web are in `routes/scan.py`, not in `static/scan.js`, which only has the camera and sends forms. `static/zxing` is not our code: its README says how to update it.
 - Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one. Several functions that each have one are joined by `with all_or_nothing(db):`.
 - Do not rely on SQLite's single writer. `rules.change` first locks the row of the household. Elsewhere, put the condition in the statement (`UPDATE … WHERE …`, then check the row count), and let unique constraints detect repeated ids.
 - Route functions stay thin; `stock.py` and `products.py` turn them into commands for the rules, and read the history. Other logic is in `auth.py`, `passkeys.py`, `invites.py` and `admin.py`. Expected failures raise `TinkeeperError`.

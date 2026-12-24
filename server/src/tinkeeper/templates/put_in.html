@@ -11,7 +11,7 @@
     <input id="q" name="q" value="{{ query }}" maxlength="200" autocomplete="off" aria-describedby="q-hint"{% if not found %} autofocus{% endif %}>
     <button>Search</button>
   </div>
-  <p class="hint" id="q-hint">A barcode scanner works here, too.</p>
+  <p class="hint" id="q-hint">A barcode scanner works here, too. Or <a href="/scan?mode=put_in">scan with the camera</a>.</p>
 </form>
 
 {% if found is defined %}

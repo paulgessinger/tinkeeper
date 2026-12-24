@@ -29,6 +29,10 @@
   ],
   "shortcuts": [
     {
+      "name": "Scan",
+      "url": "/scan"
+    },
+    {
       "name": "Put in",
       "url": "/put-in"
     }
