@@ -61,7 +61,6 @@ extension LocalAPI {
     func missing(
         _ merging: Merging, _ connection: Connection, on server: Household, refused: [RefusedChange], isLast: Bool
     ) throws -> Shortfall? {
-        guard try isLast || placesToMatch(on: server, merging: true).isEmpty else { return nil }
         let merged = try merge(into: server, places: connection.places, merging, updates: false)
         guard isLast || merged.commands.isEmpty else { return nil }
         let outcome: MergeOutcome = try read(merged.outcome)

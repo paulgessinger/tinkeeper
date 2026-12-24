@@ -21,14 +21,34 @@ extension Connecting {
     }
 }
 
+private actor Switch: HTTPTransport {
+    private var server: SyncServer
+
+    init(_ server: SyncServer) { self.server = server }
+
+    func use(_ server: SyncServer) { self.server = server }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) { try await server.data(for: request) }
+}
+
 /// Connecting to a household that has something in it already. `rules/tests/merge.rs` has what becomes of it.
 @MainActor @Suite(.serialized) struct MergingTests {
-    private let server = SyncServer()
+    private let server: SyncServer
+    private let transport: Switch
     private let phone: PhoneWithoutServer
     /// Of somebody who has started before
     private let theirEggs = UUID(), theirParent = UUID()
 
-    init() { phone = PhoneWithoutServer(server) }
+    init() {
+        server = SyncServer()
+        transport = Switch(server)
+        phone = PhoneWithoutServer(transport)
+    }
+
+    /// The same phone with another server
+    private init(_ server: SyncServer, _ other: Self) {
+        (self.server, transport, phone) = (server, other.transport, other.phone)
+    }
 
     private var session: Session {
         Session(token: "phone", expiresAt: .now + 1000, user: User(id: server.userId, name: "Demo", isAdmin: true))
@@ -127,7 +147,8 @@ extension Connecting {
         try await expectDone(connecting, ["EGGS": 7, "Jam": 3])
     }
 
-    /// The connection ends at every possible point, with and without the app, and something is put in meanwhile.
+    /// The connection ends at every possible point, with and without the app, and something is put in and renamed
+    /// meanwhile.
     @Test(arguments: [Food.same, .other]) func interrupted(food: Food) async throws {
         for point in 0..<8 {
             for isLostOnTheWay in [true, false] {
@@ -149,14 +170,26 @@ extension Connecting {
         await phone.restart()
         try await phone.putIn(2, of: jam, at: "Cellar")
         try await phone.putIn(1, of: eggs, at: "Pantry")
+        try await rename(jam, to: "Apricot jam")
+        // Still the same as those of the household
+        try await rename(eggs, to: "From the farm")
         var next = try await phone.connect(with: session)
         if case .matching = next.step { next = try await connectAndMatch() }
         if case .asking = next.step { await next.answer(food) }
-        try await expectDone(next, expected(food, eggs: 3, jam: 5))
+        try await expectDone(next, expected(food, eggs: 3, jam: 5, called: "Apricot jam"))
+        let events = try await phone.api.history(before: nil).events
+        #expect(events.allSatisfy { $0.type == .add }, "Nothing came twice and was corrected")
     }
 
-    private func expected(_ food: Food, eggs: Int, jam: Int) -> [String: Int] {
-        ["EGGS": food == .same ? 4 : 4 + eggs, "Jam": jam]
+    private func rename(_ product: Product, to name: String) async throws {
+        let parent = try #require(await phone.api.stock().parents.first { $0.id == product.parent.id })
+        _ = try await phone.api.updateParent(parent.id, ParentUpdate(
+            name: name, defaultLocationId: parent.defaultLocationId, minimum: nil, asksForExpiry: false,
+            asksForWeight: false))
+    }
+
+    private func expected(_ food: Food, eggs: Int, jam: Int, called name: String = "Jam") -> [String: Int] {
+        ["EGGS": food == .same ? 4 : 4 + eggs, name: jam]
     }
 
     /// "Do not connect" after a part was sent, and then again, also with the other answer
@@ -247,6 +280,31 @@ extension Connecting {
         try await expectDone(next, ["Eggs": 3, "Jam": 3])
     }
 
+    /// The household is empty again, but the ids of what was there cannot be used a second time.
+    @Test func othersDeletedAPartOfTheHistory() async throws {
+        let (eggs, jam) = try await fillPhone()
+        let connecting = try await phone.connect(with: session)
+        await server.fail(nil, .slow(done: 4), .lost)
+        try await connecting.matchSuggested()
+        try await leaveForGood(connecting)
+        for product in [eggs, jam] {
+            guard let there = try? await server.phone("other").parent(product.parent.id) else { continue }
+            for lot in there.products.flatMap(\.lots) {
+                try await server.make(CommandContent(type: .use, lot: LotRef(lot), count: lot.count))
+            }
+            try await server.make(CommandContent(
+                type: .deleteParent, parentId: product.parent.id, productCount: there.products.count))
+        }
+        #expect(try await counts().isEmpty)
+        let next = try await connectAndMatch()
+        let preview = try next.asked
+        #expect(!preview.isQuestion)
+        // They had arrived, and are used up there but not here.
+        #expect(preview.same.products.map(\.isUnclear) == [true, false])
+        await next.answer(.same)
+        try await expectDone(next, ["Jam": 3])
+    }
+
     /// Without anybody else, it goes on with the history.
     @Test func nobodyCameAfterAPartOfTheHistory() async throws {
         let (eggs, _) = try await fillPhone()
@@ -300,10 +358,51 @@ extension Connecting {
         #expect(shortfall.differences == [.init(productId: jam.id, name: "Jam", here: 3, there: 0, isUnclear: false)])
         #expect(phone.hasHousehold)
         #expect(try phone.api.isAlone)
+        await server.fail()
         connecting.finishAnyway()
         await connecting.settled()
         #expect(connecting.step == .finished(hasHistory: false, isComplete: false))
-        #expect(try await counts() == ["EGGS": 4])
+        #expect(try await counts() == ["EGGS": 4], "As it was shown")
+    }
+
+    /// Somebody else deletes a product before its stock arrives, when there is no time for another try.
+    @Test func whatIsRefusedAtTheEndIsShown() async throws {
+        try await fillServer()
+        let (_, jam) = try await fillPhone()
+        let connecting = try await connectAndMatch()
+        let delete = CommandContent(type: .deleteProduct, productId: jam.id)
+        await server.fail(nil, .forgetful, .forgetful, .overtaken(by: delete))
+        await connecting.answer(.same)
+        let shortfall = try connecting.shortfall
+        #expect(shortfall.refused.map(\.command.content.type) == [.add])
+        #expect(shortfall.differences.map(\.name) == ["Jam"])
+        // Trying it again makes it good.
+        await connecting.again()
+        try await expectDone(connecting, ["EGGS": 4, "Jam": 3])
+    }
+
+    /// The answer was for one household, and then somebody signs in to another one.
+    @Test func anotherHouseholdIsAskedAgain() async throws {
+        try await fillServer()
+        _ = try await fillPhone()
+        let first = try await connectAndMatch()
+        await server.fail(nil, .slow(done: 1), .lost)
+        await first.answer(.other)
+        #expect(!phone.isConnected)
+        await phone.restart()
+
+        let next = MergingTests(SyncServer(), self)
+        try await next.fillServer()
+        await transport.use(next.server)
+        phone.model.connect()
+        let connecting = try #require(phone.model.connecting)
+        try await connecting.signedIn(to: SyncServer.url, with: next.session)
+        await connecting.settled()
+        try await connecting.matchSuggested()
+        #expect(try connecting.asked.isQuestion)
+        await connecting.answer(.same)
+        #expect(connecting.step == .finished(hasHistory: false))
+        #expect(try await next.counts() == ["EGGS": 4, "Jam": 3])
     }
 
     /// Between the last answer and the note that everything is there
