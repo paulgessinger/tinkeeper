@@ -1,0 +1,217 @@
+# Plan: using the app without a server, and syncing
+
+Status: proposed on 24 December 2026, nothing is built. The owner asked for a mode without a server, with SQLite on the phone, and for a way to sync several phones that are used at the same time. Android gets it too. Everything else here is a suggestion, unless it says who decided it. `../design.md` wins until this is confirmed.
+
+## Goal
+
+- Install the app and start, without a server or an account.
+- Connect a server later and keep what is there.
+- With a server, make all changes without a connection, not only scans.
+- One way of working for all of this, not one for each case.
+
+## The idea
+
+The app always works on its own database. A server is something that this database syncs with. **An app without a server is an app that has never been online**: every change goes into the database and into a queue, and the queue is just never sent.
+
+    Views ── TinkeeperAPI ── LocalAPI ── SQLite (GRDB)
+                                │          │ queue of commands   ▲ changed rows
+                                │          ▼                     │
+                              rules      POST /api/v1/sync ── server ── the same rules
+                              (Rust)                                    (Rust)
+
+The views already get everything from the `TinkeeperAPI` protocol, so a `LocalAPI` that answers from the database can take the place of `ServerAPI`, and most pages stay as they are.
+
+The server stays in charge. It decides the order of all changes and whether a late one is still possible. No CRDTs and no syncing between phones: there is always one server, and changes of stock are relative already.
+
+## On the phone
+
+Three things in one SQLite file:
+
+| | Content | Without a server |
+|---|---|---|
+| Confirmed | The rows as the server last sent them. Nothing else writes here | Empty |
+| Queue | Commands that the server has not answered, in order, each with its id and time | All commands since the start |
+| Shown | What the pages read | Changed directly by each command |
+
+After each sync, in one transaction: write the new confirmed rows, remove the answered commands, make the shown tables a copy of the confirmed ones, and run the rest of the queue on them again. Copying everything sounds wasteful but is simple and cannot drift. Measured with SQLite on a Mac: about 10 ms for 300 parent products, 600 products and 5,000 lots, about 30 ms with 10,000 events as well. It has to be measured again on a phone.
+
+`OfflineCopy` goes away. Of `ScanStore`, only the questions that are not answered yet remain. `PackagePhotos` stays as it is: the photos of unknown products never leave the phone, so they are not part of syncing.
+
+## The rules in Rust
+
+Without a server, the phone has to do what `stock.py` and `products.py` do (about 1,700 lines with their queries). With Android the rules would exist three times. So the rules, and only the rules, become a Rust library in `rules/`, for the server and both apps. This changes the decided point "the apps share data, not code".
+
+It has no database, no network and no clock. Rows and a command go in, changed rows or a refusal come out:
+
+| In Rust | Native on each platform |
+|---|---|
+| What a command does and when it is refused: lots, undo, deleting, merging | The database: SQLAlchemy and Alembic on the server, GRDB on the iPhone, Room on Android |
+| Running the queue again on the confirmed rows | Finding the rows, writing the changed ones, transactions |
+| Totals, minimums, what is missing, "use soon": from rows to the JSON of the API | Sending and receiving, signing in, asking Open Food Facts |
+| Matching when two households are merged | Views, camera, texts |
+| Barcodes, and converting Open Food Facts records | |
+
+- **On the phone**, the household is small enough to be kept in memory by the rules. The app loads it when it starts and saves the rows that each command changes. The tables only need an id, the kind and the row as JSON, so there is little to keep the same on both apps.
+- **On the server**, Python reads the rows that a command is about, in the transaction that raises the number of the household (see "Syncing"). That number keeps two commands of a household apart, in place of the conditions in the statements of today. How long this takes with a full household has to be measured.
+- The household guard, the schema, the migrations and the way to PostgreSQL stay as they are.
+- `Models.swift`, `Models.kt` and `models.py` stay too, as the JSON is the same.
+- **Which colours a shape has** is needed by the rules, because a chosen `look` is dropped when the shape does not have it. `brand/packages.py` should write a short list of the names for them, without the drawings, so that there is still one source.
+
+*Not chosen:*
+
+- *The database and syncing in Rust as well.* There would be even less to write for each platform, but the server would have to be split into two databases, PostgreSQL would be out, and SQLite would have to be built for every target.
+- *The rules in Python, Swift and Kotlin* with shared test cases. The simplest to build, but every change of a rule would have to be made and debugged three times.
+
+### What it takes to build
+
+Tried on 24 December 2026 with a small library of two commands, and UniFFI 0.33 for the bindings. It also contained SQLite (rusqlite 0.44), which the rules do not need. Without it, the sizes should be much smaller, and the browser should not need Clang; this was not tried:
+
+| | Result | What it needs |
+|---|---|---|
+| iPhone | Built for the device and the simulator and linked in Swift 6 mode. The same Swift code was run on the Mac. About 2 MB in the app | Rust from rustup, as the one from Homebrew has no iPhone targets. A `just` recipe that makes an XCFramework before the project is generated. The generated Swift does not compile in the app itself, where everything is `MainActor`, but does as a module of its own |
+| Server | Works from Python, 20 µs for a command in memory | One more step in the Docker image, which has a Rust stage already |
+| Browser | Built and run in Node, 700 kB compressed | A thin wrapper with `wasm-bindgen`, and Clang from LLVM. Keeping data in the browser was not tried. The web pages are forms from the server and do not need any of this now |
+| Android | Kotlin was generated, but **nothing was built**, as there is no Android SDK on that Mac | The NDK, `cargo-ndk`, a Gradle task, and the JNA library |
+
+A clean build took about 40 seconds for each iPhone target. Somebody who only changes views does not have to build the rules again.
+
+## Commands
+
+A command is one change that somebody made: the events of today, and also creating, editing, deleting and merging, adding a barcode, and the inbox. Compared to today's requests:
+
+- **Every command has an id.** Today only events and new things do. Without one, an edit sent twice could overwrite what somebody else changed in between.
+- **Edits contain only the fields that were changed.** `ParentUpdate` sends all of them, so changing the minimum would undo somebody else's new name.
+- **A lot is named by product, location, expiry date and weight**, which is what makes it unique, and not by its id. Today the server picks that id at random, so a phone without a connection cannot know it.
+- **They say when they were made.** The server stores this next to the time of arrival, but never later than that. The history shows and sorts by it.
+
+A phone can hold commands for years before it connects a server. From the first release on, the server has to understand every command that any version of the app has written.
+
+## Syncing
+
+One request does both directions: `POST /api/v1/sync` with the last known position and the next commands. The answer has a result for each command, the rows that changed since that position, and the new position.
+
+- **Position**: each household has a number that goes up with every transaction that changes something. Every changed row gets it. "What changed since 812" is then one query per table. Raising the number is the first statement of the transaction, so it also puts the changes of a household in order with PostgreSQL.
+- **Rows, not derived values**: locations, parent products, products (with barcodes, local edits and the merged `ProductInfo` of the source), lots, events, inbox, and names of members. The phone works out totals and minimums itself.
+- **What is gone is sent too**: a row says that it was deleted. Merged parent products and deleted locations leave a line in `gone`, see "Data model".
+- **Sending again**: the server remembers the ids and results of all commands. If an answer is lost, the phone sends the same again and gets the same results.
+- **Each command is a transaction of its own**, in order. One that is refused does not stop the others. One that the server does not *understand* does: the app keeps the queue and says that the server needs an update.
+- **Large amounts** come in parts, because a request may have 32 kB. The shown tables only change after the last part, so nobody sees half of it.
+- **A restored backup**: the position also contains the id of the last change. If the server does not know that one, the phone loads everything again.
+- **When**: after each change, when the app is opened, when the connection is back, by pulling down, and every 30 seconds while the app is in front.
+
+This also solves most of "API versions" in the design. A new type of event does not break an older app: the lots still arrive with the right counts, and only the line in the history cannot be described.
+
+### Data model
+
+What is stored about food stays as it is: parent products, products, lots, events with their changes, the inbox. All ids are made by the phone already, except those of lots. What is new on the server:
+
+| | Change | Why |
+|---|---|---|
+| `households` | `change`, the number that goes up | The position for syncing |
+| `locations`, `parents`, `products`, `lots`, `events`, `inbox`, `users` | `changed`, the number when the row last changed, with an index by household | "What changed since 812" |
+| `products` | Also gets a new number when its barcodes, local edits or Open Food Facts record change | They are sent as one row |
+| `commands`, new | Id, user, content, result, when made and when arrived | Sending any command again. Takes over `request` from `events`, whose ids are those of their commands |
+| `gone`, new | Kind, id, and optionally what it became | Duplicates and merged parent products became another one, deleted locations nothing. Deleted products keep `deleted_at` as today |
+| `lots` | The id is computed from product, location, date and weight | All phones and the server get the same id for the same lot, also without a connection. None of the four ever changes in a lot |
+| `events` | `made_at` next to `created_at`. The history is sorted and paged by it | Changes can arrive days later |
+
+- **Everything that writes has to raise the number**: also the web pages, the settings and the refresh of Open Food Facts records. A write that forgets it never reaches the phones, so a test has to find those, like the household guard.
+- **No versions for single fields**: the last edit to arrive wins, so the order of arrival is enough.
+- Names and barcodes stay unique in the database, and counts cannot become negative. A phone may believe otherwise for a while, the server never does.
+- **On the phone**: the confirmed rows, the shown rows, the queue, the refused changes and the position. Rows are stored as JSON.
+
+There is no real data yet, so the first migration can simply be replaced. This is the time to do it: afterwards it needs migrations that have to invent change numbers and new lot ids.
+
+### Changes that overlap
+
+| Two phones | Result |
+|---|---|
+| Both put something in | Both count |
+| Both take something out, and there is enough | Both count |
+| Both take the last one | The first one counts. The second is refused and listed, see below |
+| One moves an item or changes its date, the other takes it out | The same, as it is no longer in that lot |
+| Both change different fields of a product | Both count |
+| Both change the same field | The one that arrives last wins |
+| One changes the shape of a product, the other chooses its colour (`look`) | Both count if the shape has that colour. If not, the shape stays and the colour is automatic again, as today |
+| Both create a product with the same barcode | The second becomes the first. What was put into it counts |
+| Both create a parent product or location with the same name | The same |
+| One merges a parent product, the other changes it or puts something in | Stock goes to the other parent product. Edits of the one that is gone are dropped |
+| One deletes a product, the other puts one in | Refused and listed |
+| Both undo the same change | The second undo does nothing |
+
+**One thing becomes another.** The server stores that the id X now stands for Y, sends this to the phones, and both use it for all later commands. For X, only changes of stock count. Editing or deleting it does nothing, so that an old "delete" of mine never removes something of the others.
+
+**Refused changes** are not dropped silently and the app does not guess. If both took the last tin, it is probably the same tin. If somebody moved it, it is still in the stock and must be taken out there. The app cannot tell these apart. The home screen says "1 change did not work", and the list has for each one what happened, "Forget it", and "Choose another one" (the usual question which item to take). A product that was deleted meanwhile can go to the inbox if it has a barcode.
+
+## Connecting a server
+
+Signing in stays as it is. Then:
+
+- **The household on the server is empty**: the queue is sent as it is, with the whole history. Nothing can clash. The locations of the phone replace the first four.
+- **It has something in it**, usually because somebody else has started: the app asks (decided by the owner), because it cannot know:
+  - *Same food*: what the household knows already keeps its counts. Only products that it does not know are added, with what is there of them. Nothing known is counted twice.
+  - *Other food*: the same, but the counts of products that both know are added up.
+
+Uploading can stop and go on at any point. The person on the phone becomes the one who signed in.
+
+### Merging into a household with stock
+
+**Only the present state is sent, not the queue**: locations, parent products, products, and one "add" for each lot. Sending years of changes into another household is what would get complicated: old names, things that were renamed, merged or deleted since, moves between two places that are one place there. The history from before therefore does not come along, and the app says so. These commands get their ids once and are saved before the first is sent, so that nothing is added twice.
+
+| | Matched by | If both have it |
+|---|---|---|
+| Location | Name, and the app shows the list to correct it ("Vorrat" is "Pantry") | One location |
+| Parent product | Name, ignoring case | The household's name, minimum and settings stay |
+| Product with a barcode | Any of its barcodes | One product, under the household's parent product. Its local edits stay |
+| Product without a barcode | Its name, under the same parent product | One product |
+| Lot | Location, date and weight | One lot |
+
+- **What is not found**: "Pasta" and "Nudeln", or homemade jam under two names, become two. With "Same food", their items are then counted twice.
+- **So the app shows it before**: it loads the household first, then lists what is added, what is known already and which counts would change. Anything can be left out. What slipped through can be corrected afterwards: parent products can be merged. Two products cannot, which may be worth adding.
+- If the barcodes of one product belong to two products of the household, the first barcode decides.
+- **Way back**: the phone keeps its old database for 30 days. The added items are events and can be undone one by one, but there is no undo for the whole merge.
+
+Signing out deletes the data on the phone as today, after asking if there is something to send. Going back from a server to a phone alone, with the data, is put off.
+
+## Without a server
+
+- **Start**: "Start on this iPhone" and "Connect to a server" on the first page. The server can be connected later in the settings.
+- **Locations** can only be managed on the web today. The app needs a page to add, rename and delete them. With a server it stays as decided: nobody has administrator rights in the app.
+- **Product data**: the app asks Open Food Facts itself. Their limit of 15 products a minute then applies to each user, by their own documentation. What gets no answer goes to the inbox, as on the server. They ask for a name and contact address in the requests and for a short form about the use. The rules convert the records.
+- **Privacy**: Open Food Facts then sees the address of the phone and what it scans. The privacy details in the App Store and the settings have to say so.
+- **Backup**: the database is the only copy, so it must be part of the iCloud backup. Today's local folder is excluded from it. The settings say that the data is only on this phone.
+- **Several phones** need a server. Syncing through iCloud would work without one, but not with Android, and would be a second way to sync.
+
+## App Store review
+
+The guidelines ask to let people use an app without a login if accounts are not essential (5.1.1(v)). This mode does that, and a reviewer can try nearly everything.
+
+It does not settle the server part. Guideline 2.1 wants a demo account and a running server for apps with a login. Ours has passkeys only, and a link that works once, for 7 days, which is not enough for several reviewers. Whether they insist on it when the app is usable without is not known.
+
+Decided by the owner: submit without a demo server first, and only set one up if Apple refuses. It needs another way to sign in, which is planned in `demo-login.md`. That plan also covers what Apple may ask about deleting accounts.
+
+## Steps
+
+| Step | Result |
+|---|---|
+| 1. The rules and the data model | Commands and rules in Rust, and the server uses them, with the new tables and columns. Its tests pass, nothing visible changes |
+| 2. The iPhone app without a server | GRDB, the rules in the app, `LocalAPI`, asking Open Food Facts, locations, first page. **Can go to App Review.** With a server, the app works as before |
+| 3. Sync on the server | `POST /api/v1/sync`, and duplicates that become one |
+| 4. The iPhone app with a server | Uses the same database, connects and uploads, lists refused changes. `OfflineCopy` goes away |
+| 5. Android | The same with the same rules, when it is taken up again |
+
+- Step 1 waits for the web pages for editing, which call `stock.py` and `products.py` directly. It should start by building the library for Android once, so that surprises come early.
+- Step 2 already writes the queue, so whoever starts without a server can connect one after step 4. That is why the format of the commands belongs to step 1.
+- Step 3 also needs tests that run random commands on several phones in random order, with lost answers, and check that all of them end up with the same rows and that each lot is the sum of its changes. Most of them can run in Rust, without a phone.
+- The other routes of the API stay for the web and Android.
+
+## Decisions
+
+By the owner on 24 December 2026:
+
+- All changes work without a connection, not only scans.
+- Only the rules are shared, as a Rust library. Databases, network and views stay native.
+- The app asks before it adds to a household that has something in it.
+- App Review is tried without a demo server first.
+
+Still open: a late change that is not possible any more is listed for the person who made it, instead of being dropped or guessed.
