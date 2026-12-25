@@ -22,6 +22,7 @@ SOURCE = "openfoodfacts"
 
 API = "https://world.openfoodfacts.org/api/v2/product"
 NAME = "Tinkeeper/0.1"
+PROJECT = "https://github.com/paulgessinger/tinkeeper"
 FIELDS = tinkeeper_rules.OPEN_FOOD_FACTS_FIELDS
 
 
@@ -64,7 +65,8 @@ class Unavailable(Exception):
 
 
 def _headers(contact: str | None) -> dict[str, str]:
-    return {"User-Agent": f"{NAME} ({contact})" if contact else NAME}
+    """They want to know which apps ask, and how to reach somebody."""
+    return {"User-Agent": f"{NAME} ({contact or PROJECT})"}
 
 
 class Client:
@@ -92,11 +94,8 @@ class Client:
     def fetch(self, code: str, household_id: UUID, contact: str | None) -> dict[str, Any] | None:
         """The record as it is upstream, or ``None`` if there is none.
 
-        The household is only for sharing the limit. Open Food Facts is not told who asks, only
-        how to reach whoever runs this server. Without this address nothing is sent.
+        The household is only for sharing the limit. Open Food Facts is not told who asks.
         """
-        if contact is None:
-            raise Unavailable
         started = self._take_turn(household_id)
         try:
             response = self._http.get(
@@ -152,10 +151,7 @@ class Client:
     def fetch_picture(
         self, code: str, payload: dict[str, Any], folder: Path, contact: str | None
     ) -> Path | None:
-        """The stored picture, fetched first if necessary. ``None`` if there is none now.
-
-        Pictures are not part of the API, so the contact address is not needed for them.
-        """
+        """The stored picture, fetched first if necessary. ``None`` if there is none now."""
         if stored := _stored_picture(code, folder):
             return stored
         url = picture_url(payload)

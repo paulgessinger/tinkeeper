@@ -30,7 +30,6 @@ def server_page(
         "can_invite": settings.public_url is not None,
         "copy": offcopy.read_status(settings) if settings.openfoodfacts_copy else None,
         "next_update": offcopy.next_update,
-        "can_ask_api": settings.openfoodfacts_contact is not None,
         "record_count": admin.count_source_records(db),
         "done": DONE.get(done),
     }

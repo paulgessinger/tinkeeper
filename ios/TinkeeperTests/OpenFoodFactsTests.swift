@@ -65,7 +65,9 @@ struct OpenFoodFactsTests {
         let request = try #require(await server.asked.first)
         let url = try #require(request.url?.absoluteString)
         #expect(url.hasPrefix("https://world.openfoodfacts.org/api/v2/product/5449000000996?fields=code,"))
-        #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Tinkeeper-iOS/") == true)
+        let sender = try #require(request.value(forHTTPHeaderField: "User-Agent"))
+        #expect(sender.hasPrefix("Tinkeeper-iOS/"))
+        #expect(sender.hasSuffix(" (https://github.com/paulgessinger/tinkeeper)"))
     }
 
     @Test func staysBelowTheirLimit() async throws {

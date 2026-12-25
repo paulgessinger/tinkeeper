@@ -14,6 +14,7 @@ from tinkeeper.models import PackageShape, ProductInfo, Size, SizeUnit
 from tinkeeper.openfoodfacts import (
     FIELDS,
     PICTURE_LIMIT,
+    PROJECT,
     Client,
     Unavailable,
     to_product_info,
@@ -380,42 +381,31 @@ def answering(
     return Client(httpx2.MockTransport(handle), clock), requests, clock
 
 
-def test_fetch() -> None:
+SENDERS = pytest.mark.parametrize(
+    ("contact", "sender"),
+    [
+        (None, f"Tinkeeper/0.1 ({PROJECT})"),
+        (CONTACT, "Tinkeeper/0.1 (cook@example.com)"),
+    ],
+)
+
+
+@SENDERS
+def test_fetch(contact: str | None, sender: str) -> None:
     client, requests, _ = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
-    assert client.fetch(NUTELLA, HOME, CONTACT) == recorded(NUTELLA)["product"]
+    assert client.fetch(NUTELLA, HOME, contact) == recorded(NUTELLA)["product"]
     (request,) = requests
     assert request.url.host == "world.openfoodfacts.org"
     assert request.url.path == f"/api/v2/product/{NUTELLA}"
     assert request.url.params["fields"] == ",".join(FIELDS)
-    assert request.headers.get_list("User-Agent") == ["Tinkeeper/0.1 (cook@example.com)"]
-
-
-def test_nothing_is_sent_without_a_contact_address() -> None:
-    working = False
-    client, requests, clock = answering(
-        lambda _: httpx2.Response(200, json=recorded(NUTELLA)) if working else httpx2.Response(503)
-    )
-    for _ in range(100):
-        with pytest.raises(Unavailable):
-            client.fetch(NUTELLA, HOME, None)
-    assert requests == []
-    # That counts neither for the limit nor as a failure.
-    with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME, CONTACT)
-    assert len(requests) == 1
-    with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME, None)
-    working = True
-    clock.time += 10
-    for _ in range(9):
-        assert client.fetch(NUTELLA, HOME, CONTACT)
+    assert request.headers.get_list("User-Agent") == [sender]
 
 
 @pytest.mark.parametrize("status", [200, 404])
 def test_fetch_not_found(status: int) -> None:
     body = recorded("4000000002741")
     client, _, _ = answering(lambda _: httpx2.Response(status, json=body))
-    assert client.fetch("4000000002741", HOME, CONTACT) is None
+    assert client.fetch("4000000002741", HOME, None) is None
 
 
 @pytest.mark.parametrize(
@@ -433,9 +423,9 @@ def test_fetch_not_found(status: int) -> None:
 def test_errors_are_not_answers(response: httpx2.Response) -> None:
     client, requests, _ = answering(lambda _: response)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME, CONTACT)
+        client.fetch(NUTELLA, HOME, None)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME, CONTACT)
+        client.fetch(NUTELLA, HOME, None)
     assert len(requests) == 1
 
 
@@ -450,20 +440,20 @@ def test_delays_increase_until_it_works() -> None:
     client, requests, clock = answering(answer)
     for sent, delay in enumerate((10, 20, 40), start=1):
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA, HOME, CONTACT)
+            client.fetch(NUTELLA, HOME, None)
         clock.time += delay - 1
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA, HOME, CONTACT)
+            client.fetch(NUTELLA, HOME, None)
         assert len(requests) == sent
         clock.time += 1
     working = True
-    assert client.fetch(NUTELLA, HOME, CONTACT)
+    assert client.fetch(NUTELLA, HOME, None)
     working = False
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME, CONTACT)
+        client.fetch(NUTELLA, HOME, None)
     clock.time += 10
     working = True
-    assert client.fetch(NUTELLA, HOME, CONTACT)
+    assert client.fetch(NUTELLA, HOME, None)
 
 
 def test_obeys_retry_after() -> None:
@@ -473,7 +463,7 @@ def test_obeys_retry_after() -> None:
     for seconds, sent in ((0, 1), (119, 1), (1, 2)):
         clock.time += seconds
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA, HOME, CONTACT)
+            client.fetch(NUTELLA, HOME, None)
         assert len(requests) == sent
 
 
@@ -484,7 +474,7 @@ def test_at_most_15_requests_per_minute() -> None:
         clock.time += 1
         household = (HOME, NEXT_DOOR)[second % 2]
         try:
-            client.fetch(NUTELLA, household, CONTACT)
+            client.fetch(NUTELLA, household, None)
             times.append((clock.time, household))
         except Unavailable:
             pass
@@ -497,16 +487,16 @@ def test_at_most_15_requests_per_minute() -> None:
 def test_one_household_leaves_some_for_others() -> None:
     client, requests, clock = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
     for _ in range(10):
-        assert client.fetch(NUTELLA, HOME, CONTACT)
+        assert client.fetch(NUTELLA, HOME, None)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME, CONTACT)
+        client.fetch(NUTELLA, HOME, None)
     for _ in range(5):
-        assert client.fetch(NUTELLA, NEXT_DOOR, CONTACT)
+        assert client.fetch(NUTELLA, NEXT_DOOR, None)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, NEXT_DOOR, CONTACT)
+        client.fetch(NUTELLA, NEXT_DOOR, None)
     assert len(requests) == 15
     clock.time += 63
-    assert client.fetch(NUTELLA, HOME, CONTACT)
+    assert client.fetch(NUTELLA, HOME, None)
 
 
 @pytest.mark.parametrize(
@@ -517,12 +507,9 @@ def test_one_household_leaves_some_for_others() -> None:
         (b"RIFF\x00\x00\x00\x00WEBPVP8 ", ".webp"),
     ],
 )
-@pytest.mark.parametrize(
-    ("contact", "sent"),
-    [(None, "Tinkeeper/0.1"), (CONTACT, "Tinkeeper/0.1 (cook@example.com)")],
-)
+@SENDERS
 def test_picture(
-    tmp_path: Path, content: bytes, suffix: str, contact: str | None, sent: str
+    tmp_path: Path, content: bytes, suffix: str, contact: str | None, sender: str
 ) -> None:
     client, requests, _ = answering(lambda _: httpx2.Response(200, content=content))
     folder = tmp_path / "pictures"
@@ -530,7 +517,7 @@ def test_picture(
         path = client.fetch_picture(NUTELLA, {"image_front_small_url": PICTURE}, folder, contact)
         assert path == folder / f"{NUTELLA}{suffix}"
         assert path and path.read_bytes() == content
-    assert [request.headers["User-Agent"] for request in requests] == [sent]
+    assert [request.headers["User-Agent"] for request in requests] == [sender]
     assert list(folder.iterdir()) == [folder / f"{NUTELLA}{suffix}"]
 
 
@@ -550,13 +537,13 @@ def test_bad_picture_is_retried_later(tmp_path: Path, response: httpx2.Response)
         lambda _: httpx2.Response(200, content=JPEG) if good else response
     )
     payload = {"image_front_small_url": PICTURE}
-    assert client.fetch_picture(NUTELLA, payload, tmp_path, CONTACT) is None
+    assert client.fetch_picture(NUTELLA, payload, tmp_path, None) is None
     assert list(tmp_path.iterdir()) == []
     good = True
-    assert client.fetch_picture(NUTELLA, payload, tmp_path, CONTACT) is None
+    assert client.fetch_picture(NUTELLA, payload, tmp_path, None) is None
     assert len(requests) == 1
     clock.time += 60
-    assert client.fetch_picture(NUTELLA, payload, tmp_path, CONTACT)
+    assert client.fetch_picture(NUTELLA, payload, tmp_path, None)
 
 
 # The contact address
@@ -578,7 +565,7 @@ def test_contact_address(
     monkeypatch: pytest.MonkeyPatch, typed: str | None, expected: str | None
 ) -> None:
     if typed is None:
-        monkeypatch.delenv("TINKEEPER_OPENFOODFACTS_CONTACT")
+        monkeypatch.delenv("TINKEEPER_OPENFOODFACTS_CONTACT", raising=False)
     else:
         monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_CONTACT", typed)
     assert Settings().openfoodfacts_contact == expected
@@ -621,7 +608,10 @@ def test_wrong_contact_address(typed: str) -> None:
     assert "input_value" not in str(error.value)
 
 
-def test_errors_of_other_settings_do_not_show_the_contact_address() -> None:
+def test_errors_of_other_settings_do_not_show_the_contact_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_CONTACT", CONTACT)
     with pytest.raises(ValidationError) as error:
         Settings(dev_login=True, public_url="https://food.example.org")
     assert "cook" not in str(error.value)

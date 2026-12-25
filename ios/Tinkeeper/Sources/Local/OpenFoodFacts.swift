@@ -19,6 +19,7 @@ actor OpenFoodFacts {
     private static let period: TimeInterval = 63
     private static let firstDelay: TimeInterval = 10
     private static let longestDelay: TimeInterval = 60 * 60
+    private static let project = "https://github.com/paulgessinger/tinkeeper"
     private static let pictureLimit = 2 * 1024 * 1024
     private static let pictureRetry: TimeInterval = 60
     /// These come from the phone, not from Open Food Facts.
@@ -110,9 +111,9 @@ actor OpenFoodFacts {
 
     private func load(_ url: URL) async throws -> Answer {
         var request = URLRequest(url: url)
-        // They want to know which apps ask.
+        // They want to know which apps ask, and how to reach somebody.
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        request.setValue("Tinkeeper-iOS/\(version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Tinkeeper-iOS/\(version) (\(Self.project))", forHTTPHeaderField: "User-Agent")
         let (body, response) = try await transport.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return Answer(

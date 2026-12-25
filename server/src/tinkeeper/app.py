@@ -40,11 +40,6 @@ def create_app(settings: Settings) -> FastAPI:
             products.refresh_records(db, settings)
 
     app.state.updater = Updater(settings, refresh) if settings.openfoodfacts_copy else None
-    if settings.openfoodfacts_contact is None:
-        log.warning(
-            "The API of Open Food Facts is not asked about barcodes, because it needs a contact "
-            "address. Set TINKEEPER_OPENFOODFACTS_CONTACT, see server/README.md."
-        )
     if not settings.dev_login:
         with engine.connect() as db:
             auth.end_dev_sessions(db)

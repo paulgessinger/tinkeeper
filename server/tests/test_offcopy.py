@@ -208,8 +208,8 @@ def test_first_import(settings: Settings, upstream: Upstream) -> None:
     ("contact", "sender"),
     [
         (CONTACT, "Tinkeeper/0.1 (cook@example.com)"),
-        ("", "Tinkeeper/0.1"),
-        (None, "Tinkeeper/0.1"),
+        ("", f"Tinkeeper/0.1 ({openfoodfacts.PROJECT})"),
+        (None, f"Tinkeeper/0.1 ({openfoodfacts.PROJECT})"),
     ],
 )
 def test_contact_address(
@@ -219,9 +219,9 @@ def test_contact_address(
     contact: str | None,
     sender: str,
 ) -> None:
-    """The copy does not need one, but Open Food Facts is told if there is one."""
+    """Open Food Facts gets the page of the project if there is none."""
     if contact is None:
-        monkeypatch.delenv("TINKEEPER_OPENFOODFACTS_CONTACT")
+        monkeypatch.delenv("TINKEEPER_OPENFOODFACTS_CONTACT", raising=False)
     else:
         monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_CONTACT", contact)
     upstream.update(settings)
@@ -772,7 +772,10 @@ def test_updater(settings: Settings, tmp_path: Path) -> None:
 
 
 @needs_sh
-def test_importer_gets_the_contact_address(settings: Settings, tmp_path: Path) -> None:
+def test_importer_gets_the_contact_address(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_CONTACT", CONTACT)
     script = tmp_path / "importer"
     script.write_text(f'#!/bin/sh\necho "$TINKEEPER_OPENFOODFACTS_CONTACT" > {tmp_path}/contact\n')
     script.chmod(0o755)
@@ -820,30 +823,3 @@ def test_server_page(
         assert "The local copy has 1 products" in page
         page = admin.post("/server/open-food-facts/update").text
         assert "The update was started." in page
-
-
-@pytest.mark.parametrize("has_copy", [True, False])
-def test_server_page_without_a_contact_address(
-    settings: Settings, monkeypatch: pytest.MonkeyPatch, has_copy: bool
-) -> None:
-    from tinkeeper.app import create_app
-
-    monkeypatch.setattr(offcopy.Updater, "_update", lambda self: False)  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
-    settings.openfoodfacts_copy = has_copy
-    address, settings.openfoodfacts_contact = settings.openfoodfacts_contact, None
-    origin = {"Origin": "http://testserver"}
-    app = create_app(settings)
-    member = TestClient(app, headers=origin)
-    with TestClient(app, headers=origin) as admin:
-        admin.post("/login", data={"name": "Ada", "household": "Demo", "is_server_admin": "true"})
-        member.post("/login", data={"name": "Ben", "household": "Demo", "is_admin": "true"})
-        page = admin.get("/server").text
-        assert "set TINKEEPER_OPENFOODFACTS_CONTACT" in page
-        assert "looked up with the Open Food Facts API" not in page
-        assert member.get("/server").status_code == 403
-        for path in ("/server", "/settings", "/", "/inbox", "/scan"):
-            assert "OPENFOODFACTS_CONTACT" not in member.get(path).text
-        settings.openfoodfacts_contact = address
-        page = admin.get("/server").text
-        assert "OPENFOODFACTS_CONTACT" not in page
-        assert "looked up with the Open Food Facts API" in page

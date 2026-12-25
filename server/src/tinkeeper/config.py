@@ -28,8 +28,8 @@ class Settings(BaseSettings):
     # Only for development: a folder that keeps the export itself (1.6 GB) and is kept up to date,
     # so that servers with an empty data folder or new tables do not download it again.
     openfoodfacts_downloads: Path | None = None
-    # The email address of whoever runs this server. Open Food Facts wants one in every request to
-    # its API, so without it none are sent. The importer reads the same variable itself.
+    # The email address of whoever runs this server, sent to Open Food Facts in place of the page
+    # of the project. The importer reads the same variable itself.
     openfoodfacts_contact: str | None = None
 
     # Where people reach this server, such as https://tinkeeper.example.org. Passkeys are bound

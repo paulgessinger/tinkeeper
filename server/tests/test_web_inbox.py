@@ -214,19 +214,6 @@ def test_new_product_that_is_not_found(
     assert product.info.name == "Pasta" and product.info.brand == "Barilla"
 
 
-def test_waiting_until_there_is_a_contact_address(
-    browser: TestClient, settings: Settings, upstream: Upstream, waiting: UUID
-) -> None:
-    address, settings.openfoodfacts_contact = settings.openfoodfacts_contact, None
-    page = browser.get(f"/inbox/{waiting}").text
-    assert "Open Food Facts could not be asked just now" in page
-    # Members cannot change it, so they are not told about it.
-    assert "CONTACT" not in page
-    assert upstream.requests == []
-    settings.openfoodfacts_contact = address
-    assert fields(browser.get(f"/inbox/{waiting}").text)["name"] == "Nutella"
-
-
 def test_new_product_by_name(browser: TestClient, db: Connection) -> None:
     form = fields(browser.get("/products/new?name=Bananas").text)
     assert (form["into"], form["parent_name"], form["name"]) == ("new", "Bananas", "")

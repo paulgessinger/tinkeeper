@@ -254,21 +254,14 @@ The API allows 15 product lookups per minute per IP address, which all household
 
 The web pages and the apps credit Open Food Facts and name its licence (ODbL).
 
-### Contact address for Open Food Facts
+### What Open Food Facts is told about us
 
-Decided by the owner on 25 December 2026. Open Food Facts asks for a `User-Agent` of the form `AppName/Version (ContactEmail)` in every request to its API. Whoever runs a server gives this address, before the server sends its first request there. It is never one of the project.
+Decided by the owner on 25 December 2026. Open Food Facts asks for a `User-Agent` of the form `AppName/Version (ContactEmail)` in every request to its API. An email address in the app would be sent by every phone, and anyone could read it there. So the servers and the iPhone app send a link to the project instead, as Grocy does: `Tinkeeper/<version> (https://github.com/paulgessinger/tinkeeper)`, and `Tinkeeper-iOS` as the name of the app. This changes if Open Food Facts objects.
 
-- The setting is `TINKEEPER_OPENFOODFACTS_CONTACT`. It is empty by default, and the server starts and works without it. The local copy is filled and used as always.
-- Without it, the API is not asked. A barcode that the copy lacks is treated as if the API could not be reached: it goes to the inbox, and "not found" is not stored. When the address is set later, it is looked up as soon as somebody opens it there.
-- With it, requests to the API carry `Tinkeeper/<version> (<address>)`.
-- The server says that the address is missing in one line of the log when it starts, and on the server page, which only server administrators see. The address itself is not written to the log.
-- A value that is not an email address, or that could break the header, is refused when the server starts.
+- Whoever runs a server can give an email address with `TINKEEPER_OPENFOODFACTS_CONTACT`. It is sent in place of the link. For a short time before, the server did not ask the API without it.
+- A value that is not an email address, or that could break the header, is refused when the server starts. The address is not written to the log.
 
-Proposed:
-
-- **Pictures and the exports** are not part of the API, so they are also downloaded without an address. If there is one, they carry it too. The import gets it in its environment and not on the command line, where other users of the machine could see it.
-- What nobody opens in the inbox is not looked up later by itself, as after any other failure.
-- The app without a server is not part of this, see `plans/local-mode.md`.
+Proposed: the same is sent when pictures and the exports are downloaded. The import gets the address in its environment and not on the command line, where other users of the machine could see it.
 
 ### When the lookup finds nothing
 

@@ -1,19 +1,16 @@
 import json
-import logging
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 from uuid import UUID, uuid4
 
 import httpx2
 import pytest
-from conftest import CONTACT
 from fastapi.testclient import TestClient
-from sqlalchemy import Connection, Engine, insert, select, update
+from sqlalchemy import Connection, insert, select, update
 
 from tinkeeper import demo, openfoodfacts
-from tinkeeper.app import create_app
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import open_database, transaction
@@ -139,42 +136,6 @@ def test_errors_are_not_stored(db: Connection, settings: Settings, upstream: Ups
     upstream.down = True
     assert look_up(db, HOUSEHOLD_ID, settings, NUTELLA).status == LookupStatus.UNAVAILABLE
     assert db.execute(select(source_records)).all() == []
-
-
-def test_without_a_contact_address(db: Connection, settings: Settings, upstream: Upstream) -> None:
-    address, settings.openfoodfacts_contact = settings.openfoodfacts_contact, None
-    for code in (NUTELLA, UNKNOWN):
-        assert look_up(db, HOUSEHOLD_ID, settings, code).status == LookupStatus.UNAVAILABLE
-    assert upstream.requests == []
-    assert db.execute(select(source_records)).all() == []
-
-    # As soon as there is one, everything is looked up.
-    settings.openfoodfacts_contact = address
-    assert look_up(db, HOUSEHOLD_ID, settings, NUTELLA).status == LookupStatus.FOUND
-    assert look_up(db, HOUSEHOLD_ID, settings, UNKNOWN).status == LookupStatus.NOT_FOUND
-
-    # What is known stays in use, also when it is old.
-    settings.openfoodfacts_contact = None
-    age(db, 40)
-    assert look_up(db, HOUSEHOLD_ID, settings, NUTELLA).status == LookupStatus.FOUND
-    assert len(upstream.requests) == 2
-
-
-@pytest.mark.parametrize("contact", [None, CONTACT])
-def test_log_says_once_that_the_contact_address_is_missing(
-    settings: Settings, caplog: pytest.LogCaptureFixture, contact: str | None
-) -> None:
-    settings.openfoodfacts_contact = contact
-    with caplog.at_level(logging.DEBUG):
-        engine = cast(Engine, create_app(settings).state.engine)
-        with engine.connect() as db:
-            with transaction(db):
-                demo.fill(db, date(2026, 12, 22))
-            for code in (NUTELLA, NUTELLA, SPAGHETTI):
-                look_up(db, HOUSEHOLD_ID, settings, code)
-        engine.dispose()
-    assert caplog.text.count("TINKEEPER_OPENFOODFACTS_CONTACT") == (contact is None)
-    assert CONTACT not in caplog.text
 
 
 def test_records_are_refreshed(db: Connection, settings: Settings, upstream: Upstream) -> None:

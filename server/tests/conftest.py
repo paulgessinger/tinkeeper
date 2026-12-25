@@ -51,7 +51,7 @@ def no_upstream(monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("Not in tests", request=request)
 
-    monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_CONTACT", CONTACT)
+    monkeypatch.delenv("TINKEEPER_OPENFOODFACTS_CONTACT", raising=False)
     monkeypatch.setattr(openfoodfacts, "client", openfoodfacts.Client(httpx2.MockTransport(refuse)))
 
 

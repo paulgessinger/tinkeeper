@@ -4,8 +4,6 @@ From the repository root, `just serve` runs it with the development login, `just
 
 `just reader` makes what the browser needs to read expiry dates, see `reader/README.md`. Without it, the page for scanning only reads barcodes. The Docker image contains it.
 
-To look up products with `just serve`, which has no local copy of Open Food Facts, set `TINKEEPER_OPENFOODFACTS_CONTACT` to your email address, see below. Without it, all new barcodes go to the inbox without a name.
-
 To try passkeys and invites, open it as `http://localhost:8377`. They do not work at `127.0.0.1` or at another address of the same server.
 
 Settings are environment variables:
@@ -15,8 +13,8 @@ Settings are environment variables:
 | `TINKEEPER_DATA_DIR` | Where the databases and pictures are kept, `data` by default |
 | `TINKEEPER_PUBLIC_URL` | Where people reach the server, such as `https://tinkeeper.example.org`. Needed unless the development login is on. Passkeys are bound to this name: **if it changes, everybody needs a new passkey** |
 | `TINKEEPER_IOS_APP_URL`, `_ANDROID_APP_URL` | Where to get the apps, shown to people who have just joined |
-| `TINKEEPER_OPENFOODFACTS_CONTACT` | The email address of whoever runs this server, such as `you@example.org`. Open Food Facts asks for one in every request to its API, to reach you if the server causes trouble there. **Without it, the API is not asked**: a barcode that the local copy lacks goes to the inbox without a name, until the address is set. The server says so in its log when it starts, and on the server page. Everything else works without it. If it is set, it is also sent when pictures and the local copy are downloaded, and to nobody else |
-| `TINKEEPER_OPENFOODFACTS_COPY` | `false` to only use the API of Open Food Facts, which needs the address above. By default the server keeps a local copy in the data folder and updates it every day. The first import downloads 1.6 GB. The server page shows its state, and `tinkeeper update-openfoodfacts` updates it by hand |
+| `TINKEEPER_OPENFOODFACTS_CONTACT` | Optional: the email address of whoever runs this server, such as `you@example.org`. Open Food Facts wants to know how to reach somebody if a program causes trouble there. By default the server sends it a link to this project, with this setting your address instead. Nobody else gets it |
+| `TINKEEPER_OPENFOODFACTS_COPY` | `false` to only use the API of Open Food Facts. By default the server keeps a local copy in the data folder and updates it every day. The first import downloads 1.6 GB. The server page shows its state, and `tinkeeper update-openfoodfacts` updates it by hand |
 | `TINKEEPER_OPENFOODFACTS_IMPORTER` | The program that fills this copy, `tinkeeper-offimport` by default. The Docker image contains it, and `just serve-env` sets this to the one it builds |
 | `TINKEEPER_OPENFOODFACTS_DOWNLOADS` | Only for development: a folder in which the server keeps the export of Open Food Facts itself, 1.6 GB. A server with an empty data folder, or after a change of the copy's tables, then reads it from there instead of downloading it. Several servers can share the folder. The daily update replaces the file when it is too old, about every two weeks. Not set by default, and of no use for a server in real use, which rarely needs the export |
 | `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach, and never with real data. It is refused together with a public HTTPS address, or if the server does not listen on this machine only. Its sessions end when the server starts without it, but not those of people who were invited during it: start a public server with an empty database |
@@ -44,7 +42,6 @@ Some things only work with these commands: making someone administrator of the s
 The commands need the same settings as the server. To keep those in a file, put them into `server/.env`, which git ignores, use `just serve-env`, and run the commands with `uv run --env-file .env tinkeeper …`:
 
     TINKEEPER_PUBLIC_URL=https://tinkeeper.example.org
-    TINKEEPER_OPENFOODFACTS_CONTACT=you@example.org
 
 ## Docker
 
@@ -54,10 +51,9 @@ The commands need the same settings as the server. To keep those in a file, put 
 
 `compose.yaml` keeps a server running that only your tailnet reaches, at `https://tinkeeper.<tailnet>.ts.net`. A second container joins the tailnet under that name and provides HTTPS, which passkeys need. MagicDNS and HTTPS certificates have to be on in the [admin console](https://login.tailscale.com/admin/dns).
 
-Put the address and your email address for Open Food Facts into `server/.env`, let the server into the tailnet with the link that the first command prints, start it, and make the first administrator:
+Put the address into `server/.env`, let the server into the tailnet with the link that the first command prints, start it, and make the first administrator:
 
     TINKEEPER_PUBLIC_URL=https://tinkeeper.<tailnet>.ts.net
-    TINKEEPER_OPENFOODFACTS_CONTACT=you@example.org
 
     just join-tailnet
     just up
@@ -81,7 +77,6 @@ An example for Docker Compose, with an HTTPS proxy in another container:
         restart: unless-stopped
         environment:
           TINKEEPER_PUBLIC_URL: https://tinkeeper.example.org
-          TINKEEPER_OPENFOODFACTS_CONTACT: you@example.org
           FORWARDED_ALLOW_IPS: 172.30.0.2   # the proxy, see below
           TZ: Europe/Zurich
         volumes: [tinkeeper:/data]
