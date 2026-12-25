@@ -324,6 +324,33 @@ extension LocalAPI {
         return try open.home.adding(rows: open.file.events())
     }
 
+    /// As it will be with these, for trying out what happens then.
+    nonisolated static func adding(_ locations: [Location], to home: Household) throws -> Household {
+        struct Line: Encodable {
+            let table = "location"
+            let row: Location
+        }
+        return try home.adding(rows: locations.map { try write(Line(row: $0)) })
+    }
+
+    /// Adds them to the household on the server at once. The same again changes nothing. Returns what it has then: one
+    /// that somebody else has added with the same name takes the place of the one from here.
+    func add(_ locations: [Location]) async throws -> Household {
+        let commands = locations.map {
+            Command(
+                id: UUID(), madeAt: now(), content: CommandContent(type: .createLocation, locationId: $0.id, name: $0.name))
+        }
+        _ = try openFile().take(commands.map { try ($0.id, Self.write($0)) })
+        try await sync()
+        let refused = try openFile().refused().filter { change in commands.contains { $0.id == change.id } }
+        if let first = refused.first {
+            // Not one of those that are missing in the end
+            try forget(refused)
+            throw APIError.rejected(code: first.refusal.code, message: first.refusal.message)
+        }
+        return try current()
+    }
+
     /// Puts the commands into the queue, apart from those that were there before. False if that is all of them.
     func take(_ commands: [String]) throws -> Bool { try openFile().take(identified(commands)) }
 

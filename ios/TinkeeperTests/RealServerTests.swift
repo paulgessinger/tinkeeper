@@ -424,14 +424,44 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         #expect(try await other.history(before: nil).events.first?.userName == "Demo")
     }
 
+    /// Somebody else adds one of them at the same moment.
+    @Test func connectsAndAddsLocations() async throws {
+        let server = try #require(realServer)
+        let login = try await signIn(), phone = newPhone(login.line), other = try await signIn(as: "Other").open()
+        try await fill(phone)
+        let before = try await seen(phone.api)
+        let connecting = try await phone.connect(to: server, with: login.session)
+        await login.line.interrupt(after: 1) {
+            _ = try await other.createLocation(Location(id: UUID(), name: "SHELF"))
+            try await other.sync()
+        }
+        try await connecting.matchAdding()
+        #expect(connecting.step == .finished(hasHistory: true), "\(connecting.problem ?? "")")
+        #expect(try await seen(phone.api) == before)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+        try await other.sync()
+        try await expectSame(phone.api, other)
+        #expect(try await other.stock().locations.map(\.name)
+            == ["Basement", "Cellar", "Freezer", "Fridge", "Pantry", "SHELF"])
+        let tomatoes = try #require(await other.stock().parents.first { $0.name == "Tomatoes" })
+        #expect(tomatoes.locationIds.count == 2, "They are not put together any more")
+    }
+
     /// Each time it gets a bit further, and people go on using it.
-    @Test func connectingIsInterruptedAgainAndAgain() async throws {
+    @Test(arguments: [false, true]) func connectingIsInterruptedAgainAndAgain(addsLocations: Bool) async throws {
         let server = try #require(realServer)
         let login = try await signIn(), phone = newPhone(login.line)
         try await fill(phone)
         let connecting = try await phone.connect(to: server, with: login.session)
+        func match(_ connecting: Connecting) async throws {
+            if addsLocations {
+                try await connecting.matchAdding()
+            } else {
+                try await connecting.matchSuggested(orTo: "Cellar")
+            }
+        }
         await login.line.allow(1)
-        try await connecting.matchSuggested(orTo: "Cellar")
+        try await match(connecting)
         #expect(connecting.problem != nil)
         let eggs = try #require(await phone.api.products().parents.first { $0.parent.name == "Large eggs" }?.products.first)
         for round in 0..<40 where !phone.isConnected {
@@ -442,7 +472,7 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
             if round % 3 == 0 { await login.line.loseNextAnswer() }
             let next = try await phone.connect(to: server, with: login.session)
             // Until something has arrived, everything can be decided again.
-            if case .matching = next.step { try await next.matchSuggested(orTo: "Cellar") }
+            if case .matching = next.step { try await match(next) }
         }
         await login.line.allow(nil)
         #expect(phone.isConnected)
@@ -454,6 +484,9 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         let extra = events.count - Self.events
         #expect(extra > 1)
         #expect(try await seen(other).counts == ["Large eggs": 84 + extra, "Tomatoes": 242])
+        #expect(try await other.stock().locations.map(\.name)
+            == (addsLocations ? ["Basement"] : []) + ["Cellar", "Freezer", "Fridge", "Pantry"]
+            + (addsLocations ? ["Shelf"] : []))
     }
 
     /// A long history, and at its end something in the garage, which becomes the freezer

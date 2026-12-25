@@ -1061,54 +1061,20 @@
         }
       }
     },
-    "connect_locations_add" : {
-      "comment" : "A page of the server on the web",
+    "connect_location_new" : {
+      "comment" : "A choice in a menu, next to the locations that the household on the server has",
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Einstellungen des Haushalts öffnen"
+            "value" : "„%1$(name)@“ hinzufügen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open the settings of the household"
-          }
-        }
-      }
-    },
-    "connect_locations_admin" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fehlt einer? Administratoren des Haushalts können ihn im Web hinzufügen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Is one missing? An administrator of the household can add it on the web."
-          }
-        }
-      }
-    },
-    "connect_locations_again" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Orte neu laden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Load the locations again"
+            "value" : "Add “%1$(name)@”"
           }
         }
       }

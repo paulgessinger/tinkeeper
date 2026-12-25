@@ -209,6 +209,11 @@ struct ConnectView: View {
                 ForEach(from) { place in
                     Picker(selection: $places[place.id]) {
                         if places[place.id] == nil { Text(.connectChoose).tag(UUID?.none) }
+                        // First, as a long list or large text would hide it.
+                        if isMissing(place, in: to) {
+                            Text(.connectLocationNew(name: place.name)).tag(UUID?.some(place.id))
+                            Divider()
+                        }
                         ForEach(to) { Text($0.name).tag(UUID?.some($0.id)) }
                     } label: {
                         Text(place.name)
@@ -224,23 +229,21 @@ struct ConnectView: View {
             } footer: {
                 Text(.connectLocationsTogether)
             }
-            Section {
-                if let server = connecting.server {
-                    Link(.connectLocationsAdd, destination: server.appending(path: "settings"))
-                }
-                Button(.connectLocationsAgain) { connecting.goOn() }
-            } footer: {
-                Text(.connectLocationsAdmin)
-            }
             Section { Button(.connectCancel, role: .destructive) { asksToCancel = true } }
         }
         .disabled(connecting.isBusy)
         .onChange(of: Lists(from: from, to: to), initial: true) { _, lists in
             for place in lists.from {
                 let chosen = places[place.id] ?? place.same
-                places[place.id] = lists.to.contains { $0.id == chosen } ? chosen : place.same
+                let isNew = chosen == place.id && isMissing(place, in: lists.to)
+                places[place.id] = isNew || lists.to.contains { $0.id == chosen } ? chosen : place.same
             }
         }
+    }
+
+    /// Then it can be added there, and stands for itself until it is.
+    private func isMissing(_ place: PlaceToMatch, in locations: [Location]) -> Bool {
+        place.same == nil && !locations.contains { $0.id == place.id }
     }
 
     private struct Lists: Equatable {

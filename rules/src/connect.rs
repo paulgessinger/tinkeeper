@@ -2,10 +2,10 @@
 //! nothing in it yet. See "Connecting a server" in `docs/plans/local-mode.md`. `merge.rs` is about
 //! one that has.
 //!
-//! The commands of the phone are sent as they are, with other locations: phones cannot change
-//! those of a household, so each one of the phone becomes one that is there. Several can become
-//! the same. Their lots are then one lot, whose count is the sum of theirs, and moving items
-//! between them does nothing.
+//! The commands of the phone are sent as they are, with other locations: each one of the phone
+//! becomes one that is there, as the household usually has the same ones already. What is missing
+//! there is added before anything of this. Several can become the same. Their lots are then one
+//! lot, whose count is the sum of theirs, and moving items between them does nothing.
 //!
 //! What differs otherwise is what Open Food Facts says: the server may not know a product that the
 //! phone has looked up, or not as much about it. `prepare` tries out what will come of the commands

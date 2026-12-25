@@ -39,6 +39,8 @@ final class Connecting: Identifiable {
     @ObservationIgnored private var listening: Task<Void, Never>?
     /// While something is asked
     @ObservationIgnored private var places: [UUID: UUID] = [:]
+    /// The ids on the server for locations that are added there, so that trying again does not add another one.
+    @ObservationIgnored private var newPlaces: [UUID: UUID] = [:]
     /// Counts that nobody can know, as somebody has seen before.
     @ObservationIgnored private var unclear: Shortfall?
 
@@ -71,7 +73,7 @@ final class Connecting: Identifiable {
     /// From wherever it was.
     func goOn() { start { try await self.run() } }
 
-    /// Once every location has one on the server
+    /// Once every location has one on the server. One that is to be added there has its own id.
     func match(_ places: [UUID: UUID]) { start { try await self.run(places) } }
 
     /// Sends what was shown.
@@ -106,7 +108,7 @@ final class Connecting: Identifiable {
     }
 
     private func run(
-        _ matched: [UUID: UUID] = [:], answer: (food: Food, to: MergeOutcome)? = nil, accepted: Shortfall? = nil,
+        _ chosen: [UUID: UUID] = [:], answer: (food: Food, to: MergeOutcome)? = nil, accepted: Shortfall? = nil,
         isAgain: Bool = false
     ) async throws {
         guard let login else { return }
@@ -115,24 +117,34 @@ final class Connecting: Identifiable {
         let wasRefused = try await other.wasRefused()
         // Not sent before it is clear what is there.
         try await other.withdraw()
-        let home = try await other.latest()
+        var home = try await other.latest()
         let beginning = try await phone.begin(at: login.server, with: home, renames: wasRefused && accepted == nil)
         if beginning != .resumes { try await other.withdraw(all: true) }
         model.unfinishedServer = login.server
         let isMerging = try await phone.isMerging(), merges = isMerging || beginning == .merges
         let toMatch = try await phone.placesToMatch(on: home, settled: other.settled(), merging: merges)
         let locations = try await other.stock().locations
-        let isMatched = toMatch.allSatisfy { place in locations.contains { $0.id == matched[place.id] } }
+        let (matched, new) = matched(toMatch, chosen, locations)
+        let isMatched = toMatch.allSatisfy { place in (locations + new).contains { $0.id == matched[place.id] } }
         guard isMatched else { return step = .matching(toMatch, locations) }
         if beginning == .merges {
-            let preview = try await phone.preview(on: home, places: matched)
+            // They are only added once somebody has seen what will happen.
+            let preview = try await phone.preview(on: LocalAPI.adding(new, to: home), places: matched)
             guard let answer, preview[answer.food] == answer.to else {
-                places = matched
+                places = chosen
                 return step = .asking(preview, hasChanged: answer != nil)
             }
             unclear = Shortfall(unclear: answer.to)
-            try await phone.startMerging(answer.food, places: matched)
         }
+        if !new.isEmpty {
+            home = try await other.add(new)
+            // Somebody else can have been faster with a name, or have deleted one again.
+            if new.contains(where: { home.location(id: $0.id) == nil }) {
+                newPlaces = [:]
+                return try await run(chosen, answer: answer)
+            }
+        }
+        if beginning == .merges, let answer { try await phone.startMerging(answer.food, places: matched) }
         guard let ending = try await send(matched, to: other, login, accepted) else {
             // A location that is new on this phone, or gone on the server
             return try await run(matched)
@@ -144,6 +156,26 @@ final class Connecting: Identifiable {
         }
         try await other.replace(shortfall.refused)
         step = .incomplete(shortfall)
+    }
+
+    /// With the ids that new locations have on the server, and those that are not there yet.
+    private func matched(
+        _ toMatch: [PlaceToMatch], _ chosen: [UUID: UUID], _ locations: [Location]
+    ) -> ([UUID: UUID], new: [Location]) {
+        var matched = chosen, new: [Location] = []
+        for place in toMatch where chosen[place.id] == place.id {
+            let id = newPlaces[place.id, default: UUID()]
+            if !locations.contains(where: { $0.id == id }) {
+                // Somebody else has added it meanwhile.
+                if let same = place.same {
+                    matched[place.id] = same
+                    continue
+                }
+                new.append(Location(id: id, name: place.name))
+            }
+            (newPlaces[place.id], matched[place.id]) = (id, id)
+        }
+        return (matched, new)
     }
 
     /// Nil if a location is needed that is not matched.

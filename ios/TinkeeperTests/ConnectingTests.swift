@@ -84,6 +84,12 @@ extension Connecting {
         await settled()
     }
 
+    /// Everything that the server has, and the rest is added there.
+    func matchAdding() async throws {
+        match(Dictionary(uniqueKeysWithValues: try matching.0.map { ($0.id, $0.same ?? $0.id) }))
+        await settled()
+    }
+
     var matching: ([PlaceToMatch], [Location]) {
         get throws {
             guard case let .matching(from, to) = step else { throw Unexpected(step: step, problem: problem) }
@@ -181,7 +187,7 @@ extension Connecting {
         #expect(try await phone.api.history(before: nil).events.count == 3)
     }
 
-    @Test func aNewLocationMeanwhileIsMatchedToo() async throws {
+    @Test(arguments: [false, true]) func aNewLocationMeanwhileIsMatchedToo(isAdded: Bool) async throws {
         let eggs = try await phone.addProduct("Eggs")
         let connecting = try await phone.connect(with: session)
         await server.fail(nil, .answerLost)
@@ -193,8 +199,114 @@ extension Connecting {
         guard case let .matching(from, _) = next.step else { return #expect(next.step == .loading) }
         #expect(from.map(\.name) == ["Shed"])
         #expect(from.first?.same == nil)
-        try await next.matchSuggested(orTo: "Pantry")
-        #expect(try await phone.api.parent(eggs.parent.id).products.first?.lots.first?.locationId == server.pantry)
+        if isAdded { try await next.matchAdding() } else { try await next.matchSuggested(orTo: "Pantry") }
+        #expect(next.step == .finished(hasHistory: true))
+        let locations = try await locationsThere()
+        #expect(locations.map(\.name) == ["Cellar", "Pantry"] + (isAdded ? ["Shed"] : []))
+        let there = isAdded ? locations.last?.id : server.pantry
+        #expect(try await phone.api.parent(eggs.parent.id).products.first?.lots.contains { $0.locationId == there } == true)
+    }
+
+    // MARK: Adding locations
+
+    private func locationsThere() async throws -> [Location] { try await server.phone("other").stock().locations }
+
+    /// Two eggs in the shed, which the server does not know
+    private func connectWithShed() async throws -> Connecting {
+        _ = try await phone.api.createLocation(Location(id: UUID(), name: "Shed"))
+        try await phone.putIn(2, of: phone.addProduct("Eggs", at: "Shed"), at: "Shed")
+        return try await phone.connect(with: session)
+    }
+
+    private func expectShed(_ connecting: Connecting, _ names: [String] = ["Cellar", "Pantry", "Shed"]) async throws {
+        #expect(connecting.step == .finished(hasHistory: true), "\(connecting.problem ?? "")")
+        #expect(try await locationsThere().map(\.name) == names)
+        #expect(try await (phone.count(), server.count()) == (2, 2))
+        #expect(try await phone.api.stock().parents.first?.locationIds.count == 1)
+        #expect(try await phone.api.syncState().refused.isEmpty)
+        #expect(try await phone.api.syncState().unsent == 0)
+    }
+
+    @Test func aMissingLocationIsAdded() async throws {
+        let connecting = try await connectWithShed()
+        #expect(try connecting.matching.0.map(\.same) == [nil])
+        #expect(await server.requests.allSatisfy { $0.commands == 0 })
+        try await connecting.matchAdding()
+        try await expectShed(connecting)
+        let shed = try #require(try await locationsThere().last?.id)
+        #expect(try await phone.api.stock().parents.first?.locationIds == [shed])
+    }
+
+    /// The first request looks at what is there, and the second one adds it.
+    @Test(arguments: [false, true], [false, true]) func addingIsInterrupted(hasArrived: Bool, restarts: Bool) async throws {
+        let connecting = try await connectWithShed()
+        await server.fail(nil, hasArrived ? .answerLost : .lost)
+        try await connecting.matchAdding()
+        #expect(connecting.problem != nil)
+        #expect(try connecting.matching.0.map(\.name) == ["Shed"], "Nothing else has started")
+        #expect(try await locationsThere().count == (hasArrived ? 3 : 2))
+        guard restarts else {
+            try await connecting.matchAdding()
+            return try await expectShed(connecting)
+        }
+        await phone.restart()
+        #expect(try await phone.count() == 2)
+        let next = try await phone.connect(with: session)
+        #expect(try (next.matching.0.first?.same != nil) == hasArrived)
+        try await next.matchAdding()
+        try await expectShed(next)
+    }
+
+    /// It is there although nobody here knows, and has got another name since.
+    @Test func anAddedLocationIsRenamedMeanwhile() async throws {
+        let connecting = try await connectWithShed()
+        await server.fail(nil, .answerLost)
+        try await connecting.matchAdding()
+        let shed = try #require(try await locationsThere().last)
+        try await server.make(CommandContent(type: .renameLocation, locationId: shed.id, name: "Hut"))
+        try await connecting.matchAdding()
+        try await expectShed(connecting, ["Cellar", "Hut", "Pantry"])
+    }
+
+    /// ``SyncServer`` refuses it then. The real one takes both as the same.
+    @Test func somebodyElseAddsItMeanwhile() async throws {
+        let connecting = try await connectWithShed()
+        await server.fail(nil, .overtaken(by: CommandContent(type: .createLocation, locationId: UUID(), name: "shed")))
+        try await connecting.matchAdding()
+        #expect(connecting.problem == "This name exists already.")
+        try await connecting.matchAdding()
+        try await expectShed(connecting, ["Cellar", "Pantry", "shed"])
+    }
+
+    @Test func anAddedLocationIsDeletedInAPause() async throws {
+        let connecting = try await connectWithShed()
+        await server.fail(nil, nil, .lost)
+        try await connecting.matchAdding()
+        #expect(connecting.problem != nil)
+        let shed = try #require(try await locationsThere().last)
+        try await server.make(CommandContent(type: .deleteLocation, locationId: shed.id))
+        await phone.restart()
+        let next = try await phone.connect(with: session)
+        try await next.matchAdding()
+        try await expectShed(next)
+    }
+
+    /// The location stays on the server, which still has nothing in it.
+    @Test(arguments: [false, true]) func notConnectingAfterAdding(hasArrived: Bool) async throws {
+        let connecting = try await connectWithShed()
+        await server.fail(hasArrived ? [nil, nil, .lost] : [nil, .lost])
+        try await connecting.matchAdding()
+        #expect(connecting.problem != nil)
+        try await connecting.cancel()
+        phone.model.connecting = nil
+        await phone.restart()
+        #expect(phone.model.unfinishedServer == nil)
+        #expect(try await (phone.count(), server.count()) == (2, 0))
+        #expect(try await locationsThere().count == (hasArrived ? 3 : 2))
+        let next = try await phone.connect(with: session)
+        // With what was prepared before, nobody is asked again.
+        if case .matching = next.step { try await next.matchAdding() }
+        try await expectShed(next)
     }
 
     /// The server has everything, but the app ends before it has noted that, or right after.

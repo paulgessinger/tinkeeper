@@ -337,6 +337,54 @@ private actor Switch: HTTPTransport {
         try await expectDone(next, ["EGGS": 4, "Jam": 3])
     }
 
+    private func locationsThere() async throws -> [String] {
+        try await server.phone("other").stock().locations.map(\.name)
+    }
+
+    /// Only once somebody has seen what will happen, also if it does not work the first time
+    @Test func aMissingLocationIsAddedAfterTheAnswer() async throws {
+        try await fillServer()
+        let (eggs, _) = try await fillPhone()
+        _ = try await phone.api.createLocation(Location(id: UUID(), name: "Shed"))
+        try await phone.putIn(1, of: eggs, at: "Shed")
+        let connecting = try await phone.connect(with: session)
+        try await connecting.matchAdding()
+        #expect(try connecting.asked.other.products.map(\.after) == [7, 3])
+        #expect(await server.requests.allSatisfy { $0.commands == 0 }, "Nothing is sent before")
+        #expect(try await locationsThere() == ["Cellar", "Pantry"])
+
+        await server.fail(nil, .answerLost)
+        await connecting.answer(.other)
+        #expect(connecting.problem != nil)
+        #expect(try !connecting.asked.other.products.isEmpty)
+        await connecting.answer(.other)
+        try await expectDone(connecting, ["EGGS": 7, "Jam": 3])
+        #expect(try await locationsThere() == ["Cellar", "Pantry", "Shed"])
+    }
+
+    @Test(arguments: [false, true]) func notConnectingAfterChoosingANewLocation(isAdded: Bool) async throws {
+        try await fillServer()
+        try await phone.putIn(3, of: phone.addProduct("Jam", at: "Cellar"), at: "Cellar")
+        _ = try await phone.api.createLocation(Location(id: UUID(), name: "Shed"))
+        try await phone.putIn(1, of: phone.addProduct("Bread", at: "Shed"), at: "Shed")
+        let connecting = try await phone.connect(with: session)
+        try await connecting.matchAdding()
+        if isAdded {
+            await server.fail(nil, nil, .lost)
+            await connecting.answer(.same)
+        }
+        try await leaveForGood(connecting)
+        #expect(try await counts() == ["EGGS": 4])
+        #expect(try await locationsThere().contains("Shed") == isAdded)
+        #expect(try await phone.count() == 4)
+
+        let next = try await phone.connect(with: session)
+        try await next.matchAdding()
+        await next.answer(.same)
+        try await expectDone(next, ["Bread": 1, "EGGS": 4, "Jam": 3])
+        #expect(try await locationsThere() == ["Cellar", "Pantry", "Shed"])
+    }
+
     /// The server says that it has done all, but has not. It gets another chance.
     @Test func theServerForgetsSomething() async throws {
         try await fillServer()
