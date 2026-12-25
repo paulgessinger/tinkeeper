@@ -21,7 +21,7 @@ from tinkeeper.models import ProductInfo
 SOURCE = "openfoodfacts"
 
 API = "https://world.openfoodfacts.org/api/v2/product"
-USER_AGENT = "Tinkeeper/0.1"
+NAME = "Tinkeeper/0.1"
 FIELDS = tinkeeper_rules.OPEN_FOOD_FACTS_FIELDS
 
 
@@ -63,6 +63,10 @@ class Unavailable(Exception):
     """There is no answer now. This says nothing about the product."""
 
 
+def _headers(contact: str | None) -> dict[str, str]:
+    return {"User-Agent": f"{NAME} ({contact})" if contact else NAME}
+
+
 class Client:
     """Use the one instance below, because the limits apply to the whole process."""
 
@@ -74,7 +78,6 @@ class Client:
         self._http = httpx2.Client(
             transport=transport,
             timeout=httpx2.Timeout(5, connect=3),
-            headers={"User-Agent": USER_AGENT},
             follow_redirects=False,
         )
         self._clock = clock
@@ -86,14 +89,19 @@ class Client:
         self._picture_slots = BoundedSemaphore(2)
         self._picture_retry: dict[str, float] = {}
 
-    def fetch(self, code: str, household_id: UUID) -> dict[str, Any] | None:
+    def fetch(self, code: str, household_id: UUID, contact: str | None) -> dict[str, Any] | None:
         """The record as it is upstream, or ``None`` if there is none.
 
-        The household is only for sharing the limit. Open Food Facts is not told who asks.
+        The household is only for sharing the limit. Open Food Facts is not told who asks, only
+        how to reach whoever runs this server. Without this address nothing is sent.
         """
+        if contact is None:
+            raise Unavailable
         started = self._take_turn(household_id)
         try:
-            response = self._http.get(f"{API}/{code}", params={"fields": ",".join(FIELDS)})
+            response = self._http.get(
+                f"{API}/{code}", params={"fields": ",".join(FIELDS)}, headers=_headers(contact)
+            )
         except httpx2.HTTPError as error:
             self._failed(started)
             raise Unavailable from error
@@ -141,8 +149,13 @@ class Client:
                 delay = max(delay, float(retry_after))
             self._blocked_until = self._failed_at + min(delay, LONGEST_DELAY)
 
-    def fetch_picture(self, code: str, payload: dict[str, Any], folder: Path) -> Path | None:
-        """The stored picture, fetched first if necessary. ``None`` if there is none now."""
+    def fetch_picture(
+        self, code: str, payload: dict[str, Any], folder: Path, contact: str | None
+    ) -> Path | None:
+        """The stored picture, fetched first if necessary. ``None`` if there is none now.
+
+        Pictures are not part of the API, so the contact address is not needed for them.
+        """
         if stored := _stored_picture(code, folder):
             return stored
         url = picture_url(payload)
@@ -154,7 +167,7 @@ class Client:
         try:
             if stored := _stored_picture(code, folder):
                 return stored
-            if path := self._download_picture(code, url, folder):
+            if path := self._download_picture(code, url, folder, contact):
                 return path
         finally:
             self._picture_slots.release()
@@ -164,13 +177,15 @@ class Client:
             self._picture_retry = retry | {code: now + PICTURE_RETRY}
         return None
 
-    def _download_picture(self, code: str, url: str, folder: Path) -> Path | None:
+    def _download_picture(
+        self, code: str, url: str, folder: Path, contact: str | None
+    ) -> Path | None:
         folder.mkdir(parents=True, exist_ok=True)
         deadline = self._clock() + PICTURE_SECONDS
         with NamedTemporaryFile(dir=folder, prefix=".download-", delete=False) as file:
             temporary = Path(file.name)
             try:
-                with self._http.stream("GET", url) as response:
+                with self._http.stream("GET", url, headers=_headers(contact)) as response:
                     if response.status_code != 200:
                         return None
                     start, size = b"", 0

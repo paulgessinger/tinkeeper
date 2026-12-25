@@ -6,7 +6,10 @@ from uuid import UUID, uuid4
 
 import httpx2
 import pytest
+from conftest import CONTACT
+from pydantic import ValidationError
 
+from tinkeeper.config import Settings
 from tinkeeper.models import PackageShape, ProductInfo, Size, SizeUnit
 from tinkeeper.openfoodfacts import (
     FIELDS,
@@ -379,19 +382,40 @@ def answering(
 
 def test_fetch() -> None:
     client, requests, _ = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
-    assert client.fetch(NUTELLA, HOME) == recorded(NUTELLA)["product"]
+    assert client.fetch(NUTELLA, HOME, CONTACT) == recorded(NUTELLA)["product"]
     (request,) = requests
     assert request.url.host == "world.openfoodfacts.org"
     assert request.url.path == f"/api/v2/product/{NUTELLA}"
     assert request.url.params["fields"] == ",".join(FIELDS)
-    assert request.headers["User-Agent"] == "Tinkeeper/0.1"
+    assert request.headers.get_list("User-Agent") == ["Tinkeeper/0.1 (cook@example.com)"]
+
+
+def test_nothing_is_sent_without_a_contact_address() -> None:
+    working = False
+    client, requests, clock = answering(
+        lambda _: httpx2.Response(200, json=recorded(NUTELLA)) if working else httpx2.Response(503)
+    )
+    for _ in range(100):
+        with pytest.raises(Unavailable):
+            client.fetch(NUTELLA, HOME, None)
+    assert requests == []
+    # That counts neither for the limit nor as a failure.
+    with pytest.raises(Unavailable):
+        client.fetch(NUTELLA, HOME, CONTACT)
+    assert len(requests) == 1
+    with pytest.raises(Unavailable):
+        client.fetch(NUTELLA, HOME, None)
+    working = True
+    clock.time += 10
+    for _ in range(9):
+        assert client.fetch(NUTELLA, HOME, CONTACT)
 
 
 @pytest.mark.parametrize("status", [200, 404])
 def test_fetch_not_found(status: int) -> None:
     body = recorded("4000000002741")
     client, _, _ = answering(lambda _: httpx2.Response(status, json=body))
-    assert client.fetch("4000000002741", HOME) is None
+    assert client.fetch("4000000002741", HOME, CONTACT) is None
 
 
 @pytest.mark.parametrize(
@@ -409,9 +433,9 @@ def test_fetch_not_found(status: int) -> None:
 def test_errors_are_not_answers(response: httpx2.Response) -> None:
     client, requests, _ = answering(lambda _: response)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME)
+        client.fetch(NUTELLA, HOME, CONTACT)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME)
+        client.fetch(NUTELLA, HOME, CONTACT)
     assert len(requests) == 1
 
 
@@ -426,20 +450,20 @@ def test_delays_increase_until_it_works() -> None:
     client, requests, clock = answering(answer)
     for sent, delay in enumerate((10, 20, 40), start=1):
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA, HOME)
+            client.fetch(NUTELLA, HOME, CONTACT)
         clock.time += delay - 1
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA, HOME)
+            client.fetch(NUTELLA, HOME, CONTACT)
         assert len(requests) == sent
         clock.time += 1
     working = True
-    assert client.fetch(NUTELLA, HOME)
+    assert client.fetch(NUTELLA, HOME, CONTACT)
     working = False
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME)
+        client.fetch(NUTELLA, HOME, CONTACT)
     clock.time += 10
     working = True
-    assert client.fetch(NUTELLA, HOME)
+    assert client.fetch(NUTELLA, HOME, CONTACT)
 
 
 def test_obeys_retry_after() -> None:
@@ -449,7 +473,7 @@ def test_obeys_retry_after() -> None:
     for seconds, sent in ((0, 1), (119, 1), (1, 2)):
         clock.time += seconds
         with pytest.raises(Unavailable):
-            client.fetch(NUTELLA, HOME)
+            client.fetch(NUTELLA, HOME, CONTACT)
         assert len(requests) == sent
 
 
@@ -460,7 +484,7 @@ def test_at_most_15_requests_per_minute() -> None:
         clock.time += 1
         household = (HOME, NEXT_DOOR)[second % 2]
         try:
-            client.fetch(NUTELLA, household)
+            client.fetch(NUTELLA, household, CONTACT)
             times.append((clock.time, household))
         except Unavailable:
             pass
@@ -473,16 +497,16 @@ def test_at_most_15_requests_per_minute() -> None:
 def test_one_household_leaves_some_for_others() -> None:
     client, requests, clock = answering(lambda _: httpx2.Response(200, json=recorded(NUTELLA)))
     for _ in range(10):
-        assert client.fetch(NUTELLA, HOME)
+        assert client.fetch(NUTELLA, HOME, CONTACT)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, HOME)
+        client.fetch(NUTELLA, HOME, CONTACT)
     for _ in range(5):
-        assert client.fetch(NUTELLA, NEXT_DOOR)
+        assert client.fetch(NUTELLA, NEXT_DOOR, CONTACT)
     with pytest.raises(Unavailable):
-        client.fetch(NUTELLA, NEXT_DOOR)
+        client.fetch(NUTELLA, NEXT_DOOR, CONTACT)
     assert len(requests) == 15
     clock.time += 63
-    assert client.fetch(NUTELLA, HOME)
+    assert client.fetch(NUTELLA, HOME, CONTACT)
 
 
 @pytest.mark.parametrize(
@@ -493,14 +517,20 @@ def test_one_household_leaves_some_for_others() -> None:
         (b"RIFF\x00\x00\x00\x00WEBPVP8 ", ".webp"),
     ],
 )
-def test_picture(tmp_path: Path, content: bytes, suffix: str) -> None:
+@pytest.mark.parametrize(
+    ("contact", "sent"),
+    [(None, "Tinkeeper/0.1"), (CONTACT, "Tinkeeper/0.1 (cook@example.com)")],
+)
+def test_picture(
+    tmp_path: Path, content: bytes, suffix: str, contact: str | None, sent: str
+) -> None:
     client, requests, _ = answering(lambda _: httpx2.Response(200, content=content))
     folder = tmp_path / "pictures"
     for _ in range(2):
-        path = client.fetch_picture(NUTELLA, {"image_front_small_url": PICTURE}, folder)
+        path = client.fetch_picture(NUTELLA, {"image_front_small_url": PICTURE}, folder, contact)
         assert path == folder / f"{NUTELLA}{suffix}"
         assert path and path.read_bytes() == content
-    assert len(requests) == 1
+    assert [request.headers["User-Agent"] for request in requests] == [sent]
     assert list(folder.iterdir()) == [folder / f"{NUTELLA}{suffix}"]
 
 
@@ -520,10 +550,78 @@ def test_bad_picture_is_retried_later(tmp_path: Path, response: httpx2.Response)
         lambda _: httpx2.Response(200, content=JPEG) if good else response
     )
     payload = {"image_front_small_url": PICTURE}
-    assert client.fetch_picture(NUTELLA, payload, tmp_path) is None
+    assert client.fetch_picture(NUTELLA, payload, tmp_path, CONTACT) is None
     assert list(tmp_path.iterdir()) == []
     good = True
-    assert client.fetch_picture(NUTELLA, payload, tmp_path) is None
+    assert client.fetch_picture(NUTELLA, payload, tmp_path, CONTACT) is None
     assert len(requests) == 1
     clock.time += 60
-    assert client.fetch_picture(NUTELLA, payload, tmp_path)
+    assert client.fetch_picture(NUTELLA, payload, tmp_path, CONTACT)
+
+
+# The contact address
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        (None, None),
+        ("", None),
+        (CONTACT, CONTACT),
+        (
+            "Ada.O'Hara+food@mail.xn--bcher-kva.example",
+            "Ada.O'Hara+food@mail.xn--bcher-kva.example",
+        ),
+    ],
+)
+def test_contact_address(
+    monkeypatch: pytest.MonkeyPatch, typed: str | None, expected: str | None
+) -> None:
+    if typed is None:
+        monkeypatch.delenv("TINKEEPER_OPENFOODFACTS_CONTACT")
+    else:
+        monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_CONTACT", typed)
+    assert Settings().openfoodfacts_contact == expected
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        " ",
+        "cook",
+        "@example.com",
+        "cook@",
+        "cook@home",
+        "cook@192.0.2.1",
+        "cook@example..com",
+        "cook@@example.com",
+        "cook@example.com\n",
+        "\ncook@example.com",
+        "cook@example.com\r\nX-Other: 1",
+        "cook\x00@example.com",
+        "cook\x7f@example.com",
+        "co ok@example.com",
+        "cook@example.com, ada@example.com",
+        "Cook <cook@example.com>",
+        "(cook)@example.com",
+        "cook@example.com)",
+        "cook@[192.0.2.1]",
+        "{cook}@example.com",
+        '"cook"@example.com',
+        "cook\\@example.com",
+        "köchin@example.com",
+        "cook@bücher.example",
+        "c" * 250 + "@example.com",
+    ],
+)
+def test_wrong_contact_address(typed: str) -> None:
+    with pytest.raises(ValidationError, match="has to be an email address") as error:
+        Settings(openfoodfacts_contact=typed)
+    # It would be in the log.
+    assert "input_value" not in str(error.value)
+
+
+def test_errors_of_other_settings_do_not_show_the_contact_address() -> None:
+    with pytest.raises(ValidationError) as error:
+        Settings(dev_login=True, public_url="https://food.example.org")
+    assert "cook" not in str(error.value)

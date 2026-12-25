@@ -156,7 +156,7 @@ def update_record(db: Connection, household_id: UUID, settings: Settings, code: 
         or _lacks_original_name(record.payload)
     ):
         try:
-            _ask(db, household_id, code)
+            _ask(db, household_id, settings, code)
         except openfoodfacts.Unavailable:
             return record is not None and record.payload is not None
     return True
@@ -230,10 +230,11 @@ def _store_copied(db: Connection, payloads: Mapping[str, dict[str, Any]]) -> Non
         touch_all_with(db, changed)
 
 
-def _ask(db: Connection, household_id: UUID, code: str) -> None:
+def _ask(db: Connection, household_id: UUID, settings: Settings, code: str) -> None:
     """Ask Open Food Facts and store the answer."""
     db.rollback()  # Ends the snapshot, so that nothing is open while waiting
-    _store_record(db, code, openfoodfacts.client.fetch(code, household_id))
+    contact = settings.openfoodfacts_contact
+    _store_record(db, code, openfoodfacts.client.fetch(code, household_id, contact))
 
 
 def _store_record(db: Connection, code: str, payload: dict[str, Any] | None) -> None:
@@ -271,7 +272,9 @@ def picture_file(db: Connection, household_id: UUID, settings: Settings, code: s
     record = _record(db, code)
     db.rollback()  # As in _ask
     if record is not None and record.payload is not None:
-        path = openfoodfacts.client.fetch_picture(code, record.payload, settings.pictures_dir)
+        path = openfoodfacts.client.fetch_picture(
+            code, record.payload, settings.pictures_dir, settings.openfoodfacts_contact
+        )
         if path:
             return path
     raise TinkeeperError(ErrorCode.NOT_FOUND, "There is no picture")

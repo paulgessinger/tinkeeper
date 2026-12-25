@@ -20,6 +20,8 @@ services:
       TZ: ${TZ:-Europe/Zurich}
       # Only if server/.env has a folder of this machine for it.
       TINKEEPER_OPENFOODFACTS_DOWNLOADS: ${TINKEEPER_OPENFOODFACTS_DOWNLOADS:+/downloads}
+      # Without it, new barcodes are only looked up in the local copy of Open Food Facts.
+      TINKEEPER_OPENFOODFACTS_CONTACT: ${TINKEEPER_OPENFOODFACTS_CONTACT:-}
       # No port is opened, so only the container below says something about visitors.
       FORWARDED_ALLOW_IPS: "*"
     volumes:

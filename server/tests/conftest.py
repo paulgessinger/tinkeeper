@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, cast
 from uuid import UUID, uuid4
 
+import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ from household_guard import refuse_unscoped_statements
 from sqlalchemy import Connection, Engine, insert, select
 from tinkeeper_rules import Household
 
-from tinkeeper import auth, demo, kept, rules
+from tinkeeper import auth, demo, kept, openfoodfacts, rules
 from tinkeeper.app import create_app
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
@@ -21,6 +22,7 @@ from tinkeeper.schema import households, sessions
 
 TODAY = date(2026, 12, 22)
 TOKEN = "app-token-of-the-demo-user"
+CONTACT = "cook@example.com"
 
 
 def lot_of(number: int, index: int) -> UUID:
@@ -30,6 +32,17 @@ def lot_of(number: int, index: int) -> UUID:
 @pytest.fixture(autouse=True)
 def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_COPY", "false")
+
+
+@pytest.fixture(autouse=True)
+def no_upstream(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nothing reaches the real Open Food Facts. Tests that need answers replace this client."""
+
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("Not in tests", request=request)
+
+    monkeypatch.setenv("TINKEEPER_OPENFOODFACTS_CONTACT", CONTACT)
+    monkeypatch.setattr(openfoodfacts, "client", openfoodfacts.Client(httpx2.MockTransport(refuse)))
 
 
 @pytest.fixture(autouse=True)

@@ -12,7 +12,7 @@ use ureq::{Agent, Body, BodyReader};
 
 use crate::Res;
 
-const USER_AGENT: &str = "Tinkeeper/0.1";
+const NAME: &str = "Tinkeeper/0.1";
 const ATTEMPTS: u32 = 8;
 /// Real ones have up to 0.3 MB. What is in memory of a line can be many times as long.
 const LONGEST_LINE: usize = 4 << 20;
@@ -24,13 +24,18 @@ pub struct Source {
 }
 
 impl Source {
-    pub fn new(address: &str, first_delay: Duration) -> Self {
+    /// `contact` is the email address of whoever runs the server, if it is known.
+    pub fn new(address: &str, contact: Option<&str>, first_delay: Duration) -> Self {
+        let user_agent = match contact {
+            Some(contact) => format!("{NAME} ({contact})"),
+            None => NAME.to_owned(),
+        };
         let agent = Agent::config_builder()
             .timeout_resolve(Some(Duration::from_secs(10)))
             .timeout_connect(Some(Duration::from_secs(10)))
             .timeout_per_read(Some(Duration::from_secs(60)))
             .timeout_per_write(Some(Duration::from_secs(60)))
-            .user_agent(USER_AGENT)
+            .user_agent(user_agent)
             .accept_encoding("identity")
             .build()
             .into();

@@ -253,6 +253,22 @@ The API allows 15 product lookups per minute per IP address, which all household
 
 The web pages and the apps credit Open Food Facts and name its licence (ODbL).
 
+### Contact address for Open Food Facts
+
+Decided by the owner on 25 December 2026. Open Food Facts asks for a `User-Agent` of the form `AppName/Version (ContactEmail)` in every request to its API. Whoever runs a server gives this address, before the server sends its first request there. It is never one of the project.
+
+- The setting is `TINKEEPER_OPENFOODFACTS_CONTACT`. It is empty by default, and the server starts and works without it. The local copy is filled and used as always.
+- Without it, the API is not asked. A barcode that the copy lacks is treated as if the API could not be reached: it goes to the inbox, and "not found" is not stored. When the address is set later, it is looked up as soon as somebody opens it there.
+- With it, requests to the API carry `Tinkeeper/<version> (<address>)`.
+- The server says that the address is missing in one line of the log when it starts, and on the server page, which only server administrators see. The address itself is not written to the log.
+- A value that is not an email address, or that could break the header, is refused when the server starts.
+
+Proposed:
+
+- **Pictures and the exports** are not part of the API, so they are also downloaded without an address. If there is one, they carry it too. The import gets it in its environment and not on the command line, where other users of the machine could see it.
+- What nobody opens in the inbox is not looked up later by itself, as after any other failure.
+- The app without a server is not part of this, see `plans/local-mode.md`.
+
 ### When the lookup finds nothing
 
 Requested by the owner, and only in the iPhone app. The details are proposed:

@@ -13,7 +13,11 @@ type HttpsUrl = Annotated[str, StringConstraints(pattern=r"^https://\S+$")]
 class Settings(BaseSettings):
     """Read from the environment, each name prefixed with ``TINKEEPER_``."""
 
-    model_config = SettingsConfigDict(env_prefix="TINKEEPER_")
+    model_config = SettingsConfigDict(
+        env_prefix="TINKEEPER_",
+        # Errors end up in the log, which must not have the contact address below.
+        hide_input_in_errors=True,
+    )
 
     data_dir: Path = Path("data")
 
@@ -24,6 +28,9 @@ class Settings(BaseSettings):
     # Only for development: a folder that keeps the export itself (1.6 GB) and is kept up to date,
     # so that servers with an empty data folder or new tables do not download it again.
     openfoodfacts_downloads: Path | None = None
+    # The email address of whoever runs this server. Open Food Facts wants one in every request to
+    # its API, so without it none are sent. The importer reads the same variable itself.
+    openfoodfacts_contact: str | None = None
 
     # Where people reach this server, such as https://tinkeeper.example.org. Passkeys are bound
     # to its name and stop working if it changes.
@@ -68,6 +75,20 @@ class Settings(BaseSettings):
     def read_no_folder(cls, value: object) -> object:
         """compose.yaml sets it to nothing. As a path, that is the current folder."""
         return value or None
+
+    @field_validator("openfoodfacts_contact")
+    @classmethod
+    def check_contact(cls, value: str | None) -> str | None:
+        """It becomes a comment in a header, so nothing that has a meaning there is allowed."""
+        if not value:
+            return None
+        address = r"[A-Za-z0-9.!#$%&'*+/=?^_~-]+@([A-Za-z0-9-]+\.)+[A-Za-z][A-Za-z0-9-]*"
+        if len(value) > 254 or not re.fullmatch(address, value):
+            raise ValueError(
+                "TINKEEPER_OPENFOODFACTS_CONTACT has to be an email address and nothing else, "
+                "such as you@example.org"
+            )
+        return value
 
     @field_validator("public_url")
     @classmethod

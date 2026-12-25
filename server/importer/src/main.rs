@@ -35,11 +35,16 @@ const EXPORT: &str = "en.openfoodfacts.org.products.csv.gz";
 const BATCH: usize = 500;
 const SPACE_NEEDED: u64 = 4 << 30;
 const DAY: i64 = 86400;
+/// A setting of the server, which passes on its environment. As an option, other users of the
+/// machine could see it.
+const CONTACT: &str = "TINKEEPER_OPENFOODFACTS_CONTACT";
 
 struct Options {
     path: PathBuf,
     /// Where the export is kept, see `downloads.rs`
     downloads: Option<PathBuf>,
+    /// Sent to Open Food Facts. The server has checked it.
+    contact: Option<String>,
     /// The others are for tests.
     source: String,
     space_needed: u64,
@@ -51,6 +56,7 @@ fn options() -> Res<Options> {
     let mut options = Options {
         path: PathBuf::new(),
         downloads: None,
+        contact: std::env::var(CONTACT).ok().filter(|contact| !contact.is_empty()),
         source: DATA.to_owned(),
         space_needed: SPACE_NEEDED,
         first_delay: Duration::from_secs(2),
@@ -165,7 +171,7 @@ fn seconds_now() -> i64 {
 }
 
 fn update(options: &Options, folder: &Path, copy: &Mutex<Copy>, before: &Before) -> Res<()> {
-    let source = Source::new(&options.source, options.first_delay);
+    let source = Source::new(&options.source, options.contact.as_deref(), options.first_delay);
     let changes = parse_changes(&source.text("delta/index.txt")?);
     if changes.is_empty() {
         return Err("Open Food Facts does not list any changes.".into());
