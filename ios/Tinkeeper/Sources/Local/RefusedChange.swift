@@ -10,6 +10,8 @@ nonisolated struct RefusedChange: Codable, Equatable, Identifiable {
     /// The one it was to be merged into
     var otherName: String?
     var locationName: String?
+    /// It was deleted meanwhile. Nil in changes that an older version has stored.
+    var isLocationGone: Bool?
     /// For choosing another item
     var parentId: UUID?
     /// Of the product, for sorting it out again
@@ -48,7 +50,7 @@ nonisolated struct RefusedChange: Codable, Equatable, Identifiable {
         let rest = Command(id: command.id, madeAt: command.madeAt, seen: command.seen, content: content)
         return Self(
             command: rest, refusal: refusal, name: name, otherName: otherName, locationName: locationName,
-            parentId: parentId, barcodes: barcodes)
+            isLocationGone: isLocationGone, parentId: parentId, barcodes: barcodes)
     }
 }
 
@@ -70,13 +72,18 @@ nonisolated extension RefusedChange {
         case .undo: .refusedUndo(product: name)
         case .addToInbox, .discardInbox: .refusedInbox(product: name)
         case .createLocation, .createParent, .createProduct: .refusedCreate(name: name)
-        case .renameLocation, .editParent, .editProduct: .refusedEdit(name: name)
+        case .renameLocation: locationName.map { .refusedRename(old: $0, new: name) } ?? .refusedEdit(name: name)
+        case .editParent, .editProduct: .refusedEdit(name: name)
         case .setBarcode: .refusedBarcode(product: name)
-        case .deleteLocation, .deleteParent, .deleteProduct: .refusedDelete(name: name)
+        case .deleteLocation: .refusedDelete(name: locationName ?? name)
+        case .deleteParent, .deleteProduct: .refusedDelete(name: name)
         case .mergeParent: otherName.map { .refusedMerge(name: name, into: $0) } ?? .refusedEdit(name: name)
         }
     }
 
     /// Why not
-    var reason: String { APIError.rejected(code: refusal.code, message: refusal.message).localizedDescription }
+    var reason: String {
+        if isLocationGone == true { return String(localized: .refusedLocationGone) }
+        return APIError.rejected(code: refusal.code, message: refusal.message).localizedDescription
+    }
 }

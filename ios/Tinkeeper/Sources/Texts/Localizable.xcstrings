@@ -2394,6 +2394,23 @@
         }
       }
     },
+    "error_last_location" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist der einzige Ort, und einer muss bleiben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the only location, and one has to stay."
+          }
+        }
+      }
+    },
     "error_line_done" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6996,6 +7013,23 @@
         }
       }
     },
+    "refused_location_gone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Ort gibt es nicht mehr."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The location does not exist any more."
+          }
+        }
+      }
+    },
     "refused_merge" : {
       "comment" : "Title of a change that did not work.",
       "extractionState" : "manual",
@@ -7045,6 +7079,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "unknown product"
+          }
+        }
+      }
+    },
+    "refused_rename" : {
+      "comment" : "Title of a change that did not work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$(old)@“ in „%2$(new)@“ umbenennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename “%1$(old)@” to “%2$(new)@”"
           }
         }
       }

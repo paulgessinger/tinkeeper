@@ -32,7 +32,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     NavigationLink(.productsTitle, value: SettingsPage.products)
-                    if household != nil { NavigationLink(.locationsTitle, value: SettingsPage.locations) }
+                    NavigationLink(.locationsTitle, value: SettingsPage.locations)
                 }
                 if let household { thisPhone(household) } else { account }
                 Section {
@@ -168,7 +168,7 @@ struct SettingsView: View {
         case .products:
             ProductsView(api: api) { path.append(.parent($0)) }
         case .locations:
-            if let household { LocationsView(api: household) }
+            LocationsView(api: api)
         case .licences: LicencesView()
         case let .licence(licence): LicenceView(licence: licence)
         case let .parent(route):

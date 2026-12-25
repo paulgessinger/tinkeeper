@@ -97,7 +97,12 @@ extension LocalAPI {
         let names = try answer.results.contains { $0.refusal != nil } ? household() : nil
         let refused = try answer.results.compactMap { result -> RefusedChange? in
             guard let refusal = result.refusal, let names, let text = try file.command(result.id) else { return nil }
-            return try refusedChange(read(text), refusal, in: names.home)
+            var change = try refusedChange(read(text), refusal, in: names.home)
+            if refusal.code == "not_found", let id = change.command.content.usedLocationId {
+                change.isLocationGone = try names.home.location(id: id) == nil
+                    || answer.rows.contains { try Self.isGone(id, in: $0) }
+            }
+            return change
         }
         let known = open?.confirmed
         var new: Open?
@@ -120,6 +125,19 @@ extension LocalAPI {
         // Most of the time there is none.
         if hasNews { happened.yield(.news) }
         hasNews = false
+    }
+
+    private static func isGone(_ locationId: UUID, in row: String) throws -> Bool {
+        struct Line: Decodable {
+            struct Row: Decodable {
+                let id: UUID?
+                let thing: String?
+            }
+            let table: String
+            let row: Row
+        }
+        let line = try JSONDecoder.tinkeeper.decode(Line.self, from: Data(row.utf8))
+        return line.table == "gone" && line.row.thing == "location" && line.row.id == locationId
     }
 
     /// The queue on top of what the server says. Nil if there is nothing in it.
@@ -160,9 +178,19 @@ extension LocalAPI {
         }
         change.name = change.name ?? content.name ?? content.edits?.name ?? content.code
         change.otherName = content.intoId.flatMap(named)
-        let location: Location? = try content.locationId.flatMap(home.location).map { try read($0) }
-        change.locationName = location?.name
+        change.locationName = try content.locationId.flatMap { try locationName($0, in: home) }
         return change
+    }
+
+    /// As others know it: here, it can have got another name or be deleted already.
+    private func locationName(_ id: UUID, in home: Household) throws -> String? {
+        struct Line: Decodable { let row: Location }
+        if let row = try openFile().row("location", id, isConfirmed: true) {
+            let line: Line = try read(row)
+            return line.row.name
+        }
+        let location: Location? = try home.location(id: id).map { try read($0) }
+        return location?.name
     }
 
     // MARK: Refused changes

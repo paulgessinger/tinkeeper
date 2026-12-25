@@ -64,6 +64,14 @@ nonisolated struct CommandContent: Codable, Equatable {
 }
 
 nonisolated extension CommandContent {
+    /// Where something is to go. It has to be there, unlike a location that is itself changed.
+    var usedLocationId: UUID? {
+        switch type {
+        case .createLocation, .renameLocation, .deleteLocation: nil
+        default: locationId ?? defaultLocationId
+        }
+    }
+
     static func parent(_ new: ParentCreate) -> Self {
         Self(
             type: .createParent, parentId: new.id, name: new.name, defaultLocationId: new.defaultLocationId,

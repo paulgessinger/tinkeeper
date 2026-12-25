@@ -251,11 +251,12 @@ nonisolated struct HouseholdFile: Sendable {
         try String.fetchAll(db, sql: "SELECT row FROM lookups WHERE row IS NOT NULL")
     }
 
-    /// The name of a user, for example. Nil if there is none.
-    func row(_ kind: String, _ id: UUID) throws -> String? {
+    /// The name of a user, for example. Nil if there is none. `isConfirmed` leaves out what only this phone has done.
+    func row(_ kind: String, _ id: UUID, isConfirmed: Bool = false) throws -> String? {
         try read { db in
             try String.fetchOne(
-                db, sql: "SELECT row FROM rows WHERE kind = ? AND id = ? ORDER BY is_own DESC", arguments: [kind, id.key])
+                db, sql: "SELECT row FROM rows WHERE kind = ? AND id = ? AND NOT (is_own AND ?) ORDER BY is_own DESC",
+                arguments: [kind, id.key, isConfirmed])
         }
     }
 

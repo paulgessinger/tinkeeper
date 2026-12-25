@@ -138,6 +138,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     @MainActor func me() async throws -> User { User(id: UUID(), name: "A", isAdmin: false) }
     @MainActor func signOut() async throws {}
     @MainActor func createLocation(_ location: Location) async throws -> Location { location }
+    @MainActor func renameLocation(_ location: Location) async throws {}
+    @MainActor func deleteLocation(_ id: UUID) async throws {}
     @MainActor func updateParent(_ id: UUID, _ request: ParentUpdate) async throws -> ParentSummary { throw rejected("not_implemented") }
     @MainActor func mergeParent(_ id: UUID, _ request: ParentMerge) async throws -> ParentSummary { throw rejected("not_implemented") }
     @MainActor func picture(at path: String) async throws -> Data { throw rejected("not_found") }

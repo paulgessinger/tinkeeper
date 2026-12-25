@@ -398,6 +398,84 @@ struct SyncTests {
         #expect(try await api.syncState().refused.isEmpty)
     }
 
+    // MARK: Locations
+
+    @Test func locationsAreChangedWithoutAConnection() async throws {
+        let api = server.phone(at: file)
+        _ = try await api.stock()
+        await server.setUnreachable(true)
+        let attic = try await api.createLocation(Location(id: UUID(), name: "Attic"))
+        try await api.renameLocation(Location(id: server.pantry, name: "Larder"))
+        try await api.deleteLocation(server.cellar)
+        #expect(try await api.stock().locations.map(\.name) == ["Attic", "Larder"])
+        #expect(try await api.syncState().unsent == 3)
+
+        // The app was closed.
+        let next = server.phone(at: file)
+        #expect(try await next.stock().locations.map(\.name) == ["Attic", "Larder"])
+        await server.setUnreachable(false)
+        try await next.sync()
+        #expect(try await next.syncState() == SyncState(syncedAt: next.syncState().syncedAt))
+        let other = server.phone("two")
+        #expect(try await other.stock().locations == next.stock().locations)
+        #expect(try await other.stock().locations.first == attic)
+    }
+
+    /// They say what it was about, also if this phone shows something else by now.
+    @Test func locationsThatAreRefused() async throws {
+        let api = server.phone(at: file)
+        _ = try await api.stock()
+        await server.setUnreachable(true)
+        try await api.renameLocation(Location(id: server.cellar, name: "Attic"))
+        try await api.deleteLocation(server.pantry)
+        await server.setUnreachable(false)
+        let attic = UUID()
+        try await server.make(CommandContent(type: .createLocation, locationId: attic, name: "Attic"))
+        try await server.make(CommandContent(type: .deleteLocation, locationId: attic))
+        try await server.make(CommandContent(type: .createLocation, locationId: UUID(), name: "attic"))
+        try await api.sync()
+        let taken = try #require(try await api.syncState().refused.first)
+        #expect(String(localized: taken.title) == "Rename “Cellar” to “Attic”")
+        #expect(taken.reason == "This name exists already.")
+        #expect(taken.removal == nil && taken.inboxItem == nil)
+        #expect(try await api.stock().locations.map(\.name) == ["attic", "Cellar"])
+        #expect(try await api.syncState().refused.count == 1)
+    }
+
+    @Test func theLastLocationStays() async throws {
+        let api = server.phone(at: file)
+        _ = try await api.stock()
+        await server.setUnreachable(true)
+        try await api.deleteLocation(server.pantry)
+        let alone = await #expect(throws: APIError.self) { try await api.deleteLocation(server.cellar) }
+        #expect(alone?.localizedDescription == "This is the only location, and one has to stay.")
+        await server.setUnreachable(false)
+        try await server.make(CommandContent(type: .deleteLocation, locationId: server.cellar))
+        try await api.sync()
+        let change = try #require(try await api.syncState().refused.first)
+        #expect(String(localized: change.title) == "Delete “Pantry”")
+        #expect(change.reason == "This is the only location, and one has to stay.")
+        #expect(try await api.stock().locations.map(\.name) == ["Pantry"])
+    }
+
+    @Test func whatIsPutIntoADeletedLocation() async throws {
+        let api = server.phone(at: file)
+        let eggs = try await addProduct("Eggs", code: "4000000002741", to: api)
+        let lot = try #require(try await putIn(1, of: eggs, on: api).lots.first)
+        try await api.sync()
+        try await server.make(CommandContent(type: .deleteLocation, locationId: server.cellar))
+        _ = try await api.send(.move(id: UUID(), lotId: lot.id, locationId: server.cellar, count: 1))
+        _ = try await api.send(.add(
+            id: UUID(), productId: eggs.id, locationId: server.cellar, expiresOn: nil, count: 2))
+        try await api.sync()
+        let refused = try await api.syncState().refused
+        #expect(refused.map { String(localized: $0.title) } == ["Move 1 Eggs to Cellar", "Put in 2 Eggs"])
+        #expect(refused.map(\.reason) == Array(repeating: "The location does not exist any more.", count: 2))
+        #expect(try await count(on: api) == 1)
+        try await api.sortOut(try #require(refused.last))
+        #expect(try await api.inbox().map(\.scans) == [2])
+    }
+
     // MARK: Barcodes
 
     private let found = """

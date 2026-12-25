@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Adding, renaming and deleting locations. Only without a server, see ``LocationsAPI``.
+/// Adding, renaming and deleting locations.
 struct LocationsView: View {
-    let api: any LocationsAPI
+    let api: any TinkeeperAPI
 
     private struct Draft: Identifiable {
         let id: UUID
@@ -16,16 +16,21 @@ struct LocationsView: View {
     @State private var problem: String?
 
     private var locations: [Location] { page.value?.locations ?? [] }
+    private var isLoading: Bool { page.value == nil && page.problem == nil }
 
     var body: some View {
         List {
-            if let problem = page.problem {
+            if let notice = model.notice(page.notice) {
                 Section {
-                    Text(problem).foregroundStyle(Theme.attention)
-                    Button(.commonTryAgain) { Task { await load() } }
+                    PageNoticeView(notice: notice) { await refresh() }
+                        // It has a margin of its own.
+                        .listRowInsets(.init(top: 0, leading: -20, bottom: 0, trailing: -20))
+                        .listRowBackground(Color.clear)
                 }
+                .listSectionSpacing(.compact)
             }
             Section {
+                if isLoading { SkeletonRows(count: 4, hasSecondLine: false) }
                 ForEach(locations) { location in
                     Button { draft = Draft(id: location.id, oldName: location.name) } label: {
                         Text(location.name)
@@ -52,7 +57,8 @@ struct LocationsView: View {
         .toolbar {
             Button(.locationAdd, systemImage: "plus") { draft = Draft(id: UUID(), oldName: "") }
         }
-        .task { await load() }
+        .pullToRefresh { await refresh() }
+        .task(id: model.stockRevision) { await load() }
         .sheet(item: $draft) { draft in
             LocationSheet(oldName: draft.oldName) { await save(Location(id: draft.id, name: $0), over: draft.oldName) }
         }
@@ -64,6 +70,11 @@ struct LocationsView: View {
         } message: {
             Text($0)
         }
+    }
+
+    private func refresh() async {
+        await model.sync()
+        await load()
     }
 
     private func load() async {

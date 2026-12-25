@@ -42,12 +42,13 @@ struct SkeletonBlock: View {
 /// Names with a line below them, for lists of which the rest is there already.
 struct SkeletonRows: View {
     var count = 6
+    var hasSecondLine = true
 
     var body: some View {
         ForEach(0..<count, id: \.self) { index in
             VStack(alignment: .leading, spacing: 2) {
                 SkeletonLine([130, 90, 160, 110][index % 4], .body)
-                SkeletonLine(80, .subheadline)
+                if hasSecondLine { SkeletonLine(80, .subheadline) }
             }
             .skeletonPulse()
             .accessibilityElement(children: .ignore)

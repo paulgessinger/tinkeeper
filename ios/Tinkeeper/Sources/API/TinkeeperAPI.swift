@@ -8,6 +8,9 @@ nonisolated protocol TinkeeperAPI: Sendable {
 
     func stock() async throws -> Stock
     func createLocation(_ location: Location) async throws -> Location
+    func renameLocation(_ location: Location) async throws
+    /// Only possible if it was never used, and not for the last one.
+    func deleteLocation(_ id: UUID) async throws
 
     /// Includes parents without stock. An empty query returns all of them.
     func parents(matching query: String) async throws -> [ParentSummary]
@@ -38,13 +41,6 @@ nonisolated protocol TinkeeperAPI: Sendable {
     func addToInbox(_ request: InboxCreate) async throws -> InboxItem
     func resolveInboxItem(_ id: UUID, _ request: InboxResolve) async throws -> EventResult
     func discardInboxItem(_ id: UUID) async throws
-}
-
-/// With a server, only its administrators change locations, on the web.
-nonisolated protocol LocationsAPI: TinkeeperAPI {
-    func renameLocation(_ location: Location) async throws
-    /// Only possible if it was never used.
-    func deleteLocation(_ id: UUID) async throws
 }
 
 nonisolated enum APIError: LocalizedError, Equatable {
@@ -91,8 +87,9 @@ nonisolated enum APIError: LocalizedError, Equatable {
         case "already_undone": .errorAlreadyUndone
         case "cannot_undo": .errorCannotUndo
         case "name_taken": .errorNameTaken
-        // Only the rules on the phone say this so far.
+        // Only the rules on the phone say this. If somebody has used it meanwhile, the server keeps it.
         case "location_in_use": .errorLocationInUse
+        case "last_location": .errorLastLocation
         case "barcode_taken": .errorBarcodeTaken
         case "line_done": .errorLineDone
         case "already_resolved": .scanAlreadySorted

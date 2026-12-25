@@ -6,7 +6,7 @@ import TinkeeperRules
 /// Without a server that is all there is. With one, every change is made here first and waits in a queue, until
 /// ``sync()`` sends it and gets what everybody else has changed. So nothing here has to wait for a connection, apart from
 /// the first time, and from what only the server knows: new barcodes, pictures and receipts.
-actor LocalAPI: LocationsAPI {
+actor LocalAPI: TinkeeperAPI {
     struct Open {
         let file: HouseholdFile
         let userId: UUID
@@ -180,18 +180,19 @@ actor LocalAPI: LocationsAPI {
 
     // MARK: Locations and products
 
-    // Only without a server, whose administrators change locations on the web.
-
-    func createLocation(_ location: Location) throws -> Location {
+    func createLocation(_ location: Location) async throws -> Location {
+        try await ready()
         let home = try change(CommandContent(type: .createLocation, locationId: location.id, name: location.name))
         return try read(home.location(id: location.id))
     }
 
-    func renameLocation(_ location: Location) throws {
+    func renameLocation(_ location: Location) async throws {
+        try await ready()
         try change(CommandContent(type: .renameLocation, locationId: location.id, name: location.name))
     }
 
-    func deleteLocation(_ id: UUID) throws {
+    func deleteLocation(_ id: UUID) async throws {
+        try await ready()
         try change(CommandContent(type: .deleteLocation, locationId: id))
     }
 

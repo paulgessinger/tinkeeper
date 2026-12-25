@@ -14,6 +14,8 @@ nonisolated struct ExampleAPI: TinkeeperAPI {
     func signOut() async throws {}
     func stock() async throws -> Stock { try Self.load("stock") }
     func createLocation(_ location: Location) async throws -> Location { location }
+    func renameLocation(_ location: Location) async throws {}
+    func deleteLocation(_ id: UUID) async throws {}
 
     func parents(matching query: String) async throws -> [ParentSummary] {
         try await stock().parents.filter { query.isEmpty || $0.name.localizedStandardContains(query) }

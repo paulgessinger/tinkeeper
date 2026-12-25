@@ -91,10 +91,10 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         return try #require(response as? HTTPURLResponse)
     }
 
-    /// As an administrator does on the web
+    /// As somebody does on the web
     private nonisolated static func deleteLocation(_ id: UUID, in household: String) async throws {
         let server = try #require(realServer)
-        let form = ["name": "Admin", "household": household, "is_admin": "true"]
+        let form = ["name": "Somebody", "household": household]
         let login = try await post(server.appending(path: "login"), form)
         let cookie = try #require(login.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first)
         let path = "settings/locations/\(id.uuidString.lowercased())/delete"
@@ -261,6 +261,46 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         try await one.sync()
         let lookup = try await two.lookUp("4000000002741")
         #expect((lookup.status, lookup.product?.id) == (.known, eggs.id))
+    }
+
+    /// Both change them without a connection. Nobody needs to be an administrator.
+    @Test func bothChangeTheLocations() async throws {
+        let phone = try await signIn(), other = try await signIn(as: "Other")
+        let one = try phone.open(), two = try other.open()
+        let eggs = try await addProduct("Eggs", to: one)
+        try await one.sync()
+        try await two.sync()
+        let names = try await one.stock().locations
+        #expect(names.map(\.name) == ["Cellar", "Freezer", "Fridge", "Pantry"])
+        let freezer = names[1], fridge = names[2], pantry = names[3]
+
+        // The same new one, and both put something there.
+        for (api, name) in [(one, "Attic"), (two, "attic")] {
+            let attic = try await api.createLocation(Location(id: UUID(), name: name))
+            _ = try await api.send(.add(
+                id: UUID(), productId: eggs.id, locationId: attic.id, expiresOn: nil, count: 1))
+        }
+        // One puts something into what the other deletes, and the other way around.
+        _ = try await one.send(.add(id: UUID(), productId: eggs.id, locationId: freezer.id, expiresOn: nil, count: 1))
+        try await two.deleteLocation(freezer.id)
+        try await one.deleteLocation(fridge.id)
+        _ = try await two.send(.add(id: UUID(), productId: eggs.id, locationId: fridge.id, expiresOn: nil, count: 1))
+        // One gives a name that the other has given to another one.
+        try await one.renameLocation(Location(id: pantry.id, name: "Larder"))
+        try await two.renameLocation(Location(id: names[0].id, name: "larder"))
+
+        await phone.line.loseNextAnswer()
+        await #expect(throws: APIError.self) { try await one.sync() }
+        try await one.sync()
+        try await two.sync()
+        try await one.sync()
+        try await expectSame(one, two)
+        #expect(try await one.stock().locations.map(\.name) == ["Attic", "Cellar", "Freezer", "Larder"])
+        #expect(try await count(on: one) == 3)
+        #expect(try await one.syncState().refused.isEmpty)
+        let refused = try await two.syncState().refused
+        #expect(refused.map { String(localized: $0.title) } == ["Put in 1 Eggs", "Rename “Cellar” to “larder”"])
+        #expect(refused.map(\.reason) == ["The location does not exist any more.", "This name exists already."])
     }
 
     @Test func anEndedSession() async throws {
