@@ -178,6 +178,9 @@ The owner decided on 24 December 2026: what can be resolved without asking is, a
 | One changes the shape of a product, the other chooses its colour (`look`) | Both count if the shape has that colour. If not, the shape stays and the colour is automatic again, as today |
 | Both create a product with the same barcode | The second becomes the first. What was put into it counts |
 | Both create a parent product or location with the same name | The same |
+| One deletes a location, the other renames or deletes it | It is gone |
+| One deletes a location, the other puts something in there | Listed |
+| Each deletes one of the last two locations | The second is listed, as one has to stay |
 | One merges a parent product, the other changes it or puts something in | Stock goes to the other parent product. Edits of the one that is gone are dropped |
 | One deletes a product, the other puts one in | Listed |
 | One deletes a product, the other takes one out | Done, and none is left. It could only be deleted because there was none |
@@ -200,10 +203,11 @@ Not nice, but harmless: whoever scans a new product and creates a parent product
 
 Signing in stays as it is. Then:
 
-- **The locations are matched first**, always, because phones never change those of a household, see "Decisions":
+- **The locations are matched first**, always, because only the person knows which of them are the same:
   - By name, ignoring case. The app shows the list, to correct it ("Vorrat" is "Pantry").
   - Locations that hold nothing and are nowhere used in the queue are left out.
-  - For one without a counterpart, the person picks one of the household's, or an administrator adds it on the settings page on the web and the app loads the list again.
+  - For one without a counterpart, the person picks one of the household's, or "Add …" with its name, which makes a new one there. Nothing is chosen beforehand, as "Vorrat" would otherwise be added next to "Pantry" too easily.
+  - The new one is sent first, by itself, and everything else is prepared once the server has it. So the rest only ever refers to locations that are there. If the household has something in it already, this waits for the answer to the question below; until then the app works out what will happen as if the location was there.
 - **The household on the server is empty**: the queue is sent, with the whole history. Before, the ids of the server's locations go into it, and `create_location`, `rename_location` and `delete_location` are taken out. The commands get their final form once and are saved before the first is sent, so that sending again finds the same content.
   - **Checked**: two locations of the phone can become the same one. Then a move between them is one to the same place, and two lots become one, whose count is the sum of both. Running the queue again therefore never gives other counts, and 20,000 random households did not either. The rules still compare the result with the phone, and if it ever differs, the present state is sent instead of the queue, as below, and the app says so.
 - **It has something in it**, usually because somebody else has started: the app asks (decided by the owner), because it cannot know:
@@ -216,6 +220,7 @@ Uploading can stop and go on at any point. The person on the phone becomes the o
 
 - **Two databases.** `household/household.sqlite` stays as it is and in use. The new one, `local/…/household.sqlite`, is that of any phone with a server. The old one keeps where it is going and the commands in their final form (`connection`, `prepared`). They go into the queue of the new one, which sends them like all others.
 - **What decides how to go on** is the server: before anything is sent, the phone loads what is there. If some of its own things are there, it goes on. If the household is empty, it starts, and the locations are matched again. Otherwise it asks, see below. So it does not matter whether an answer was lost, the app was ended, or somebody else of the same household has signed in meanwhile. Commands that arrive twice count once.
+- **A location that was added** counts for nothing in this: a household with nothing but locations is empty. If the answer is lost, trying again sends the same id. After a restart the location is found by its name. If somebody else has added one with that name, the server takes both as the same. After "Do not connect" it stays on the server, if it had arrived.
 - **What is changed on the phone meanwhile** is prepared in addition, and may need another location matched.
 - **When the old household is deleted**: once the server has answered every command and really has everything (see below), and nothing was added since, the old database gets a mark (`finished_at`). This is the moment that decides. From then on it is not used any more, then the app switches to the server, keeps the session, and deletes the folder. If the app ends in between, the next launch does the rest. Without the mark, nothing deletes it, apart from "Delete all data…". There is no way back: the server has the same, with the history.
 - **The session** is kept apart from the usual one until then, so the app always starts with the old household before the mark.
@@ -262,7 +267,7 @@ Signing out deletes the data on the phone as today, after asking if there is som
 ## Without a server
 
 - **Start**: "Start on this iPhone" and "Connect to a server" on the first page. Who was signed in before sees the page for signing in, with "Use without a server" below. The server can be connected later in the settings. "Delete all data…" there leads back to the first page.
-- **Locations** can only be managed on the web today. The app has a page to add, rename and delete them. The last one cannot be deleted. With a server it stays as decided: nobody has administrator rights in the app.
+- **Locations**: the app has a page to add, rename and delete them. The last one cannot be deleted. The page is the same with a server.
 - **Product data**: the app asks Open Food Facts itself. Their limit of 15 products a minute then applies to each user, by their own documentation. What gets no answer goes to the inbox, as on the server. Answers are used for 30 days, "not found" for 7. The rules convert the records, for the server too. They ask for a name and contact address in the requests and for a short form about the use. So far the app only sends its name and version. **Open**: which address, and who fills in the form.
 - **Privacy**: Open Food Facts then sees the address of the phone and what it scans. The privacy details in the App Store and the settings have to say so.
 - **Backup**: the database is the only copy, so it must be part of the iCloud backup. The settings say that the data is only on this phone. The pictures of products and photos of what is not sorted out are not part of it.
@@ -305,7 +310,7 @@ Nobody but the owner can do this. Everything below was only tried in the simulat
 3. **Two phones at once.** Take a second iPhone, on which somebody else has signed in with an invite. Switch on airplane mode on both. Take one item of the same product out on each phone, then go back online on both. Both should have been counted, and the history should show both names.
 4. **The same item, twice.** Put one of a product into the cellar and one into the kitchen. Offline again, take the one from the cellar out on both phones. The phone that is online last should say "1 change did not work", and let you choose the other one. Look whether you understand it without thinking about how it works.
 5. **Starting without a server.** On an iPhone without Tinkeeper, choose "Start on this iPhone". Add a few products, some of which your household also has, and use one or two up.
-6. **Connecting it.** In the settings, choose "Connect to a server" and sign in. Choose where the things belong. Then the app asks whether it is the same food. Choose one answer and then the other, and look at what is shown below: are these the numbers that you expect? Then connect, and compare with the web page.
+6. **Connecting it.** In the settings, choose "Connect to a server" and sign in. Choose where the things belong. If a place is missing there, choose "Add …". Then the app asks whether it is the same food. Choose one answer and then the other, and look at what is shown below: are these the numbers that you expect? Then connect, and compare with the web page.
 7. **An interruption.** If you do step 5 and 6 again, switch on airplane mode while it is sending, or close the app. Then go on with it from the first page. Nothing should be there twice.
 8. **Large text.** If somebody in the household uses large text on their iPhone, let them do step 2.
 
@@ -320,4 +325,8 @@ By the owner on 24 December 2026:
 - The app asks before it adds to a household that has something in it.
 - App Review is tried without a demo server first.
 - A late change that is not possible any more is resolved without asking where that is clear. Only the rest is listed for the person who made it.
-- Only administrators change locations, and only on the web, as before. When a phone connects to a household, its locations are matched to those that are there, and an administrator adds what is missing. The rules do not know who is an administrator, so the server refuses such commands from phones.
+- Only administrators change locations, and only on the web. *Replaced the day after, see below.*
+
+By the owner on 25 December 2026:
+
+- Everyone in the household can add, rename and delete locations, in the app and on the web, like stock and products. The server takes these commands from phones like all others. When a phone connects to a household, the person can add what is missing there.

@@ -32,7 +32,7 @@ It works for 24 hours, and only while the server has no administrator. Add a sec
     uv run tinkeeper server-admin Ada --household Home          # make someone administrator of the server, with a new passkey
     uv run tinkeeper server-admin Ada --household Home --remove
 
-Administrators of a household make the links to it on its settings page, administrators of the server all links on the server page. The first person in a household is its administrator. The server page asks for a passkey again if the last time was more than 10 minutes ago. So does everything that decides who has access: links, roles, members and passkeys.
+Administrators of a household make the links to it on its settings page, administrators of the server all links on the server page. The first person in a household is its administrator. Everyone else only sees the locations on the settings page. The server page asks for a passkey again if the last time was more than 10 minutes ago. So does everything that decides who has access: links, roles, members and passkeys.
 
 Some things only work with these commands: making someone administrator of the server, and removing one or giving them a new passkey. An administrator who lost all passkeys gets back in with `--recover`.
 

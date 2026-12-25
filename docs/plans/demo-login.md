@@ -44,11 +44,11 @@ The development login is refused together with a public HTTPS address. That chec
 
 ## What the demo user may do
 
-An ordinary member, `is_admin` and `is_server_admin` both false: everything in the app, and the read-only web pages. No settings page, no invites, no server page.
+An ordinary member, `is_admin` and `is_server_admin` both false: everything in the app and on the web that is for everyone. On the settings page that is only the locations. No invites, no server page.
 
 - **Nobody can lock out the next one.** The password is a setting and cannot be changed from outside. A visitor can only end their own sessions and rename their own user.
 - **No passkeys**: `can_use_passkeys` is false in demo mode, so the page gives out no challenge to make one with.
-- Locations can only be renamed or deleted by administrators, so the reviewer cannot do that. If the app gets a page for them, see `local-mode.md`, it stays hidden with a server.
+- Locations can be changed, as everyone can.
 
 ## The data
 

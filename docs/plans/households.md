@@ -29,7 +29,7 @@ The existing database is thrown away. Nothing has to be migrated or kept.
 | Role | How | Can do |
 |---|---|---|
 | Member | Joined through an invite | Everything in the app, stock and products on the web, own passkeys and sessions |
-| Household administrator | Stored with the user. The first person in a household is one | Also: locations, invites, members and their sessions, on the web |
+| Household administrator | Stored with the user. The first person in a household is one | Also: name of the household, invites, members, their roles and sessions, on the web. Locations are for everyone since 25 December 2026 |
 | Server administrator | Stored with the user. Whoever uses the setup link is the first one. Others only with a command on the server | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
 
 - Server administrator rights only work on the web, for 10 minutes after using a passkey. Then the page asks for it again.

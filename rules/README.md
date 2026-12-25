@@ -64,4 +64,4 @@ Kotlin has not been built yet.
 - A parent product that was merged is still found under its old id, and leads to the one it became. It was "not found".
 - Every command is recognised when it is sent again, not only events and new things.
 - Deleting something that is deleted already is not an error, also for locations.
-- Locations are deleted by the rules, with a refusal of their own (`location_in_use`).
+- Locations are deleted by the rules, with refusals of their own (`location_in_use`, `last_location`).

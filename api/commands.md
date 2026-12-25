@@ -10,7 +10,7 @@ Phones send them with `POST /api/v1/sync`, see "Syncing" in `README.md`. The iPh
 - A new field is optional, and leaving it out means what it meant before.
 - Examples in `commands.json` are added, but never changed.
 
-A household that a phone brings along is sent as these commands, with their ids and times, from the first one on. Before, the phone puts in the ids of the server's locations and leaves out the commands that change locations, because the server refuses those from phones. As several locations can become one, a `move` can lead to where the items are already, which does nothing. The phone adds an `edit_product` for what it knows about a product and the server does not. If the server has refused all of them and is still empty, the phone sends them again with other ids. `rules/src/connect.rs` does this.
+A household that a phone brings along is sent as these commands, with their ids and times, from the first one on. Before, the phone puts in the ids of the server's locations and leaves out the commands that change locations: each location becomes one that is there. If somebody wants to have one added, a `create_location` with a new id comes first. As several locations can become one, a `move` can lead to where the items are already, which does nothing. The phone adds an `edit_product` for what it knows about a product and the server does not. If the server has refused all of them and is still empty, the phone sends them again with other ids. `rules/src/connect.rs` does this.
 
 If the household on the server has something in it already, only what is there now is sent, as new commands (`rules/src/merge.rs`): `create_parent`, `create_product`, `set_barcode`, `add` for each lot and `add_to_inbox`. When somebody connects a second time, or has changed something on the phone meanwhile, there can also be `correct`, edits and deletions for what came from this phone before.
 
@@ -60,7 +60,7 @@ A **lot** is named by what makes it unique, in `lot`: `product_id`, `location_id
 | `resolve_inbox` | `item_id`, lot, `price`, `receipt_line_id` | Puts in `scans` × `items_per_scan`. The product needs the barcode, so `create_product` or `set_barcode` come first |
 | `discard_inbox` | `item_id` | |
 | `create_location`, `rename_location` | `location_id`, `name` | |
-| `delete_location` | `location_id` | Only if it was never used |
+| `delete_location` | `location_id` | Only if it was never used, and not the last one |
 | `create_parent` | `parent_id`, `name`, `default_location_id`, `minimum`, `asks_for_expiry`, `asks_for_weight` | |
 | `edit_parent` | `parent_id`, and what was changed: the same fields, or `no_minimum` | |
 | `delete_parent` | `parent_id`, `product_count` | With its products. `product_count` is how many somebody was told about |
@@ -88,11 +88,11 @@ What was done is stored in both cases, so sending it again does nothing. The sam
 
 Commands of one phone have to arrive in the order in which they were made. **Which phone it was** (`device_id`) is stored with the events. Together with `seen` it tells whether the phone knew that an item was moved: it knows what the server had told it, and what it did itself. The server takes the id of the app session for it, so no phone can pretend to be another one. After signing in again it counts as a new phone, which only matters for what it had sent before without getting an answer.
 
-**Locations** are only changed by administrators on the web, so the server refuses the three commands for them from phones, with `not_admin`. They are for the app without a server.
+**Locations** can be changed by everyone, like products. Until 25 December 2026 the server refused the three commands for them from phones, with `not_admin`, and older servers still do.
 
 ## What comes out
 
-For each command: done, or a refusal with a `code` as in the API and a message. `location_in_use` is new. `line_done` means that the line of the receipt was put in or left out by somebody else. The app reads everything else from the rows that come with the answer:
+For each command: done, or a refusal with a `code` as in the API and a message. `location_in_use` and `last_location` are only for locations. The first never comes from a queue: a location that was used meanwhile stays, and the command counts as done. `line_done` means that the line of the receipt was put in or left out by somebody else. The app reads everything else from the rows that come with the answer:
 
 - An event with `short` says how many of the items were gone already. If all of them were, `changes` is empty, and the history does not show it.
 - A row in `gone` says that something became something else (`became`), or that it was removed. Everything that refers to the old id means the new one from then on, in commands and in rows that are still on the phone.

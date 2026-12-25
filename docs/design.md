@@ -42,7 +42,8 @@ Know what food is at home. Track individual items, and total them by what they a
 - The owner is the server administrator, and signs in with a passkey like everyone else. A link made with a command on the server sets this up. There is no Pocket ID or other OIDC provider.
 - A development login is allowed. It is off by default.
 - Nobody has administrator rights in the phone apps for now.
-- Everyone in the household can change stock and products in the web interface, as in the apps. Only household administrators manage locations and members there.
+- Everyone in the household can change stock and products in the web interface, as in the apps.
+- Everyone in the household can add, rename and delete locations, in the app and on the web (decided by the owner on 25 December 2026; before, only household administrators could, on the web). A location that was never used can be deleted, a rename can be changed back, so locations need no more protection than products. The name of the household, invites, members, roles and sessions stay with its administrators, on the web only.
 - The server is written in Python.
 - Where this document leaves an iOS question open, follow the owner's other apps, Parton and Obelisk.
 
@@ -161,8 +162,8 @@ A product without a name of its own is shown with its parent's name. Such a prod
 
 | Role | How | Can do |
 |---|---|---|
-| Member | Joined through an invite | Everything in the app, stock and products on the web, own passkeys and sessions |
-| Household administrator | Stored with the user. The first person in a household is one | Also: locations, invites, members and their sessions, on the web |
+| Member | Joined through an invite | Everything in the app, stock, products and locations on the web, own passkeys and sessions |
+| Household administrator | Stored with the user. The first person in a household is one | Also: name of the household, invites, members, their roles and sessions, on the web |
 | Server administrator | Stored with the user. Whoever uses the setup link is the first one. Others only with a command on the server | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
 
 - Server administrator rights only work on the web, and only for 10 minutes after using a passkey. After that the server page asks for it again, and a new session replaces the old one, so a stolen session is not enough.
@@ -317,7 +318,7 @@ Decided: without a connection the app shows what it had last, and all changes ca
 - **The household is on the phone**, in a database of its own, and all pages read it from there, with and without a connection. So they open at once, and the rules (`rules/`) work out the stock on the phone as the server does. `plans/local-mode.md` describes it, and "Syncing" in `../api/README.md` the requests.
 - **When it syncs**: after each change, when the app is opened, every 30 seconds while it is in front, when the connection is back, and by pulling down.
 - **A line at the top** says when there is no connection, from when the data is, and how many changes are not sent yet. It also says if the server is too old for the app, or for a change.
-- **Changes that did not work** because somebody else was faster are on the home screen, "1 change did not work". Nothing of such a change was done. The list says what it was and why, and offers what is still possible: "Choose another one" for an item that is gone, "Sort again" for something put into a product that was deleted, and "Forget it". "Forget all" asks first. `plans/local-mode.md`, "Changes that overlap", says which changes end up there.
+- **Changes that did not work** because somebody else was faster are on the home screen, "1 change did not work". Nothing of such a change was done. The list says what it was and why, and offers what is still possible: "Choose another one" for an item that is gone, "Sort again" for something put into a product or a location that was deleted, and "Forget it". "Forget all" asks first. `plans/local-mode.md`, "Changes that overlap", says which changes end up there.
 - **New barcodes** need a connection. Without one, the scan goes to the inbox, and the app asks for the name as soon as it can.
 - **Receipts** also need one, as only the server matches them. Without it, "Read a receipt" is not offered.
 - **Scans** are changes like all others. Only a question that is not answered yet, such as which item to take, is lost when the scanner is closed, after a warning.
@@ -327,7 +328,7 @@ Decided: without a connection the app shows what it had last, and all changes ca
 **A household from before the server** (proposed, iPhone only): whoever has started without a server can connect to one later, with "Connect to a server" in the settings or the link for new members. If the household on the server is still empty, it comes along with its whole history. Otherwise what is there now is added to it, see below. `plans/local-mode.md`, "Connecting a server", has the details.
 
 1. The person signs in as always.
-2. A list shows each location in use on the iPhone, with the one of the same name on the server chosen already. Several can become the same. If one is missing, an administrator adds it on the web, and the list is loaded again.
+2. A list shows each location in use on the iPhone, with the one of the same name on the server chosen already. Several can become the same. For one that is missing there, the list has "Add …" with its name, above the others. It is added on the server when the person goes on, or, if there is something in the household already, once they have seen what will happen.
 3. The app sends everything and says how far it is. This can be closed, and goes on later where it was. The home screen and the settings say that it is not finished.
 4. **Until the server has confirmed everything, the household on the iPhone stays complete and in use.** What is changed meanwhile is sent as well. "Do not connect" stops it at any point: everything stays on the iPhone, and what the server has got already stays there too.
 5. Then the app uses the server, and the household on the iPhone is deleted.
@@ -522,7 +523,8 @@ Decided by the owner on 24 December 2026: everyone in the household can edit the
   - **Put in**: one field for a name or a barcode. A barcode scanner that types works with it. It searches before it creates anything, as in "Adding without a barcode".
   - **Inbox**: sorting out what was scanned and is not known. All scans of a barcode are one entry, as in the app: they become the same product in the same place, and keep the expiry dates they were scanned with unless one is chosen for all. What is scanned after the page was opened waits for the next time.
   - **Scan**: reading barcodes with the camera, see below.
-- **Household administrators**: locations, members and invites.
+  - **Locations**: adding, renaming and deleting, on the settings page. Only one that was never used can be deleted, and not the last one.
+- **Household administrators**: name of the household, members and invites. These are on the settings page as well, but others do not see them there.
 - **Server administrators**: households, recovery links, state of the Open Food Facts copy and the button to update it.
 
 Plain HTML from the server, no JavaScript build. Only the page for scanning and those that use passkeys have a script. All editing works without one.
@@ -669,6 +671,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
 - **Reading the labels of weighed food** in the iPhone app is built, and has to be tried in shops.
 - **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
+- **Changing locations in the Android app**, for everyone as on the iPhone: a page in the settings to add, rename and delete them.
 - **Working without a connection in the Android app**, with the rules and syncing as on the iPhone. See "Connection".
 - **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products, deleting, choosing the colour of a package, photos of unknown products and adding products to Open Food Facts are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 
