@@ -71,6 +71,25 @@ h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: var(--seconda
 .skip { position: absolute; left: 1rem; top: -4rem; z-index: 1; padding: 0.5rem 1rem; background: var(--background); }
 .skip:focus { top: 0.5rem; }
 
+.icon { fill: none; stroke: currentcolor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+/* Phones have a style sheet of their own, phone.css, with the same limit. */
+@media not (max-width: 36rem) {
+  .phone { display: none !important; }
+  /* A menu there, buttons side by side here. */
+  .menu[popover] {
+    position: static;
+    display: flex;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: none;
+    color: inherit;
+  }
+}
+
 /* The top of every page */
 
 .top {
@@ -92,7 +111,6 @@ h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: var(--seconda
   font-weight: 600;
   text-decoration: none;
 }
-.top nav svg { display: none; fill: none; stroke: currentcolor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .top nav a:hover { background: var(--fill); }
 .top nav a[aria-current] { background: var(--fill); color: var(--tint); }
 .account { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
@@ -299,15 +317,6 @@ td:last-child { padding-right: 0; text-align: right; }
 .row-actions a.button { display: inline-flex; }
 .number { width: 5rem; font-weight: 600; text-align: center; }
 
-@media (max-width: 36rem) {
-  /* The buttons go below what they are about. */
-  .product-heading { flex-wrap: wrap; }
-  .product-heading .actions { order: 2; width: 100%; }
-  .product tr { display: flex; flex-wrap: wrap; border-top: 1px solid var(--hairline); }
-  .product td { border: 0; }
-  .product .row-actions { width: 100%; padding-top: 0; }
-}
-
 /* All products, as a table */
 
 .all th { padding: 0.5rem 0.75rem 0.5rem 0; font-weight: 600; text-align: left; }
@@ -380,42 +389,6 @@ html:has(.selection) { scroll-padding-bottom: 5rem; }
 footer { max-width: var(--page, 46rem); margin: 0 auto; padding: 0 var(--right) max(2rem, env(safe-area-inset-bottom)) var(--left); }
 footer a { color: inherit; }
 
-/* Opened from the home screen of a phone: the pages are within reach of the thumb, as in the app.
-   In a browser its own bar is there. */
-@media (display-mode: standalone) and (max-width: 36rem) {
-  :root { --bar: calc(3.5rem + max(0.25rem, env(safe-area-inset-bottom))); }
-  html { scroll-padding-bottom: var(--bar); }
-  html:has(.selection) { scroll-padding-bottom: calc(5rem + var(--bar)); }
-  body:has(.top) { padding-bottom: var(--bar); }
-  .top { justify-content: flex-end; }
-  .top nav {
-    position: fixed;
-    z-index: 1;
-    inset: auto 0 0;
-    align-items: stretch;
-    justify-content: space-around;
-    gap: 0;
-    height: var(--bar);
-    padding: 0 0.5rem max(0.25rem, env(safe-area-inset-bottom));
-    border-top: 1px solid var(--hairline);
-    background: var(--background);
-  }
-  .top nav img { display: none; }
-  .top nav svg { display: block; }
-  .top nav a {
-    display: grid;
-    flex: 1;
-    align-content: center;
-    justify-items: center;
-    gap: 0.125rem;
-    padding: 0;
-    color: var(--secondary);
-    font-size: 0.75rem;
-  }
-  .top nav a:hover, .top nav a[aria-current] { background: none; }
-  .selection { bottom: var(--bar); }
-}
-
 /* Settings */
 
 .rows { margin: 0.75rem 0 1rem; }
@@ -463,6 +436,3 @@ footer a { color: inherit; }
 .scans .choices, .scans .dated { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; }
 .scans [data-open] { padding-inline: 0.75rem; margin-inline: -0.75rem; border-radius: 0.75rem; background: var(--fill); }
 .scans [data-open] .soft { background: var(--background); }
-@media (max-width: 36rem) {
-  .scans .text { min-width: 10rem; }
-}

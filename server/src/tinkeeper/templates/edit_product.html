@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set back = "/parents/" ~ product.parent.id %}
 {% import "fields.html" as fields %}
 {% block title %}Edit {{ name }} – Tinkeeper{% endblock %}
 {% block content %}

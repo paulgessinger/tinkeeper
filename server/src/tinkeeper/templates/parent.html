@@ -1,7 +1,19 @@
 {% extends "base.html" %}
+{% set refreshes = true %}
 {% from "packages.html" import package %}
+{% from "icons.html" import icon %}
 {% from "changes.html" import change, confirmation, undo %}
 {% block title %}{{ parent.name }} – Tinkeeper{% endblock %}
+{% macro take_out(lot) %}
+<form method="post" action="/lots/{{ lot.id }}">
+  <input type="hidden" name="id" value="{{ new_id() }}">
+  <input type="hidden" name="type" value="use">
+  <input type="hidden" name="count" value="1">
+  {{ caller() }}
+</form>
+{% endmacro %}
+{% macro date(lot) %}{% if lot.expires_on %}{{ "expired" if lot.expires_on < today else "by" }} {{ lot.expires_on|full_date }}{% else %}no date{% endif %}{% endmacro %}
+{% block bar %}<button type="button" class="round" popovertarget="more">{{ icon("more") }}<span class="hidden">More</span></button>{% endblock %}
 {% block content %}
 {{ confirmation(changed, done, problem) }}
 <h1>{{ parent.name }}</h1>
@@ -14,7 +26,7 @@
   {% if parent.uncounted %}<p class="secondary">{{ parent.uncounted }} {{ "item does" if parent.uncounted == 1 else "items do" }} not count, because {{ "the weight is not known" if parent.minimum.unit == "g" else "the size is not known in this unit" }}.</p>{% endif %}
 </div>
 <p class="secondary">New items go to {{ names[parent.default_location_id] }}.</p>
-<div class="actions">
+<div class="actions menu" id="more" popover>
   <a class="button soft" href="/products/new?parent={{ parent.id }}">New product</a>
   <a class="button soft" href="/parents/{{ parent.id }}/edit">Edit parent product</a>
   <a class="button soft" href="/parents/{{ parent.id }}/merge">Merge</a>
@@ -48,12 +60,7 @@
         {% if has_weights %}<td>{% if lot.weight %}{{ lot.weight|weight }}{% else %}<span class="secondary">not weighed</span>{% endif %}</td>{% endif %}
         <td>{% if lot.expires_on %}<time datetime="{{ lot.expires_on }}"{% if lot.expires_on < today %} class="attention"{% endif %}>{{ "expired" if lot.expires_on < today else "by" }} {{ lot.expires_on|full_date }}</time>{% else %}<span class="secondary">no date</span>{% endif %}</td>
         <td class="row-actions">
-          <form method="post" action="/lots/{{ lot.id }}">
-            <input type="hidden" name="id" value="{{ new_id() }}">
-            <input type="hidden" name="type" value="use">
-            <input type="hidden" name="count" value="1">
-            <button class="soft">Take one out<span class="hidden"> of {{ product.name }}, {{ names[lot.location_id] }}</span></button>
-          </form>
+          {% call take_out(lot) %}<button class="soft">Take one out<span class="hidden"> of {{ product.name }}, {{ names[lot.location_id] }}</span></button>{% endcall %}
           <a class="button soft" href="/lots/{{ lot.id }}">Change<span class="hidden"> {{ product.name }}, {{ names[lot.location_id] }}</span></a>
         </td>
       </tr>
@@ -75,5 +82,41 @@
     {% endfor %}
   </ul>
 </section>
+{% endif %}
+
+{# On phones, as in the app: which one is only asked if there is a choice. #}
+{% set lots = products|map(attribute="lots")|sum(start=[]) %}
+<div class="main-actions phone">
+  {% if lots|length == 1 %}
+  {% call take_out(lots[0]) %}<button>Take out <small>{{ date(lots[0]) }}</small></button>{% endcall %}
+  {% elif lots %}
+  <button type="button" popovertarget="which">Take out <small>choose which one</small></button>
+  {% else %}
+  <button type="button" disabled>Take out <small>none at home</small></button>
+  {% endif %}
+  {% if products|length > 1 %}
+  <button type="button" class="round" popovertarget="what">{{ icon("plus") }}<span class="hidden">Put in</span></button>
+  {% else %}
+  <a class="round" href="{{ "/products/" ~ products[0].id ~ "/add" if products else "/products/new?parent=" ~ parent.id }}">{{ icon("plus") }}<span class="hidden">Put in</span></a>
+  {% endif %}
+</div>
+{% if lots|length > 1 %}
+<div class="sheet phone" id="which" popover role="dialog" aria-labelledby="which-title">
+  <h2 id="which-title">Which one do you take out?</h2>
+  {% for product in products %}{% for lot in product.lots %}
+  {% call take_out(lot) %}<button class="choice"><span class="stand">{{ package(product.drawing) }}</span><span class="text"><span class="name">{{ product.name }}</span>
+    <span class="secondary">{{ date(lot) }}, {{ names[lot.location_id] }}{% if lot.weight %}, {{ lot.weight|weight }}{% endif %}</span></span><span class="count">{{ lot.count }}<span class="hidden"> at home</span></span></button>{% endcall %}
+  {% endfor %}{% endfor %}
+</div>
+{% endif %}
+{% if products|length > 1 %}
+<div class="sheet phone" id="what" popover role="dialog" aria-labelledby="what-title">
+  <h2 id="what-title">What do you put in?</h2>
+  {% for product in products %}
+  <a class="choice" href="/products/{{ product.id }}/add"><span class="stand">{{ package(product.drawing) }}</span><span class="text"><span class="name">{{ product.name }}</span>
+    {% if product.size %}<span class="secondary">{{ product.size|size }}</span>{% endif %}</span><span class="count">{{ product.count }}<span class="hidden"> at home</span></span></a>
+  {% endfor %}
+  <a class="choice" href="/products/new?parent={{ parent.id }}"><span class="stand">{{ icon("plus") }}</span><span class="text"><span class="name">New product</span></span></a>
+</div>
 {% endif %}
 {% endblock %}

@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import httpx2
 import pytest
+from conftest import scripts
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -724,4 +725,4 @@ def test_who_can_send_forms(
 def test_no_styles_or_scripts(browser: TestClient, waiting: UUID) -> None:
     for path in ("/put-in?q=c", "/products/new", "/inbox", f"/inbox/{waiting}"):
         page = browser.get(path).text
-        assert "<script" not in page and "style=" not in page
+        assert scripts(page) == ["app.js"] and "style=" not in page

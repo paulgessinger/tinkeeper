@@ -1,0 +1,11 @@
+{# Kept by the browser (service-worker.js) and shown when the server does not answer, at the address
+   that was opened. So it must not say anything about a household, and loading it again is trying
+   again. #}
+{% extends "base.html" %}
+{% block meta %}<meta http-equiv="refresh" content="10">{% endblock %}
+{% block title %}No connection – Tinkeeper{% endblock %}
+{% block content %}
+<h1>No connection</h1>
+<p>The server does not answer. This page tries again by itself.</p>
+<p><a class="button" href="">Try again</a></p>
+{% endblock %}

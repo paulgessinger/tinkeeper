@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set back = "/put-in" if form.into in ("", "new") else "/parents/" ~ form.into %}
 {% import "fields.html" as fields %}
 {% import "new_product_fields.html" as new %}
 {% block title %}New product – Tinkeeper{% endblock %}

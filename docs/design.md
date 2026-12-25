@@ -16,7 +16,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - The iPhone app requires iOS 27 and a recent iPhone.
 - The Android app is native, written in Kotlin. The apps share data and later the rules for stock, a Rust library that the server and the iPhone app use, but no other code.
 - Package drawings have one source for the iPhone app, the Android app and the web, see "Package drawings".
-- The web interface is for editing at a desk, and a fallback for people without one of the apps. It is not a third main interface and does not have to do everything they do.
+- The web interface is for editing at a desk, and a fallback for people without one of the apps. It is not a third main interface and does not have to do everything they do. On a phone it can be installed and is laid out like the iPhone app, with its tab bar (requested by the owner on 25 December 2026).
 - A server holds several households of people we know, each with several people. Nobody sees anything of another household.
 - A person belongs to one household, permanently. Accounts are not moved.
 - All households share one database, with a `household_id` in every household table.
@@ -556,16 +556,27 @@ Decided by the owner on 24 December 2026: everyone in the household can edit the
 - **Household administrators**: name of the household, members, invites and importing a file. These are on the settings page as well, but others do not see them there.
 - **Server administrators**: households, recovery links, state of the Open Food Facts copy and the button to update it.
 
-Plain HTML from the server, no JavaScript build. Only the page for scanning and those that use passkeys have a script. All editing works without one.
+Plain HTML from the server, no JavaScript build. Only the page for scanning and those that use passkeys need a script. Everything else works without one; the small one in all pages is mostly for phones, see below.
 
 - Every form that changes the stock carries the id of its event, made with the page. Sending it twice, for example with a double click, counts once. Going back and sending it with something else in it is refused, and says so.
 - The corrected count is sent with the count that the page showed, so that the event stays relative and other changes made meanwhile are not lost.
 - A form with a mistake is shown again as it was typed, with what to correct. Everything in a form is stored, or nothing.
 - A form for editing only changes what was changed in it, compared with what it started with. What others changed since stays, and all other fields keep following Open Food Facts.
-- On the home screen of a phone the pages open without the browser around them. The list of pages is then at the bottom, as in the apps, instead of at the top. iPhones keep the cookies of the home screen apart from those of Safari, so one signs in there once more.
 - The package drawings are in one file, which browsers keep until it changes. With the drawings inside, the form for a product was 570 kB. Now it is 150 kB, and the drawings are 130 kB once.
 - Only files that are the same for everyone are compressed, not the pages. A page can show what is in its address next to what the household has. Another site could open it with its own guesses, and somebody who listens could tell from the compressed size which of them are right (BREACH). Compressing the pages would need protection against that, and they are small enough without.
 - What cannot be undone (deleting, merging, discarding a scan) or can change a product's name (removing a barcode) has a page of its own that asks first.
+
+### On a phone
+
+Windows up to 36rem wide get the layout of the iPhone app, in the browser and from the home screen. It is the same HTML with another style sheet (`phone.css`).
+
+- **Tabs** at the bottom: Stock, History and Settings, with the scan button next to them. All other pages have a button to go back instead, as in the app. The table of products, the account and the server page are reached from the settings, and signing out is there, too.
+- **A parent product** has "Take out" and a plus at the bottom. Which one is only asked if there is a choice, in a sheet. Editing, merging and deleting are in the menu at the top.
+- Sheets and menus are popovers and the search opens when it has the focus, so none of this needs a script.
+- **Back** leads to the page that somebody came from, where it was scrolled to and with its filter, and leaves out the forms in between. Browsers without the Navigation API, or without a script, open the page above instead.
+- Opened from the home screen, there is no button to load a page again. So the stock, a parent product, the history, the inbox and the settings load again when somebody comes back to them after a minute.
+- **Without a connection** there is a page that says so and tries again by itself. A service worker keeps this page and the style sheets, and nothing about the household: no stock without a connection, unlike in the apps, but also nothing left on the phone after signing out. It never touches forms, because the server could then not tell those of other sites apart.
+- iPhones keep the cookies of the home screen apart from those of Safari, so one signs in there once more.
 
 ### Scanning
 

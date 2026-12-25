@@ -431,6 +431,9 @@ WITHOUT_IDS = {
     ("POST", "/confirm"),
     ("POST", "/logout"),
     ("GET", "/settings"),
+    # The same for everyone, see test_no_connection
+    ("GET", "/offline"),
+    ("GET", "/service-worker.js"),
     ("POST", "/settings/locations"),
     ("POST", "/settings/name"),
     # The ids in a file are replaced, see test_transfer.py

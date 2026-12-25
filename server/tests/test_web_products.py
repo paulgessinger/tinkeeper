@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import httpx2
 import pytest
+from conftest import scripts
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, func, insert, select, update
@@ -195,7 +196,7 @@ def test_pages_escape_names_and_keep_the_policy(browser: TestClient, db: Connect
     pages.append(browser.get("/products", params={"q": name}))
     for page in pages:
         assert page.status_code == 200
-        assert "<script" not in page.text and "&lt;script&gt;" in page.text
+        assert scripts(page.text) == ["app.js"] and "&lt;script&gt;" in page.text
         assert " style=" not in page.text
         assert "unsafe" not in page.headers["content-security-policy"]
 

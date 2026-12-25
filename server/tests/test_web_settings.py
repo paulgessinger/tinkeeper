@@ -5,6 +5,7 @@ from collections.abc import Generator
 from uuid import UUID, uuid4
 
 import pytest
+from conftest import scripts
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -216,7 +217,7 @@ def test_wrong_names(
     response = anyone.post(path, data={"name": name})
     assert response.status_code == status
     assert message in response.text
-    assert "<script" not in response.text
+    assert scripts(response.text) == ["app.js"]
     # What was typed can be corrected.
     typed = re.findall(r'value="([^"]*)"[^>]*aria-invalid', response.text)
     assert typed == [name.replace('"><script>', "&#34;&gt;&lt;script&gt;")]

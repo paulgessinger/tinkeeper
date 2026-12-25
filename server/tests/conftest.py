@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Generator
 from datetime import date, timedelta
 from pathlib import Path
@@ -27,6 +28,15 @@ CONTACT = "cook@example.com"
 
 def lot_of(number: int, index: int) -> UUID:
     return demo.demo_lot(number, index, TODAY)
+
+
+def scripts(html: str) -> list[str]:
+    """The files of the scripts in a page. Fails for any other script, which could only come from
+    something that was typed."""
+    tags = re.findall(r"<script[^>]*>", html, re.IGNORECASE)
+    found = [re.fullmatch(r'<script src="/static/([\w/.]+)\?v=\w+"[^>]*>', tag) for tag in tags]
+    assert all(found), tags
+    return [match[1] for match in found if match]
 
 
 @pytest.fixture(autouse=True)

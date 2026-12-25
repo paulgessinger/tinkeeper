@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set back = "/products/" ~ product.id ~ "/edit" %}
 {% block title %}Remove barcode {{ code }} – Tinkeeper{% endblock %}
 {% block content %}
 <h1>Remove the barcode {{ code }}?</h1>

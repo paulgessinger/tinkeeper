@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set back = "/parents/" ~ parent.id ~ ("/merge" if into else "") %}
 {% import "fields.html" as fields %}
 {% block title %}Merge {{ parent.name }} – Tinkeeper{% endblock %}
 {% block content %}

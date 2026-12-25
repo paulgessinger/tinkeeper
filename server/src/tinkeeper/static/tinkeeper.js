@@ -1,4 +1,4 @@
-// Passkeys, invites and copying a link. The rest of the pages works without a script.
+// Passkeys, invites and copying a link. The rest of the pages works without a script, see app.js.
 "use strict";
 
 const problem = document.getElementById("problem");

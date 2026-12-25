@@ -1,6 +1,7 @@
 """Web pages that show the stock, and the settings: the locations are for everyone, the rest is only
 for administrators of the household."""
 
+import hashlib
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -41,6 +42,8 @@ from tinkeeper.routes.pages import (
     go,
     link_page,
     page,
+    static_file,
+    templates,
 )
 from tinkeeper.schema import events
 
@@ -434,6 +437,29 @@ def _settings_page(
         error = problem.error
         status_code = error.status if isinstance(error, TinkeeperError) else 409
     return page(request, "settings.html", context, status_code, session)
+
+
+# Without a connection
+
+
+@router.get("/offline")
+def offline_page(request: Request, session: WebSession) -> Response:
+    """Browsers keep it and show it to anyone, so it says nothing about who is signed in."""
+    return page(request, "offline.html", {})
+
+
+@router.get("/service-worker.js")
+def service_worker(request: Request, session: WebSession) -> Response:
+    """Browsers ask for it again and again, and install it if anything in it is different."""
+    files = [static_file("style.css"), static_file("phone.css"), static_file("packages.css")]
+    version = hashlib.sha256(bytes(offline_page(request, session).body)).hexdigest()[:12]
+    return templates.TemplateResponse(
+        request,
+        "service-worker.js",
+        {"version": version, "files": files},
+        headers={"Cache-Control": "no-cache"},
+        media_type="text/javascript",
+    )
 
 
 # Icons

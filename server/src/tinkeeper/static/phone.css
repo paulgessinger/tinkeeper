@@ -1,0 +1,331 @@
+/* The pages on a phone, laid out like those of the iPhone app: tabs at the bottom, a button to go
+   back at the top, and what is done most within reach of the thumb. base.html loads this for narrow
+   windows only, after style.css. */
+
+:root {
+  --glass: light-dark(rgb(255 255 255 / 0.9), rgb(35 43 39 / 0.9));
+  --shadow: 0 0.25rem 1.25rem light-dark(rgb(21 32 27 / 0.16), rgb(0 0 0 / 0.5)), 0 0 0 0.5px var(--hairline);
+  --edge: max(0.75rem, env(safe-area-inset-top));
+  --bottom: max(0.875rem, calc(env(safe-area-inset-bottom) - 0.75rem));
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding: calc(var(--edge) + 3.5rem) 0 6rem;
+}
+body { min-height: 100dvh; touch-action: manipulation; }
+/* Room for what lies over the end of the page */
+body.tab, body:has(.main-actions) { padding-bottom: calc(var(--bottom) + 4.5rem); }
+.top { display: none; }
+main { padding-bottom: 2rem; }
+body:is(.tab, .below) main { padding-top: 0; }
+h1 { font-size: 1.75rem; }
+section { margin-top: 1.5rem; }
+button, a.button { touch-action: manipulation; }
+button:not(:disabled):active, a:is(.button, .round, .choice, .scan):active { opacity: 0.7; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-group(*) { animation-duration: 0.18s; }
+}
+
+/* Round buttons that lie over the page */
+.round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(1rem);
+  backdrop-filter: blur(1rem);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+[d="M5.5 12h.01M12 12h.01M18.5 12h.01"] { stroke-width: 3; }
+
+/* The top: of a tab its title, of the other pages the way back. It stays there while scrolling. */
+
+.bar, .tab .heading, .tab h1:not(.heading h1) {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0 calc(-1 * var(--right)) 0 calc(-1 * var(--left));
+  padding: var(--edge) var(--right) 0.75rem var(--left);
+  background: linear-gradient(var(--page-background, var(--background)) 75%, transparent);
+}
+.bar { display: flex; justify-content: space-between; margin: 0; pointer-events: none; }
+.bar > * { pointer-events: auto; }
+.tab h1 { line-height: 2.75rem; }
+.tab .heading { display: flex; flex-wrap: nowrap; gap: 0.625rem; }
+.tab .heading h1 { flex: 1; }
+.below h1 { margin-top: 0.25rem; }
+
+.to-scan { display: none !important; }
+.to-put-in {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 !important;
+  justify-content: center;
+  background: var(--glass) !important;
+  box-shadow: var(--shadow);
+  color: var(--ink) !important;
+}
+.to-put-in span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* A round button until something is typed, then it takes the place of the title. */
+.tab .search { position: relative; order: 1; flex: none; min-width: 0; width: 2.75rem; height: 2.75rem; }
+.tab .search > .icon { position: absolute; z-index: 1; inset: 0.625rem auto auto 0.625rem; pointer-events: none; }
+.tab .search input {
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--glass);
+  box-shadow: var(--shadow);
+  color: transparent;
+  cursor: pointer;
+}
+.tab .search button { display: none; }
+.tab .search:is(:focus-within, .open) {
+  position: absolute;
+  inset: var(--edge) var(--right) auto var(--left);
+  width: auto;
+}
+.tab .search:is(:focus-within, .open) input { padding: 0 1rem 0 2.75rem; background: var(--background); color: inherit; cursor: text; }
+
+.tab .heading:has(.search:focus-within, .search.open) > :not(.search) { visibility: hidden; }
+/* The cross does the same. */
+#stock + p { display: none; }
+
+/* The tabs */
+
+.tabs {
+  position: fixed;
+  z-index: 3;
+  inset: auto var(--right) var(--bottom) var(--left);
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.tabs > * { border-radius: 999px; box-shadow: var(--shadow); }
+.tabs > div {
+  display: flex;
+  flex: 0 1 17rem;
+  padding: 0.25rem;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(1.25rem) saturate(1.6);
+  backdrop-filter: blur(1.25rem) saturate(1.6);
+}
+/* Not both together: that would stop the blur. */
+.tabs > div { view-transition-name: tabs; }
+.tabs .scan { view-transition-name: scan; }
+.tabs a { color: var(--ink); text-decoration: none; }
+.tabs > div a {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  align-content: center;
+  justify-items: center;
+  height: 3.25rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.tabs [aria-current] { background: light-dark(rgb(21 32 27 / 0.08), rgb(255 255 255 / 0.1)); color: var(--tint); }
+.tabs .scan { display: grid; flex: none; place-items: center; width: 3.75rem; height: 3.75rem; background: var(--tint); color: var(--on-tint); }
+.tabs .scan .icon { width: 1.75rem; height: 1.75rem; }
+
+/* Stock. The shelves go on to the edge of the screen. */
+
+.tab .note { margin: 0.25rem 0 1rem; }
+.use-soon, .filters {
+  display: flex;
+  flex-wrap: nowrap;
+  margin: 0 calc(-1 * var(--right)) 0 calc(-1 * var(--left));
+  padding: 0 var(--right) 0 var(--left);
+  scroll-padding-left: var(--left);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.use-soon::-webkit-scrollbar, .filters::-webkit-scrollbar { display: none; }
+.tab main > :is(h1, .heading) + section { margin-top: 0; }
+.use-soon { background: linear-gradient(var(--shelf), var(--shelf)) 0 3.75rem / 100% 3px no-repeat; }
+.use-soon .stand { height: calc(3.75rem + 3px); border-color: transparent; }
+.use-soon li { flex: none; width: 7.5rem; }
+.filters { padding-block: 0.25rem; }
+.filters li { flex: none; }
+.filters a { padding-block: 0.4375rem; }
+.shelves { margin: 0.25rem calc(-1 * var(--right)) 0 0; }
+.shelves a { padding-right: var(--right); }
+.shelves a:active, .links a:active { background: var(--fill); }
+
+/* A parent product */
+
+.menu[popover]:not(:popover-open) { display: none; }
+.menu[popover] {
+  position: fixed;
+  inset: calc(var(--edge) + 3.25rem) var(--right) auto auto;
+  display: grid;
+  gap: 0;
+  min-width: 15rem;
+  margin: 0;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 1.5rem;
+  background: var(--background);
+  box-shadow: var(--shadow);
+  color: inherit;
+}
+.menu .button.soft { padding-inline: 1rem; background: none; color: var(--ink); font-size: 1.0625rem; font-weight: 500; }
+
+.total { margin-right: calc(-1 * var(--right)); }
+.total .packages, .total .minimum { padding-right: var(--right); }
+.products { margin-bottom: 0; }
+.product { margin-top: 1rem; }
+.product-heading { position: relative; }
+.product-heading .stand { width: 3rem; }
+/* Its own button is at the bottom, and the name leads to the form. */
+.product-heading .actions { position: absolute; inset: 0; }
+.product-heading .actions a:first-child { display: none; }
+.product-heading .actions a { flex: 1; opacity: 0; }
+.product-heading .actions a:focus-visible { border-radius: 0.75rem; background: none; color: transparent; opacity: 1; }
+.product-heading:active { opacity: 0.7; }
+.product tr {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  margin-left: 3.75rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--hairline);
+}
+.product thead { display: none; }
+.product td { grid-column: 2; padding: 0; border: 0; font-size: 0.9375rem; }
+.product td:nth-last-child(2) { grid-row: 1; font-size: inherit; }
+.product .number { grid-column: 1; grid-row: 1; width: auto; font-size: inherit; text-align: left; }
+.product .row-actions { grid-column: 3; grid-row: 1 / span 3; width: auto; }
+/* The whole row leads to the page for changing it. */
+.row-actions a.button { position: static; min-height: 0; padding: 0; background: none; color: transparent; font-size: 0; }
+.row-actions a.button::before { content: ""; position: absolute; inset: 0; }
+.row-actions form { position: relative; z-index: 1; }
+
+.main-actions {
+  position: fixed;
+  z-index: 3;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.5rem var(--right) var(--bottom) var(--left);
+  background: linear-gradient(transparent, var(--background) 40%);
+  pointer-events: none;
+}
+.main-actions > * { pointer-events: auto; }
+.main-actions > form, .main-actions > button:not(.round) { flex: 1; }
+.main-actions form button { width: 100%; }
+.main-actions button:not(.round) { min-height: 3.5rem; line-height: 1.25; }
+.main-actions button:disabled { opacity: 1; background: var(--fill); color: var(--secondary); }
+.main-actions small { display: block; font-size: 0.8125rem; font-weight: 500; }
+.main-actions .round { width: 3.5rem; height: 3.5rem; color: var(--tint); }
+
+/* Comes up from the bottom to ask something */
+
+.sheet {
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: 80dvh;
+  margin: 0;
+  padding: 1.25rem var(--right) max(1.25rem, env(safe-area-inset-bottom)) var(--left);
+  border: 0;
+  border-radius: 1.75rem 1.75rem 0 0;
+  background: var(--background);
+  color: inherit;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sheet h2 { color: var(--ink); font-size: 1.125rem; }
+:is(.sheet, .menu)::backdrop { background: rgb(0 0 0 / 0.3); }
+.menu::backdrop { background: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet { transition: translate 0.25s ease-out; }
+  @starting-style { .sheet:popover-open { translate: 0 100%; } }
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.625rem 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+  text-decoration: none;
+}
+.choice .stand { flex: none; justify-content: center; width: 2.75rem; color: var(--tint); }
+.choice .text { flex: 1; min-width: 0; }
+.choice .text > span { display: block; }
+
+/* Forms */
+
+.stacked { max-width: none; }
+.stacked:has(> .package-choice) > :not(.package-choice) { max-width: none; }
+.stacked > .actions { justify-self: stretch; }
+.stacked > .actions > *, .stacked > button { flex: 1; justify-content: center; }
+.stacked > button { justify-self: stretch; }
+.below .search { max-width: none; min-width: 100%; }
+.below .heading > a.button { display: none; }
+
+/* The bar at the bottom of the list of all products */
+.selection { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+
+/* Settings, in groups */
+
+.grouped {
+  --page-background: light-dark(#eef2f0, #0a0e0c);
+  --background: light-dark(#ffffff, #1b2320);
+  --fill: light-dark(#eef2f0, #2b3631);
+  --hairline: light-dark(#e1e7e4, #35413b);
+  background: var(--page-background);
+}
+.grouped main > section, .links { margin: 0 0 1.25rem; padding: 1rem; border-radius: 1.5rem; background: var(--background); }
+.grouped .note { background: var(--background); }
+.links { padding-block: 0.25rem; }
+.links li + li { border-top: 1px solid var(--hairline); }
+.links a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  margin: 0 -1rem;
+  padding: 0 1rem;
+  color: inherit;
+  text-decoration: none;
+}
+.links .secondary { flex: 1; text-align: right; }
+.links a::after { content: ""; width: 0.5rem; height: 0.5rem; margin-left: auto; border: solid var(--ghost); border-width: 2px 2px 0 0; rotate: 45deg; }
+.grouped .phone form button { width: 100%; background: var(--background); }
+@media (display-mode: standalone) { .in-browser { display: none; } }
+
+/* Scanning: the camera from edge to edge, and what to do with a scan next to the way out */
+
+body:has(#scan) .bar { background: none; }
+body:has(#scan) h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.modes { max-width: none; margin: -3.5rem 0 0.75rem 3.375rem; font-size: 0.9375rem; }
+.camera { height: 48dvh; max-width: none; margin: 0 calc(-1 * var(--right)) 0 calc(-1 * var(--left)); border-radius: 0; }
+#scan .inline, #camera-note { max-width: none; }
+.scans .text { min-width: 10rem; }
+
+@media (forced-colors: active) {
+  .tabs [aria-current] { outline: 2px solid; }
+}

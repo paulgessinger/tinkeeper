@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% set back = "/settings" %}
 {% import "fields.html" as fields %}
 {% block title %}{% if query %}Search: {{ query }}{% elif unused %}Unused{% else %}Products{% endif %} – Tinkeeper{% endblock %}
-{% block body_class %} class="wide"{% endblock %}
+{% block body_class %}wide{% endblock %}
 {# What is still at home cannot be selected. `with_it` is the parent product, which includes its
    products. #}
 {% macro choose(field, id, name, count, with_it=false) %}

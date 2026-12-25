@@ -1,10 +1,18 @@
 {% extends "base.html" %}
+{% set tab = "/settings" %}
 {% from "macros.html" import member, moment %}
 {% block title %}Settings – Tinkeeper{% endblock %}
 {% macro described() %}{% if problem %} aria-invalid="true" aria-describedby="location-problem" autofocus{% endif %}{% endmacro %}
+{% block body_class %}grouped{% endblock %}
 {% block content %}
 <h1>Settings</h1>
 {% if done %}<p class="note" role="status">{{ done }}</p>{% endif %}
+
+<ul class="links phone">
+  <li><a href="/products">Products</a></li>
+  <li><a href="/account">Your account <span class="secondary">{{ user.name }}</span></a></li>
+  {% if is_server_admin %}<li><a href="/server">Server</a></li>{% endif %}
+</ul>
 
 {% if user.is_admin %}
 <section aria-labelledby="household">
@@ -139,4 +147,8 @@
 </section>
 {% endif %}
 
+<div class="phone">
+  <p class="secondary in-browser">To open Tinkeeper like an app, choose “Add to Home Screen” or “Install” in the menu of your browser.</p>
+  <form method="post" action="/logout"><button class="soft">Sign out</button></form>
+</div>
 {% endblock %}

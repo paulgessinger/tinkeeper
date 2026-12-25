@@ -18,6 +18,7 @@ from authenticator import (
     options_in,
     sign_in,
 )
+from conftest import scripts
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -241,12 +242,13 @@ def test_script_is_only_allowed_where_it_is_used(ada: Person) -> None:
         response = ada.get(path)
         assert "script-src 'self';" in response.headers["content-security-policy"]
         assert "unsafe" not in response.headers["content-security-policy"]
-        assert response.text.count("<script") == 1
+        own = ["app.js"] if path in ("/account", "/confirm") else []
+        assert scripts(response.text) == [*own, "tinkeeper.js"]
         assert re.search(r"\son\w+=", response.text) is None
     for path in ("/", "/history", "/settings", "/welcome"):
         response = ada.get(path)
-        assert "script-src" not in response.headers["content-security-policy"]
-        assert "<script" not in response.text
+        assert "script-src 'self';" in response.headers["content-security-policy"]
+        assert scripts(response.text) == ["app.js"]
     script = ada.get("/static/tinkeeper.js")
     assert script.headers["content-type"].startswith("text/javascript")
 

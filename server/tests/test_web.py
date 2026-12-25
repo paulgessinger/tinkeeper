@@ -10,7 +10,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import TODAY, lot_of
+from conftest import TODAY, lot_of, scripts
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, delete, insert, select, update
@@ -535,10 +535,10 @@ def test_names_are_escaped(browser: TestClient, db: Connection) -> None:
         )
     for path in ("/", f"/?location={PANTRY}", f"/parents/{TOMATOES}", "/history"):
         page = browser.get(path).text
-        assert "<script" not in page
+        assert scripts(page) == ["app.js"]
         assert page.count(escaped) >= 3
     page = browser.get("/", params={"q": name}).text
-    assert "<script" not in page
+    assert scripts(page) == ["app.js"]
     assert f'value="{escaped}"' in page
 
 
@@ -549,8 +549,100 @@ def test_policy_allows_all_that_pages_use(browser: TestClient) -> None:
         assert "default-src 'none'" in policy
         assert "unsafe" not in policy
         assert " style=" not in response.text
-        assert "<script" not in response.text
+        assert scripts(response.text) == ([] if path == "/nothing" else ["app.js"])
         assert "<style" not in response.text
+
+
+# On phones
+
+
+def test_tabs_and_the_way_back(browser: TestClient) -> None:
+    def current(page: str) -> list[str]:
+        tabs = page.split('<nav class="tabs phone"')[1]
+        assert 'class="scan" href="/scan"' in tabs
+        return re.findall(r'<a href="([^"]*)" aria-current="page">', tabs)
+
+    for path in ("/", "/history", "/settings"):
+        page = browser.get(path).text
+        assert current(page) == [path]
+        assert 'class="round back"' not in page
+        assert "data-refreshes" in page
+    lot = f"/lots/{lot_of(5, 0)}"
+    parent = f"/parents/{browser.get(lot).text.split('href="/parents/')[1][:36]}"
+    for path, above in (
+        (f"/parents/{TOMATOES}", "/"),
+        (lot, parent),
+        (f"/parents/{TOMATOES}/edit", f"/parents/{TOMATOES}"),
+        (f"/products/{MUTTI}/edit", f"/parents/{TOMATOES}"),
+        (f"/products/{MUTTI}/add", f"/parents/{TOMATOES}"),
+        ("/products", "/settings"),
+        ("/account", "/settings"),
+        ("/inbox", "/"),
+        ("/scan", "/"),
+        ("/put-in", "/"),
+        ("/products/new", "/put-in"),
+        (f"/products/new?parent={TOMATOES}", f"/parents/{TOMATOES}"),
+    ):
+        page = browser.get(path).text
+        assert f'<a class="round back" href="{above}">' in page, path
+        assert 'class="tabs' not in page
+    # Loading the answer to a form again would send it again.
+    wrong = browser.post("/settings/locations", data={"name": " "}, headers=SAME_SITE)
+    assert current(wrong.text) == ["/settings"]
+    assert "data-refreshes" not in wrong.text
+
+
+def test_taking_out_asks_only_if_there_is_a_choice(browser: TestClient, db: Connection) -> None:
+    def buttons() -> str:
+        page = browser.get(f"/parents/{TOMATOES}").text
+        return page.split('<div class="main-actions phone">')[1].split("<footer")[0]
+
+    lots_left = list(
+        db.execute(
+            select(lots.c.id, lots.c.count)
+            .join(schema.products)
+            .where(schema.products.c.parent_id == TOMATOES)
+        )
+    )
+    db.rollback()
+    assert len(lots_left) > 1
+    sheet = buttons()
+    assert "choose which one" in sheet and "What do you put in?" in sheet
+    assert {UUID(found) for found in re.findall(r'action="/lots/([^"]*)"', sheet)} == {
+        lot_id for lot_id, _ in lots_left
+    }
+    for lot_id, count in lots_left[1:]:
+        change(db, TakeRequest(type="use", id=uuid4(), lot_id=lot_id, count=count))
+    last, count = lots_left[0]
+    assert re.findall(r'action="/lots/([^"]*)"', buttons()) == [str(last)]
+    assert "choose which one" not in buttons()
+    change(db, TakeRequest(type="use", id=uuid4(), lot_id=last, count=count))
+    assert "none at home" in buttons() and "/lots/" not in buttons()
+
+
+def test_no_connection(
+    browser: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """What browsers keep for it is the same for everyone, and is there."""
+    page = browser.get("/offline").text
+    assert "No connection" in page
+    assert "Ada" not in page and "Demo" not in page and "/logout" not in page
+    worker = browser.get("/service-worker.js")
+    assert worker.headers["content-type"].startswith("text/javascript")
+    assert worker.headers["cache-control"] == "no-cache"
+    listed = re.search(r"const FILES = (.*);", worker.text)
+    assert listed
+    files = json.loads(listed[1])
+    assert files == re.findall(r'"(/static/[^"]*)"', page)
+    assert all(browser.get(file).status_code == 200 for file in files)
+    assert browser.get("/service-worker.js").text == worker.text
+    # A change has to reach those who have it already.
+    shutil.copytree(pages.STATIC, tmp_path / "static")
+    monkeypatch.setattr(pages, "STATIC", tmp_path / "static")
+    (tmp_path / "static/phone.css").write_text("new")
+    changed = browser.get("/service-worker.js").text
+    names = [re.search(r'"offline-\w+"', text) for text in (worker.text, changed)]
+    assert names[0] and names[1] and names[0][0] != names[1][0]
 
 
 # Icons
@@ -687,11 +779,18 @@ def test_changed_files_get_another_address(
 
     before = addresses()
     names = [address.partition("?v=")[0] for address in before]
-    assert names == ["/static/style.css", "/static/packages.css", "/static/tinkeeper.js"]
+    assert names == [
+        "/static/style.css",
+        "/static/phone.css",
+        "/static/packages.css",
+        "/static/app.js",
+        "/static/tinkeeper.js",
+    ]
     assert all(browser.get(address).status_code == 200 for address in before)
     assert addresses() == before
 
     shutil.copytree(pages.STATIC, tmp_path / "static")
     monkeypatch.setattr(pages, "STATIC", tmp_path / "static")
     (tmp_path / "static/packages.css").write_text("new")
-    assert [old == new for old, new in zip(before, addresses(), strict=True)] == [True, False, True]
+    changed = {old for old, new in zip(before, addresses(), strict=True) if old != new}
+    assert changed == {before[2]}

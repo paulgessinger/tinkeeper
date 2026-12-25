@@ -181,8 +181,10 @@ def page(
     has_script: bool = False,
     scans: bool = False,
 ) -> Response:
-    """Only with ``scans`` may a page run WebAssembly and send something from a script."""
-    scripts = "script-src 'self'; " if has_script else ""
+    """Pages for somebody who is signed in have ``app.js``, ``has_script`` is about the one for
+    passkeys and links. Only with ``scans`` may a page run WebAssembly and send something from a
+    script."""
+    scripts = "script-src 'self'; " if has_script or session else ""
     if scans:
         scripts = "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; "
     headers = {
