@@ -345,9 +345,9 @@ private struct ScanRowView: View {
                 ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
                 Button(.stockPutIn, systemImage: "plus") { session.choose(.putIn, for: row) }
-                    .buttonStyle(PillStyle(kind: .tint, height: 56, isWide: true))
+                    .buttonStyle(PillStyle(kind: .tint, isWide: true))
                 Button(.stockTakeOut, systemImage: "minus") { session.choose(.takeOut, for: row) }
-                    .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet, height: 56, isWide: true))
+                    .buttonStyle(PillStyle(kind: isOpen ? .raised : .quiet, isWide: true))
             }
         case .whichLine:
             lineQuestion
@@ -413,7 +413,7 @@ private struct ScanRowView: View {
         if row.isUnknown {
             if row.target.count > 0 {
                 let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                 layout {
                     sortButton
                     if isOpen || row.expiresOn != nil { expiryButton(row.expiresOn) }
@@ -431,7 +431,7 @@ private struct ScanRowView: View {
     /// They stay together, also where they go to the next line.
     private func choices(@ViewBuilder _ content: () -> some View) -> some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 8))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return layout(content)
     }
 
@@ -490,12 +490,11 @@ private struct ScanRowView: View {
         Text(text)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(isPrompt ? Theme.onTag : Theme.ink)
-            .padding(.horizontal, 11)
-            .frame(minHeight: 30)
+            .padding(.horizontal, 14)
+            .frame(minHeight: PillStyle.usualHeight)
             .background(isPrompt ? Theme.tag : Theme.background, in: .capsule)
             .overlay { if !isPrompt { Capsule().strokeBorder(Theme.hairline) } }
-            .padding(.vertical, 7)
-            .contentShape(.rect)
+            .contentShape(.capsule)
     }
 }
 
@@ -521,7 +520,7 @@ struct ChipLayout: Layout {
             if size.width > width { size = subview.sizeThatFits(.init(width: width, height: nil)) }
             // With some tolerance, as the width may be the sum of the same numbers.
             if corner.x > 0, corner.x + size.width > width + 0.5 {
-                corner = CGPoint(x: 0, y: corner.y + lineHeight)
+                corner = CGPoint(x: 0, y: corner.y + lineHeight + spacing)
                 lineHeight = 0
             }
             defer {

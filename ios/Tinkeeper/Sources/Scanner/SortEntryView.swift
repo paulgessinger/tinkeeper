@@ -412,7 +412,6 @@ struct SortEntryView: View {
                     ) {
                         if canDiscard, entry.scans + $0 < 1 { asksToDiscard = true } else { entry.scans += $0 }
                     }
-                        .padding(.vertical, 3)
                 }
                 column(.fieldLocation, hasLine: true) {
                     locationMenu(entry.locationId) { model.setLocation($0, for: entry) }

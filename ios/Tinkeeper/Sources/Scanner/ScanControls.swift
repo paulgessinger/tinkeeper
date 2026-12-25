@@ -41,13 +41,10 @@ struct CountStepper: View {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 38, height: 38)
-                .padding(.vertical, 3)
-                .padding(.horizontal, 3)
+                .frame(width: 44, height: PillStyle.usualHeight)
                 .contentShape(.rect)
         }
         .buttonStyle(StepButtonStyle())
-        .padding(.vertical, -3)
     }
 
     private struct StepButtonStyle: ButtonStyle {
@@ -64,8 +61,10 @@ struct CountStepper: View {
 struct PillStyle: ButtonStyle {
     /// `raised` is for tinted backgrounds, where `quiet` would not stand out.
     enum Kind { case quiet, raised, tint, attention }
+    /// Of everything that can be tapped in the scanner, so that what is next to each other fits together.
+    static let usualHeight: CGFloat = 44
     var kind = Kind.quiet
-    var height: CGFloat = 38
+    var height = Self.usualHeight
     var isWide = false
     @Environment(\.isEnabled) private var isEnabled
 
@@ -76,7 +75,6 @@ struct PillStyle: ButtonStyle {
             .padding(.horizontal, 15)
             .frame(maxWidth: isWide ? .infinity : nil, minHeight: height)
             .background(background, in: .capsule)
-            .padding(.vertical, max(0, (44 - height) / 2))
             .contentShape(.rect)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
     }
@@ -176,7 +174,7 @@ struct ExpirySheet: View {
                         choose(nil)
                         dismiss()
                     }
-                    .buttonStyle(PillStyle(height: 44))
+                    .buttonStyle(PillStyle())
                 }
                 .padding(.horizontal, 20)
             }
