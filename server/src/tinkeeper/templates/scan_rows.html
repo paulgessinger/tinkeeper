@@ -1,6 +1,6 @@
 {# One or more rows of the scan list. The script puts them in place of the row that was sent.
    `data-open`: something is lost if the page is closed. `data-says`: for the camera picture and
-   screen readers. #}
+   screen readers. `data-expiry`: where to send the expiry date, if there is none yet. #}
 {% from "packages.html" import package %}
 {% macro start(row) %}
 <input type="hidden" name="id" value="{{ row.id }}">
@@ -10,16 +10,17 @@
 {% for row in rows %}
 {% set event = row.event %}
 {% set undone = event and event.undone_by %}
+{% set by = ", by " ~ row.expires_on|full_date if row.expires_on and row.can_be_dated else "" %}
 {% if row.problem %}{% set says = row.problem %}
 {% elif row.state == "asking" %}{% set says = row.name ~ ". Put in or take out?" %}
 {% elif row.state == "choosing" %}{% set says = row.name ~ ". Which one?" %}
 {% elif row.state == "not_in_stock" %}{% set says = row.name ~ " is not in stock" %}
 {% elif row.state == "shop_only" %}{% set says = "Barcode of a shop" %}
-{% elif row.state == "waiting" %}{% set says = "+1 " ~ row.name ~ ", to sort out" %}
+{% elif row.state == "waiting" %}{% set says = "+1 " ~ row.name ~ by ~ ", to sort out" %}
 {% elif undone %}{% set says = "Undone: " ~ row.name %}
-{% elif event %}{% set says = "%+d"|format(event.delta)|replace("-", "−") ~ " " ~ row.name %}
+{% elif event %}{% set says = "%+d"|format(event.delta)|replace("-", "−") ~ " " ~ row.name ~ by %}
 {% else %}{% set says = row.name %}{% endif %}
-<li data-row="{{ row.id }}" data-says="{{ says }}"{% if row.state in ("asking", "choosing") %} data-open{% endif %}{% if row.problem or row.state in ("not_in_stock", "shop_only") %} data-problem{% endif %} tabindex="-1">
+<li data-row="{{ row.id }}" data-says="{{ says }}"{% if row.state in ("asking", "choosing") %} data-open{% endif %}{% if row.problem or row.state in ("not_in_stock", "shop_only") %} data-problem{% endif %}{% if row.can_be_dated and not row.expires_on %} data-expiry="/scan/{{ row.id }}/expiry"{% endif %} tabindex="-1">
   {% if row.drawing %}<span class="stand">{{ package(row.drawing) }}</span>{% endif %}
   <div class="text">
     <span class="name">{% if undone %}<s>{{ row.name }}</s>{% else %}{{ title(row) }}{% endif %}</span>
@@ -28,10 +29,10 @@
       {%- elif row.state == "choosing" %}Which one{% if row.count > 1 %}? {{ row.count }} to take out{% else %} do you take out?{% endif %}
       {%- elif row.state == "not_in_stock" %}{% if row.is_new %}New, so nothing was taken out{% elif row.count > 1 %}{{ row.count }} not in stock{% else %}Not in stock, nothing was changed{% endif %}
       {%- elif row.state == "shop_only" %}This barcode only works in the shop. <a href="/put-in">Look for the product by its name</a>
-      {%- elif row.state == "waiting" %}New, waits to be sorted out
+      {%- elif row.state == "waiting" %}New, waits to be sorted out{{ by }}
       {%- elif row.state == "gone" %}New, not waiting any more
       {%- elif undone %}Undone
-      {%- elif event %}{{ "Put in" if event.delta > 0 else "Taken out" }} {{ event.delta|abs }}{% if row.product %}, now {{ row.product.count }} at home{% endif %}
+      {%- elif event %}{{ "Put in" if event.delta > 0 else "Taken out" }} {{ event.delta|abs }}{% if row.product %}, now {{ row.product.count }} at home{% endif %}{{ by }}
       {%- if event.type == "add" and row.parent and row.parent.default_location_id in names %}. Usually kept in {{ names[row.parent.default_location_id] }}{% endif %}
       {%- endif -%}
     </div>
@@ -58,10 +59,10 @@
     {% if row.state == "waiting" %}<a class="button soft" href="/inbox/{{ row.id }}">Sort out<span class="hidden"> {{ row.name }}</span></a>{% endif %}
     <form method="post" action="/scan/{{ row.id }}/undo"><button class="soft">Undo<span class="hidden"> {{ row.name }}</span></button></form>
   </div>
-  {% if row.asks_for_expiry %}
+  {% if row.shows_date %}
   <form class="dated" method="post" action="/scan/{{ row.id }}/expiry">
     <label for="date-{{ row.id }}">Expiry date</label>
-    <input class="medium" type="date" id="date-{{ row.id }}" name="expires_on" min="2000-01-01" max="2199-12-31" required>
+    <input class="medium" type="date" id="date-{{ row.id }}" name="expires_on" min="2000-01-01" max="2199-12-31" value="{{ row.expires_on or "" }}" required>
     <button class="soft">Save date</button>
   </form>
   {% endif %}

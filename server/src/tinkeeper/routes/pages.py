@@ -64,7 +64,7 @@ def static_file(name: str) -> str:
     return f"/static/{name}?v={_version(name, (STATIC / name).stat().st_mtime_ns)}"
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=64)
 def _version(name: str, changed: int) -> str:
     """``changed`` is only there to read a file again while somebody works on it."""
     return hashlib.sha256((STATIC / name).read_bytes()).hexdigest()[:12]

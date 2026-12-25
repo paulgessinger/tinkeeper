@@ -14,9 +14,10 @@ The server can be put on the public internet, but has not been yet. `docs/plans/
     just serve-env      # server with the settings in server/.env
     just up             # the same in Docker, stays up, in the tailnet; server/README.md has the setup
     just demo           # fill an empty database with the stock from the mockups
-    just check-server   # format, lint, type-check, test, also the rules and the importer
+    just check-server   # format, lint, type-check, test, also the rules, the importer and the date reader
     just check-rules    # only the rules, in Rust
     just importer       # build the program that fills the copy of Open Food Facts
+    just reader         # make what the browser needs to read expiry dates; needs Rust from rustup
     just test-ios       # check the texts, generate the project, build, test; needs Rust from rustup, and says how to get it
     just test-sync      # only the tests of the iPhone app against a real server, which it starts
     just check-texts    # only the texts of the iPhone app
@@ -71,6 +72,8 @@ Server:
 - Templates link style sheets and scripts with `static_file(name)`, so that browsers load them again after a change.
 - A page of the web interface says at its top either `tab`, if it is in the tab bar of phones, or `back`, the page above it. `static/phone.css` has the layout for phones, `static/app.js` what only makes it nicer: everything has to work without it. The service worker (`templates/service-worker.js`) must never keep anything of a household or handle a form. Look at changes in both widths, below and above 36rem.
 - The rules for scanning on the web are in `routes/scan.py`, not in `static/scan.js`, which only has the camera and sends forms. `static/zxing` is not our code: its README says how to update it.
+- Expiry dates are read in the browser, never on the server: `static/dates.js`, and `server/reader/`, a Rust program that becomes WebAssembly. `static/dates` is made by `just reader` and by the Dockerfile, and not committed. Without it, the page for scanning has no button for it. Safari's workers have a small stack, so try changes in WebKit, too.
+- Which printed date counts is decided in `rules/src/dates.rs`, for the browser and the iPhone app. Its patterns must do without the tables of Unicode, which would make both larger.
 - Every write goes in `with transaction(db):`, and what it depends on is read inside it. Never wait for the network inside one. Several functions that each have one are joined by `with all_or_nothing(db):`.
 - Do not rely on SQLite's single writer. `rules.change` first locks the row of the household. Elsewhere, put the condition in the statement (`UPDATE … WHERE …`, then check the row count), and let unique constraints detect repeated ids.
 - Route functions stay thin; `stock.py` and `products.py` turn them into commands for the rules, and read the history. Other logic is in `auth.py`, `passkeys.py`, `invites.py` and `admin.py`. Expected failures raise `TinkeeperError`.

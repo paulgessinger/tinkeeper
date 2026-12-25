@@ -17,6 +17,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - The Android app is native, written in Kotlin. The apps share data and later the rules for stock, a Rust library that the server and the iPhone app use, but no other code.
 - Package drawings have one source for the iPhone app, the Android app and the web, see "Package drawings".
 - The web interface is for editing at a desk, and a fallback for people without one of the apps. It is not a third main interface and does not have to do everything they do. On a phone it can be installed and is laid out like the iPhone app, with its tab bar (requested by the owner on 25 December 2026).
+- The web interface may read expiry dates with the camera, but only in the browser. The server never does, because it has to stay light with several households (decided by the owner on 25 December 2026). See "Expiry dates" under "Web interface".
 - A server holds several households of people we know, each with several people. Nobody sees anything of another household.
 - A person belongs to one household, permanently. Accounts are not moved.
 - All households share one database, with a `household_id` in every household table.
@@ -317,6 +318,7 @@ Rules for lots and events:
 
 Decided: the order is barcode, date, next barcode, with no tap in between. The details are proposed:
 
+- A day with one digit is not used if a letter is right in front of it, or if only the month has a zero: in "E6.01.27" and "6.01.27", the first digit was most likely not read, or not right.
 - The date goes to the last scan, whether the product is known or not, and whether or not its parent product asks for dates. If that line counts several items, all of them get it. The same product with another date becomes a line of its own.
 - It is set without asking, shown over the camera for a moment, and can be undone. Only the first date after a barcode counts, so that nothing else on the package can replace it.
 - Because a wrong date is worse than none, it is only used if two readings in a row agree and it is at most ten years ahead. A date that has passed is offered in a button over the camera and only used when tapped, as it can also be the production date. If several dates are visible, one has to be marked, for example with "MHD" or "best before".
@@ -605,7 +607,21 @@ Safari has no detector for barcodes that is switched on, so the page has one in 
 
 It was tried in Chromium with a recorded picture as the camera, and in WebKit with a drawn one. It has **not been tried with the camera of a phone**.
 
-Next, only if it is missed: scanning without a connection. Reading expiry dates and labels stays in the iPhone app.
+Next, only if it is missed: scanning without a connection. Reading the labels of weighed food stays in the iPhone app.
+
+### Expiry dates
+
+Decided by the owner on 25 December 2026: they are read in the browser and never on the server. The details are proposed.
+
+- **Read dates** is a button over the camera of the page for scanning. When it is pressed for the first time, the browser downloads about 7 MB, and keeps them. The page remembers the choice on this device. Without the button, nothing of it is loaded. The pictures never leave the device.
+- After something is put in, whether the product is known or not, a frame shows where to hold the date, and the picture is twice as large. In Ask mode this starts with the answer "Put in". The next barcode ends it, and so does "No date".
+- **Somebody confirms each date**, unlike in the app: it is shown over the camera, with "Save date" and "Another date". If it has passed, the page says so. A date that was refused is not suggested again for this item. What is not confirmed before the next barcode is dropped.
+- A date is stored as if it was typed: what was put in is undone and put in again with it. This also works for what waits in the inbox. It can be corrected in the row.
+- **What reads it**: two small models of PaddleOCR (PP-OCRv5 mobile) and a program in Rust, as WebAssembly, in `server/reader/`. Its README has the measurements. Tesseract was tried first and read 29 % of the dates on 665 photos, and 58 % when it only got the date. The models read 85 %, about as many as the text recognition of the iPhone, with fewer wrong ones.
+- **The same rules as in the iPhone app** decide which date counts, see "Expiry dates while scanning". They are in `rules/src/dates.rs`. Here, the model also has to be certain of each digit.
+- The Docker image makes the files for the browser itself. For development, `just reader` does. If they are missing, there is no button.
+
+The photos were mostly of Korean packages. On an iPhone, 5 of the first 6 dates were right, on a page for trying it that is gone now. For the wrong one, two rules were added: a day without its first digit is not used, and neither is a date with a digit that the model is not certain of. The page for scanning was only tried with a drawn camera, in WebKit and Chrome. **It still has to be tried on a phone, with 30 to 50 packages from home.** Most dates should be read within a few seconds, and almost none wrong.
 
 ## Hosting (proposed)
 
@@ -710,6 +726,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
 - **Reading the labels of weighed food** in the iPhone app is built, and has to be tried in shops.
+- **Reading expiry dates in the browser** is built, and has to be tried on a phone. See "Expiry dates" under "Web interface".
 - **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
 - **Changing locations in the Android app**, for everyone as on the iPhone: a page in the settings to add, rename and delete them.
 - **Working without a connection in the Android app**, with the rules and syncing as on the iPhone. See "Connection".

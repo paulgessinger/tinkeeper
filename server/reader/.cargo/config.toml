@@ -1,0 +1,3 @@
+# Every browser that the page supports has these instructions, and reading takes several times as long without them.
+[target.wasm32-unknown-unknown]
+rustflags = ["-C", "target-feature=+simd128"]

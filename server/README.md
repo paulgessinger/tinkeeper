@@ -2,6 +2,8 @@
 
 From the repository root, `just serve` runs it with the development login, `just demo` fills an empty database, and `just check-server` runs all checks. Data goes to `server/data`. All of them need [Rust](https://rustup.rs) for the rules in `rules/`, which uv builds when they have changed. The checks and `just serve-env` also build the program that fills the local copy of Open Food Facts, in `importer`.
 
+`just reader` makes what the browser needs to read expiry dates, see `reader/README.md`. Without it, the page for scanning only reads barcodes. The Docker image contains it.
+
 To look up products with `just serve`, which has no local copy of Open Food Facts, set `TINKEEPER_OPENFOODFACTS_CONTACT` to your email address, see below. Without it, all new barcodes go to the inbox without a name.
 
 To try passkeys and invites, open it as `http://localhost:8377`. They do not work at `127.0.0.1` or at another address of the same server.

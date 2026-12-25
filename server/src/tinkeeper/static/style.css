@@ -422,7 +422,15 @@ footer a { color: inherit; }
 .camera { position: relative; max-width: 30rem; height: min(17rem, 38vh); overflow: hidden; border-radius: 0.75rem; background: #000; }
 .camera[hidden] { display: none; }
 .camera video { display: block; width: 100%; height: 100%; object-fit: cover; }
-.camera button { position: absolute; right: 0.5rem; bottom: 0.5rem; }
+/* A date is small. What is read of the picture is what can be seen. */
+.camera.looking video { transform: scale(2); }
+.camera .frame { display: none; position: absolute; inset: 0 0 3.5rem; height: min(65%, 13rem); max-width: 90%; margin: auto; aspect-ratio: 5 / 3; border: 3px solid #fff; border-radius: 0.75rem; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.45); }
+.camera.looking:has(.suggestion[hidden]) .frame { display: block; }
+.camera .over { position: absolute; inset: auto 0.5rem 0.5rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.camera #light { margin-left: auto; }
+.camera .suggestion { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; padding: 0.75rem; border-radius: 0.75rem; background: var(--background); }
+.camera .suggestion[hidden] { display: none; }
+.camera .suggestion p { width: 100%; margin: 0; font-size: 1.5rem; font-weight: 600; }
 .camera button[aria-pressed="true"] { background: var(--tint); color: var(--on-tint); }
 #status { min-height: 1.5rem; margin: 0.5rem 0; font-weight: 600; }
 #status.problem { color: var(--attention); }

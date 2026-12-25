@@ -58,8 +58,19 @@ function show(rows, old, hadFocus = old.contains(document.activeElement)) {
   if (hadFocus) {
     rows[0].focus();
   }
+  const undated = rows.find((row) => "expiry" in row.dataset);
+  // What was scanned after it is already in front of the camera.
+  if (undated && ![...unsent.values()].some((entry) => entry.isWaiting)) {
+    lookForDate(undated);
+  } else if (undatedRow === old) {
+    lookForDate(null);
+  }
   const isProblem = rows.some((row) => "problem" in row.dataset);
-  say(rows.map((row) => row.dataset.says).join(". "), isProblem);
+  const says = rows.map((row) => row.dataset.says);
+  if (undated && undatedRow === undated && reader && !isProblem) {
+    says.push(HOLD_DATE);
+  }
+  say(says.join(". "), isProblem);
   navigator.vibrate?.(isProblem ? [60, 60, 60] : 40);
 }
 
@@ -69,6 +80,7 @@ const unsent = new Map();
 let isSending = false;
 
 function scan(code) {
+  lookForDate(null);
   const { id: field, mode } = form.elements;
   const row = document.createElement("li");
   row.innerHTML = '<div class="text"><span class="name"></span><div class="secondary"></div></div>';
@@ -144,25 +156,31 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 
-/** The buttons in a row. If the answer does not arrive, they can be pressed again. */
-async function answer(rowForm, button) {
-  const row = rowForm.closest("li");
+/** The buttons in a row. */
+function answer(rowForm, button) {
   const fields = Object.fromEntries(new FormData(rowForm));
   if (button?.name) {
     fields[button.name] = button.value;
   }
+  return change(rowForm.closest("li"), rowForm.action, fields, button);
+}
+
+/** If the answer does not arrive, the button can be pressed again. */
+async function change(row, address, fields, button) {
   // Turning off the button takes it away.
   const hadFocus = row.contains(document.activeElement);
-  const buttons = [...row.querySelectorAll("button")];
-  for (const each of buttons) {
-    each.disabled = true;
-  }
-  try {
-    show(await send(rowForm.action, fields), row, hadFocus);
-  } catch (error) {
+  const buttons = [...row.querySelectorAll("button"), ...suggestion.querySelectorAll("button")];
+  const turn = (isOn) => {
     for (const each of buttons) {
-      each.disabled = false;
+      each.disabled = !isOn;
     }
+  };
+  turn(false);
+  try {
+    show(await send(address, fields), row, hadFocus);
+    turn(true);
+  } catch (error) {
+    turn(true);
     if (hadFocus) {
       button?.focus();
     }
@@ -196,11 +214,13 @@ let isStarting = false;
 let turn = 0;
 
 function draw(degrees) {
-  // Only what can be seen on the page, or something next to it would be scanned.
+  // Only what can be seen on the page, or something next to it would be scanned. While a date is
+  // looked for, the video is larger than what is seen of it.
   const { videoWidth, videoHeight } = video;
-  const shown = Math.max(video.clientWidth / videoWidth, video.clientHeight / videoHeight);
-  const width = video.clientWidth / shown;
-  const height = video.clientHeight / shown;
+  const { width: shownWidth, height: shownHeight } = video.getBoundingClientRect();
+  const shown = Math.max(shownWidth / videoWidth, shownHeight / videoHeight);
+  const width = camera.clientWidth / shown;
+  const height = camera.clientHeight / shown;
   const scale = Math.min(1, LONGEST_SIDE / Math.max(width, height));
   canvas.width = Math.round(width * scale);
   canvas.height = Math.round(height * scale);
@@ -254,6 +274,140 @@ async function readAll(current) {
   }
 }
 
+// Reading dates, if the server has the files for it. It only starts when somebody wants it, because
+// the browser then downloads 7 MB. After something was put in, its date is looked for until the next
+// barcode. Somebody has to confirm it, and then it is sent as the same form that is in the row.
+
+const datesButton = document.getElementById("dates");
+const skipButton = document.getElementById("skip");
+const suggestion = document.getElementById("suggestion");
+const [setButton, refuseButton] = suggestion.querySelectorAll("button");
+const DATES_WANTED = "reads-dates";
+const DATES_SIZE = { width: { ideal: 3840 }, height: { ideal: 2160 } };
+const HOLD_DATE = "Hold its expiry date in the frame, or scan the next barcode.";
+
+let reader = null;
+let wantsDates = Boolean(datesButton) && localStorage.getItem(DATES_WANTED) === "yes";
+/** The row whose date is looked for, also before the reader is there. */
+let undatedRow = null;
+/** Changes with each row, so that an answer about the one before is dropped. */
+let search = null;
+
+function inWords(date) {
+  return new Date(`${date}T12:00`).toLocaleDateString("en-GB", { dateStyle: "long" });
+}
+
+/** The row to look for, or null to stop. */
+function lookForDate(row) {
+  undatedRow = row;
+  search = null;
+  const hadFocus = suggestion.contains(document.activeElement) || document.activeElement === skipButton;
+  suggestion.hidden = true;
+  const isLooking = Boolean(row && reader);
+  camera.classList.toggle("looking", isLooking);
+  skipButton.hidden = !isLooking;
+  if (hadFocus) {
+    datesButton.focus({ preventScroll: true });
+  }
+  if (isLooking) {
+    search = { row, refused: new Set(), pictures: 0 };
+    readDates(search);
+  }
+}
+
+async function readDates(current) {
+  try {
+    while (search === current && !current.date) {
+      if (stream && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.clientWidth > 0) {
+        const reading = await reader.read(video, camera.querySelector(".frame"), current.pictures === 0);
+        current.pictures += 1;
+        const date = reading.date ?? reading.passed;
+        if (search === current && reading.is_sure && !current.refused.has(date)) {
+          suggest(current, date, reading.date === null);
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, PAUSE));
+    }
+  } catch (error) {
+    if (search === current) {
+      stopDates();
+      say(error.message, true);
+    }
+  }
+}
+
+function suggest(current, date, hasPassed) {
+  current.date = date;
+  suggestion.querySelector("p").textContent = inWords(date);
+  suggestion.hidden = false;
+  const question = hasPassed ? "This date has passed. Is it the expiry date?" : "Is this the expiry date?";
+  say(`${inWords(date)}. ${question}`);
+  navigator.vibrate?.(40);
+}
+
+async function startDates() {
+  datesButton.disabled = true;
+  try {
+    const { dates, datesWorker, datesFiles } = camera.dataset;
+    const { DateReader } = await import(dates);
+    reader = await DateReader.start(datesWorker, datesFiles.split(" "));
+    datesButton.setAttribute("aria-pressed", "true");
+    lookForDate(undatedRow);
+  } finally {
+    datesButton.disabled = false;
+  }
+}
+
+function stopDates() {
+  reader?.stop();
+  reader = null;
+  datesButton.setAttribute("aria-pressed", "false");
+  lookForDate(undatedRow);
+}
+
+datesButton?.addEventListener("click", async () => {
+  wantsDates = !reader;
+  localStorage.setItem(DATES_WANTED, wantsDates ? "yes" : "no");
+  if (!wantsDates) {
+    stopDates();
+    say("Dates are not read any more.");
+    return;
+  }
+  say("Getting ready to read dates. The first time, this downloads about 7 MB.");
+  try {
+    // Small print needs as many pixels as there are, but it also works without.
+    await Promise.all([startDates(), stream?.getVideoTracks()[0].applyConstraints(DATES_SIZE).catch(() => {})]);
+    say(undatedRow ? HOLD_DATE : "After something is put in, its expiry date is read, too.");
+  } catch (error) {
+    say(error.message, true);
+  }
+});
+
+skipButton?.addEventListener("click", () => {
+  lookForDate(null);
+  say("No date. Scan the next barcode.");
+});
+
+setButton.addEventListener("click", async () => {
+  const { row, date } = search;
+  const hadFocus = document.activeElement === setButton;
+  await change(row, row.dataset.expiry, { expires_on: date });
+  if (hadFocus) {
+    (suggestion.hidden ? datesButton : setButton).focus({ preventScroll: true });
+  }
+});
+
+refuseButton.addEventListener("click", () => {
+  search.refused.add(search.date);
+  search.date = null;
+  if (document.activeElement === refuseButton) {
+    skipButton.focus({ preventScroll: true });
+  }
+  suggestion.hidden = true;
+  say(HOLD_DATE);
+  readDates(search);
+});
+
 // The camera
 
 function explainCamera(error) {
@@ -302,8 +456,7 @@ async function start() {
     }
     const picture = {
       facingMode: { ideal: "environment" },
-      width: { ideal: 1920 },
-      height: { ideal: 1080 },
+      ...(wantsDates ? DATES_SIZE : { width: { ideal: 1920 }, height: { ideal: 1080 } }),
     };
     stream = await navigator.mediaDevices.getUserMedia({ video: picture });
     if (document.hidden) {
@@ -329,6 +482,9 @@ async function start() {
     });
     say("Hold a barcode in front of the camera.");
     readAll(current).catch((error) => fail(explainCamera(error)));
+    if (wantsDates && !reader && !datesButton.disabled) {
+      startDates().catch((error) => say(error.message, true));
+    }
   } catch (error) {
     // Leaving the page stops it, too.
     if (!document.hidden) {

@@ -16,9 +16,20 @@
     {% endfor %}
   </fieldset>
   <noscript><p class="note">The camera only works with JavaScript. Without it you can type the barcode.</p></noscript>
-  <div id="camera" class="camera" data-reader="{{ static_file("zxing/zxing_reader.wasm") }}" hidden>
+  <div id="camera" class="camera" data-reader="{{ static_file("zxing/zxing_reader.wasm") }}"
+    {%- if reads_dates %} data-dates="{{ static_file("dates.js") }}" data-dates-worker="{{ static_file("dates-worker.js") }}" data-dates-files="{{ static_file("dates/reader.wasm") }} {{ static_file("dates/find.model") }} {{ static_file("dates/read.model") }}"{% endif %} hidden>
     <video playsinline muted aria-label="Picture of the camera"></video>
-    <button type="button" class="soft" id="light" aria-pressed="false" hidden>Light</button>
+    <div class="frame"></div>
+    <div class="over">
+      <div class="suggestion" id="suggestion" hidden>
+        <p></p>
+        <button type="button">Save date</button>
+        <button type="button" class="soft">Another date</button>
+      </div>
+      {% if reads_dates %}<button type="button" class="soft" id="dates" aria-pressed="false">Read dates</button>{% endif %}
+      <button type="button" class="soft" id="skip" hidden>No date</button>
+      <button type="button" class="soft" id="light" aria-pressed="false" hidden>Light</button>
+    </div>
   </div>
   <div id="camera-note" class="note" hidden><p></p><button type="button" class="soft">Try again</button></div>
   <p id="status" role="status"></p>
@@ -35,5 +46,5 @@
 {% include "scan_rows.html" %}
   </ul>
 </section>
-<p class="secondary">The barcodes are read on this device. No pictures are sent. <a href="{{ static_file("zxing/LICENSES.txt") }}">Licenses of the barcode reader</a></p>
+<p class="secondary">Everything is read on this device. No pictures are sent. <a href="{{ static_file("zxing/LICENSES.txt") }}">Licenses of the barcode reader</a>{% if reads_dates %}, <a href="{{ static_file("dates/LICENSES.txt") }}">licenses of the date reader</a>{% endif %}</p>
 {% endblock %}

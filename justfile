@@ -57,9 +57,13 @@ importer:
   cargo build --release --locked
   cargo build --locked
 
-# Format, lint, type-check and test the server, the rules, and the program that fills the copy of Open Food Facts.
+# Build what the browser needs to read expiry dates. Needs Rust from rustup, and says so.
+reader:
+  server/reader/build.sh
+
+# Format, lint, type-check and test the server, the rules, and the programs in Rust.
 [working-directory: 'server']
-check-server: check-importer check-rules
+check-server: check-importer check-reader check-rules
   uv run ruff format
   uv run ruff check
   uv run pyright
@@ -72,6 +76,13 @@ check-importer:
   cargo clippy --quiet --locked --all-targets -- -D warnings
   cargo test --quiet --locked
   cargo build --quiet --locked
+
+# Without the models, which only `just reader` downloads.
+[working-directory: 'server/reader']
+check-reader:
+  cargo fmt
+  cargo clippy --quiet --locked --all-targets -- -D warnings
+  cargo test --quiet --locked
 
 # Format, lint and test the rules for stock and products, which the server uses.
 [working-directory: 'rules']

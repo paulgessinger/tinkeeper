@@ -6,6 +6,11 @@ __pycache__/
 .ruff_cache/
 server/data/
 server/importer/target/
+tools/label-reading/.build/
+tools/label-reading/rules/
+server/reader/models/
+server/reader/target/
+server/src/tinkeeper/static/dates/
 ios/*.xcodeproj/
 ios/Tinkeeper/Info.plist
 ios/build/

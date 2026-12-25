@@ -8,6 +8,22 @@ RUN mkdir src && touch src/main.rs && cargo fetch --locked
 COPY server/importer/src src
 RUN cargo build --release --locked --offline
 
+# What browsers need to read expiry dates
+FROM python:3.14-slim-trixie AS reader
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gcc libc6-dev
+COPY --from=rust:1-slim-trixie /usr/local/rustup /usr/local/rustup
+COPY --from=rust:1-slim-trixie /usr/local/cargo /usr/local/cargo
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /bin/
+ENV PATH=/usr/local/cargo/bin:$PATH RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
+    CARGO_NET_RETRY=10 UV_PYTHON_DOWNLOADS=never
+RUN rustup target add wasm32-unknown-unknown
+WORKDIR /server/reader
+COPY server/reader/fetch.sh ./
+RUN ./fetch.sh
+COPY rules /rules
+COPY server/reader ./
+RUN RUSTUP_TOOLCHAIN=$(rustup show active-toolchain | cut -d' ' -f1) ./build.sh /dates
+
 FROM python:3.14-slim-trixie AS build
 # Rust builds the rules for the Python of this image.
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
@@ -25,6 +41,7 @@ COPY rules /rules
 RUN uv sync --locked --no-dev --no-install-project
 COPY server/README.md ./
 COPY server/src src
+COPY --from=reader /dates src/tinkeeper/static/dates
 RUN uv sync --locked --no-dev --no-editable
 
 FROM python:3.14-slim-trixie

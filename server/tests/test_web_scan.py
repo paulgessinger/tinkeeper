@@ -1,13 +1,15 @@
 """The page for scanning, as its script uses it: each form gets its rows as the answer."""
 
 import re
+import shutil
 from html import unescape
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4, uuid5
 
 import httpx2
 import pytest
-from conftest import lot_of
+from conftest import lot_of, scripts
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, func, select, update
@@ -21,6 +23,7 @@ from tinkeeper.db import transaction
 from tinkeeper.demo import HOUSEHOLD_ID, demo_id
 from tinkeeper.models import TakeRequest
 from tinkeeper.routes import pages
+from tinkeeper.routes import scan as scan_routes
 
 __all__ = ["browser"]
 
@@ -245,6 +248,55 @@ def test_expiry_date(browser: TestClient, db: Connection) -> None:
     # The first one was undone with that.
     post(browser, f"/scan/{scan_id}/expiry", status=409, expires_on="2027-06-01")
     assert number_of_events(db) == before + 3
+    # It can be corrected in the new row, and sending the same again changes nothing.
+    path = f"/scan/{uuid5(scan_id, 'by 2027-05-01')}/expiry"
+    (row,) = post(browser, path, expires_on="2027-05-01")
+    assert number_of_events(db) == before + 3
+    assert 'value="2027-05-01"' in row
+    (row,) = post(browser, path, expires_on="2027-06-01")
+    assert "now 5 at home, by 1 Jun 2027" in text(row)
+    db.rollback()
+    (product,) = products.get_products(db, HOUSEHOLD_ID, [MUTTI])
+    assert not [lot for lot in product.lots if str(lot.expires_on) == "2027-05-01"]
+
+
+def expiry_path(row: str) -> str | None:
+    """Where the script sends the date that it has read."""
+    found = re.search(r'data-expiry="([^"]*)"', row)
+    return found and found[1]
+
+
+def test_what_a_date_can_be_read_for(browser: TestClient) -> None:
+    assert expiry_path(scan(browser, SPAGHETTI_CODE, "ask", uuid4())) is None
+    assert expiry_path(scan(browser, SPAGHETTI_CODE, "take_out", uuid4())) is None
+    # Also if nobody is asked for the date of this product.
+    path = expiry_path(scan(browser, SPAGHETTI_CODE, "put_in", scan_id := uuid4()))
+    assert path
+    assert path == f"/scan/{scan_id}/expiry"
+    (row,) = post(browser, path, expires_on="2027-05-01")
+    assert says(row) == "+1 Barilla No. 5, by 1 May 2027"
+    assert expiry_path(row) is None
+    assert 'type="date"' in row
+    dated = uuid5(scan_id, "by 2027-05-01")
+    (row,) = post(browser, f"/scan/{dated}/undo")
+    assert expiry_path(row) is None
+    assert "May" not in text(row)
+
+
+def test_date_of_an_unknown_product(browser: TestClient, db: Connection) -> None:
+    path = expiry_path(scan(browser, UNKNOWN, "put_in", scan_id := uuid4()))
+    assert path
+    dated = uuid5(scan_id, "by 2027-05-01")
+    for _ in range(2):
+        (row,) = post(browser, path, expires_on="2027-05-01")
+        assert "waits to be sorted out, by 1 May 2027" in text(row)
+        assert f'href="/inbox/{dated}"' in row
+        assert waiting(db) == [(dated, UNKNOWN)]
+    assert str(stock.get_inbox_item(db, HOUSEHOLD_ID, dated).expires_on) == "2027-05-01"
+    # The first one is not waiting any more.
+    (row,) = post(browser, path, status=409, expires_on="2027-06-01")
+    assert "This scan is not waiting any more." in text(row)
+    assert waiting(db) == [(dated, UNKNOWN)]
 
 
 def test_barcodes_that_do_not_work(browser: TestClient, db: Connection) -> None:
@@ -340,3 +392,26 @@ def test_events_are_those_of_the_person(browser: TestClient, db: Connection) -> 
     event = stock.find_change(db, HOUSEHOLD_ID, scan_id)
     assert event and event.user_name == "Ada"
     assert db.execute(select(func.count()).select_from(schema.inbox)).scalar_one() == 0
+
+
+def test_the_date_reader_is_offered_if_it_is_there(
+    browser: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """It is not committed, so this has other files in its place."""
+    static = tmp_path / "static"
+    shutil.copytree(pages.STATIC, static, ignore=shutil.ignore_patterns("dates"))
+    monkeypatch.setattr(pages, "STATIC", static)
+    monkeypatch.setattr(scan_routes, "STATIC", static)
+    page = browser.get("/scan").text
+    assert "Read dates" not in page
+    assert "dates.js" not in page
+
+    (static / "dates").mkdir()
+    for name in scan_routes.DATE_READER:
+        (static / "dates" / name).write_text(name)
+    page = browser.get("/scan").text
+    assert "Read dates" in page
+    for name in ("dates.js", "dates-worker.js", *(f"dates/{it}" for it in scan_routes.DATE_READER)):
+        assert pages.static_file(name) in page
+    # They are only loaded when somebody wants it.
+    assert "dates" not in scripts(page)

@@ -4,8 +4,12 @@
 !server/README.md
 !server/src
 !server/importer
+!server/reader
 !rules
 server/importer/target
+server/reader/target
+server/reader/models
+server/src/tinkeeper/static/dates
 rules/target
 rules/apps/build
 rules/tests

@@ -13,6 +13,7 @@ use serde_json::Value;
 use tinkeeper_rules::apply::Sender;
 use tinkeeper_rules::command::{Command, Content};
 use tinkeeper_rules::connect;
+use tinkeeper_rules::dates;
 use tinkeeper_rules::household::{Answered, Household as Rows};
 use tinkeeper_rules::merge::{self, Food};
 use tinkeeper_rules::openfoodfacts;
@@ -134,6 +135,25 @@ fn load(mut home: Rows, rows: Vec<String>) -> Result<Arc<Household>> {
         home.load(read(&row)?);
     }
     Ok(Arc::new(Household(home)))
+}
+
+/// The expiry date in the lines of text on a package, from top to bottom. All dates are texts such
+/// as `2027-03-12`.
+#[uniffi::export]
+pub fn printed_date(lines: Vec<String>, today: &str) -> Option<String> {
+    dates::find(&lines, today.parse().ok()?).map(|date| date.to_string())
+}
+
+/// One that has passed. None if there is also a date that lies ahead.
+#[uniffi::export]
+pub fn passed_date(lines: Vec<String>, today: &str) -> Option<String> {
+    dates::find_passed(&lines, today.parse().ok()?).map(|date| date.to_string())
+}
+
+/// What somebody typed, also digits alone, such as `120327`.
+#[uniffi::export]
+pub fn typed_date(text: &str, today: &str) -> Option<String> {
+    dates::typed(text, today.parse().ok()?).map(|date| date.to_string())
 }
 
 /// What to ask the API of Open Food Facts for

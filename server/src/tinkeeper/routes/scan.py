@@ -9,6 +9,7 @@ follows from it are derived from it. So a scan can be sent again if the answer d
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID, uuid5
@@ -41,9 +42,12 @@ from tinkeeper.models import (
 )
 from tinkeeper.routes.changes import explain
 from tinkeeper.routes.forms import Draft, read_date, wrong
-from tinkeeper.routes.pages import FROM_THIS_SITE, page
+from tinkeeper.routes.pages import FROM_THIS_SITE, STATIC, page
 
 router = APIRouter(include_in_schema=False)
+
+DATE_READER = ["reader.wasm", "find.model", "read.model", "LICENSES.txt"]
+"""The files in ``static/dates``, which are only there after ``just reader``."""
 
 WRONG_DIGITS = "This is not a complete barcode. Check the digits."
 
@@ -84,17 +88,20 @@ class Row:
     event: Event | None = None
     lots: tuple[Lot, ...] = ()
     count: int = 1
+    expires_on: date | None = None
     problem: str | None = None
 
     @property
-    def asks_for_expiry(self) -> bool:
-        return (
-            self.parent is not None
-            and self.parent.asks_for_expiry
-            and self.event is not None
-            and self.event.type == "add"
-            and not self.event.undone_by
-        )
+    def can_be_dated(self) -> bool:
+        """Only what was put in, or waits to be sorted out."""
+        if self.event is None or self.product is None:
+            return self.state == "waiting"
+        return self.event.type == "add" and not self.event.undone_by
+
+    @property
+    def shows_date(self) -> bool:
+        asks = self.parent is not None and self.parent.asks_for_expiry
+        return self.can_be_dated and (asks or self.expires_on is not None)
 
 
 @router.get("/scan")
@@ -150,32 +157,56 @@ def set_expiry(
 ) -> Response:
     """As in the app: what was put in is undone and put in again with the date."""
     household_id = session.household_id
-    row = _stored(db, household_id, scan_id)
+    _stored(db, household_id, scan_id)
 
     def rows() -> list[Row]:
         expires_on = read_date(form.expires_on)
         if expires_on is None:
             raise wrong("Enter the expiry date.")
-        if not (row.event and row.event.type == "add" and row.product and row.parent):
-            raise wrong("Only what was put in can get a date.")
-        again = AddRequest(
-            type="add",
-            id=uuid5(scan_id, f"by {expires_on}"),
-            product_id=row.product.id,
-            location_id=row.parent.default_location_id,
-            expires_on=expires_on,
-            weight=row.event.weight,
-            count=row.event.delta,
-        )
+        again_id = uuid5(scan_id, f"by {expires_on}")
         with all_or_nothing(db):
-            if stock.find_change(db, household_id, again.id) is None:
-                back = UndoRequest(type="undo", id=uuid5(scan_id, "undo"), event_id=scan_id)
-                if stock.record_event(db, household_id, session.user, back).replayed:
-                    raise TinkeeperError(ErrorCode.ALREADY_UNDONE, "This was undone before.")
-                stock.record_event(db, household_id, session.user, again)
-        return [_stored(db, household_id, again.id)]
+            row = _stored(db, household_id, scan_id)
+            if row.can_be_dated and row.expires_on == expires_on:
+                return [row]
+            if _find(db, household_id, again_id) is None:
+                _date(db, session, row, again_id, expires_on)
+        return [_stored(db, household_id, again_id)]
 
     return _answer(request, db, session, form, rows, scan_id)
+
+
+def _date(db: Connection, session: SignedIn, row: Row, again_id: UUID, expires_on: date) -> None:
+    household_id = session.household_id
+    if row.event is None:
+        if not row.can_be_dated:
+            message = "This scan is not waiting any more."
+            raise TinkeeperError(ErrorCode.ALREADY_RESOLVED, message)
+        item = stock.get_inbox_item(db, household_id, row.id)
+        stock.discard_inbox_item(db, household_id, item.id)
+        dated = InboxCreate(
+            id=again_id,
+            code=item.code,
+            scans=item.scans,
+            location_id=item.location_id,
+            expires_on=expires_on,
+        )
+        stock.add_to_inbox(db, household_id, session.user, dated)
+        return
+    if not (row.event.type == "add" and row.product and row.parent):
+        raise wrong("Only what was put in can get a date.")
+    back = UndoRequest(type="undo", id=uuid5(row.id, "undo"), event_id=row.id)
+    if stock.record_event(db, household_id, session.user, back).replayed:
+        raise TinkeeperError(ErrorCode.ALREADY_UNDONE, "This was undone before.")
+    again = AddRequest(
+        type="add",
+        id=again_id,
+        product_id=row.product.id,
+        location_id=row.parent.default_location_id,
+        expires_on=expires_on,
+        weight=row.event.weight,
+        count=row.event.delta,
+    )
+    stock.record_event(db, household_id, session.user, again)
 
 
 # What becomes of a scan
@@ -311,6 +342,7 @@ def _find(db: Connection, household_id: UUID, scan_id: UUID) -> Row | None:
             drawing=presentation.draw(presentation.one(product)),
             product=product,
             parent=stock.get_parent(db, household_id, product.parent.id).parent,
+            expires_on=_expiry(db, household_id, event),
         )
     try:
         item = stock.get_inbox_item(db, household_id, scan_id)
@@ -319,11 +351,25 @@ def _find(db: Connection, household_id: UUID, scan_id: UUID) -> Row | None:
     return _of_item(db, household_id, item)
 
 
+def _expiry(db: Connection, household_id: UUID, event: Event) -> date | None:
+    if event.type != "add":
+        return None
+    return next((lot.expires_on for lot in stock.changed_lots(db, household_id, event.id)), None)
+
+
 def _of_item(db: Connection, household_id: UUID, item: InboxItem) -> Row:
     is_waiting = any(other.id == item.id for other in stock.list_inbox(db, household_id))
     name, drawing = _unknown(item.id, item.info)
     state = "waiting" if is_waiting else "gone"
-    return Row(id=item.id, state=state, name=name, code=item.code, drawing=drawing, is_new=True)
+    return Row(
+        id=item.id,
+        state=state,
+        name=name,
+        code=item.code,
+        drawing=drawing,
+        is_new=True,
+        expires_on=item.expires_on,
+    )
 
 
 def _stored(db: Connection, household_id: UUID, scan_id: UUID) -> Row:
@@ -370,7 +416,8 @@ def _scan_page(
     mode: Mode,
     status: int = 200,
 ) -> Response:
-    context = _context(db, session, rows) | {"mode": mode}
+    reads_dates = all((STATIC / "dates" / name).exists() for name in DATE_READER)
+    context = _context(db, session, rows) | {"mode": mode, "reads_dates": reads_dates}
     return page(request, "scan.html", context, status, session, scans=True)
 
 

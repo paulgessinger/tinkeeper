@@ -213,6 +213,14 @@ def find_change(db: Connection, household_id: UUID, event_id: UUID) -> Event | N
     return found[0] if found else None
 
 
+def changed_lots(db: Connection, household_id: UUID, event_id: UUID) -> list[Lot]:
+    """Those that an event changed, as they are now, even if empty."""
+    query = select(event_changes.c.lot_id).where(
+        in_household(event_changes, household_id), event_changes.c.event_id == event_id
+    )
+    return [_stored_lot(db, household_id, lot_id) for lot_id in db.scalars(query)]
+
+
 def full_name(product: Product) -> str:
     """With the brand in front, unless the name starts with it already."""
     name, brand = product.display_name, product.info.brand
