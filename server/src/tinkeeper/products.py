@@ -7,6 +7,7 @@ What a change does, and how local edits and sources are merged, is decided by th
 import json
 from collections.abc import Collection, Mapping, Sequence
 from datetime import timedelta
+from itertools import batched
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -159,6 +160,21 @@ def update_record(db: Connection, household_id: UUID, settings: Settings, code: 
         except openfoodfacts.Unavailable:
             return record is not None and record.payload is not None
     return True
+
+
+def use_copy(db: Connection, settings: Settings, codes: Collection[str]) -> None:
+    """Records of many barcodes that nobody has asked about yet, only from the local copy."""
+    known: set[str] = set()
+    for some in batched(codes, 10_000, strict=False):
+        this_source = source_records.c.source == openfoodfacts.SOURCE
+        known |= set(
+            db.scalars(
+                select(source_records.c.code).where(this_source, source_records.c.code.in_(some))
+            )
+        )
+    db.rollback()  # As in _ask: the copy can be busy
+    if new := [code for code in codes if code not in known]:
+        _store_copied(db, offcopy.find(settings, new))
 
 
 def _lacks_original_name(payload: dict[str, Any] | None) -> bool:

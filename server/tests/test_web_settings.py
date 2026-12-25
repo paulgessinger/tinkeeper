@@ -27,6 +27,7 @@ FOR_EVERYONE: list[tuple[str, dict[str, str]]] = [
 FOR_ADMINISTRATORS: list[tuple[str, dict[str, str]]] = [
     (f"/settings/users/{USER_ID}/end-sessions", {}),
     ("/settings/name", {"name": "Mine"}),
+    ("/settings/import", {}),
     ("/settings/invites", {}),
     (f"/settings/users/{USER_ID}/role", {"is_admin": "true"}),
     (f"/settings/users/{USER_ID}/remove", {}),
@@ -122,7 +123,11 @@ def test_forms_need_an_administrator(
 
 def test_every_form_is_tested() -> None:
     """So that a new one is only for everyone if somebody has decided that."""
-    paths = {route.path for route in web.router.routes if isinstance(route, APIRoute)}
+    paths = {
+        route.path
+        for route in web.router.routes
+        if isinstance(route, APIRoute) and "POST" in (route.methods or ())
+    }
     known = {re.sub(r"\{\w+\}", "{}", path) for path in paths if path.startswith("/settings/")}
     tested = [path for path, _ in FOR_EVERYONE + FOR_ADMINISTRATORS]
     assert known == {re.sub(r"[0-9a-f-]{36}", "{}", path) for path in tested}
@@ -146,7 +151,13 @@ def test_page_of_an_administrator(admin: TestClient) -> None:
     page = admin.get("/settings")
     assert page.status_code == 200
     assert " style=" not in page.text
-    assert headings(page.text) == ["Household", "Locations", "Members", "Invites"]
+    assert headings(page.text) == [
+        "Household",
+        "Locations",
+        "Export and import",
+        "Members",
+        "Invites",
+    ]
 
 
 def test_page_of_a_member(member: TestClient, admin: TestClient, db: Connection) -> None:
@@ -157,12 +168,12 @@ def test_page_of_a_member(member: TestClient, admin: TestClient, db: Connection)
     wrong = member.post("/settings/locations", data={"name": "Pantry"})
     assert wrong.status_code == 409
     for text in (page.text, wrong.text):
-        assert headings(text) == ["Locations"]
+        assert headings(text) == ["Locations", "Export"]
         forms = set(re.findall(r'action="([^"]*)"', text))
         assert forms and all(
             form == "/logout" or form.startswith("/settings/locations") for form in forms
         )
-        assert not re.findall(r'href="/settings/[^"]*"', text)
+        assert re.findall(r'href="/settings/[^"]*"', text) == ['href="/settings/export"']
         assert "Ada" not in text and "development login" not in text
     assert member.get(f"/settings/users/{USER_ID}/remove").status_code == 403
 
@@ -170,7 +181,7 @@ def test_page_of_a_member(member: TestClient, admin: TestClient, db: Connection)
 def test_losing_the_rights_takes_effect(admin: TestClient) -> None:
     assert "Members" in headings(admin.get("/settings").text)
     sign_in(admin, "Ada", is_admin=False)
-    assert headings(admin.get("/settings").text) == ["Locations"]
+    assert headings(admin.get("/settings").text) == ["Locations", "Export"]
     assert admin.post("/settings/name", data={"name": "Mine"}).status_code == 403
 
 
@@ -362,7 +373,7 @@ def test_server_page_needs_its_administrator(stranger: TestClient, admin: TestCl
     assert stranger.get("/server").status_code == 200
     assert 'href="/server"' in stranger.get("/").text
     # And the other way around.
-    assert headings(stranger.get("/settings").text) == ["Locations"]
+    assert headings(stranger.get("/settings").text) == ["Locations", "Export"]
     assert stranger.post("/settings/invites").status_code == 403
     forged = stranger.post("/server/open-food-facts/update", headers={"Origin": "null"})
     assert forged.status_code == 403

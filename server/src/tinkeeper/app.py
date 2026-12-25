@@ -13,7 +13,7 @@ from tinkeeper import admin, auth, products
 from tinkeeper.config import Settings
 from tinkeeper.db import migrate, open_database
 from tinkeeper.errors import ErrorCode, TinkeeperError
-from tinkeeper.limits import LimitBody
+from tinkeeper.limits import Limit, LimitBody
 from tinkeeper.models import ErrorDetail, ErrorResponse
 from tinkeeper.offcopy import Updater
 from tinkeeper.passkeys import Challenges
@@ -62,7 +62,8 @@ def build_app() -> FastAPI:
     """The routes alone, without settings or a database, to generate the API description."""
     # The description of the API is in api/openapi.json, not on the server.
     app = FastAPI(title="Tinkeeper", version="1", lifespan=_lifespan, openapi_url=None)
-    larger = dict.fromkeys(product_pages.SELECTIONS, product_pages.SELECTION_LIMIT)
+    larger = dict.fromkeys(product_pages.SELECTIONS, Limit(product_pages.SELECTION_LIMIT, 15))
+    larger[web.IMPORT] = Limit(web.IMPORT_LIMIT, web.IMPORT_SECONDS)
     app.add_middleware(LimitBody, limit=32_000, seconds=15, larger=larger)
     app.include_router(api.router)
     for part in (signin, web, changes, product_pages, inbox, scan, account, server):

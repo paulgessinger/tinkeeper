@@ -7,6 +7,7 @@ opening it again on undo, belongs to the event: ``receipt_marks``.
 
 import json
 from collections.abc import Sequence
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -59,16 +60,16 @@ def read_receipt(
     db: Connection, household_id: UUID, user: User, settings: Settings, request: ReceiptCreate
 ) -> ReceiptDetail:
     """Stores it, unless it was sent before, maybe with another id."""
-    same_key = _same_key(request)
+    key = same_key(request.chain, request.date, request.time, request.number)
     with transaction(db):
-        stored = _stored_id(db, household_id, request.id, same_key)
+        stored = _stored_id(db, household_id, request.id, key)
         if stored is None:
             try:
                 with db.begin_nested():
-                    _store(db, household_id, user, request, same_key)
+                    _store(db, household_id, user, request, key)
             except IntegrityError:
                 # Someone sent the same receipt at the same time.
-                stored = _stored_id(db, household_id, request.id, same_key)
+                stored = _stored_id(db, household_id, request.id, key)
                 if stored is None:
                     raise TinkeeperError(
                         ErrorCode.ID_REUSED, "A line of another receipt has this id"
@@ -78,25 +79,27 @@ def read_receipt(
     )
 
 
-def _same_key(request: ReceiptCreate) -> str | None:
-    parts = (request.chain, request.date, request.time, request.number)
+def same_key(
+    chain: str | None, day: date | None, time: str | None, number: str | None
+) -> str | None:
+    parts = (chain, day, time, number)
     if any(part is None for part in parts):
         return None
     return "/".join(str(part) for part in parts)
 
 
 def _stored_id(
-    db: Connection, household_id: UUID, receipt_id: UUID, same_key: str | None
+    db: Connection, household_id: UUID, receipt_id: UUID, key: str | None
 ) -> UUID | None:
     here = in_household(receipts_table, household_id)
     same = receipts_table.c.id == receipt_id
-    if same_key is not None:
-        same |= receipts_table.c.same_key == same_key
+    if key is not None:
+        same |= receipts_table.c.same_key == key
     return db.scalar(select(receipts_table.c.id).where(here, same).limit(1))
 
 
 def _store(
-    db: Connection, household_id: UUID, user: User, request: ReceiptCreate, same_key: str | None
+    db: Connection, household_id: UUID, user: User, request: ReceiptCreate, key: str | None
 ) -> None:
     db.execute(
         insert(receipts_table).values(
@@ -106,7 +109,7 @@ def _store(
             date=request.date,
             time=request.time,
             number=request.number,
-            same_key=same_key,
+            same_key=key,
             currency=request.currency,
             total=request.total,
             user_id=user.id,

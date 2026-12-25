@@ -17,6 +17,7 @@ It has no database, no network and no clock. Rows and commands go in, changed ro
 | `connect.rs` | Takes a household from a phone to an empty one on a server: which locations have to be matched, and the commands as that server gets them |
 | `merge.rs` | Takes what is on a phone to a household that has something in it already: what is the same, what is missing, and what will come of it |
 | `items.rs` | Runs commands that change the stock |
+| `transfer.rs` | A whole household as a file, and back into an empty one. `api/export.md` describes the format |
 | `views.rs` | From rows to the JSON of the API |
 | `names.rs`, `barcodes.rs`, `looks.rs` | Comparing names, checking barcodes, which colours a shape has |
 | `openfoodfacts.rs` | Reads records of Open Food Facts. The tests of the server have the examples |
@@ -55,6 +56,7 @@ Kotlin has not been built yet.
 | `late.rs` | Every case of the table, and the ways in which it could go wrong |
 | `connect.rs` | Takes households with random changes to a server, where some of their locations become the same one, and in several parts. Counts and the history have to stay |
 | `merge.rs` | Takes random households to others, in parts, with changes and other answers in between. What is on the phone has to arrive once, and nothing of the others may change |
+| `transfer.rs` | Exports random households and imports them into others. Everything has to be the same, except the ids |
 | `phones.rs` | Two to four phones and a server, with random commands and lost answers. All have to end up with the same rows, and each lot has to be the sum of its changes. Also checks that `Household::needed` says all that has to be loaded for a command |
 
 `python.json` was recorded from `stock.py`, `products.py` and `admin.py` at commit `080cebe`. It is only right for the rules of that time: when a rule changes on purpose, remove the steps that show the old one. Five households are kept, with every kind of result. 640 more, with 77,000 commands, were compared once.

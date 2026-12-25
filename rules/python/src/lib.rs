@@ -13,6 +13,7 @@ use rules::household::{Answered, Household as Rows};
 use rules::openfoodfacts;
 use rules::refusal::Refusal;
 use rules::rows::{Row, Thing, Time};
+use rules::transfer;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -20,6 +21,9 @@ use uuid::Uuid;
 
 create_exception!(tinkeeper_rules, Refused, PyException);
 create_exception!(tinkeeper_rules, NotUnderstood, PyException);
+
+/// In one part of an import
+const ROWS: usize = 2000;
 
 #[pyclass(frozen, module = "tinkeeper_rules")]
 struct Household(Rows);
@@ -166,6 +170,43 @@ impl Household {
         })
     }
 
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn export_start(&self, py: Python<'_>, about: &str) -> PyResult<String> {
+        py.detach(|| Ok(self.0.export_start(read(about)?)))
+    }
+
+    fn export_history(&self, py: Python<'_>, rows: &str, is_first: bool) -> PyResult<String> {
+        py.detach(|| {
+            let event = |row| if let Row::Event(event) = row { Some(event) } else { None };
+            let events = read::<Vec<Row>>(rows)?.into_iter().filter_map(event).collect();
+            Ok(self.0.export_history(events, is_first))
+        })
+    }
+
+    fn import_file(
+        &self,
+        py: Python<'_>,
+        file: &str,
+        seed: &str,
+        user_id: &str,
+        now: &str,
+    ) -> PyResult<(String, Vec<String>)> {
+        py.detach(|| {
+            let refuse = |refusal| refused(0, refusal);
+            let file = transfer::File::read(file).map_err(refuse)?;
+            let now = now.parse().map_err(wrong)?;
+            let done = transfer::import(&file, &self.0, id(seed)?, id(user_id)?, now);
+            drop(file);
+            let mut done = done.map_err(refuse)?;
+            let rows = std::mem::take(&mut done.rows);
+            let parts = rows.chunks(ROWS).map(|part| write(&part)).collect::<PyResult<_>>()?;
+            Ok((write(&done)?, parts))
+        })
+    }
+
     fn location(&self, location_id: &str) -> PyResult<Option<String>> {
         maybe(self.0.locations.get(&id(location_id)?))
     }
@@ -244,6 +285,12 @@ fn product_info(code: &str, product: &str) -> PyResult<String> {
 }
 
 #[pyfunction]
+fn codes_in_file(py: Python<'_>, file: &str) -> PyResult<Vec<String>> {
+    let file = py.detach(|| transfer::File::read(file));
+    Ok(file.map_err(|refusal| refused(0, refusal))?.codes().into_iter().collect())
+}
+
+#[pyfunction]
 fn only_known(rows: &str) -> PyResult<String> {
     write(&read::<Vec<Row>>(rows)?)
 }
@@ -257,9 +304,11 @@ fn picture_url(product: &str) -> Option<String> {
 fn tinkeeper_rules(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Household>()?;
     module.add("OPEN_FOOD_FACTS_FIELDS", openfoodfacts::FIELDS.to_vec())?;
+    module.add("EXPORT_END", transfer::END)?;
     module.add_function(wrap_pyfunction!(product_info, module)?)?;
     module.add_function(wrap_pyfunction!(picture_url, module)?)?;
     module.add_function(wrap_pyfunction!(only_known, module)?)?;
+    module.add_function(wrap_pyfunction!(codes_in_file, module)?)?;
     module.add("NotUnderstood", module.py().get_type::<NotUnderstood>())?;
     module.add("Refused", module.py().get_type::<Refused>())
 }

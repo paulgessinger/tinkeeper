@@ -5,6 +5,9 @@ from typing import final
 OPEN_FOOD_FACTS_FIELDS: list[str]
 """What ``product_info`` reads, to ask the API for."""
 
+EXPORT_END: str
+"""The end of an exported file, see ``export_start``."""
+
 class Refused(Exception):
     """``args`` are the index of the command, the code and the message."""
 
@@ -19,6 +22,9 @@ def picture_url(product: str) -> str | None:
 
 def only_known(rows: str) -> str:
     """Rows without the fields that do not belong to them, as phones get them."""
+
+def codes_in_file(file: str) -> list[str]:
+    """Barcodes whose records ``import_file`` should know. Raises ``Refused``."""
 
 @final
 class Household:
@@ -58,6 +64,28 @@ class Household:
 
         Returns the ``refusal`` or none, whether it ``is_repeated``, the ``rows`` to store, and
         ``made_at`` as it has to be stored.
+        """
+
+    def is_empty(self) -> bool:
+        """Nothing that somebody has entered, except locations and what was deleted since."""
+
+    def export_start(self, about: str) -> str:
+        """Everything as one file, see ``api/export.md``, up to the history. After it come all
+        parts of ``export_history``, and ``EXPORT_END``.
+
+        ``about`` has the name of the ``household``, ``exported_at``, ``receipts`` and
+        ``receipt_links``.
+        """
+
+    def export_history(self, rows: str, is_first: bool) -> str:
+        """For the rows of the next events, in the order of the history."""
+
+    def import_file(self, file: str, seed: str, user_id: str, now: str) -> tuple[str, list[str]]:
+        """What to store to have what is in a file: ``receipts``, ``receipt_links`` and the number
+        (``change``) that the household has then, and all rows, in parts to save memory. Each row
+        only refers to those before it. Raises ``Refused``.
+
+        ``is_repeated`` if the same file was stored with the same ``seed`` before.
         """
 
     def location(self, location_id: str) -> str | None: ...

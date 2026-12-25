@@ -44,6 +44,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - Nobody has administrator rights in the phone apps for now.
 - Everyone in the household can change stock and products in the web interface, as in the apps.
 - Everyone in the household can add, rename and delete locations, in the app and on the web (decided by the owner on 25 December 2026; before, only household administrators could, on the web). A location that was never used can be deleted, a rename can be changed back, so locations need no more protection than products. The name of the household, invites, members, roles and sessions stay with its administrators, on the web only.
+- Everyone in the household can export all of it as one file, on the web. Its administrators can import such a file, only into an empty household, where its history comes back as well (decided by the owner on 25 December 2026). See "Export and import".
 - The server is written in Python.
 - Where this document leaves an iOS question open, follow the owner's other apps, Parton and Obelisk.
 
@@ -163,7 +164,7 @@ A product without a name of its own is shown with its parent's name. Such a prod
 | Role | How | Can do |
 |---|---|---|
 | Member | Joined through an invite | Everything in the app, stock, products and locations on the web, own passkeys and sessions |
-| Household administrator | Stored with the user. The first person in a household is one | Also: name of the household, invites, members, their roles and sessions, on the web |
+| Household administrator | Stored with the user. The first person in a household is one | Also: name of the household, invites, members, their roles and sessions, importing a file, on the web |
 | Server administrator | Stored with the user. Whoever uses the setup link is the first one. Others only with a command on the server | Also: create and delete households, recovery links for anyone, state of the Open Food Facts data |
 
 - Server administrator rights only work on the web, and only for 10 minutes after using a passkey. After that the server page asks for it again, and a new session replaces the old one, so a stolen session is not enough.
@@ -172,6 +173,17 @@ A product without a name of its own is shown with its parent's name. Such a prod
 - App sessions never have administrator rights of either kind.
 - The web interface shows server administrators no stock of other households. Whoever runs the server can still read the database, and people should be told so.
 - The last administrator of a household cannot be removed. Someone who is removed loses all access, but their name stays in the history.
+
+### Export and import
+
+Decided by the owner on 25 December 2026: who may do it, that it is on the web first, that a household has to be empty to import, and that the history comes back. The rest is proposed. `../api/export.md` describes the file.
+
+- One JSON file has everything in the household, but nothing about who may sign in. It is made to be read by other programs: locations go by their names, and the stock is with its product.
+- It is for keeping a copy, for moving to another server, and for using the data elsewhere. It does not replace the backups of the server.
+- Importing is refused if there are products or scans that wait. It cannot be undone, except by deleting the products.
+- While it is sent or read, the file is in the data folder, without a name, as `/tmp` takes memory in the container. The history is written in parts. With 40,000 changes the server took 234 MB at most, measured on a Mac.
+- People in the file never get access. Those who are not members are only names in the history.
+- The iPhone app cannot do it yet. The format is part of the rules, so that it can write and read the same files. That matters most for a household without a server, where the phone has the only copy.
 
 ## Layout (proposed)
 
@@ -524,7 +536,8 @@ Decided by the owner on 24 December 2026: everyone in the household can edit the
   - **Inbox**: sorting out what was scanned and is not known. All scans of a barcode are one entry, as in the app: they become the same product in the same place, and keep the expiry dates they were scanned with unless one is chosen for all. What is scanned after the page was opened waits for the next time.
   - **Scan**: reading barcodes with the camera, see below.
   - **Locations**: adding, renaming and deleting, on the settings page. Only one that was never used can be deleted, and not the last one.
-- **Household administrators**: name of the household, members and invites. These are on the settings page as well, but others do not see them there.
+- **Export**: everything in the household as one file, on the settings page, see "Export and import".
+- **Household administrators**: name of the household, members, invites and importing a file. These are on the settings page as well, but others do not see them there.
 - **Server administrators**: households, recovery links, state of the Open Food Facts copy and the button to update it.
 
 Plain HTML from the server, no JavaScript build. Only the page for scanning and those that use passkeys have a script. All editing works without one.
@@ -571,7 +584,7 @@ Next, only if it is missed: scanning without a connection. Reading expiry dates 
 
 - An HTTPS proxy is in front, and the server cannot be reached around it.
 - Signing in, invites and the code exchange are limited to 30 attempts a minute for one address.
-- Requests are limited to 32 kB (128 kB for the forms that delete several products), 15 seconds, and 100 at the same time, because the memory is limited. One customer can have 10 unfinished ones.
+- Requests are limited to 32 kB (128 kB for the forms that delete several products, 20 MB for importing a file, which is only read once it is known that an administrator sends it), 15 seconds (2 minutes for the file), and 100 at the same time, because the memory is limited. One customer can have 10 unfinished ones.
 - Requests for other host names are refused, and the server does not describe its API.
 - The server should not be able to reach the home network or the tailnet, so that a break-in does not spread.
 - The database is backed up every night to another machine. Restoring is tried before anyone is invited.
@@ -679,6 +692,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 
 - **Putting in shopping from a receipt**, on the iPhone first: see "Receipts".
 - **Using the app without a server**: works in the iPhone app, and it can be connected to a server later, also to a household that has something in it already. Going back to the iPhone alone, with the data, is put off.
+- **Export and import**: done on the web. In the iPhone app it is missing, see "Export and import".
 
 ### Put off
 

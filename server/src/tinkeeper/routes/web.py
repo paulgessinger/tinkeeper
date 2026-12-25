@@ -1,17 +1,30 @@
 """Web pages that show the stock, and the settings: the locations are for everyone, the rest is only
 for administrators of the household."""
 
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, BinaryIO, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Form, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import Connection
+from starlette.datastructures import UploadFile
+from starlette.types import Receive, Scope, Send
 
-from tinkeeper import admin, households, invites, presentation, products, stock
+from tinkeeper import (
+    admin,
+    households,
+    invites,
+    presentation,
+    products,
+    rules,
+    stock,
+    transfer,
+)
 from tinkeeper.auth import RecentAdmin, SignedIn, WebAdmin, WebSession
 from tinkeeper.clock import today
 from tinkeeper.config import Settings
@@ -33,6 +46,11 @@ from tinkeeper.schema import events
 
 HISTORY_PAGE = 50
 LATEST_CHANGES = 5
+
+IMPORT = "/settings/import"
+IMPORT_LIMIT = 20_000_000
+"""About 60,000 changes"""
+IMPORT_SECONDS = 120.0
 
 ICONS = Path(__file__).parents[1] / "static" / "root"
 """Copies of ``brand/web``."""
@@ -249,6 +267,66 @@ def delete_location(
     return go("/settings", "location-deleted")
 
 
+@router.get("/settings/export")
+def export_household(db: Db, settings: AppSettings, session: WebSession) -> Response:
+    """For everyone, as all of it can be seen in the app."""
+    file = transfer.export(db, settings, session.household_id)
+    name = f"tinkeeper-{today().isoformat()}.json"
+    return OpenFileResponse(file, name)
+
+
+class OpenFileResponse(StreamingResponse):
+    """Sends a JSON file that has no path, and closes it, also if the browser stops reading."""
+
+    def __init__(self, file: BinaryIO, name: str):
+        headers = {
+            "Content-Disposition": f'attachment; filename="{name}"',
+            "Cache-Control": "no-store",
+            "Content-Length": str(os.fstat(file.fileno()).st_size),
+        }
+        parts = iter(lambda: file.read(64 * 1024), b"")
+        super().__init__(parts, media_type="application/json", headers=headers)
+        self.file = file
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        with self.file:
+            await super().__call__(scope, receive, send)
+
+
+@router.post(IMPORT, dependencies=FROM_THIS_SITE)
+async def import_household(
+    request: Request, db: Db, settings: AppSettings, session: WebAdmin
+) -> Response:
+    """The form is not among the arguments, so that the file is only read once it is known that an
+    administrator sends it. That is why it may be larger than other forms."""
+    async with request.form(max_files=1, max_fields=10) as form:
+        return await run_in_threadpool(
+            _import, request, db, settings, session, form.get("file"), form.get("id")
+        )
+
+
+def _import(
+    request: Request,
+    db: Connection,
+    settings: Settings,
+    session: SignedIn,
+    file: UploadFile | str | None,
+    form_id: UploadFile | str | None,
+) -> Response:
+    try:
+        if not isinstance(file, UploadFile) or not file.filename:
+            raise TinkeeperError(ErrorCode.INVALID_REQUEST, "Choose a file first.")
+        try:
+            this = UUID(str(form_id))
+        except ValueError:
+            message = "This form is not valid."
+            raise TinkeeperError(ErrorCode.INVALID_REQUEST, message) from None
+        transfer.import_file(db, settings, session.household_id, session.user.id, file.file, this)
+    except TinkeeperError as error:
+        return _settings_page(request, db, settings, session, Problem(error, "import"))
+    return go("/settings", "imported")
+
+
 @router.post("/settings/users/{user_id}/end-sessions", dependencies=FROM_THIS_SITE)
 def end_sessions(db: Db, session: WebAdmin, user_id: UUID) -> Response:
     admin.end_sessions(db, session.household_id, user_id)
@@ -324,7 +402,7 @@ class Problem:
     """Why something was not changed, and what was typed, so that it can be corrected."""
 
     error: TinkeeperError | admin.LocationInUse
-    about: Literal["household", "location", "member"]
+    about: Literal["household", "location", "member", "import"]
     location_id: UUID | None = None
     typed: str | None = None
 
@@ -344,6 +422,7 @@ def _settings_page(
     }
     if session.user.is_admin:
         context |= {
+            "is_empty": rules.household(db, session.household_id).is_empty(),
             "household": households.household_name(db, session.household_id),
             "users": admin.list_users(db, session.household_id),
             "invites": invites.open_invites(db, session.household_id),

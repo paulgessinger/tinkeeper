@@ -280,13 +280,18 @@ impl Command {
     /// Also only what every database and language can store: whole microseconds, no leap seconds,
     /// and no years that nobody has seen.
     pub fn made_before(&self, arrived: Time) -> Time {
-        let whole = Time::from_timestamp_micros(self.made_at.timestamp_micros());
-        whole.unwrap_or(arrived).max(EARLIEST).min(arrived)
+        sensible(self.made_at, arrived)
     }
 
     pub fn write(&self) -> String {
         serde_json::to_string(self).expect("all of it can be written as JSON")
     }
+}
+
+/// See `Command::made_before`.
+pub(crate) fn sensible(time: Time, latest: Time) -> Time {
+    let whole = Time::from_timestamp_micros(time.timestamp_micros());
+    whole.unwrap_or(latest).max(EARLIEST).min(latest)
 }
 
 /// The first one that was sent, and that is not in what was understood. Null is the same as

@@ -433,6 +433,9 @@ WITHOUT_IDS = {
     ("GET", "/settings"),
     ("POST", "/settings/locations"),
     ("POST", "/settings/name"),
+    # The ids in a file are replaced, see test_transfer.py
+    ("GET", "/settings/export"),
+    ("POST", "/settings/import"),
     ("POST", "/settings/invites"),
     ("POST", "/login/passkey"),
     ("GET", "/invite"),

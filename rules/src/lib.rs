@@ -14,4 +14,5 @@ pub mod names;
 pub mod openfoodfacts;
 pub mod refusal;
 pub mod rows;
+pub mod transfer;
 pub mod views;

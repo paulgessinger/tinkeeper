@@ -62,7 +62,7 @@ pub struct Difference {
 pub(crate) const MOST_ITEMS: i64 = 10_000;
 
 /// The picture always comes from the source, and cannot be edited.
-const EDITABLE: [ProductField; 6] = [
+pub(crate) const EDITABLE: [ProductField; 6] = [
     ProductField::Name,
     ProductField::Brand,
     ProductField::Size,
@@ -500,7 +500,7 @@ pub(crate) fn missing_info(
 }
 
 /// Only the fields that an edit can have. A source can say more than somebody may type.
-fn checked(edits: ProductInfo) -> ProductInfo {
+pub(crate) fn checked(edits: ProductInfo) -> ProductInfo {
     let mut right = ProductInfo::default();
     for field in EDITABLE.into_iter().filter(|field| edits.has(*field)) {
         let mut only = ProductInfo::default();

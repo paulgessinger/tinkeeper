@@ -756,12 +756,12 @@ const LARGEST_MINIMUM: f64 = 10_000_000.0;
 const SMALLEST_SIZE: f64 = 0.001;
 const HIGHEST_PRICE: f64 = 1_000_000.0;
 
-fn checked_name(name: &str) -> Result<String, Refusal> {
+pub(crate) fn checked_name(name: &str) -> Result<String, Refusal> {
     let message = "A name needs a visible character and has at most 200";
     names::clean(name).ok_or_else(|| Refusal::invalid(message))
 }
 
-fn checked_count(count: i64) -> Result<i64, Refusal> {
+pub(crate) fn checked_count(count: i64) -> Result<i64, Refusal> {
     let is_right = (1..=MOST_ITEMS).contains(&count);
     is_right.then_some(count).ok_or_else(|| Refusal::invalid("A count is from 1 to 10000"))
 }
@@ -776,7 +776,7 @@ pub(crate) fn checked_delta(delta: i64) -> Result<i64, Refusal> {
     }
 }
 
-fn checked_date(date: Option<Date>) -> Result<Option<Date>, Refusal> {
+pub(crate) fn checked_date(date: Option<Date>) -> Result<Option<Date>, Refusal> {
     use chrono::Datelike;
     match date {
         Some(date) if !(2000..2200).contains(&date.year()) => {
@@ -786,7 +786,7 @@ fn checked_date(date: Option<Date>) -> Result<Option<Date>, Refusal> {
     }
 }
 
-fn checked_weight(weight: Option<i64>) -> Result<Option<i64>, Refusal> {
+pub(crate) fn checked_weight(weight: Option<i64>) -> Result<Option<i64>, Refusal> {
     match weight {
         Some(weight) if !(1..=HEAVIEST).contains(&weight) => {
             Err(Refusal::invalid("A weight is from 1 to 1000000 g"))
@@ -806,7 +806,7 @@ fn is_whole_count(value: f64) -> bool {
     value.fract() == 0.0 && (1.0..=MOST_ITEMS as f64).contains(&value)
 }
 
-fn checked_minimum(minimum: Option<Minimum>) -> Result<Option<Minimum>, Refusal> {
+pub(crate) fn checked_minimum(minimum: Option<Minimum>) -> Result<Option<Minimum>, Refusal> {
     let Some(Minimum { value, unit }) = minimum else { return Ok(None) };
     if matches!(unit, Unit::Items | Unit::Pieces) && !is_whole_count(value) {
         let message = "Items and pieces are counted in whole numbers up to 10000";
@@ -837,7 +837,7 @@ pub(crate) fn checked_edits(edits: &ProductInfo) -> Result<ProductInfo, Refusal>
     })
 }
 
-fn checked_barcode(barcode: &Barcode) -> Result<Barcode, Refusal> {
+pub(crate) fn checked_barcode(barcode: &Barcode) -> Result<Barcode, Refusal> {
     let items_per_scan = checked_count(barcode.items_per_scan)?;
     Ok(Barcode { code: barcodes::checked(&barcode.code)?, items_per_scan })
 }

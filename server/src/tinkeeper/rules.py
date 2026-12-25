@@ -8,7 +8,7 @@ everything else calls ``touch``. The tests check that.
 """
 
 import json
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any
@@ -26,6 +26,8 @@ from sqlalchemy import (
     insert,
     or_,
     select,
+    true,
+    tuple_,
     update,
 )
 from tinkeeper_rules import Household, Refused
@@ -53,6 +55,7 @@ from tinkeeper.schema import (
     inbox,
     locations,
     lots,
+    metadata,
     parents,
     positions,
     product_edits,
@@ -231,6 +234,16 @@ def _events(db: Connection, household_id: UUID, wanted: ColumnElement[bool]) -> 
         )
         for row in found
     ]
+
+
+def history(db: Connection, household_id: UUID) -> Iterable[str]:
+    """All of it, oldest first, as rows for the rules, in parts to save memory."""
+    here = in_household(events, household_id)
+    place = tuple_(events.c.made_at, events.c.changed, events.c.id)
+    after = true()
+    while found := db.execute(select(*place).where(here, after).order_by(*place).limit(2000)).all():
+        yield write(_events(db, household_id, events.c.id.in_([row.id for row in found])))
+        after = place > tuple_(*found[-1])
 
 
 def parent_detail(home: Household, parent_id: UUID) -> ParentDetail:
@@ -433,11 +446,11 @@ def _error(refused: Refused) -> Exception:
     return TinkeeperError(ErrorCode(code), message)
 
 
-def touch(db: Connection, household_id: UUID) -> int:
+def touch(db: Connection, household_id: UUID, by: int = 1) -> int:
     """Within the caller's transaction, for changes that are not commands. Returns the number for
-    ``changed`` in the rows."""
+    ``changed`` in the rows. With ``by``, those just below it can be used as well."""
     this = households.c.id == household_id
-    db.execute(update(households).where(this).values(change=households.c.change + 1))
+    db.execute(update(households).where(this).values(change=households.c.change + by))
     number = number_of(db, household_id)
     _add_position(db, household_id, number)
     return number
@@ -483,21 +496,64 @@ def _store(db: Connection, household_id: UUID, name: str, row: Json, number: int
         _store_event(db, household_id, row, number)
         return
 
-    if name in ("location", "parent"):
-        row["name_key"] = row["name"].casefold()
-    if name == "parent":
-        minimum = row["minimum"] or {"value": None, "unit": None}
-        row |= {"minimum_value": minimum["value"], "minimum_unit": minimum["unit"]}
-    if name == "lot":
-        row["weight"] = row["weight"] or 0
     table = TABLES[name]
-    values = _values(table, household_id, row, number)
+    stored = _values(table, household_id, row | _columns(name, row), number)
     this = _this(table, household_id, row["id"])
-    there = update(table).where(this).values(values).execution_options(**WITH_DELETED)
+    there = update(table).where(this).values(stored).execution_options(**WITH_DELETED)
     if db.execute(there).rowcount == 0:
-        db.execute(insert(table).values(values))
+        db.execute(insert(table).values(stored))
     if name == "product":
         _store_details(db, household_id, row)
+
+
+def _columns(name: str, row: Json) -> Json:
+    """What has another name in the database than in the rules."""
+    if name == "location":
+        return {"name_key": row["name"].casefold()}
+    if name == "parent":
+        minimum = row["minimum"] or {"value": None, "unit": None}
+        return {
+            "name_key": row["name"].casefold(),
+            "minimum_value": minimum["value"],
+            "minimum_unit": minimum["unit"],
+        }
+    if name == "lot":
+        return {"weight": row["weight"] or 0}
+    if name == "event":
+        price = row["price"] or {"value": None, "currency": None}
+        return {
+            "price": price["value"],
+            "currency": price["currency"],
+            "created_at": row["arrived_at"],
+        }
+    return {}
+
+
+def store_new(db: Connection, household_id: UUID, new: Iterable[Json], number: int) -> None:
+    """Many rows that are not there yet, in the caller's transaction. Events have a ``change`` of
+    their own and all others get ``number``, see ``touch``.
+
+    Those that others refer to come first, also when this is called several times.
+    Unlike ``_store``, this does nothing about the lines of receipts.
+    """
+    current = now()
+    found: dict[Table, list[Json]] = {}
+    for name, row in ((it["table"], it["row"]) for it in new):
+        table = TABLES[name]
+        changed = row["change"] if name == "event" else number
+        stored = _values(table, household_id, row | _columns(name, row), changed)
+        if name == "user":  # Somebody of the history, who has no access
+            stored |= {"is_admin": False, "is_server_admin": False}
+            stored |= {"created_at": current, "removed_at": current}
+        found.setdefault(table, []).append(stored)
+        parts = _details(household_id, row) if name == "product" else {}
+        if name == "event":
+            parts = {event_changes: _changes(household_id, row)}
+        for part, rows in parts.items():
+            found.setdefault(part, []).extend(rows)
+    for table in metadata.sorted_tables:
+        if rows := found.get(table):
+            db.execute(insert(table), rows)
 
 
 def _this(table: Table, household_id: UUID, row_id: str) -> ColumnElement[bool]:
@@ -505,41 +561,30 @@ def _this(table: Table, household_id: UUID, row_id: str) -> ColumnElement[bool]:
 
 
 def _store_details(db: Connection, household_id: UUID, product: Json) -> None:
-    here = {"household_id": household_id, "product_id": UUID(product["id"])}
+    for table, rows in _details(household_id, product).items():
+        of_product = table.c.product_id == UUID(product["id"])
+        db.execute(delete(table).where(in_household(table, household_id), of_product))
+        if rows:
+            db.execute(insert(table), rows)
+
+
+def _details(household_id: UUID, product: Json) -> dict[Table, list[Json]]:
+    here: Json = {"household_id": household_id, "product_id": UUID(product["id"])}
     edits = {field: value for field, value in product["edits"].items() if value is not None}
     edits |= dict.fromkeys(product["cleared"], JSON.NULL)
-    new: dict[Table, Sequence[Mapping[str, Any]]] = {
+    return {
         barcodes: [
             here | barcode | {"position": position}
             for position, barcode in enumerate(product["barcodes"])
         ],
         product_edits: [here | {"field": field, "value": value} for field, value in edits.items()],
     }
-    for table, rows in new.items():
-        of_product = table.c.product_id == here["product_id"]
-        db.execute(delete(table).where(in_household(table, household_id), of_product))
-        if rows:
-            db.execute(insert(table), rows)
 
 
 def _store_event(db: Connection, household_id: UUID, event: Json, number: int) -> None:
-    price = event["price"] or {"value": None, "currency": None}
-    event |= {
-        "price": price["value"],
-        "currency": price["currency"],
-        "created_at": event["arrived_at"],
-    }
-    db.execute(insert(events).values(_values(events, household_id, event, number)))
-    changes = [
-        {
-            "household_id": household_id,
-            "event_id": UUID(event["id"]),
-            "lot_id": UUID(change["lot_id"]),
-            "delta": change["delta"],
-        }
-        for change in event["changes"]
-    ]
-    if changes:  # Not if everything was gone already, see `short`.
+    stored = _values(events, household_id, event | _columns("event", event), number)
+    db.execute(insert(events).values(stored))
+    if changes := _changes(household_id, event):  # Not if everything was gone already, see `short`.
         db.execute(insert(event_changes), changes)
     # The line of a receipt belongs to its "add", see "Receipts" in docs/design.md.
     if event["type"] == "add" and event.get("receipt_line_id"):
@@ -549,9 +594,26 @@ def _store_event(db: Connection, household_id: UUID, event: Json, number: int) -
         reopen_receipt_line(db, household_id, UUID(event["undoes"]))
 
 
+def _changes(household_id: UUID, event: Json) -> list[Json]:
+    return [
+        {
+            "household_id": household_id,
+            "event_id": UUID(event["id"]),
+            "lot_id": UUID(change["lot_id"]),
+            "delta": change["delta"],
+        }
+        for change in event["changes"]
+    ]
+
+
 def _values(table: Table, household_id: UUID, row: Json, number: int) -> Json:
+    return values(table, household_id, row) | {"changed": number}
+
+
+def values(table: Table, household_id: UUID, row: Json) -> Json:
+    """What a row from the rules has for this table, as it is stored."""
     known = {name: _value(column, row[name]) for name, column in table.c.items() if name in row}
-    return known | {"household_id": household_id, "changed": number}
+    return known | {"household_id": household_id}
 
 
 def _value(column: Column[Any], value: Any) -> Any:

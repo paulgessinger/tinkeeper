@@ -55,6 +55,29 @@
   </form>
 </section>
 
+<section aria-labelledby="export">
+  <h2 id="export">Export{% if user.is_admin %} and import{% endif %}</h2>
+  <p>One file with everything in this household: products, stock, locations, history and receipts. It is JSON, which other programs can read as well.</p>
+  <p><a class="button soft" href="/settings/export" download>Export everything</a></p>
+  {% if user.is_admin %}
+  {% set is_wrong = problem and problem.about == "import" %}
+  {% if is_wrong %}<p class="error" id="import-problem" role="alert">{{ problem.error }}</p>{% endif %}
+  {% if is_empty %}
+  <form class="stacked" method="post" action="/settings/import" enctype="multipart/form-data">
+    <input type="hidden" name="id" value="{{ new_id() }}">
+    <label for="import-file">Import such a file</label>
+    <div class="inline">
+      <input id="import-file" name="file" type="file" accept=".json,application/json" required{% if is_wrong %} aria-invalid="true" aria-describedby="import-problem" autofocus{% endif %}>
+      <button>Import</button>
+    </div>
+  </form>
+  <p class="secondary">Brings back everything in the file, with its history. People in it who are not members here are only names in the history. This cannot be undone.</p>
+  {% else %}
+  <p class="secondary">A file can only be imported into a household that has no products in it.</p>
+  {% endif %}
+  {% endif %}
+</section>
+
 {% if user.is_admin %}
 <section aria-labelledby="users">
   <h2 id="users">Members</h2>

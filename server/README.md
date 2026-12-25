@@ -96,11 +96,13 @@ There are no `ports` on purpose: the server must only be reachable through the p
 
 - has to pass on the original `Host`. Other names are refused with status 421.
 - has to replace `X-Forwarded-For` and `X-Forwarded-Proto` that come from outside, not add to them. Attempts to sign in are limited per address, and without this everyone shares one limit or can make up addresses. The server's log has to show the addresses of the visitors, not that of the proxy.
-- should limit the size of requests as well (32 kB is enough) and the time they may take.
+- should limit the size of requests as well (32 kB is enough, but 20 MB for `/settings/import`) and the time they may take (2 minutes for that one).
 
 The commands run in the container, such as `docker compose exec tinkeeper tinkeeper setup`.
 
 ## Backups
+
+These are for the whole server. A single household can be exported and imported on the settings page, see `api/export.md`.
 
 `tinkeeper backup` writes a copy of the household database to `backups` in the data folder, or to `--folder`. It works while the server runs. Run it every night with cron or a systemd timer, and copy the result to another machine, where old copies have to be deleted as well. Backups older than 14 days (`--keep`) are deleted, also those that the server makes before it changes the layout of the database. The other files in the data folder are fetched again when they are missing.
 

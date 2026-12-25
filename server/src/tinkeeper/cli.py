@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import tempfile
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date, timedelta
@@ -33,8 +34,12 @@ def serve(
         # It lets anyone in, with all rights.
         typer.echo("The development login only works with --host 127.0.0.1", err=True)
         raise typer.Exit(1)
+    server = create_app(settings)
+    # Files that are uploaded are stored here until they were read. /tmp takes memory in the
+    # container. They have no name, so nothing is left behind.
+    tempfile.tempdir = str(settings.data_dir)
     uvicorn.run(
-        create_app(settings),
+        server,
         host=host,
         port=port,
         server_header=False,

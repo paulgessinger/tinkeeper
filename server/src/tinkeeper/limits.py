@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Mapping
 from contextlib import suppress
+from dataclasses import dataclass
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -19,24 +20,32 @@ class _Refused(HTTPException):
     pass
 
 
+@dataclass(frozen=True)
+class Limit:
+    """Of one request"""
+
+    size: int
+    seconds: float
+
+
 class LimitBody:
     """Refuse large requests before they fill the memory, also without a Content-Length.
 
     The whole body is read and parsed before anything knows who sent it. Parsed JSON takes
     many times its size, so the limit has to be low. ``larger`` has other limits for the paths of
-    forms, which take less. A body also has to arrive in time.
+    forms, which take less, or of files, which are only read once it is known who sends them. A
+    body also has to arrive in time.
 
     Only so many bodies of one customer can be on their way at once. Otherwise a few bytes a
     minute would be enough to use up all requests that the server takes at the same time.
     """
 
     def __init__(
-        self, app: ASGIApp, limit: int, seconds: float, larger: Mapping[str, int] | None = None
+        self, app: ASGIApp, limit: int, seconds: float, larger: Mapping[str, Limit] | None = None
     ) -> None:
         self.app = app
-        self.limit = limit
+        self.usual = Limit(limit, seconds)
         self.larger = larger or {}
-        self.seconds = seconds
         self._unfinished: dict[str, int] = {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -61,11 +70,11 @@ class LimitBody:
                 if not self._unfinished[customer]:
                     del self._unfinished[customer]
 
-        limit = self.larger.get(scope["path"], self.limit)
+        limit = self.larger.get(scope["path"], self.usual)
         size = 0
         is_complete = started = False
         refused: tuple[int, str] | None = None
-        deadline = asyncio.get_running_loop().time() + self.seconds
+        deadline = asyncio.get_running_loop().time() + limit.seconds
 
         async def limited_receive() -> Message:
             nonlocal size, refused, is_complete
@@ -78,7 +87,7 @@ class LimitBody:
                 refused = 408, "The request took too long"
                 raise _Refused(408) from None
             size += len(message.get("body", b""))
-            if size > limit:
+            if size > limit.size:
                 refused = 413, "The request is too large"
                 raise _Refused(413)
             is_complete = not message.get("more_body", False)
