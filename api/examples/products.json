@@ -9,6 +9,7 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 6000.0,
           "unit": "ml"
@@ -17,6 +18,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
         ],
@@ -72,6 +74,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
               "expires_on": "2027-07-10",
               "weight": null,
+              "left": null,
               "count": 6
             }
           ]
@@ -87,11 +90,13 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": null,
         "is_low": false,
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": false,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [],
         "next_expiry": null,
         "packages": [],
@@ -111,6 +116,7 @@
         },
         "held": 7.0,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 2760.0,
           "unit": "g"
@@ -119,6 +125,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
@@ -192,6 +199,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": "2027-03-14",
               "weight": null,
+              "left": null,
               "count": 1
             },
             {
@@ -200,6 +208,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
               "expires_on": "2028-08-29",
               "weight": null,
+              "left": null,
               "count": 3
             }
           ]
@@ -244,6 +253,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": "2027-01-15",
               "weight": null,
+              "left": null,
               "count": 1
             },
             {
@@ -252,6 +262,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": "2027-11-30",
               "weight": 380,
+              "left": null,
               "count": 2
             }
           ]
@@ -267,6 +278,7 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 1880.0,
           "unit": "g"
@@ -275,6 +287,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": false,
         "asks_for_weight": true,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
@@ -321,6 +334,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": null,
               "weight": 500,
+              "left": null,
               "count": 1
             },
             {
@@ -329,6 +343,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": null,
               "weight": 480,
+              "left": null,
               "count": 1
             },
             {
@@ -337,6 +352,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
               "expires_on": null,
               "weight": 450,
+              "left": null,
               "count": 2
             }
           ]
@@ -352,6 +368,7 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 2000.0,
           "unit": "g"
@@ -360,6 +377,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
         ],
@@ -415,6 +433,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": "2028-05-05",
               "weight": null,
+              "left": null,
               "count": 5
             }
           ]
@@ -430,6 +449,7 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 800.0,
           "unit": "ml"
@@ -438,6 +458,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
         ],
@@ -493,6 +514,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": "2027-01-02",
               "weight": null,
+              "left": null,
               "count": 2
             }
           ]
@@ -508,14 +530,16 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 1,
         "total": {
-          "value": 6.0,
+          "value": 4.0,
           "unit": "pieces"
         },
         "is_low": false,
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": true,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
         ],
@@ -566,11 +590,15 @@
           "count": 1,
           "lots": [
             {
-              "id": "2b648877-f7a2-5bbf-b9ef-e55e2d51d746",
+              "id": "58be4af2-105f-551b-8f6e-d6b29f8c8d67",
               "product_id": "dd84e0a4-123b-5413-bb12-759689a34315",
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": "2027-01-11",
               "weight": null,
+              "left": {
+                "value": 4,
+                "unit": "pieces"
+              },
               "count": 1
             }
           ]
@@ -586,6 +614,7 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 318.0,
           "unit": "g"
@@ -594,6 +623,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
         ],
@@ -649,6 +679,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": "2026-12-28",
               "weight": null,
+              "left": null,
               "count": 1
             }
           ]
@@ -664,6 +695,7 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 900.0,
           "unit": "g"
@@ -672,6 +704,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
         ],
@@ -727,6 +760,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
               "expires_on": "2027-05-21",
               "weight": null,
+              "left": null,
               "count": 2
             }
           ]
@@ -745,6 +779,7 @@
         },
         "held": 1.0,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 750.0,
           "unit": "ml"
@@ -753,6 +788,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": false,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
         ],
@@ -823,6 +859,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": null,
               "weight": null,
+              "left": null,
               "count": 1
             }
           ]
@@ -838,11 +875,13 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": null,
         "is_low": false,
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [],
         "next_expiry": null,
         "packages": [],
@@ -898,6 +937,7 @@
         },
         "held": 2.0,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 1000.0,
           "unit": "g"
@@ -906,6 +946,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": false,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
         ],
@@ -966,6 +1007,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": null,
               "weight": null,
+              "left": null,
               "count": 2
             }
           ]
@@ -981,6 +1023,7 @@
         "minimum": null,
         "held": null,
         "uncounted": 0,
+        "started": 0,
         "total": {
           "value": 326.0,
           "unit": "g"
@@ -989,6 +1032,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "location_ids": [
           "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
         ],
@@ -1044,6 +1088,7 @@
               "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
               "expires_on": "2026-12-24",
               "weight": null,
+              "left": null,
               "count": 1
             }
           ]

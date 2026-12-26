@@ -230,7 +230,8 @@ import Testing
 
         let renamed = try await local.updateParent(nutella.id, ParentUpdate(
             name: "Hazelnut spread", defaultLocationId: nutella.defaultLocationId, minimum: nutella.minimum,
-            asksForExpiry: nutella.asksForExpiry, asksForWeight: nutella.asksForWeight))
+            asksForExpiry: nutella.asksForExpiry, asksForWeight: nutella.asksForWeight,
+            asksForAmount: nutella.asksForAmount))
         #expect(renamed.name == "Hazelnut spread")
         #expect(renamed.defaultLocationId == cellar.id)
         #expect(renamed.minimum == minimum)
@@ -247,7 +248,8 @@ import Testing
         do {
             _ = try await local.updateParent(nutella.id, ParentUpdate(
                 name: "jam", defaultLocationId: renamed.defaultLocationId, minimum: renamed.minimum,
-                asksForExpiry: renamed.asksForExpiry, asksForWeight: renamed.asksForWeight))
+                asksForExpiry: renamed.asksForExpiry, asksForWeight: renamed.asksForWeight,
+                asksForAmount: renamed.asksForAmount))
             Issue.record("Should have rejected duplicate parent name")
         } catch let APIError.rejected(code, _) {
             #expect(code == "name_taken")

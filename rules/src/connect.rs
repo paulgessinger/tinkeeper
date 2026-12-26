@@ -18,7 +18,8 @@ use uuid::Uuid;
 
 use crate::apply::{Sender, checked_edits};
 use crate::command::{
-    Add, AddToInbox, Bought, Command, Content, CreateParent, CreateProduct, EditProduct, SetBarcode,
+    Add, AddToInbox, Bought, Command, Content, CreateParent, CreateProduct, EditProduct,
+    SetBarcode, SetLeft, Take,
 };
 use crate::household::Household;
 use crate::names;
@@ -232,6 +233,7 @@ pub fn prepare(
     for command in queue {
         if let Some(content) = with_locations(&command.content, &mut |id| place(id)) {
             trial.keep_names(command);
+            trial.keep_size(command);
             trial.add(Command { content, ..command.clone() });
         }
     }
@@ -335,6 +337,32 @@ impl Trial<'_> {
         }
     }
 
+    /// Nobody can take a part out of something without knowing how much is in it, so the server
+    /// has to know that before, and not only at the end. It can also know another size.
+    fn keep_size(&mut self, command: &Command) {
+        let (Content::Use(Take { lot, amount: part @ Some(_), .. })
+        | Content::Discard(Take { lot, amount: part @ Some(_), .. })
+        | Content::SetLeft(SetLeft { lot, left: part, .. })) = &command.content
+        else {
+            return;
+        };
+        // What was weighed holds that, whatever the size.
+        if lot.weight.is_some() {
+            return;
+        }
+        let id = self.home.current(Thing::Product, lot.product_id);
+        let Some(product) = self.home.live_product(id) else { return };
+        // As the phone knew it then: by now, it may be deleted there or have another size.
+        let mine = Household { records: self.phone.records.clone(), ..Household::default() };
+        let mine = mine.info(product).size;
+        let unit = part.map(|part| part.unit);
+        let is_meant = mine.is_some_and(|size| unit.is_none_or(|unit| size.unit == unit));
+        if is_meant && self.home.info(product).size != mine {
+            let edits = checked(ProductInfo { size: mine, ..ProductInfo::default() });
+            self.edit(command.id, command.made_at, id, edits);
+        }
+    }
+
     /// What the phone knows about its products and the server would not. It becomes a local edit,
     /// as a phone cannot say what Open Food Facts knows.
     fn keep_infos(&mut self, seed: Uuid) {
@@ -405,6 +433,7 @@ fn present(phone: &Household, place: &impl Fn(Uuid) -> Uuid) -> Vec<(String, Con
             minimum: parent.minimum,
             asks_for_expiry: parent.asks_for_expiry,
             asks_for_weight: parent.asks_for_weight,
+            asks_for_amount: parent.asks_for_amount,
         };
         contents.push((format!("parent/{}", parent.id), Content::CreateParent(new)));
     }
@@ -542,6 +571,7 @@ fn with_locations(content: &Content, place: &mut impl FnMut(Uuid) -> Uuid) -> Op
         }
         Content::SetExpiry(set) => change(&mut set.lot.location_id),
         Content::SetWeight(set) => change(&mut set.lot.location_id),
+        Content::SetLeft(set) => change(&mut set.lot.location_id),
         Content::Correct(correct) => change(&mut correct.lot.location_id),
         Content::ResolveInbox(resolve) => change(&mut resolve.lot.location_id),
         Content::AddToInbox(new) => new.location_id.iter_mut().for_each(change),

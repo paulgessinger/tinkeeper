@@ -65,7 +65,7 @@ struct ProductFields: View {
         row(.brand) {
             TextField(.fieldBrand, text: $details.brand, prompt: Text(.fieldBrandAdd))
         }
-        row(.size) {
+        row(.size, hint: details.wantsPieces ? .fieldSizeEggs : nil) {
             TextField(.fieldSize, text: $details.size, prompt: Text(.fieldSizeAdd))
                 .keyboardType(details.unit == .pieces ? .numberPad : .decimalPad)
                 .foregroundStyle(details.hasInvalidSize ? Theme.attention : Theme.ink)
@@ -84,14 +84,21 @@ struct ProductFields: View {
         }
     }
 
-    private func row(_ field: ProductField, @ViewBuilder content: () -> some View) -> some View {
+    private func row(
+        _ field: ProductField, hint: LocalizedStringResource? = nil, @ViewBuilder content: () -> some View
+    ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             FieldRow(title: field.title) { HStack(spacing: 8, content: content) }
-            LookedUpValue(field: field, details: $details, lookedUp: lookedUp, source: source)
-                // Below the value
-                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 82)
-                // Closer to it than the height of the line would leave
-                .padding(.top, height == nil ? 0 : -8)
+            Group {
+                LookedUpValue(field: field, details: $details, lookedUp: lookedUp, source: source)
+                if let hint {
+                    Text(hint).font(.footnote).foregroundStyle(Theme.secondary).padding(.bottom, 8)
+                }
+            }
+            // Below the value
+            .padding(.leading, typeSize.isAccessibilitySize ? 0 : 82)
+            // Closer to it than the height of the line would leave
+            .padding(.top, height == nil ? 0 : -8)
         }
     }
 }
@@ -192,6 +199,12 @@ struct ParentFields: View {
     @Binding var locationId: UUID?
     let locations: [Location]
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    /// Of a new one, for ``ParentDraft/asksForAmount``.
+    var comesInPieces = false
+
+    private var asksForAmount: Binding<Bool> {
+        Binding { draft.asksForAmount ?? comesInPieces } set: { draft.asksForAmount = $0 }
+    }
 
     private var hasMinimum: Binding<Bool> {
         Binding { draft.minimum != nil } set: { draft.minimum = $0 ? MinimumDraft() : nil }
@@ -234,6 +247,11 @@ struct ParentFields: View {
         }
         Toggle(.parentAskExpiry, isOn: $draft.asksForExpiry).tint(Theme.tint)
         Toggle(.parentAskWeight, isOn: $draft.asksForWeight).tint(Theme.tint)
+        Toggle(isOn: asksForAmount) {
+            Text(.parentAskAmount)
+            Text(.parentAskAmountHint)
+        }
+        .tint(Theme.tint)
     }
 }
 

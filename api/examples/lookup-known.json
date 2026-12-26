@@ -42,6 +42,7 @@
         "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "expires_on": "2027-03-14",
         "weight": null,
+        "left": null,
         "count": 1
       },
       {
@@ -50,6 +51,7 @@
         "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
         "expires_on": "2028-08-29",
         "weight": null,
+        "left": null,
         "count": 3
       }
     ]

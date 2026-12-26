@@ -4,13 +4,16 @@
 {% from "icons.html" import icon %}
 {% from "changes.html" import change, confirmation, undo %}
 {% block title %}{{ parent.name }} – Tinkeeper{% endblock %}
-{% macro take_out(lot) %}
+{# `asks`: how much of it is a question of its own, on the page of the item. #}
+{% macro take_out(lot, asks=false) %}
+{% if asks %}<form action="/lots/{{ lot.id }}">{{ caller() }}</form>{% else %}
 <form method="post" action="/lots/{{ lot.id }}">
   <input type="hidden" name="id" value="{{ new_id() }}">
   <input type="hidden" name="type" value="use">
   <input type="hidden" name="count" value="1">
   {{ caller() }}
 </form>
+{% endif %}
 {% endmacro %}
 {% macro date(lot) %}{% if lot.expires_on %}{{ "expired" if lot.expires_on < today else "by" }} {{ lot.expires_on|full_date }}{% else %}no date{% endif %}{% endmacro %}
 {% block bar %}<button type="button" class="round" popovertarget="more">{{ icon("more") }}<span class="hidden">More</span></button>{% endblock %}
@@ -20,7 +23,7 @@
 <p class="kind secondary">Parent product
   {%- if products|length == 1 %} of “{{ products[0].name }}”{% elif products %} of {{ products|length }} products{% endif %}</p>
 <div class="total">
-  <p><span class="count">{{ parent.count }}</span> <span class="secondary">at home{% if parent.total %}, {{ parent.total|size }}{% endif %}</span></p>
+  <p><span class="count">{{ parent.count }}</span> <span class="secondary">at home{% if parent.total %}, {{ parent.total|size }}{% endif %}{% if parent.started %}, {{ parent.started }} opened{% endif %}</span></p>
   <div class="packages">{% for drawing in parent|shelf %}{{ package(drawing, 1.5) }}{% endfor %}</div>
   {% if parent.minimum %}<p class="minimum{{ ' attention' if parent.is_low }}">Keep at least {{ parent.minimum|minimum }}</p>{% endif %}
   {% if parent.uncounted %}<p class="secondary">{{ parent.uncounted }} {{ "item does" if parent.uncounted == 1 else "items do" }} not count, because {{ "the weight is not known" if parent.minimum.unit == "g" else "the size is not known in this unit" }}.</p>{% endif %}
@@ -50,17 +53,20 @@
   </div>
   {% if product.lots %}
   {% set has_weights = product.lots|selectattr("weight")|list or (parent.asks_for_weight and not product.size) %}
+  {% set has_left = product.lots|selectattr("left")|list %}
   <table>
-    <thead><tr><th scope="col"><span class="hidden">Count</span></th><th scope="col"><span class="hidden">Location</span></th>{% if has_weights %}<th scope="col"><span class="hidden">Weight</span></th>{% endif %}<th scope="col"><span class="hidden">Expiry date</span></th><th scope="col"><span class="hidden">Change</span></th></tr></thead>
+    <thead><tr><th scope="col"><span class="hidden">Count</span></th><th scope="col"><span class="hidden">Location</span></th>{% if has_weights %}<th scope="col"><span class="hidden">Weight</span></th>{% endif %}{% if has_left %}<th scope="col"><span class="hidden">What is left</span></th>{% endif %}<th scope="col"><span class="hidden">Expiry date</span></th><th scope="col"><span class="hidden">Change</span></th></tr></thead>
     <tbody>
       {% for lot in product.lots %}
       <tr>
         <td class="number">{{ lot.count }}</td>
         <td class="secondary">{{ names[lot.location_id] }}</td>
         {% if has_weights %}<td>{% if lot.weight %}{{ lot.weight|weight }}{% else %}<span class="secondary">not weighed</span>{% endif %}</td>{% endif %}
+        {% if has_left %}<td>{% if lot.left %}<strong>{{ lot|left(product.size) }}</strong>{% endif %}</td>{% endif %}
         <td>{% if lot.expires_on %}<time datetime="{{ lot.expires_on }}"{% if lot.expires_on < today %} class="attention"{% endif %}>{{ "expired" if lot.expires_on < today else "by" }} {{ lot.expires_on|full_date }}</time>{% else %}<span class="secondary">no date</span>{% endif %}</td>
         <td class="row-actions">
-          {% call take_out(lot) %}<button class="soft">Take one out<span class="hidden"> of {{ product.name }}, {{ names[lot.location_id] }}</span></button>{% endcall %}
+          {% set asks = lot.id in product.asking %}
+          {% call take_out(lot, asks) %}<button class="soft">{{ "Take out…" if asks else "Take one out" }}<span class="hidden"> of {{ product.name }}, {{ names[lot.location_id] }}</span></button>{% endcall %}
           <a class="button soft" href="/lots/{{ lot.id }}">Change<span class="hidden"> {{ product.name }}, {{ names[lot.location_id] }}</span></a>
         </td>
       </tr>
@@ -88,7 +94,8 @@
 {% set lots = products|map(attribute="lots")|sum(start=[]) %}
 <div class="main-actions phone">
   {% if lots|length == 1 %}
-  {% call take_out(lots[0]) %}<button>Take out <small>{{ date(lots[0]) }}</small></button>{% endcall %}
+  {% set product = products|selectattr("lots")|first %}
+  {% call take_out(lots[0], lots[0].id in product.asking) %}<button>Take out <small>{{ lots[0]|left(product.size) or date(lots[0]) }}</small></button>{% endcall %}
   {% elif lots %}
   <button type="button" popovertarget="which">Take out <small>choose which one</small></button>
   {% else %}
@@ -104,8 +111,8 @@
 <div class="sheet phone" id="which" popover role="dialog" aria-labelledby="which-title">
   <h2 id="which-title">Which one do you take out?</h2>
   {% for product in products %}{% for lot in product.lots %}
-  {% call take_out(lot) %}<button class="choice"><span class="stand">{{ package(product.drawing) }}</span><span class="text"><span class="name">{{ product.name }}</span>
-    <span class="secondary">{{ date(lot) }}, {{ names[lot.location_id] }}{% if lot.weight %}, {{ lot.weight|weight }}{% endif %}</span></span><span class="count">{{ lot.count }}<span class="hidden"> at home</span></span></button>{% endcall %}
+  {% call take_out(lot, lot.id in product.asking) %}<button class="choice"><span class="stand">{{ package(product.drawing) }}</span><span class="text"><span class="name">{{ product.name }}</span>
+    <span class="secondary">{{ date(lot) }}, {{ names[lot.location_id] }}{% if lot.left %}, {{ lot|left(product.size) }}{% elif lot.weight %}, {{ lot.weight|weight }}{% endif %}</span></span><span class="count">{{ lot.count }}<span class="hidden"> at home</span></span></button>{% endcall %}
   {% endfor %}{% endfor %}
 </div>
 {% endif %}

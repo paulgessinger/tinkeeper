@@ -19,6 +19,13 @@ enum ScanText {
         row.weight.map { StockText.weight($0, count: row.target.count) }
     }
 
+    /// "Taken out 2 pieces" and "4 pieces left". Empty for whole items.
+    static func part(of row: ScanRow) -> [String] {
+        guard let part = row.part else { return [] }
+        return [String(localized: .scanTakenPart(amount: StockText.part(part))), row.partLeft.map { StockText.left($0) }]
+            .compactMap(\.self)
+    }
+
     /// Weight and date read before it was put in.
     static func read(for row: ScanRow) -> [String] {
         [row.readWeight.map { StockText.weight($0) }, row.readDate.map(date)].compactMap(\.self)
@@ -32,6 +39,7 @@ enum ScanText {
 
     static func outcome(of row: ScanRow) -> String {
         let count = row.target.count
+        if row.part != nil, count > 0 { return ([title(of: row)] + part(of: row)).joined(separator: ", ") }
         if row.isUnknown { return String(localized: .scanAnnounceNew(product: title(of: row), count: count)) }
         let done = row.direction == .putIn
             ? LocalizedStringResource.scanAnnouncePutIn(count: count) : .scanAnnounceTakenOut(count: count)

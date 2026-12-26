@@ -37,6 +37,7 @@
         "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "asks_for_expiry": true,
         "asks_for_weight": false,
+        "asks_for_amount": false,
         "minimum": {
           "value": 2.0,
           "unit": "items"
@@ -101,6 +102,7 @@
         "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "expires_on": null,
         "weight": null,
+        "left": null,
         "count": 1
       }
     },
@@ -111,8 +113,7 @@
         "type": "use",
         "product_id": "df031bfe-0fc9-549b-9f1f-0017498403a9",
         "user_id": "a6897c53-de59-5542-9f63-9239534db626",
-        "user_id": "a6897c53-de59-5542-9f63-9239534db626",
-  "device_id": "f57360aa-f733-5818-b255-151f4aecec8c",
+        "device_id": "f57360aa-f733-5818-b255-151f4aecec8c",
         "undoes": null,
         "changes": [
           {
@@ -120,6 +121,7 @@
             "delta": -1
           }
         ],
+        "amount": null,
         "short": 0,
         "price": null,
         "receipt_line_id": null,

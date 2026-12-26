@@ -166,6 +166,9 @@ final class SortEntry: Identifiable {
         return asks && !hasSize
     }
 
+    /// Such as eggs, which nobody takes out by the box. A new parent product then asks how much.
+    var comesInPieces: Bool { details.parsedSize?.unit == .pieces }
+
     /// For each of the items, in grams.
     var itemWeight: Int? { asksForWeight ? weight.grams : nil }
 

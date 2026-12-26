@@ -4,12 +4,13 @@ import SwiftUI
 nonisolated enum Removal {
     case takeOut, discard
 
-    func one(of lot: Lot) -> EventRequest { request(of: lot, count: 1) }
+    /// Without an `amount`, all of it.
+    func one(of lot: Lot, amount: Part? = nil) -> EventRequest { request(of: lot, count: 1, amount: amount) }
 
-    func request(of lot: Lot, count: Int) -> EventRequest {
+    func request(of lot: Lot, count: Int, amount: Part? = nil) -> EventRequest {
         switch self {
-        case .takeOut: .use(id: UUID(), lotId: lot.id, count: count)
-        case .discard: .discard(id: UUID(), lotId: lot.id, count: count)
+        case .takeOut: .use(id: UUID(), lotId: lot.id, count: count, amount: amount)
+        case .discard: .discard(id: UUID(), lotId: lot.id, count: count, amount: amount)
         }
     }
 }
@@ -35,7 +36,7 @@ struct LotChooser: View {
     let onChoose: (Lot) -> Void
 
     /// The only lot there is, in which case there is nothing to ask.
-    static func onlyChoice(in products: [Product]) -> Lot? {
+    nonisolated static func onlyChoice(in products: [Product]) -> Lot? {
         let lots = products.flatMap(\.lots)
         return lots.count == 1 ? lots[0] : nil
     }
@@ -92,12 +93,12 @@ struct LotChooser: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    /// The weight stands out, as it may be all that is different.
+    /// What is left or the weight stands out, as it may be all that is different.
     private func place(of choice: LotChoice) -> Text {
         let lot = choice.lot, name = StockText.names(of: [lot.locationId], in: locations).first
         let place = [name, String(localized: .lotCountThere(count: lot.count))].compactMap(\.self).joined(separator: ", ")
-        guard let weight = StockText.weight(of: lot, in: choice.product) else { return Text(place) }
-        return Text("\(place), \(Text(weight).foregroundStyle(Theme.ink).fontWeight(.semibold))")
+        guard let content = StockText.content(of: lot, in: choice.product) else { return Text(place) }
+        return Text("\(place), \(Text(content).foregroundStyle(Theme.ink).fontWeight(.semibold))")
     }
 }
 
@@ -140,9 +141,11 @@ nonisolated struct LotChoice: Identifiable, Hashable {
             .flatMap { product in product.lots.map { LotChoice(product: product, lot: $0) } }
             .sorted { a, b in
                 switch (a.lot.expiresOn, b.lot.expiresOn) {
-                case let (x?, y?): x < y
+                case let (x?, y?): x == y ? a.lot.left != nil && b.lot.left == nil : x < y
                 case (_?, nil): true
-                case (nil, _): false
+                // What is opened comes first.
+                case (nil, nil): a.lot.left != nil && b.lot.left == nil
+                case (nil, _?): false
                 }
             }
         if choices.count > 1, let first = choices[0].lot.expiresOn, first != choices[1].lot.expiresOn {

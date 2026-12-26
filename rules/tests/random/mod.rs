@@ -43,8 +43,12 @@ pub fn some_change(rng: &mut Rng, home: &Household) -> Option<Value> {
     let lot = some(rng, &lots);
     let lot_ref: Option<LotRef> = lot.map(Lot::of);
     let count = lot.map_or(1, |lot| rng.i64(1..=lot.count));
+    // What is weighed is in grams, and some products have a size in pieces.
+    let unit = lot.map(|lot| if lot.weight.is_some() { "g" } else { "pieces" });
+    let few = json!({"value": rng.i64(1..=4), "unit": unit});
+    let part = if unit == Some("g") { json!({"value": 160, "unit": unit}) } else { few };
 
-    Some(match rng.u8(..60) {
+    Some(match rng.u8(..70) {
         _ if locations.is_empty() => {
             json!({"type": "create_location", "location_id": new_id(rng), "name": place})
         }
@@ -54,7 +58,8 @@ pub fn some_change(rng: &mut Rng, home: &Household) -> Option<Value> {
             "count": rng.i64(1..4),
         }),
         14..22 => json!({"type": "use", "lot": lot_ref?, "count": count}),
-        22..24 => json!({"type": "discard", "lot": lot_ref?, "count": count}),
+        22 => json!({"type": "discard", "lot": lot_ref?, "count": count}),
+        23 => json!({"type": "discard", "lot": lot_ref?, "count": 1, "amount": part}),
         24..28 => json!({
             "type": "move", "lot": lot_ref?, "count": count,
             "location_id": some(rng, &locations)?,
@@ -105,7 +110,10 @@ pub fn some_change(rng: &mut Rng, home: &Household) -> Option<Value> {
         52..55 => json!({
             "type": "create_product", "product_id": new_id(rng), "parent_id": some(rng, &parents)?,
             "barcode": rng.bool().then(|| json!({"code": code, "items_per_scan": 6})),
-            "edits": {"brand": rng.bool().then_some("Mutti"), "shape": "tin"},
+            "edits": {
+                "brand": rng.bool().then_some("Mutti"), "shape": "tin",
+                "size": (rng.u8(..4) > 0).then(|| json!({"value": 6, "unit": "pieces"})),
+            },
         }),
         55..57 => json!({
             "type": "edit_product", "product_id": some(rng, &products)?,
@@ -120,6 +128,11 @@ pub fn some_change(rng: &mut Rng, home: &Household) -> Option<Value> {
         58 => json!({
             "type": "set_barcode", "product_id": some(rng, &products)?, "code": code,
             "items_per_scan": rng.i64(1..3),
+        }),
+        60..68 => json!({"type": "use", "lot": lot_ref?, "count": 1, "amount": part}),
+        68..70 => json!({
+            "type": "set_left", "lot": lot_ref?, "count": count,
+            "left": rng.bool().then_some(part),
         }),
         _ => json!({
             "type": "remove_barcode", "product_id": some(rng, &products)?, "code": code
@@ -136,6 +149,19 @@ pub fn check(home: &Household) {
         for change in &event.changes {
             *sums.entry(change.lot_id).or_default() += change.delta;
         }
+    }
+    for event in home.events.values().filter(|event| event.is_part_taken()) {
+        // What was in it is what was taken out and what is left.
+        let lot = |sign: i64| {
+            let mut changes = event.changes.iter().filter(|change| change.delta == sign);
+            changes.next().map(|change| &home.lots[&change.lot_id])
+        };
+        let (before, after) = (lot(-1).unwrap(), lot(1));
+        assert_eq!(event.changes.len(), 1 + usize::from(after.is_some()));
+        let amount = event.amount.unwrap();
+        let after = after.map_or(0, |lot| lot.left.unwrap().value);
+        let was = before.left.map(|left| left.value).or(before.weight).unwrap_or(6);
+        assert_eq!(was, after + amount.value);
     }
     for lot in home.lots.values() {
         assert!(lot.count >= 0);

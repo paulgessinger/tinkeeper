@@ -18,6 +18,7 @@ from tinkeeper.models import (
     Dated,
     Event,
     EventType,
+    Measured,
     Minimum,
     MinimumUnit,
     Moved,
@@ -25,6 +26,7 @@ from tinkeeper.models import (
     PackageLook,
     PackageShape,
     ParentRef,
+    Part,
     Size,
     SizeUnit,
     Weighed,
@@ -99,7 +101,10 @@ class _EventInput(_CaseModel):
     moved: Moved | None = None
     dated: Dated | None = None
     weighed: Weighed | None = None
+    measured: Measured | None = None
     weight: int | None = None
+    amount: Part | None = None
+    left: Part | None = None
 
 
 class _SentenceCase(_CaseModel):
@@ -222,7 +227,10 @@ def test_changes_sentences(case: _SentenceCase) -> None:
         moved=case.event.moved,
         dated=case.event.dated,
         weighed=case.event.weighed,
+        measured=case.event.measured,
         weight=case.event.weight,
+        amount=case.event.amount,
+        left=case.event.left,
         user_name="Demo",
         created_at=_AT,
         undoes=None,

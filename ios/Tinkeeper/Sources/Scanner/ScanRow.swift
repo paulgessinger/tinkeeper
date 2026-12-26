@@ -12,7 +12,7 @@ final class ScanRow: Identifiable {
         case failed(String)
         /// Put in or take out?
         case asking
-        /// Which item?
+        /// Which item, or how much of it?
         case choosingLot
         /// In the list with a count, which ``ScanSession`` keeps in line with the server.
         case counting
@@ -82,6 +82,10 @@ final class ScanRow: Identifiable {
     var target = Target()
     /// The one being taken from.
     var lot: Lot?
+    /// Only this much of one item is taken out. The count is then 1, or 0 once that was put back.
+    var part: Part?
+    /// What was in the item after that, as of the last answer.
+    var partLeft: Part?
     var asksForExpiry = false
     /// Whether its items can have a weight, which depends on the parent product and the size.
     var canBeWeighed = false
@@ -161,6 +165,7 @@ final class ScanRow: Identifiable {
     /// The total once everything is sent, so that it does not come and go with each change.
     var expectedTotal: Int? {
         guard let total, failure == nil else { return nil }
+        if part != nil { return total }
         let open = target.count - storedCount
         return max(0, direction == .takeOut ? total - open : total + open)
     }
@@ -207,7 +212,7 @@ final class ScanRow: Identifiable {
     }
 
     var canAddMore: Bool {
-        guard phase == .counting, failure == nil else { return false }
+        guard phase == .counting, failure == nil, part == nil else { return false }
         guard direction == .takeOut else { return true }
         // Not yet sent changes come off what the server last said.
         return (lot?.count ?? 0) - (target.count - storedCount) > 0
@@ -289,11 +294,11 @@ final class ScanRow: Identifiable {
             return .event(
                 .add(
                     id: UUID(), productId: product.id, locationId: place.locationId, expiresOn: place.expiresOn,
-                    weight: place.weight, count: count, receipt: stored.isEmpty ? receiptMark : nil),
+                    weight: place.weight, left: direction == .takeOut ? lot?.left : nil, count: count, receipt: stored.isEmpty ? receiptMark : nil),
                 delta: difference)
         }
         let lotId = direction == .takeOut ? lot?.id : stored.last?.lotId
-        return lotId.map { .event(.use(id: UUID(), lotId: $0, count: count), delta: difference) }
+        return lotId.map { .event(.use(id: UUID(), lotId: $0, count: count, amount: part), delta: difference) }
     }
 }
 

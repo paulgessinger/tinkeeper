@@ -321,7 +321,7 @@ actor LocalAPI: TinkeeperAPI {
     func send(_ event: EventRequest) async throws -> EventResult {
         try await ready()
         // Whether somebody else has put in the line of a receipt has to be known at once.
-        if case .add(_, _, _, _, _, _, receipt: .some) = event, server != nil {
+        if case .add(_, _, _, _, _, _, _, receipt: .some) = event, server != nil {
             return try await online { try await $0.send(event) }
         }
         let home = try household().home

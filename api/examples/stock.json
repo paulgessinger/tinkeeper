@@ -8,6 +8,7 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 6000.0,
         "unit": "ml"
@@ -16,6 +17,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02",
       "asks_for_expiry": true,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
       ],
@@ -41,6 +43,7 @@
       },
       "held": 7.0,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 2760.0,
         "unit": "g"
@@ -49,6 +52,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a02"
@@ -78,6 +82,7 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 1880.0,
         "unit": "g"
@@ -86,6 +91,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": false,
       "asks_for_weight": true,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
@@ -109,6 +115,7 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 2000.0,
         "unit": "g"
@@ -117,6 +124,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -139,6 +147,7 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 800.0,
         "unit": "ml"
@@ -147,6 +156,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -169,14 +179,16 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "started": 1,
       "total": {
-        "value": 6.0,
+        "value": 4.0,
         "unit": "pieces"
       },
       "is_low": false,
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
       "asks_for_weight": false,
+      "asks_for_amount": true,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -199,6 +211,7 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 318.0,
         "unit": "g"
@@ -207,6 +220,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -229,6 +243,7 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 900.0,
         "unit": "g"
@@ -237,6 +252,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03",
       "asks_for_expiry": true,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a03"
       ],
@@ -262,6 +278,7 @@
       },
       "held": 1.0,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 750.0,
         "unit": "ml"
@@ -270,6 +287,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": false,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -306,6 +324,7 @@
       },
       "held": 2.0,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 1000.0,
         "unit": "g"
@@ -314,6 +333,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": false,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -341,6 +361,7 @@
       "minimum": null,
       "held": null,
       "uncounted": 0,
+      "started": 0,
       "total": {
         "value": 326.0,
         "unit": "g"
@@ -349,6 +370,7 @@
       "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "asks_for_expiry": true,
       "asks_for_weight": false,
+      "asks_for_amount": false,
       "location_ids": [
         "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
       ],
@@ -376,6 +398,7 @@
       "look": null,
       "expires_on": "2026-12-24",
       "weight": null,
+      "left": null,
       "count": 1
     },
     {
@@ -389,6 +412,7 @@
       "look": null,
       "expires_on": "2026-12-28",
       "weight": null,
+      "left": null,
       "count": 1
     },
     {
@@ -402,6 +426,7 @@
       "look": null,
       "expires_on": "2027-01-02",
       "weight": null,
+      "left": null,
       "count": 2
     }
   ],

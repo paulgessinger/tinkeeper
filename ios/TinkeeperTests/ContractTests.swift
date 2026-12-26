@@ -73,6 +73,15 @@ import TinkeeperRules
         try expect(
             EventRequest.setWeight(id: id(weight["id"]), lotId: id(weight["lot_id"]), weight: 380, count: 2),
             encodesAs: "request-set-weight")
+        let part = try fields("request-use-part"), left = try fields("request-set-left")
+        try expect(
+            EventRequest.use(
+                id: id(part["id"]), lotId: id(part["lot_id"]), count: 1, amount: Part(value: 1, unit: .pieces)),
+            encodesAs: "request-use-part")
+        try expect(
+            EventRequest.setLeft(
+                id: id(left["id"]), lotId: id(left["lot_id"]), left: Part(value: 4, unit: .pieces), count: 1),
+            encodesAs: "request-set-left")
         try expect(
             EventRequest.undo(id: id(undo["id"]), eventId: id(undo["event_id"])), encodesAs: "request-undo")
     }

@@ -127,7 +127,8 @@ struct LocalAPITests {
         func update(_ change: (inout ParentUpdate) -> Void) async throws {
             var new = ParentUpdate(
                 name: eggs.name, defaultLocationId: eggs.defaultLocationId, minimum: eggs.minimum,
-                asksForExpiry: eggs.asksForExpiry, asksForWeight: eggs.asksForWeight)
+                asksForExpiry: eggs.asksForExpiry, asksForWeight: eggs.asksForWeight,
+                asksForAmount: eggs.asksForAmount)
             change(&new)
             eggs = try await api.updateParent(eggs.id, new)
         }

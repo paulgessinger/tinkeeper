@@ -32,6 +32,7 @@ from tinkeeper.models import (
     ProductCreate,
     ProductInfo,
     ProductUpdate,
+    SizeUnit,
 )
 from tinkeeper.routes.changes import explain
 from tinkeeper.routes.forms import (
@@ -159,6 +160,10 @@ def _start(lookup: BarcodeLookup | None, **values: Any) -> ProductForm:
         "items_per_scan": str(lookup.items_per_scan) if lookup else "",
         "found": info is not None,
         "count": "1",
+        # Such as eggs, which nobody takes out by the box.
+        "asks_for_amount": info is not None
+        and info.size is not None
+        and info.size.unit == SizeUnit.PIECES,
     }
     return ProductForm(**ProductDraft.of(info).model_dump(), **start | values)
 

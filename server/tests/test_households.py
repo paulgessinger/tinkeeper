@@ -251,6 +251,7 @@ CASES: list[Case] = [
     ("POST", A + "/events", LOT, lambda n, i: n.event("correct", lot_id=i, delta=1)),
     ("POST", A + "/events", LOT, lambda n, i: n.event("set_expiry", lot_id=i, count=1)),
     ("POST", A + "/events", LOT, lambda n, i: n.event("set_weight", lot_id=i, weight=5, count=1)),
+    ("POST", A + "/events", LOT, lambda n, i: n.event("set_left", lot_id=i, count=1)),
     (
         "POST",
         A + "/events",
@@ -537,6 +538,7 @@ COMMANDS: list[tuple[str, object, Command]] = [
     ("correct", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "delta": 1}),
     ("set_expiry", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "count": 1}),
     ("set_weight", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "count": 1}),
+    ("set_left", EGGS_PRODUCT, lambda n, i: {"lot": lot_ref(i, str(PANTRY)), "count": 1}),
     (
         "move",
         EGGS_PRODUCT,
@@ -675,7 +677,8 @@ def test_same_ids_in_two_households(
 
     def event(kind: str, **values: object) -> dict[str, Any]:
         return {"type": kind, "id": str(uuid4())} | {
-            key: value if isinstance(value, int) else str(value) for key, value in values.items()
+            key: value if isinstance(value, int | dict) else str(value)
+            for key, value in values.items()
         }
 
     assert send("GET", "stock") == everything
@@ -699,6 +702,9 @@ def test_same_ids_in_two_households(
     send("POST", "events", event("correct", lot_id=LOT, delta=5))
     send("POST", "events", event("move", lot_id=LOT, location_id=CELLAR, count=2))
     send("POST", "events", event("set_weight", lot_id=LOT, weight=300, count=1))
+    part = {"value": 100, "unit": "g"}
+    send("POST", "events", event("use", lot_id=LOT, count=1, amount=part))
+    send("POST", "events", event("set_left", lot_id=LOT, count=1, left=part))
     send("POST", "events", event("undo", event_id=demo_id("event 7 0")))
     waiting = {"id": str(WAITING), "code": EGGS_CODE, "scans": 1}
     send("POST", "inbox", waiting)

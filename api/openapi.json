@@ -850,6 +850,9 @@
                     "$ref": "#/components/schemas/SetWeightRequest"
                   },
                   {
+                    "$ref": "#/components/schemas/SetLeftRequest"
+                  },
+                  {
                     "$ref": "#/components/schemas/CorrectRequest"
                   },
                   {
@@ -865,6 +868,7 @@
                     "move": "#/components/schemas/MoveRequest",
                     "set_expiry": "#/components/schemas/SetExpiryRequest",
                     "set_weight": "#/components/schemas/SetWeightRequest",
+                    "set_left": "#/components/schemas/SetLeftRequest",
                     "correct": "#/components/schemas/CorrectRequest",
                     "undo": "#/components/schemas/UndoRequest"
                   }
@@ -1463,6 +1467,17 @@
             ],
             "description": "Of one item, in grams"
           },
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Part"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is in one item, if some of it is gone already"
+          },
           "count": {
             "$ref": "#/components/schemas/Count"
           },
@@ -1791,6 +1806,17 @@
             ],
             "description": "Only for a new weight and for undoing one"
           },
+          "measured": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Measured"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only if somebody said what is left, and for undoing that"
+          },
           "weight": {
             "anyOf": [
               {
@@ -1802,6 +1828,28 @@
             ],
             "title": "Weight",
             "description": "Of one item, in grams, if it was weighed. Only for add, use, discard and correct, and for undoing one"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Part"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What was taken out of one item, or put back by undoing that. None if it was about whole items. The `delta` is then 0, or -1 if this was the rest of it, and 1 if that was undone"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Part"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With an `amount`, what is in the item since then: None if it is full or gone. Otherwise what is in one of the items that were added, taken out or corrected, if it was started"
           },
           "user_name": {
             "type": "string",
@@ -1851,7 +1899,10 @@
           "moved",
           "dated",
           "weighed",
+          "measured",
           "weight",
+          "amount",
+          "left",
           "user_name",
           "created_at",
           "undoes",
@@ -1899,6 +1950,7 @@
           "move",
           "set_expiry",
           "set_weight",
+          "set_left",
           "correct",
           "undo"
         ],
@@ -1949,6 +2001,17 @@
             "title": "Weight",
             "description": "Of one item, in grams. None if it was not weighed"
           },
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Part"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is still in one item. None if nothing was taken out of it"
+          },
           "count": {
             "type": "integer",
             "title": "Count"
@@ -1963,6 +2026,7 @@
           "look",
           "expires_on",
           "weight",
+          "left",
           "count"
         ],
         "title": "ExpiringLot"
@@ -2310,7 +2374,18 @@
               }
             ],
             "title": "Weight",
-            "description": "Of one item, in grams. None if it was not weighed"
+            "description": "Of one item, in grams, as it was bought. None if it was not weighed"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Part"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is still in one item. None if nothing was taken out of it"
           },
           "count": {
             "type": "integer",
@@ -2324,6 +2399,7 @@
           "location_id",
           "expires_on",
           "weight",
+          "left",
           "count"
         ],
         "title": "Lot"
@@ -2337,6 +2413,31 @@
           "unknown"
         ],
         "title": "MatchLevel"
+      },
+      "Measured": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Part"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is in one of them now. None if they are full"
+          }
+        },
+        "type": "object",
+        "required": [
+          "count",
+          "left"
+        ],
+        "title": "Measured"
       },
       "Minimum": {
         "properties": {
@@ -2594,6 +2695,11 @@
             "type": "boolean",
             "title": "Asks For Weight",
             "default": false
+          },
+          "asks_for_amount": {
+            "type": "boolean",
+            "title": "Asks For Amount",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -2740,6 +2846,11 @@
             "title": "Uncounted",
             "description": "Items at home that do not count, because no weight or size of that kind is known"
           },
+          "started": {
+            "type": "integer",
+            "title": "Started",
+            "description": "Items at home that something was taken out of"
+          },
           "total": {
             "anyOf": [
               {
@@ -2767,6 +2878,11 @@
           "asks_for_weight": {
             "type": "boolean",
             "title": "Asks For Weight"
+          },
+          "asks_for_amount": {
+            "type": "boolean",
+            "title": "Asks For Amount",
+            "description": "Taking something out asks how much of it, and not only which item"
           },
           "location_ids": {
             "items": {
@@ -2817,11 +2933,13 @@
           "minimum",
           "held",
           "uncounted",
+          "started",
           "total",
           "is_low",
           "default_location_id",
           "asks_for_expiry",
           "asks_for_weight",
+          "asks_for_amount",
           "location_ids",
           "next_expiry",
           "packages",
@@ -2864,6 +2982,18 @@
             ],
             "title": "Asks For Weight",
             "description": "Without it, the setting stays as it is"
+          },
+          "asks_for_amount": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asks For Amount",
+            "description": "Without it, the setting stays as it is"
           }
         },
         "additionalProperties": false,
@@ -2876,6 +3006,26 @@
         ],
         "title": "ParentUpdate",
         "description": "Replaces all settings of the parent product."
+      },
+      "Part": {
+        "properties": {
+          "value": {
+            "type": "integer",
+            "maximum": 10000000.0,
+            "minimum": 1.0,
+            "title": "Value"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/SizeUnit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "unit"
+        ],
+        "title": "Part",
+        "description": "A part of one item, such as 2 of the 6 eggs in a box."
       },
       "Price": {
         "properties": {
@@ -3832,6 +3982,49 @@
         ],
         "title": "SetExpiryRequest"
       },
+      "SetLeftRequest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "set_left",
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "lot_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Lot Id"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Part"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is still in one item. Without it, they are full"
+          },
+          "count": {
+            "$ref": "#/components/schemas/Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "lot_id",
+          "count"
+        ],
+        "title": "SetLeftRequest",
+        "description": "Somebody has looked at how much is in it. To take something out, send ``use``."
+      },
       "SetWeightRequest": {
         "properties": {
           "type": {
@@ -4178,6 +4371,17 @@
           },
           "count": {
             "$ref": "#/components/schemas/Count"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Part"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only this much of one item. The `count` is then 1"
           }
         },
         "additionalProperties": false,

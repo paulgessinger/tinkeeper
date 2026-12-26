@@ -119,7 +119,18 @@ struct RefusedChangesView: View {
     private func choose(_ change: RefusedChange, _ removal: Removal) {
         guard let parentId = change.parentId else { return }
         act {
-            let detail = try await syncing.api.parent(parentId)
+            var detail = try await syncing.api.parent(parentId)
+            if let amount = change.removal?.amount {
+                for index in detail.products.indices {
+                    let product = detail.products[index]
+                    detail.products[index].lots.removeAll { lot in
+                        lot.held(in: product).map { $0.unit != amount.unit || $0.value < amount.value } ?? true
+                    }
+                }
+                guard detail.products.contains(where: { !$0.lots.isEmpty }) else {
+                    return problem = String(localized: .refusedNoneHolds(amount: StockText.part(amount)))
+                }
+            }
             guard detail.products.contains(where: { !$0.lots.isEmpty }) else {
                 return problem = String(localized: .stockNoneLeft)
             }

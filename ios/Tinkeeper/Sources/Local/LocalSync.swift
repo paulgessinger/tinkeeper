@@ -199,9 +199,9 @@ extension LocalAPI {
 
     /// Takes it from this lot instead, or as many of it as there are. The rest stays in the list.
     func perform(_ change: RefusedChange, with lot: Lot) async throws -> EventResult? {
-        guard let (kind, count) = change.removal else { return nil }
+        guard let (kind, count, amount) = change.removal else { return nil }
         let taken = min(count, lot.count)
-        let result = try await send(kind.request(of: lot, count: taken))
+        let result = try await send(kind.request(of: lot, count: taken, amount: amount))
         let file = try openFile()
         if let rest = change.without(taken) { try file.replace(refused: rest) } else { try file.forget(refused: [change.id]) }
         return result

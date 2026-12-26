@@ -667,7 +667,7 @@ fn it_all_adds_up() {
 /// refused, or do something else, and is made good the next time.
 #[test]
 fn others_are_faster() {
-    let rounds = std::env::var("ROUNDS").map_or(300, |rounds| rounds.parse().unwrap());
+    let rounds = std::env::var("ROUNDS").map_or(1000, |rounds| rounds.parse().unwrap());
     let (mut again, mut refused, mut unclear) = (0, 0, 0);
     for seed in 0..rounds {
         let mut rng = Rng::with_seed(seed);

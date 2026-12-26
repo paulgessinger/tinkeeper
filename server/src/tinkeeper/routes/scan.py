@@ -35,13 +35,15 @@ from tinkeeper.models import (
     Package,
     PackageShape,
     ParentSummary,
+    Part,
     Product,
     ProductInfo,
+    SizeUnit,
     TakeRequest,
     UndoRequest,
 )
 from tinkeeper.routes.changes import explain
-from tinkeeper.routes.forms import Draft, read_date, wrong
+from tinkeeper.routes.forms import Draft, read_date, read_part, wrong
 from tinkeeper.routes.pages import FROM_THIS_SITE, STATIC, page
 
 router = APIRouter(include_in_schema=False)
@@ -66,6 +68,11 @@ class ScanForm(Draft):
     """Which item is taken out, as the answer to that question."""
     count: Annotated[int, Form(ge=1, le=10_000)] | None = None
     """Only with ``lot_id``: how many are still to be taken out."""
+    whole: bool = False
+    """All of the item, as the answer to how much."""
+    amount: str = ""
+    """The other answer, in ``unit``."""
+    unit: str = ""
     only_rows: bool = False
     """Sent by the script, which has the rest of the page."""
 
@@ -77,7 +84,15 @@ class Row:
     id: UUID
     """Of the scan, and of what is stored for it."""
     state: Literal[
-        "asking", "choosing", "not_in_stock", "shop_only", "stored", "waiting", "gone", "problem"
+        "asking",
+        "choosing",
+        "measuring",
+        "not_in_stock",
+        "shop_only",
+        "stored",
+        "waiting",
+        "gone",
+        "problem",
     ]
     name: str
     code: str = ""
@@ -87,6 +102,10 @@ class Row:
     parent: ParentSummary | None = None
     event: Event | None = None
     lots: tuple[Lot, ...] = ()
+    """To choose from. Only one if the question is how much of it."""
+    held: Part | None = None
+    """What is in that one."""
+    amount: str = ""
     count: int = 1
     expires_on: date | None = None
     problem: str | None = None
@@ -230,7 +249,7 @@ def _scan(db: Connection, settings: Settings, session: SignedIn, form: ScanForm)
                 row = _put_in(db, session, form, lookup)
             case Mode.TAKE_OUT:
                 row = _take_out(db, session, form, lookup)
-    if not row.event or row.event.type == "add":
+    if not row.event or row.event.type == "add" or row.event.amount:
         return [row]
     # The item it was taken from had fewer than the barcode stands for.
     left = (form.count or lookup.items_per_scan) + row.event.delta
@@ -278,6 +297,29 @@ def _take_out(db: Connection, session: SignedIn, form: ScanForm, lookup: Barcode
         return replace(row, count=wanted, problem=problem)
     count = min(wanted, lot.count)
     event = TakeRequest(type="use", id=form.id, lot_id=lot.id, count=count)
+    if product and not form.whole:
+        parent = stock.get_parent(db, household_id, product.parent.id).parent
+        # Also not for what is still missing of a multipack.
+        is_one = lookup.items_per_scan == 1 and wanted == 1
+        if form.amount or (is_one and presentation.asks_how_much(lot, product, parent)):
+            held = presentation.held(lot, product.info.size)
+            if held is None:
+                raise wrong("Nobody knows any more how much is in it. Scan it again.")
+            one = "1" if held.unit == SizeUnit.PIECES else ""
+            asking = replace(_of(form, lookup, "measuring"), lots=(lot,), held=held, amount=one)
+            if not form.amount:
+                return asking
+            try:
+                message = "Enter how much, as a whole number."
+                amount = read_part(form.amount, form.unit, message)
+            except TinkeeperError as error:
+                return replace(asking, amount=form.amount, problem=explain(error))
+            if amount.unit != held.unit:
+                return replace(asking, problem="Its size was changed. Enter how much again.")
+            if amount.value > held.value:
+                problem = f"There is only {presentation.part(held)} left in it."
+                return replace(asking, amount=form.amount, problem=problem)
+            event = event.model_copy(update={"amount": amount, "count": 1})
     try:
         stock.record_event(db, household_id, session.user, event)
     except TinkeeperError as error:
@@ -297,6 +339,7 @@ def _check_same(db: Connection, household_id: UUID, row: Row, form: ScanForm) ->
             and known.product is not None
             and known.product.id == row.event.product_id
             and row.event.type == ("add" if form.mode == Mode.PUT_IN else "use")
+            and _is_same_part(row.event, form)
         )
     else:
         is_same = row.code == form.code and form.mode == Mode.PUT_IN
@@ -304,8 +347,21 @@ def _check_same(db: Connection, household_id: UUID, row: Row, form: ScanForm) ->
         raise TinkeeperError(ErrorCode.ID_REUSED, "This form was sent before")
 
 
+def _is_same_part(event: Event, form: ScanForm) -> bool:
+    if form.whole:
+        return event.amount is None
+    if not form.amount:
+        return True
+    try:
+        return event.amount == read_part(form.amount, form.unit, "")
+    except TinkeeperError:
+        return False
+
+
 def _of(
-    form: ScanForm, lookup: BarcodeLookup, state: Literal["asking", "choosing", "not_in_stock"]
+    form: ScanForm,
+    lookup: BarcodeLookup,
+    state: Literal["asking", "choosing", "measuring", "not_in_stock"],
 ) -> Row:
     if product := lookup.product:
         return Row(

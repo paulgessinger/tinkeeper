@@ -13,7 +13,10 @@
     "moved": null,
     "dated": null,
     "weighed": null,
+    "measured": null,
     "weight": null,
+    "amount": null,
+    "left": null,
     "user_name": "Demo",
     "created_at": "2026-12-20T18:04:00Z",
     "undoes": null,
@@ -27,6 +30,7 @@
       "location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
       "expires_on": null,
       "weight": null,
+      "left": null,
       "count": 2
     }
   ],
@@ -41,6 +45,7 @@
     },
     "held": 2.0,
     "uncounted": 0,
+    "started": 0,
     "total": {
       "value": 1500.0,
       "unit": "ml"
@@ -49,6 +54,7 @@
     "default_location_id": "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01",
     "asks_for_expiry": false,
     "asks_for_weight": false,
+    "asks_for_amount": false,
     "location_ids": [
       "7b0f0c5e-0c52-4a53-9d5b-3a6f2f8f1a01"
     ],

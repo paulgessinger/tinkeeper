@@ -20,11 +20,11 @@ nonisolated struct RefusedChange: Codable, Equatable, Identifiable {
     var id: UUID { command.id }
 
     /// To take out or discard. Nil if it was something else, or if choosing another item does not help.
-    var removal: (kind: Removal, count: Int)? {
+    var removal: (kind: Removal, count: Int, amount: Part?)? {
         guard refusal.code == "not_enough_stock", let count = command.content.count else { return nil }
         return switch command.content.type {
-        case .use: (.takeOut, count)
-        case .discard: (.discard, count)
+        case .use: (.takeOut, count, command.content.amount)
+        case .discard: (.discard, count, command.content.amount)
         default: nil
         }
     }
@@ -62,6 +62,11 @@ nonisolated extension RefusedChange {
         let name = name ?? String(localized: .refusedNameless)
         return switch content.type {
         case .add, .resolveInbox: .refusedAdd(count: count, product: name)
+        case .use where content.amount != nil:
+            .refusedUsePart(amount: content.amount.map(StockText.part) ?? "", product: name)
+        case .discard where content.amount != nil:
+            .refusedDiscardPart(amount: content.amount.map(StockText.part) ?? "", product: name)
+        case .setLeft: .refusedLeft(count: count, product: name)
         case .use: .refusedUse(count: count, product: name)
         case .discard: .refusedDiscard(count: count, product: name)
         case .move:
