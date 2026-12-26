@@ -6,5 +6,6 @@
     "unit": "ml"
   },
   "asks_for_expiry": false,
-  "asks_for_weight": false
+  "asks_for_weight": false,
+  "asks_for_amount": false
 }

@@ -79,6 +79,10 @@
     {
       "event": {"type": "undo", "product_name": "Jam", "delta": 0},
       "expected": "Undid a change to Jam"
+    },
+    {
+      "event": {"type": "use", "product_name": "Eggs", "delta": -1, "amount": {"value": 4, "unit": "pieces"}},
+      "expected": "Used the last 4 pieces of Eggs"
     }
   ]
 }

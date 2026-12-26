@@ -254,6 +254,31 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         try await expectSame(one, two)
     }
 
+    @Test func bothTakeEggsOutOfTheSameBox() async throws {
+        let one = try await signIn().open(), two = try await signIn().open()
+        var eggs = try await addProduct("Eggs", to: one)
+        eggs = try await one.updateProduct(
+            eggs.id, ProductUpdate(edits: ProductInfo(size: Size(value: 6, unit: .pieces))))
+        let lot = try #require(try await putIn(1, of: eggs, on: one).lots.first)
+        try await one.sync()
+        try await two.sync()
+        _ = try await one.send(.use(id: UUID(), lotId: lot.id, count: 1, amount: Part(value: 2, unit: .pieces)))
+        let late = try await two.send(
+            .discard(id: UUID(), lotId: lot.id, count: 1, amount: Part(value: 1, unit: .pieces)))
+        try await one.sync()
+        try await two.sync()
+        try await one.sync()
+        #expect(try await two.syncState().refused.isEmpty)
+        #expect(try await one.stock().parents.first?.total == Size(value: 3, unit: .pieces))
+        try await expectSame(one, two)
+
+        _ = try await two.send(.undo(id: UUID(), eventId: late.event.id))
+        try await two.sync()
+        try await one.sync()
+        #expect(try await one.parent(eggs.parent.id).products[0].lots.map(\.left?.value) == [4])
+        try await expectSame(one, two)
+    }
+
     @Test func aBarcodeThatSomebodyElseHasJustAdded() async throws {
         let one = try await signIn().open(), two = try await signIn().open()
         _ = try await two.stock()
@@ -363,7 +388,7 @@ private nonisolated let realServer = ProcessInfo.processInfo.environment["TINKEE
         try await api.deleteParent(jam.parent.id, productCount: 1)
         _ = try await api.updateParent(eggs.parent.id, ParentUpdate(
             name: "Large eggs", defaultLocationId: cellar, minimum: Minimum(value: 6, unit: .items), asksForExpiry: true,
-            asksForWeight: false))
+            asksForWeight: false, asksForAmount: false))
         _ = try await api.addToInbox(InboxCreate(id: UUID(), code: "5449000000996", scans: 2, locationId: pantry))
     }
 

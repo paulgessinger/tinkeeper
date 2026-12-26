@@ -141,6 +141,42 @@
         }
       }
     },
+    "add_opened" : {
+      "comment" : "Switch when putting something in that is not full any more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schon angebrochen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already opened"
+          }
+        }
+      }
+    },
+    "add_opened_all" : {
+      "comment" : "Below what is still in it, if more than one is put in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das gilt für alle %1$(count)lld Artikel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This goes for all %1$(count)lld items."
+          }
+        }
+      }
+    },
     "add_search_hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2423,6 +2459,60 @@
         }
       }
     },
+    "discard_amount" : {
+      "comment" : "Button. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ wegwerfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard %1$(amount)@"
+          }
+        }
+      }
+    },
+    "discard_rest" : {
+      "comment" : "Button, for a package that is already opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den ganzen Rest wegwerfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard all that’s left"
+          }
+        }
+      }
+    },
+    "discard_whole" : {
+      "comment" : "Button, instead of only a part.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganze Packung wegwerfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard the whole package"
+          }
+        }
+      }
+    },
     "error_already_undone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2876,6 +2966,132 @@
         }
       }
     },
+    "event_discarded_part" : {
+      "comment" : "In the history and after a change. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ %2$(product)@ weggeworfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discarded %1$(amount)@ of %2$(product)@"
+          }
+        }
+      }
+    },
+    "event_discarded_rest" : {
+      "comment" : "In the history and after a change, when nothing is left. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest weggeworfen: %1$(amount)@ %2$(product)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discarded the last %1$(amount)@ of %2$(product)@"
+          }
+        }
+      }
+    },
+    "event_full_again" : {
+      "comment" : "At the end of “Put 2 pieces of Eggs back”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wieder voll"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "full again"
+          }
+        }
+      }
+    },
+    "event_left" : {
+      "comment" : "In the history and after a change. What is left is “4 pieces”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restmenge von %1$(count)lld %2$(product)@ auf %3$(left)@ geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed what’s left in %1$(count)lld %2$(product)@ to %3$(left)@"
+          }
+        }
+      }
+    },
+    "event_left_back" : {
+      "comment" : "In the history, after it was undone. What is left is “4 pieces”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restmenge von %1$(count)lld %2$(product)@ wieder auf %3$(left)@ geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed what’s left in %1$(count)lld %2$(product)@ back to %3$(left)@"
+          }
+        }
+      }
+    },
+    "event_left_full" : {
+      "comment" : "In the history and after a change.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld %2$(product)@ wieder als voll eingetragen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marked %1$(count)lld %2$(product)@ as full again"
+          }
+        }
+      }
+    },
+    "event_left_unknown" : {
+      "comment" : "In the history, if it is not known how much.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restmenge von %1$(product)@ geändert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changed what’s left of %1$(product)@"
+          }
+        }
+      }
+    },
     "event_moved" : {
       "comment" : "In the history and after a change. The product is a name, such as “Cirio Chopped tomatoes”.",
       "extractionState" : "manual",
@@ -2944,6 +3160,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changed %1$(product)@"
+          }
+        }
+      }
+    },
+    "event_put_back_part" : {
+      "comment" : "In the history, after taking out a part was undone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ %2$(product)@ zurückgelegt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put %1$(amount)@ of %2$(product)@ back"
           }
         }
       }
@@ -3074,6 +3308,42 @@
         }
       }
     },
+    "event_used_part" : {
+      "comment" : "In the history and after a change. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ %2$(product)@ entnommen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used %1$(amount)@ of %2$(product)@"
+          }
+        }
+      }
+    },
+    "event_used_rest" : {
+      "comment" : "In the history and after a change, when nothing is left. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rest entnommen: %1$(amount)@ %2$(product)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used the last %1$(amount)@ of %2$(product)@"
+          }
+        }
+      }
+    },
     "event_weighed" : {
       "comment" : "In the history and after a change. The product is a name, such as “Cirio Chopped tomatoes”. The weight is “500 g” or “500 g each”.",
       "extractionState" : "manual",
@@ -3124,6 +3394,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changed the weight of %1$(product)@"
+          }
+        }
+      }
+    },
+    "event_with_left" : {
+      "comment" : "At the end of “Used 1 Eggs”, about a package that was already opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mit %1$(left)@ drin"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "with %1$(left)@ in it"
+          }
+        }
+      }
+    },
+    "event_with_left_each" : {
+      "comment" : "At the end of “Put in 2 Eggs”, about packages that were already opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mit je %1$(left)@ drin"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "with %1$(left)@ in each"
           }
         }
       }
@@ -3651,6 +3957,24 @@
         }
       }
     },
+    "field_size_eggs" : {
+      "comment" : "Below the size of a box of eggs, if it is a weight or empty.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib stattdessen die Anzahl der Eier in Stück an, um sie einzeln zu entnehmen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the number of eggs in pieces instead, to take them out one by one."
+          }
+        }
+      }
+    },
     "field_unit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3820,6 +4144,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Yesterday"
+          }
+        }
+      }
+    },
+    "left_full_holds" : {
+      "comment" : "Below the amount that is still in a package. The amount is “6 pieces” or “480 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voll sind es %1$(amount)@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A full one holds %1$(amount)@."
+          }
+        }
+      }
+    },
+    "left_hint" : {
+      "comment" : "Below the amount that is still in a package, which is at least 1.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn nichts mehr übrig ist, entnimm es stattdessen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If nothing is left, take it out instead."
+          }
+        }
+      }
+    },
+    "left_is_opened" : {
+      "comment" : "Switch for a package. Without it, the package is full.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angebrochen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened"
+          }
+        }
+      }
+    },
+    "left_still_in_it" : {
+      "comment" : "Before the amount that is still in an opened package.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch drin"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still in it"
+          }
+        }
+      }
+    },
+    "left_title" : {
+      "comment" : "Title of the sheet that says how much is still in a package.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restmenge"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What’s left"
           }
         }
       }
@@ -4013,6 +4427,24 @@
         }
       }
     },
+    "lot_change_left" : {
+      "comment" : "In the menu of an item that is opened, or could be.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restmenge ändern…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change what’s left…"
+          }
+        }
+      }
+    },
     "lot_change_weight" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4061,6 +4493,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$(count)lld there"
+          }
+        }
+      }
+    },
+    "lot_discard_some" : {
+      "comment" : "In the menu of an item. Only a part of it, such as 2 of 6 eggs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etwas wegwerfen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard some…"
           }
         }
       }
@@ -4114,6 +4564,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moves, discards, or corrects the date, the weight or the count"
+          }
+        }
+      }
+    },
+    "lot_left" : {
+      "comment" : "What is still in an opened package, such as “4 of 6 pieces left” or “280 g of 480 g left”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "noch %1$(left)@ von %2$(full)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(left)@ of %2$(full)@ left"
+          }
+        }
+      }
+    },
+    "lot_left_only" : {
+      "comment" : "What is still in an opened package, such as “4 pieces left”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "noch %1$(left)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(left)@ left"
           }
         }
       }
@@ -4187,6 +4673,24 @@
         }
       }
     },
+    "lot_take_some" : {
+      "comment" : "In the menu of an item. Only a part of it, such as 2 of 6 eggs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Etwas entnehmen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take some out…"
+          }
+        }
+      }
+    },
     "lot_use" : {
       "comment" : "A button next to an item. Does the same as “Take out”.",
       "extractionState" : "manual",
@@ -4237,6 +4741,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Use one, %1$(lot)@"
+          }
+        }
+      }
+    },
+    "lot_use_some" : {
+      "comment" : "Button next to an item. Asks how much of it before anything is taken out.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entnehmen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use…"
+          }
+        }
+      }
+    },
+    "lot_use_some_of" : {
+      "comment" : "For VoiceOver. The lot is “2, Pantry, use by 1 May”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Menge wählen und entnehmen, %1$(lot)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose how much to use, %1$(lot)@"
           }
         }
       }
@@ -4461,6 +5001,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "To"
+          }
+        }
+      }
+    },
+    "parent_ask_amount" : {
+      "comment" : "Setting of a parent product.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach entnommener Menge fragen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask how much is taken out"
+          }
+        }
+      }
+    },
+    "parent_ask_amount_hint" : {
+      "comment" : "Below the setting “Ask how much is taken out”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für alles, was du nach und nach aufbrauchst, zum Beispiel Eier oder Mehl. Das Produkt braucht dafür eine Größe."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For what you use up bit by bit, such as eggs or flour. The product needs a size for it."
           }
         }
       }
@@ -5090,6 +5666,24 @@
         }
       }
     },
+    "parent_opened" : {
+      "comment" : "How many of the packages at home are opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld angebrochen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld opened"
+          }
+        }
+      }
+    },
     "parent_part_of" : {
       "comment" : "About a product or a change. The name stands out and leads to the parent product.",
       "extractionState" : "manual",
@@ -5270,6 +5864,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usually kept in"
+          }
+        }
+      }
+    },
+    "part_invalid" : {
+      "comment" : "Below an amount that is not one.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib eine ganze Zahl ein, mindestens 1."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a whole number, at least 1."
+          }
+        }
+      }
+    },
+    "part_too_little" : {
+      "comment" : "Below an amount in kilograms or litres that is not one. The least is “1 g” or “1 ml”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib eine Menge ab %1$(least)@ ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an amount of at least %1$(least)@."
+          }
+        }
+      }
+    },
+    "part_too_much" : {
+      "comment" : "Below an amount. The most is “6 pieces” or “480 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es sind höchstens %1$(most)@ drin."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is not more than %1$(most)@ in it."
           }
         }
       }
@@ -7240,6 +7888,24 @@
         }
       }
     },
+    "refused_discard_part" : {
+      "comment" : "A change that the server has refused. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ %2$(product)@ wegwerfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard %1$(amount)@ of %2$(product)@"
+          }
+        }
+      }
+    },
     "refused_edit" : {
       "comment" : "Title of a change that did not work.",
       "extractionState" : "manual",
@@ -7385,6 +8051,24 @@
         }
       }
     },
+    "refused_left" : {
+      "comment" : "A change that the server has refused.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restmenge von %1$(count)lld %2$(product)@ ändern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change what’s left in %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
     "refused_location_gone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7451,6 +8135,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "unknown product"
+          }
+        }
+      }
+    },
+    "refused_none_holds" : {
+      "comment" : "After “Choose another one”. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In keiner Packung zu Hause sind noch %1$(amount)@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No package at home has %1$(amount)@ left in it."
           }
         }
       }
@@ -7541,6 +8243,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Take out %1$(count)lld %2$(product)@"
+          }
+        }
+      }
+    },
+    "refused_use_part" : {
+      "comment" : "A change that the server has refused. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ %2$(product)@ entnehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take out %1$(amount)@ of %2$(product)@"
           }
         }
       }
@@ -9045,6 +9765,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taken out"
+          }
+        }
+      }
+    },
+    "scan_taken_part" : {
+      "comment" : "In the list of the scanner. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ entnommen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taken out %1$(amount)@"
           }
         }
       }
@@ -13150,6 +13888,132 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stock"
+          }
+        }
+      }
+    },
+    "take_amount" : {
+      "comment" : "Button. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ entnehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take out %1$(amount)@"
+          }
+        }
+      }
+    },
+    "take_how_much" : {
+      "comment" : "Asked before a part of a package is taken out.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie viel?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How much?"
+          }
+        }
+      }
+    },
+    "take_in_it" : {
+      "comment" : "What is in a full package, such as “6 pieces”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ drin"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(amount)@ in it"
+          }
+        }
+      }
+    },
+    "take_left_then" : {
+      "comment" : "Below the amount that is about to be taken out.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Danach noch %1$(left)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(left)@ left after that"
+          }
+        }
+      }
+    },
+    "take_nothing_left" : {
+      "comment" : "Below the amount that is about to be taken out.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Danach ist nichts mehr übrig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing left after that"
+          }
+        }
+      }
+    },
+    "take_rest" : {
+      "comment" : "Button, for a package that is already opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den ganzen Rest entnehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take out all that’s left"
+          }
+        }
+      }
+    },
+    "take_whole" : {
+      "comment" : "Button, instead of only a part.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganze Packung entnehmen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take out the whole package"
           }
         }
       }

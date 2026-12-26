@@ -1,6 +1,64 @@
 {
   "events": [
     {
+      "id": "e4c3bcbd-bb34-5b5d-ac15-8942a13cdd30",
+      "type": "set_left",
+      "product_id": "dd84e0a4-123b-5413-bb12-759689a34315",
+      "product_name": "Coop Duck eggs",
+      "parent": {
+        "id": "4c261255-951b-5234-8996-2dd4e7d6dc9f",
+        "name": "Duck eggs"
+      },
+      "parent_deleted": false,
+      "delta": 0,
+      "moved": null,
+      "dated": null,
+      "weighed": null,
+      "measured": {
+        "count": 1,
+        "left": {
+          "value": 4,
+          "unit": "pieces"
+        }
+      },
+      "weight": null,
+      "amount": null,
+      "left": null,
+      "user_name": "Demo",
+      "created_at": "2026-12-20T18:04:00Z",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
+      "id": "cb7afdb4-5efe-5b3d-b8eb-27883449e6a4",
+      "type": "use",
+      "product_id": "dd84e0a4-123b-5413-bb12-759689a34315",
+      "product_name": "Coop Duck eggs",
+      "parent": {
+        "id": "4c261255-951b-5234-8996-2dd4e7d6dc9f",
+        "name": "Duck eggs"
+      },
+      "parent_deleted": false,
+      "delta": 0,
+      "moved": null,
+      "dated": null,
+      "weighed": null,
+      "measured": null,
+      "weight": null,
+      "amount": {
+        "value": 1,
+        "unit": "pieces"
+      },
+      "left": {
+        "value": 5,
+        "unit": "pieces"
+      },
+      "user_name": "Demo",
+      "created_at": "2026-12-20T18:04:00Z",
+      "undoes": null,
+      "undone_by": null
+    },
+    {
       "id": "8053d681-02f2-55a7-a7b1-a1244ed700fb",
       "type": "use",
       "product_id": "81bcdfaa-3cf8-58b6-8f03-9b3b1095fb52",
@@ -14,7 +72,10 @@
       "moved": null,
       "dated": null,
       "weighed": null,
+      "measured": null,
       "weight": null,
+      "amount": null,
+      "left": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,
@@ -37,7 +98,10 @@
         "count": 2,
         "weight": 380
       },
+      "measured": null,
       "weight": null,
+      "amount": null,
+      "left": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,
@@ -60,7 +124,10 @@
       },
       "dated": null,
       "weighed": null,
+      "measured": null,
       "weight": null,
+      "amount": null,
+      "left": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,
@@ -80,7 +147,10 @@
       "moved": null,
       "dated": null,
       "weighed": null,
+      "measured": null,
       "weight": null,
+      "amount": null,
+      "left": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": "efd7e606-a0f8-51ac-9704-36d263b0879a",
@@ -100,7 +170,10 @@
       "moved": null,
       "dated": null,
       "weighed": null,
+      "measured": null,
       "weight": null,
+      "amount": null,
+      "left": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,
@@ -120,7 +193,10 @@
       "moved": null,
       "dated": null,
       "weighed": null,
+      "measured": null,
       "weight": null,
+      "amount": null,
+      "left": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,
@@ -140,7 +216,10 @@
       "moved": null,
       "dated": null,
       "weighed": null,
+      "measured": null,
       "weight": 480,
+      "amount": null,
+      "left": null,
       "user_name": "Demo",
       "created_at": "2026-12-20T18:04:00Z",
       "undoes": null,

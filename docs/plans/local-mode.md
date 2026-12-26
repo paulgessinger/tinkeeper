@@ -171,6 +171,11 @@ The owner decided on 24 December 2026: what can be resolved without asking is, a
 | Both take something out, and there is enough | Both count |
 | Both take the last one | Both are done, and none is left |
 | Both take the last one of a lot, but there are others of the product | The second is listed: it may have been one of the others |
+| Both take a part of the same item, such as eggs out of a box | Both count. If it was one of several full boxes, two are open then, with as many eggs as there should be |
+| One undoes a move or taking a part, the other takes some of the same item | Both are done. What is taken comes out of the item as it is since then |
+| Both take more out of the only item than is in it | Both are done, and none is left. The event says how much there was |
+| The same, but there are others of the product | The second is listed: it may have been out of another one |
+| One takes the only item, the other a part of it | Both are done, and none is left |
 | One moves an item or changes its date, the other takes it out or moves it | It is followed to where it is now, if it went to one place only. Otherwise listed |
 | One moves an item, the other corrects the number in the old place | Not followed. It is missing there because it was moved |
 | Both change different fields of a product | Both count |
@@ -189,6 +194,7 @@ The owner decided on 24 December 2026: what can be resolved without asking is, a
 | Both undo the same change | The second undo does nothing |
 | One undoes what they put in, the other has taken some of it | As when taking out |
 | Both sort out the same scan | It is put in once. Listed if they chose different products |
+| One sorts out a scan, the other changes how many items its barcode stands for | As many are put in as the phone showed. The new number counts for later scans |
 | One gives a name or barcode that somebody else has used meanwhile for something else | Listed |
 
 **One thing becomes another.** The server stores that the id X now stands for Y, sends this to the phones, and both use it for all later commands. For X, only changes of stock count, and barcodes that nobody had. Editing or deleting it does nothing, so that an old "delete" of mine never removes something of the others.

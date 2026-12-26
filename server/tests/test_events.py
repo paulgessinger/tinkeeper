@@ -21,6 +21,9 @@ BAG_480 = lot_of(11, 1)
 """Hold one bag each, in the pantry, without a date."""
 FROZEN = lot_of(11, 2)
 """Holds two bags of 450 g."""
+EGGS = demo_id("Coop Duck eggs")
+EGGS_LOT = lot_of(12, 0)
+"""Holds one box of 6."""
 JUICE = demo_id("Rauch Apple juice")
 OIL = demo_id("Monini Classico")
 OIL_LOT = lot_of(1, 0)
@@ -540,3 +543,96 @@ def test_product_without_name_or_brand(client: TestClient, db: Connection) -> No
             )
         )
     assert send(client, add(product_id))["event"]["product_name"] == "Eggs"
+
+
+# Parts of an item. What is done with them is tested in `rules/tests/parts.rs`.
+
+
+def pieces(value: int) -> dict[str, Any]:
+    return {"value": value, "unit": "pieces"}
+
+
+def grams(value: int) -> dict[str, Any]:
+    return {"value": value, "unit": "g"}
+
+
+def started(result: dict[str, Any]) -> UUID:
+    return next(UUID(lot["id"]) for lot in result["lots"] if lot["left"] and lot["count"])
+
+
+def test_taking_eggs_out_of_a_box(client: TestClient, db: Connection) -> None:
+    request = take(EGGS_LOT) | {"amount": pieces(2)}
+    first = send(client, request)
+    event, parent = first["event"], first["parent"]
+    assert (event["type"], event["delta"]) == ("use", 0)
+    assert (event["amount"], event["left"]) == (pieces(2), pieces(4))
+    assert (parent["count"], parent["started"]) == (1, 1)
+    assert parent["total"] == pieces(4)
+    assert send(client, request) == first | {"replayed": True}
+    fail(client, request | {"amount": pieces(3)}, "id_reused")
+    lot = started(first)
+    assert count_of(db, EGGS_LOT) == 0
+
+    broken = send(client, take(lot, kind="discard") | {"amount": pieces(1)})
+    assert broken["event"]["left"] == pieces(3)
+    last = send(client, take(started(broken)) | {"amount": pieces(3)})
+    assert (last["event"]["delta"], last["event"]["left"]) == (-1, None)
+    assert (last["parent"]["count"], last["parent"]["started"]) == (0, 0)
+    # In reverse order, each puts back what it took.
+    fail(client, undo(first["event"]), "cannot_undo")
+    back = send(client, undo(last["event"]))["event"]
+    assert (back["amount"], back["left"], back["delta"]) == (pieces(3), pieces(3), 1)
+    fail(client, undo(first["event"]), "cannot_undo")
+    back = send(client, undo(broken["event"]))["event"]
+    assert (back["amount"], back["left"], back["delta"]) == (pieces(1), pieces(4), 0)
+    full = send(client, undo(first["event"]))
+    assert (full["event"]["amount"], full["event"]["left"]) == (pieces(2), None)
+    assert full["parent"]["started"] == 0
+    assert count_of(db, EGGS_LOT) == 1
+
+
+def test_a_part_of_a_weighed_bag(client: TestClient) -> None:
+    done = send(client, take(BAG_480) | {"amount": grams(200)})
+    lot = next(lot for lot in done["lots"] if lot["count"])
+    assert (lot["weight"], lot["left"]) == (480, grams(280))
+    assert done["parent"]["total"] == grams(1680)
+    use_soon = client.get("/api/v1/stock").json()["use_soon"]
+    assert all(entry["left"] is None for entry in use_soon)
+
+
+def test_what_is_left(client: TestClient) -> None:
+    request = {
+        "type": "set_left",
+        "id": str(uuid4()),
+        "lot_id": str(EGGS_LOT),
+        "left": pieces(4),
+        "count": 1,
+    }
+    done = send(client, request)
+    assert done["event"]["measured"] == {"count": 1, "left": pieces(4)}
+    assert done["parent"]["total"] == pieces(4)
+    assert send(client, request)["replayed"] is True
+    back = send(client, undo(done["event"]))
+    assert back["event"]["measured"] == {"count": 1, "left": None}
+
+
+def test_putting_in_what_is_opened(client: TestClient) -> None:
+    done = send(client, add(EGGS, left=pieces(4)))
+    assert (done["event"]["left"], done["lots"][0]["left"]) == (pieces(4), pieces(4))
+    assert (done["parent"]["count"], done["parent"]["total"]) == (2, pieces(10))
+
+
+def test_parts_that_are_refused(client: TestClient, db: Connection) -> None:
+    fail(client, take(EGGS_LOT) | {"amount": pieces(7)}, "not_enough_stock")
+    fail(client, take(EGGS_LOT) | {"amount": grams(1)}, "invalid_request")
+    fail(client, take(EGGS_LOT) | {"amount": pieces(0)}, "invalid_request")
+    fail(client, take(EGGS_LOT, 2) | {"amount": pieces(2)}, "invalid_request")
+    fail(client, take(EGGS_LOT) | {"amount": {"value": 1, "unit": "items"}}, "invalid_request")
+    assert count_of(db, EGGS_LOT) == 1
+
+
+def test_simultaneous_parts_both_count(client: TestClient) -> None:
+    requests = [take(EGGS_LOT) | {"amount": pieces(1)} for _ in range(2)]
+    codes = sorted(response.status_code for response in send_together(client, requests))
+    total = client.get(f"/api/v1/parents/{demo_id('Duck eggs')}").json()["parent"]["total"]
+    assert (codes, total) in (([200, 200], pieces(4)), ([200, 409], pieces(5)))

@@ -26,7 +26,7 @@ Know what food is at home. Track individual items, and total them by what they a
 - Items are taken out by scanning or by tapping.
 - Expiry dates are optional. The app asks for one only where that is switched on.
 - After a barcode, the scanner also looks for a printed expiry date and sets it on the item just scanned. The next barcode starts the next item. Dates can also be typed.
-- Opened and partly used items are not tracked. An item counts until it is gone.
+- An item can remember how much is left in it, so eggs can be taken out one by one (decided on 26 December 2026; before, opened items were not tracked). It still counts as an item until it is gone. Saying how much was taken is always optional. See "Taking out a part".
 - Unknown products do not interrupt scanning. They are sorted out at the end of the session.
 - When an item is taken out, the app asks which one.
 - Every product has exactly one parent product.
@@ -52,10 +52,10 @@ Know what food is at home. Track individual items, and total them by what they a
 ## Terms
 
 - **Household**: the people who share one stock, and everything that belongs to it.
-- **Parent product**: what something is, such as "Canned tomatoes". It holds the minimum count, the default location and whether to ask for an expiry date. It never has a barcode or stock of its own; its total is the sum of its child products.
+- **Parent product**: what something is, such as "Canned tomatoes". It holds the minimum count, the default location and whether to ask for an expiry date, a weight or the amount that is taken out. It never has a barcode or stock of its own; its total is the sum of its child products.
 - **Child product**: one specific thing you can buy, such as "Mutti Peeled tomatoes 400 g". It has a brand, name, size, photo and one or more barcodes. "Product" on its own means a child product.
-- **Lot**: a number of identical items. Product, count, location, optional expiry date, optional weight of one item.
-- **Event**: a change to stock (add, use, discard, move, new expiry date, new weight, correct), with who and when.
+- **Lot**: a number of identical items. Product, count, location, optional expiry date, optional weight of one item, and what is left in it if something was taken out.
+- **Event**: a change to stock (add, use, discard, move, new expiry date, new weight, what is left, correct), with who and when.
 
 Parent and child products are separate tables, unlike in Grocy, where both are rows in one table and a parent can also hold stock itself.
 
@@ -110,22 +110,52 @@ What is weighed in the shop has another weight every time, so the weight belongs
 - A setting of the parent product, "Ask for weight", next to the one for expiry dates, shows a field for the weight when something is put in. It is not shown for products that have a size, whose items are all the same.
 - The weight can always be left empty. The item then counts as an item, but not towards a minimum in grams, and the page says so like for products without a size.
 - Weights are whole grams. Volumes are not measured this way.
-- The weight is shown wherever the item is: on the parent's page, in the list for choosing which one to take, and in the history. Items are taken out whole.
-- "Change weight…" in the menu next to an item corrects it, also when part of it is gone. It works like a new expiry date and can be undone. A weight can also be added or removed.
+- The weight is shown wherever the item is: on the parent's page, in the list for choosing which one to take, and in the history. It stays the same when a part is taken out: "280 g of 480 g left".
+- "Change weight…" in the menu next to an item corrects it. If only a part of it is gone, "Change what's left…" is the right one. It works like a new expiry date and can be undone. A weight can also be added or removed.
 - If the parent product asks for weights, the scanner puts things in without one, like without a date, and offers to add it in the line of the scan. Each scan gets a line of its own, because each item has its own weight.
 
 ### Pieces in a package (decided)
 
-"Always 12 eggs", whether that is one box of 12 or two of 6. Pieces are a third kind of size, next to weight and volume: a box of eggs holds "6 pieces".
+"Always 12 eggs", whether that is one box of 12, two of 6, or two of 6 and one with 2 left. Pieces are a third kind of size, next to weight and volume: a box of eggs holds "6 pieces".
 
 - They follow the rules for amounts, also in the minimum. Products without a known number are left out, and the page says so.
-- Boxes are put in and taken out whole. A box with one egg left still counts as 6.
+- A box that was opened counts with the pieces that are left in it, see "Taking out a part".
 - The unit has no name of its own, it is always "pieces" ("Stück").
 - Open Food Facts rarely has the number. It is used if the quantity says it clearly ("10 Stück", "6 eggs") and there is no weight or volume. "1 Stück" is not a size, as it is often something that is weighed.
 
+### Taking out a part (decided)
+
+Two eggs out of a box, 200 g out of a bag of cherries, half a kilo of flour: one rule for all of them. **An item stays the unit, and it can remember how much is left in it.**
+
+- **What it holds**: a full item holds its own weight if it was weighed, otherwise the size of its product. What is left is a whole number of pieces, grams or millilitres, in the same unit. Empty means full.
+- **Taking a part** says how much was taken, never what is left then, so that two people at once both count. At 0 the item is gone.
+- **Two numbers**: items count packages, also those that are opened. Amounts are what is really there. Two boxes of 6 with 2 eggs taken out are 2 items and 10 pieces: a minimum of 2 items is met, and one of 12 pieces is not.
+- **It is optional.** The whole item can always be taken out, and nobody has to keep track of the flour.
+- **"Ask how much is taken out"** is a setting of the parent product, next to "Ask for weight". With it, everything that takes one item out asks how much: 1 is filled in for pieces, and the whole package is one tap away. Without it, one tap takes the item, and "Take some out…" is in its menu. It is on for a new parent product whose first product has a size in pieces, and can be switched off there. The last piece is taken without asking.
+- **It is shown** wherever the item is ("4 of 6 pieces left"), with "1 opened" in the line below the name on the home screen. When asked which item to take, opened ones come first among those with the same date.
+- **Discarding** works the same way: two broken eggs.
+- **"Change what's left…"** in the menu says what somebody has counted, for when nobody wrote down what was taken. It can also make an item full again.
+- **Something that is opened already** can be put in as such.
+- **Scanning** asks as well, once for each scan, and each gets a line of its own. A barcode that stands for several items (a pack of 6 cans) takes out whole items and does not ask.
+- **Without a known size** there are no parts, until somebody adds the size or says what is left. Eggs often have only a weight in Open Food Facts, so the form asks for their number in pieces if the shape is a tray.
+
+| | |
+|---|---|
+| 2 boxes of 6 eggs, 2 are taken | 2 items, 10 pieces |
+| A bag of cherries with 480 g, 200 g are taken | 1 item, 280 g. It is still the bag that had 480 g |
+| 1 kg of flour, 250 g are taken | 1 item, 750 g |
+| 6 cans in one pack | 6 items, as before |
+| Eggs without a box | Items of 1 piece each |
+
+What it does not do:
+
+- A part cannot be moved, such as half a loaf to the freezer. Take it out, and put it in as opened there.
+- It is one package at a time. Eight eggs out of two boxes are taken in two steps.
+- If two phones without a connection each open one of two full boxes, two boxes are open afterwards, although it was perhaps the same one. The number of eggs is right.
+
 ### Amounts on the home screen (decided)
 
-The large number always counts items, as the drawings do. If the parent product asks for weights, or the sizes are pieces, the line below the name also shows the total ("Fridge, 980 g", "Pantry, 18 pieces"), as long as it is known for all items.
+The large number always counts items, as the drawings do. If the parent product asks for weights or amounts, the sizes are pieces, or something is opened, the line below the name also shows the total ("Fridge, 980 g", "Pantry, 10 pieces, 1 opened"), as long as it is known for all items.
 
 ### List of all products, and deleting (decided)
 
@@ -283,10 +313,10 @@ Barcodes of eight digits starting with 2 are treated like all others, although t
   - **Put in**: for putting away shopping. Every scan is put in without asking.
   - **Take out**: for cooking. Every scan is taken out without asking for the direction.
 - The mode stays until it is changed or the scanner is closed. It then goes back to Ask, so that a forgotten mode does not cause wrong entries later.
-- Taking out asks which item it is, in every mode, with a list by expiry date and location and the earliest date at the top. If there is only one, or all are identical, there is nothing to choose.
-- Items are moved to another location, or get another expiry date or weight, from the menu next to them on the parent product's page.
+- Taking out asks which item it is, in every mode, with a list by expiry date and location and the earliest date at the top. If there is only one, or all are identical, there is nothing to choose. If the parent product asks for amounts, it then asks how much of it.
+- Items are moved to another location, or get another expiry date, weight or amount that is left, from the menu next to them on the parent product's page.
 - Items can also be taken out without scanning, from the parent product's page. It asks which one in the same way, across all its products.
-- Swiping a row to the left offers Take out and Discard, on the home screen and for each lot on the parent product's page. Both are for one item, and ask which one if there is a choice. Swiping far takes it out. On the home screen, swiping to the right opens the form for putting one in.
+- Swiping a row to the left offers Take out and Discard, on the home screen and for each lot on the parent product's page. Both are for one item, and ask which one if there is a choice, and how much of it if the parent product wants that. Swiping far takes it out. On the home screen, swiping to the right opens the form for putting one in.
 - Items under "Use soon" stand side by side, so holding one opens a menu with the same choices.
 - In the scan list, swiping takes back what the row did: it discards what was put in, and puts back what was taken out. Counting down to 0 does the same. The row then leaves the list, and Undo brings it back. In the inbox it discards the product, after asking, because that cannot be undone.
 - New and existing products are edited with the same fields in the same order, and so are parent products. In the form for a new product, the name is the title at the top, which can be typed over. The package shape is chosen from the drawings, not from a list of names.
@@ -295,12 +325,13 @@ Barcodes of eight digits starting with 2 are treated like all others, although t
 
 Rules for lots and events:
 
-- A lot is unique by product, location, expiry date and weight. Adding more of the same increases its count. An empty lot is kept, so that history and undo can refer to it, but it is not shown.
+- A lot is unique by product, location, expiry date, weight and what is left in one item. Adding more of the same increases its count. An empty lot is kept, so that history and undo can refer to it, but it is not shown.
 - An event that would take more than the lot holds is rejected as a whole.
+- Taking a part moves one item into the lot with what is left then, or takes it away if that is nothing. The event says how much was taken. Undoing it puts that much back, as long as nothing else has happened to that item.
 - Sending an event again returns the event first stored, with the current counts. The same id with different content is an error.
 - An event can be undone once. An undo cannot itself be undone. Undoing the "add" of an item sorted out from the inbox puts it back there. Undoing an "add" is refused if some of those items are already gone.
 - A move is one event that takes items from one lot and puts them into the lot of the same product and date at the other location. It can be some or all of them, and does not change any total. Undoing it is refused if some of the moved items are already gone.
-- Changing the expiry date works like a move, into the lot with the other date at the same location. A date can also be added or removed. The same goes for the weight.
+- Changing the expiry date works like a move, into the lot with the other date at the same location. A date can also be added or removed. The same goes for the weight and for what is left.
 - Changing the location or date of an item just scanned is an undo followed by a new "add".
 
 ### Expiry dates while scanning
@@ -538,7 +569,7 @@ A page on the server that asks for a name, a household and the roles. Everything
 Decided by the owner on 24 December 2026: everyone in the household can edit there, and it is a fallback, not a third main interface.
 
 - **Everyone**: login, the stock with search, a page for each parent product, the history, and an account page for the own name, passkeys and sessions. Also:
-  - **Stock**: putting in, taking out, throwing away, moving, changing the date or weight, correcting the count, and undoing, from the page that shows it and from the history.
+  - **Stock**: putting in, taking out, also a part, throwing away, moving, changing the date, the weight or what is left, correcting the count, and undoing, from the page that shows it and from the history.
   - **Products**: a table of all of them, with a search and the filter "Unused". Creating, editing, merging and deleting, also several at once. Barcodes can be added, which looks them up, and removed.
   - **Put in**: one field for a name or a barcode. A barcode scanner that types works with it. It searches before it creates anything, as in "Adding without a barcode".
   - **Inbox**: sorting out what was scanned and is not known. All scans of a barcode are one entry, as in the app: they become the same product in the same place, and keep the expiry dates they were scanned with unless one is chosen for all. What is scanned after the page was opened waits for the next time.
@@ -690,6 +721,8 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 | Part of … | Gehört zu … | |
 | Item | Artikel | |
 | Piece (in a package) | Stück | Also as the unit of a minimum |
+| What is left (in a package) | Restmenge | "noch 4 von 6 Stück" |
+| Opened | Angebrochen | |
 | Stock | Vorrat | Not "Bestand", which sounds like a warehouse. Decided |
 | At home | Zu Hause | |
 | Put in | Einräumen | |
@@ -715,12 +748,13 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 
 - **Several households on a public server**, with passkeys and invites: `plans/households.md`.
 - **Weights, pieces and adding without a barcode**, on the server and in the iPhone app.
+- **Taking out a part** is built on the server, on the web and in the iPhone app, and has to be tried in daily use.
 - **Reading the labels of weighed food** in the iPhone app is built, and has to be tried in shops.
 - **Reading expiry dates in the browser** is built, and has to be tried on a phone. See "Expiry dates" under "Web interface".
 - **The list of all products, and deleting**: the server and the iPhone app are done, the Android app is missing.
 - **Changing locations in the Android app**, for everyone as on the iPhone: a page in the settings to add, rename and delete them.
 - **Working without a connection in the Android app**, with the rules and syncing as on the iPhone. See "Connection".
-- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products, deleting, choosing the colour of a package, photos of unknown products and adding products to Open Food Facts are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
+- **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, taking out a part, reading labels, the list of all products, deleting, choosing the colour of a package, photos of unknown products and adding products to Open Food Facts are also only in the iPhone app so far. Without the new values in its models, `set_weight`, `set_left` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
 - **Product files** made from Open Food Facts every night: built for the server and the iPhone app, and published since 26 December 2026. They have to be tried on a real iPhone. See `plans/product-data.md`.
 
 ### Requested

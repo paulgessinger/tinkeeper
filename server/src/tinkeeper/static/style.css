@@ -120,6 +120,7 @@ h2 { margin: 0 0 0.5rem; font-size: 1rem; font-weight: 600; color: var(--seconda
 
 .stacked { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; max-width: 24rem; }
 .inline { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.inline .of { align-self: center; }
 label { font-weight: 600; }
 .check { display: flex; gap: 0.5rem; align-items: center; font-weight: 400; }
 

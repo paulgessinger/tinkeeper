@@ -1,0 +1,10 @@
+{
+  "type": "set_left",
+  "id": "e4c3bcbd-bb34-5b5d-ac15-8942a13cdd30",
+  "lot_id": "c391e796-4a88-5c84-ad05-4e939b090125",
+  "left": {
+    "value": 4,
+    "unit": "pieces"
+  },
+  "count": 1
+}

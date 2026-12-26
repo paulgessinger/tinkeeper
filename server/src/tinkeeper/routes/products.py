@@ -461,6 +461,7 @@ def _create_parent(db: Connection, session: SignedIn, product: Product, draft: P
         default_location_id=present.default_location_id,
         asks_for_expiry=present.asks_for_expiry,
         asks_for_weight=present.asks_for_weight,
+        asks_for_amount=present.asks_for_amount,
     )
     created = stock.create_parent(db, session.household_id, new)
     if created.name != new.name:

@@ -20,7 +20,7 @@ struct StockView: View {
 
     /// What a swipe needs to know first, and adding what was searched for.
     private enum Question: Identifiable {
-        case remove(ParentDetail, Removal)
+        case take(TakeQuestion)
         case putIn(ParentDetail)
         case addNew(String)
         /// By typing, without having searched before.
@@ -28,7 +28,7 @@ struct StockView: View {
 
         var id: String {
             switch self {
-            case let .remove(detail, _): "out \(detail.parent.id)"
+            case let .take(question): "out \(question.id)"
             case let .putIn(detail): "in \(detail.parent.id)"
             case let .addNew(name): "new \(name)"
             case .add: "add"
@@ -96,11 +96,9 @@ struct StockView: View {
                 (chosen, scansFor) = (nil, nil)
             } content: { question in
                 switch question {
-                case let .remove(detail, removal):
-                    LotChooserSheet(
-                        removal: removal, products: detail.products, locations: stock.value?.locations ?? []
-                    ) { lot in
-                        chosen = removal.one(of: lot)
+                case let .take(question):
+                    TakeSheet(question: question, locations: stock.value?.locations ?? []) { lot, amount in
+                        chosen = question.removal.one(of: lot, amount: amount)
                         self.question = nil
                     }
                 case let .putIn(detail): addSheet(.parent(detail))
@@ -217,7 +215,7 @@ struct StockView: View {
                 PageNoticeView(notice: notice) { await refresh() }
             }
             if isHomeList {
-                if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon) }
+                if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon, onRemove: remove) }
                 if let count = model.syncing?.state.refused.count, count > 0 {
                     waiting(.stockRefused(count: count), icon: "exclamationmark.triangle") { isShowingRefused = true }
                 }
@@ -292,14 +290,23 @@ struct StockView: View {
 
     // MARK: Swiping
 
-    /// One item. Asks which if there is a choice, as everywhere.
+    /// One item. Asks which if there is a choice, and how much of it, as everywhere.
     private func remove(_ parent: ParentSummary, by removal: Removal) {
-        withDetail(of: parent) { detail in
-            if let lot = LotChooser.onlyChoice(in: detail.products) {
-                changes.perform(removal.one(of: lot))
-            } else if detail.products.contains(where: { !$0.lots.isEmpty }) {
-                question = .remove(detail, removal)
-            } else {
+        remove(parent.id, by: removal) { _ in nil }
+    }
+
+    private func remove(_ expiring: ExpiringLot, by removal: Removal) {
+        remove(expiring.parent.id, by: removal) { detail in
+            detail.products.lazy.flatMap(\.lots).first { $0.id == expiring.lotId }
+        }
+    }
+
+    private func remove(_ parentId: UUID, by removal: Removal, of lot: @escaping (ParentDetail) -> Lot?) {
+        withDetail(of: parentId) { detail in
+            switch TakeQuestion.start(removal, of: lot(detail), in: detail) {
+            case let .take(lot): changes.perform(removal.one(of: lot))
+            case let .ask(new): question = .take(new)
+            case .nothingLeft:
                 changes.fail(String(localized: .stockNoneLeft))
                 model.stockChanged()
             }
@@ -307,17 +314,17 @@ struct StockView: View {
     }
 
     private func putIn(_ parent: ParentSummary) {
-        withDetail(of: parent) { question = .putIn($0) }
+        withDetail(of: parent.id) { question = .putIn($0) }
     }
 
     /// The list does not know the lots.
-    private func withDetail(of parent: ParentSummary, _ act: @escaping (ParentDetail) -> Void) {
+    private func withDetail(of parentId: UUID, _ act: @escaping (ParentDetail) -> Void) {
         guard !isAsking, !changes.isSending else { return }
         isAsking = true
         Task {
             defer { isAsking = false }
             do {
-                act(try await api.parent(parent.id))
+                act(try await api.parent(parentId))
             } catch {
                 if let message = model.report(error) { changes.fail(message) }
             }
@@ -533,7 +540,7 @@ struct StockRow: View {
 
     private var subtitle: Text {
         let known = (StockText.names(of: StockList.locations(of: parent), in: locations)
-            + [StockText.productCount(of: parent), StockText.total(of: parent)].compactMap(\.self)).joined(separator: ", ")
+            + [StockText.productCount(of: parent), StockText.total(of: parent), StockText.opened(of: parent)].compactMap(\.self)).joined(separator: ", ")
         let start = Text(known).foregroundStyle(Theme.secondary)
         guard parent.isLow, let minimum = parent.minimum else { return start }
         let keep = Text(.stockKeep(minimum: StockText.minimum(minimum))).foregroundStyle(Theme.attention).fontWeight(.semibold)
@@ -544,6 +551,7 @@ struct StockRow: View {
 /// What to use first, with its date hanging from the shelf.
 private struct UseSoonShelf: View {
     let lots: [ExpiringLot]
+    let onRemove: (ExpiringLot, Removal) -> Void
     @Environment(StockChanges.self) private var changes
 
     @ScaledMetric(relativeTo: .subheadline) private var itemWidth: CGFloat = 123
@@ -574,12 +582,8 @@ private struct UseSoonShelf: View {
     }
 
     @ViewBuilder private func actions(_ lot: ExpiringLot) -> some View {
-        Button(.stockTakeOneOut, systemImage: "minus") {
-            changes.perform(.use(id: UUID(), lotId: lot.id, count: 1))
-        }
-        Button(.stockDiscardOne, systemImage: "trash") {
-            changes.perform(.discard(id: UUID(), lotId: lot.id, count: 1))
-        }
+        Button(.stockTakeOneOut, systemImage: "minus") { onRemove(lot, .takeOut) }
+        Button(.stockDiscardOne, systemImage: "trash") { onRemove(lot, .discard) }
         if lot.count > 1 {
             Button(.stockDiscardAll(count: lot.count), systemImage: "trash") {
                 changes.perform(.discard(id: UUID(), lotId: lot.id, count: lot.count))
@@ -607,8 +611,8 @@ private struct UseSoonShelf: View {
                 .multilineTextAlignment(.leading)
                 .padding(.top, 4)
                 .padding(.trailing, 10)
-            if let weight = lot.weight {
-                Text(verbatim: StockText.weight(weight, count: lot.count))
+            if let content = StockText.content(of: lot) {
+                Text(verbatim: content)
                     .font(.footnote)
                     .foregroundStyle(Theme.secondary)
                     .padding(.trailing, 10)

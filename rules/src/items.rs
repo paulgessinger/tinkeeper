@@ -4,10 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use uuid::Uuid;
 
-use crate::apply::{Done, Run, checked_bought, checked_delta};
-use crate::command::Bought;
+use crate::apply::{Done, Run, checked_bought, checked_count, checked_delta, checked_part};
+use crate::command::{Bought, Take};
 use crate::refusal::{Code, Refusal};
-use crate::rows::{Date, Event, EventType, InboxItem, Lot, LotChange, LotRef, Row, Thing};
+use crate::rows::{
+    Date, Event, EventType, InboxItem, Lot, LotChange, LotRef, Part, Row, Thing, Unit,
+};
 
 /// Items that were found to take away, and where.
 #[derive(Default)]
@@ -26,8 +28,14 @@ impl Found {
 impl Run<'_, '_> {
     pub fn add(&mut self, lot: LotRef, count: i64, bought: &Bought) -> Done {
         checked_bought(bought)?;
-        let lot = self.lot_now(lot);
+        let mut lot = self.lot_now(lot);
         self.product(lot.product_id)?;
+        match self.left_of(lot, lot.left) {
+            Ok(left) => lot.left = left,
+            // The size can be another one since a phone has put it in. Its weight cannot.
+            Err(_) if self.is_late() && lot.weight.is_none() => {}
+            Err(refusal) => return Err(refusal),
+        }
         self.location(lot.location_id)?;
         self.put_in(lot, count);
         let event = Event {
@@ -39,8 +47,15 @@ impl Run<'_, '_> {
         Ok(())
     }
 
-    pub fn take(&mut self, kind: EventType, lot: LotRef, count: i64) -> Done {
-        let lot = self.lot_now(lot);
+    pub fn take(&mut self, kind: EventType, take: &Take) -> Done {
+        let count = checked_count(take.count)?;
+        let lot = self.lot_now(take.lot);
+        if let Some(amount) = checked_part(take.amount)? {
+            if count != 1 {
+                return Err(Refusal::invalid("A part can only be taken out of one item"));
+            }
+            return self.take_part(kind, lot, amount);
+        }
         let found = self.find(lot, count)?;
         let changes: Vec<_> = found.parts.iter().map(|(lot, count)| (*lot, -count)).collect();
         for (lot, delta) in &changes {
@@ -48,6 +63,40 @@ impl Run<'_, '_> {
         }
         let event = Event { short: found.short, ..self.event(kind, lot.product_id, changes) };
         self.it.put(Row::Event(event));
+        Ok(())
+    }
+
+    /// The item goes into the lot with what is left in it, or away if that is nothing.
+    fn take_part(&mut self, kind: EventType, lot: LotRef, amount: Part) -> Done {
+        let found = self.find(lot, 1)?;
+        let Some((here, _)) = found.parts.first().copied() else {
+            let event = Event { short: found.short, ..self.event(kind, lot.product_id, []) };
+            self.it.put(Row::Event(event));
+            return Ok(());
+        };
+        let held = self.held(here).ok_or_else(unknown_content)?;
+        if held.unit != amount.unit {
+            return Err(Refusal::invalid(format!(
+                "What is in it is counted in {}",
+                held.unit.name()
+            )));
+        }
+        // Whoever took the rest of it did not mean another item. As in `find`, nobody has to be
+        // asked if there is no other.
+        if amount.value > held.value && !(self.is_late() && self.at_home(here.product_id) == 1) {
+            return Err(Refusal::new(Code::NotEnoughStock, "There is not that much left in it"));
+        }
+        let taken = Part { value: amount.value.min(held.value), ..amount };
+        let mut changes = vec![(here, -1)];
+        if held.value > taken.value {
+            let left = Part { value: held.value - taken.value, ..held };
+            changes.push((LotRef { left: Some(left), ..here }, 1));
+        }
+        for (lot, delta) in &changes {
+            self.put_in(*lot, *delta);
+        }
+        let event = self.event(kind, here.product_id, changes);
+        self.it.put(Row::Event(Event { amount: Some(taken), ..event }));
         Ok(())
     }
 
@@ -80,41 +129,89 @@ impl Run<'_, '_> {
         let location_id = self.now(Thing::Location, location_id);
         self.require_product_unless_late(self.lot_now(lot))?;
         self.location(location_id)?;
-        let change = |lot: LotRef| LotRef { location_id, ..lot };
+        let change = |_: &Self, lot: LotRef| LotRef { location_id, ..lot };
         self.transfer(EventType::Move, lot, count, change, "It is there already")
     }
 
     pub fn set_expiry(&mut self, lot: LotRef, count: i64, expires_on: Option<Date>) -> Done {
-        let change = |lot: LotRef| LotRef { expires_on, ..lot };
+        let change = |_: &Self, lot: LotRef| LotRef { expires_on, ..lot };
         self.transfer(EventType::SetExpiry, lot, count, change, "It has this date already")
     }
 
     pub fn set_weight(&mut self, lot: LotRef, count: i64, weight: Option<i64>) -> Done {
-        let change = |lot: LotRef| LotRef { weight, ..lot };
+        // It cannot hold more than it weighed, or something that is counted in another way.
+        let change = |run: &Self, lot: LotRef| {
+            let lot = LotRef { weight, ..lot };
+            LotRef { left: run.left_of(lot, lot.left).unwrap_or(None), ..lot }
+        };
         self.transfer(EventType::SetWeight, lot, count, change, "It has this weight already")
+    }
+
+    pub fn set_left(&mut self, lot: LotRef, count: i64, left: Option<Part>) -> Done {
+        // Compared with the item that it is by now, which can have got a weight meanwhile.
+        for (here, _) in self.find(self.lot_now(lot), count)?.parts {
+            self.left_of(here, left)?;
+        }
+        let change = |run: &Self, lot: LotRef| LotRef {
+            left: run.left_of(lot, left).unwrap_or(None),
+            ..lot
+        };
+        self.transfer(EventType::SetLeft, lot, count, change, "It has this much left already")
+    }
+
+    /// What is `left` in an item of this lot. As much as in a full one is the same as if nobody
+    /// has opened it.
+    fn left_of(&self, lot: LotRef, left: Option<Part>) -> Result<Option<Part>, Refusal> {
+        let (Some(left), Some(full)) = (left, self.full(lot)) else { return Ok(left) };
+        if left.unit != full.unit {
+            let message = format!("What is in it is counted in {}", full.unit.name());
+            return Err(Refusal::invalid(message));
+        }
+        if left.value > full.value {
+            return Err(Refusal::invalid("A full one does not hold that much"));
+        }
+        Ok((left.value < full.value).then_some(left))
+    }
+
+    /// What one item holds that nothing was taken out of. None if nobody knows
+    fn full(&self, lot: LotRef) -> Option<Part> {
+        if let Some(value) = lot.weight {
+            return Some(Part { value, unit: Unit::Gram });
+        }
+        let home = self.home();
+        let product = home.products.get(&lot.product_id)?;
+        home.info(product).size.and_then(Part::of)
+    }
+
+    /// What is in one item now
+    fn held(&self, lot: LotRef) -> Option<Part> {
+        lot.left.or_else(|| self.full(lot))
     }
 
     fn require_product_unless_late(&self, lot: LotRef) -> Done {
         if self.is_late() { Ok(()) } else { self.product(lot.product_id).map(|_| ()) }
     }
 
-    /// From one lot into the one with the other location, date or weight.
+    /// From one lot into the one with the other location, date, weight or content.
     fn transfer(
         &mut self,
         kind: EventType,
         lot: LotRef,
         count: i64,
-        change: impl Fn(LotRef) -> LotRef,
+        change: impl Fn(&Self, LotRef) -> LotRef,
         unchanged: &str,
     ) -> Done {
         let lot = self.lot_now(lot);
         self.require_product_unless_late(lot)?;
-        if change(lot) == lot && !self.is_late() {
+        if change(self, lot) == lot && !self.is_late() {
             return Err(Refusal::invalid(unchanged));
         }
         let found = self.find(lot, count)?;
-        let changes: Vec<_> =
-            found.parts.iter().flat_map(|(lot, n)| [(*lot, -n), (change(*lot), *n)]).collect();
+        let changes: Vec<_> = found
+            .parts
+            .iter()
+            .flat_map(|(lot, n)| [(*lot, -n), (change(self, *lot), *n)])
+            .collect();
         for (lot, delta) in &changes {
             self.put_in(*lot, *delta);
         }
@@ -153,6 +250,11 @@ impl Run<'_, '_> {
             return Err(Refusal::new(Code::AlreadyUndone, "This was undone already"));
         }
 
+        if let (Some(amount), [(lot, 1)], [(before, 1)]) = (event.amount, &brought[..], &taken[..])
+        {
+            return self.put_back(&event, amount, *lot, *before);
+        }
+
         // First what the change has brought, then back to where it was taken from.
         let mut changes = Vec::new();
         let mut short = 0;
@@ -174,7 +276,10 @@ impl Run<'_, '_> {
             changes.push((lot, count));
         }
         let undoing = self.event(EventType::Undo, event.product_id, changes);
-        self.it.put(Row::Event(Event { undoes: Some(event_id), short, ..undoing }));
+        // Nothing comes back if somebody else has taken the item as well.
+        let amount = event.amount.filter(|_| !undoing.changes.is_empty());
+        let undoes = Some(event_id);
+        self.it.put(Row::Event(Event { undoes, amount, short, ..undoing }));
         // What was sorted out waits in the inbox again, so that nobody has to scan it again.
         let resolved = self.home().inbox.values().find(|item| item.event_id == Some(event_id));
         if let Some(item) = resolved.cloned() {
@@ -183,11 +288,54 @@ impl Run<'_, '_> {
         Ok(())
     }
 
+    /// Undoes `event`, which took this much out of an item. `lot` is where that put it, and
+    /// `before` where it was. Others can have taken out more meanwhile, which stays gone.
+    fn put_back(&mut self, event: &Event, amount: Part, lot: LotRef, before: LotRef) -> Done {
+        let gone = |_| {
+            let message = "Something else has happened to it since. Undo that first";
+            Refusal::new(Code::CannotUndo, message)
+        };
+        let found = self.find(lot, 1).map_err(gone)?;
+        let mut changes = Vec::new();
+        if let Some((here, _)) = found.parts.first().copied() {
+            let there = if here == lot { before } else { self.refilled(here, amount)? };
+            changes = vec![(here, -1), (there, 1)];
+        }
+        for (lot, delta) in &changes {
+            self.put_in(*lot, *delta);
+        }
+        let undoing = self.event(EventType::Undo, event.product_id, changes);
+        self.it.put(Row::Event(Event {
+            undoes: Some(event.id),
+            amount: (!undoing.changes.is_empty()).then_some(amount),
+            short: found.short,
+            ..undoing
+        }));
+        Ok(())
+    }
+
+    fn refilled(&self, lot: LotRef, amount: Part) -> Result<LotRef, Refusal> {
+        // Somebody has said that it is full.
+        let Some(left) = lot.left else { return Ok(lot) };
+        if left.unit != amount.unit {
+            let message = "What is in it is counted in something else now";
+            return Err(Refusal::new(Code::CannotUndo, message));
+        }
+        let left = Part { value: left.value + amount.value, ..left };
+        let is_full = self.full(lot).is_some_and(|full| left.is_as_much_as(full));
+        if !is_full && left.value > Part::LARGEST {
+            let message = "Somebody has said since how much is in it";
+            return Err(Refusal::new(Code::CannotUndo, message));
+        }
+        Ok(LotRef { left: (!is_full).then_some(left), ..lot })
+    }
+
     /// Where the items are that somebody means. Nothing is changed yet.
     ///
     /// For a late command, others may have moved them or taken them out meanwhile:
     ///
-    /// - What was moved, or got another date or weight, is followed, if it went to one place only.
+    /// - What was moved, got another date or weight, or had a part taken out of it, is followed, if
+    ///   it went to one place only. So is what went back because that was undone.
     /// - If then too few are left, and nothing else of the product is at home, nobody has to be
     ///   asked: those that are missing are gone, and that was what the command was about.
     /// - Otherwise nobody can say which other items were meant.
@@ -204,12 +352,16 @@ impl Run<'_, '_> {
         }
         let parts = self.follow(lot, count);
         let found: i64 = parts.iter().map(|(_, count)| count).sum();
-        let of_product = |other: &&Lot| other.product_id == lot.product_id;
-        let at_home: i64 = self.home().lots.values().filter(of_product).map(|lot| lot.count).sum();
-        if found < count && at_home > found {
+        if found < count && self.at_home(lot.product_id) > found {
             return Err(not_enough());
         }
         Ok(Found { parts, short: count - found })
+    }
+
+    /// How many items there are of a product
+    fn at_home(&self, product_id: Uuid) -> i64 {
+        let of_product = |lot: &&Lot| lot.product_id == product_id;
+        self.home().lots.values().filter(of_product).map(|lot| lot.count).sum()
     }
 
     fn follow(&self, lot: LotRef, count: i64) -> Vec<(LotRef, i64)> {
@@ -248,7 +400,7 @@ impl Run<'_, '_> {
         let mut moved = BTreeMap::new();
         let undone: BTreeSet<_> = home.events.values().filter_map(|event| event.undoes).collect();
         let unknown_transfers = home.events.values().filter(|event| {
-            event.kind.is_transfer()
+            event.is_transfer()
                 && event.product_id == lot.product_id
                 && event.change > seen
                 && (event.device_id.is_none() || event.device_id != self.sender.device_id)
@@ -285,10 +437,10 @@ impl Run<'_, '_> {
     /// Or takes out, with a negative count. There have to be enough.
     fn put_in(&mut self, lot: LotRef, count: i64) {
         let id = lot.id();
-        let LotRef { product_id, location_id, expires_on, weight } = lot;
+        let LotRef { product_id, location_id, expires_on, weight, left } = lot;
         let count = self.count_of(lot) + count;
         assert!(count >= 0, "nobody can take out more than there is");
-        self.it.put(Row::Lot(Lot { id, product_id, location_id, expires_on, weight, count }));
+        self.it.put(Row::Lot(Lot { id, product_id, location_id, expires_on, weight, left, count }));
     }
 
     fn event(
@@ -310,6 +462,7 @@ impl Run<'_, '_> {
             device_id: self.sender.device_id,
             undoes: None,
             changes: sums.map(|(lot_id, delta)| LotChange { lot_id, delta }).collect(),
+            amount: None,
             short: 0,
             price: None,
             receipt_line_id: None,
@@ -318,6 +471,10 @@ impl Run<'_, '_> {
             change: self.change,
         }
     }
+}
+
+fn unknown_content() -> Refusal {
+    Refusal::invalid("Nobody has said how much is in it. Give the product a size first")
 }
 
 fn not_enough() -> Refusal {

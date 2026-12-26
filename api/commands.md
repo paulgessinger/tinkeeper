@@ -45,23 +45,24 @@ Null is the same as leaving a field out. That is why `edit_parent` has `no_minim
 
 ## Types
 
-A **lot** is named by what makes it unique, in `lot`: `product_id`, `location_id`, and `expires_on` and `weight` if it has them. For `add` and `resolve_inbox` these fields stand next to the others.
+A **lot** is named by what makes it unique, in `lot`: `product_id`, `location_id`, and `expires_on`, `weight` and `left` if it has them. `left` is what is still in one item that something was taken out of: `{"value": 4, "unit": "pieces"}`. For `add` and `resolve_inbox` these fields stand next to the others.
 
 | Type | Fields | |
 |---|---|---|
 | `add` | lot, `count`, `price`, `receipt_line_id` | |
-| `use`, `discard` | `lot`, `count` | |
+| `use`, `discard` | `lot`, `count`, `amount` | With `amount`, only that much of one item, and `count` is 1. The amount is what was taken, never what is left then |
 | `move` | `lot`, `count`, `location_id` | |
 | `set_expiry` | `lot`, `count`, `expires_on` | Without a date, they have none any more |
 | `set_weight` | `lot`, `count`, `weight` | The same |
+| `set_left` | `lot`, `count`, `left` | What somebody found in it. Without it, the item is full |
 | `correct` | `lot`, `delta` | The difference to what was expected, never the new count |
 | `undo` | `event_id` | |
 | `add_to_inbox` | `item_id`, `code`, `scans`, `location_id`, `expires_on` | |
-| `resolve_inbox` | `item_id`, lot, `price`, `receipt_line_id` | Puts in `scans` × `items_per_scan`. The product needs the barcode, so `create_product` or `set_barcode` come first |
+| `resolve_inbox` | `item_id`, lot, `items_per_scan`, `price`, `receipt_line_id` | Puts in `scans` × `items_per_scan`, which is what the barcode stood for on the phone. Without it, what it stands for when this arrives. The product needs the barcode, so `create_product` or `set_barcode` come first |
 | `discard_inbox` | `item_id` | |
 | `create_location`, `rename_location` | `location_id`, `name` | |
 | `delete_location` | `location_id` | Only if it was never used, and not the last one |
-| `create_parent` | `parent_id`, `name`, `default_location_id`, `minimum`, `asks_for_expiry`, `asks_for_weight` | |
+| `create_parent` | `parent_id`, `name`, `default_location_id`, `minimum`, `asks_for_expiry`, `asks_for_weight`, `asks_for_amount` | |
 | `edit_parent` | `parent_id`, and what was changed: the same fields, or `no_minimum` | |
 | `delete_parent` | `parent_id`, `product_count` | With its products. `product_count` is how many somebody was told about |
 | `merge_parent` | `parent_id`, `into_id` | |
@@ -94,7 +95,7 @@ Commands of one phone have to arrive in the order in which they were made. **Whi
 
 For each command: done, or a refusal with a `code` as in the API and a message. `location_in_use` and `last_location` are only for locations. The first never comes from a queue: a location that was used meanwhile stays, and the command counts as done. `line_done` means that the line of the receipt was put in or left out by somebody else. The app reads everything else from the rows that come with the answer:
 
-- An event with `short` says how many of the items were gone already. If all of them were, `changes` is empty, and the history does not show it.
+- An event with `short` says how many of the items were gone already. If all of them were, `changes` is empty, and the history does not show it. For a part of an item, `amount` is what was really taken, which can be less than the command said.
 - A row in `gone` says that something became something else (`became`), or that it was removed. Everything that refers to the old id means the new one from then on, in commands and in rows that are still on the phone.
 
 A phone gets the same result before that by running its queue on the confirmed rows (`Household::replay`). What it shows can differ from what the server says later, as others can be faster.

@@ -547,6 +547,14 @@ WRITES: dict[str, tuple[Write, set[str]]] = {
         post(f"/lots/{OIL_LOT}", id=uuid4(), type="move", count=1, location_id=FRIDGE),
         {"lot", "event"},
     ),
+    "web take a part": (
+        post(f"/lots/{OIL_LOT}", id=uuid4(), type="use", part="true", amount=100, unit="ml"),
+        {"lot", "event"},
+    ),
+    "web what is left": (
+        post(f"/lots/{OIL_LOT}", id=uuid4(), type="set_left", count=1, left=100, unit="ml"),
+        {"lot", "event"},
+    ),
     "web undo": (post(f"/events/{JUICE_EVENT}/undo", id=uuid4()), {"lot", "event"}),
     "web new product": (post("/products/new", id=uuid4(), **NEW_PRODUCT), {"product", "event"}),
     "web edit product": (post(f"/products/{OIL}/edit", name="Mine", parent=OILS), {"product"}),
@@ -684,11 +692,12 @@ def some_change(random: Random, home: Household) -> Json | None:
 
     kind = random.choices(
         ["add", "use", "discard", "move", "set_expiry", "set_weight", "correct", "undo"]
+        + ["set_left"]
         + ["add_to_inbox", "resolve_inbox", "discard_inbox", "create_parent", "edit_parent"]
         + ["delete_parent", "merge_parent", "create_product", "edit_product", "delete_product"]
         + ["set_barcode", "remove_barcode"]
         + ["create_location", "rename_location", "delete_location"],
-        [14, 9, 2, 6, 2, 1, 2, 6, 3, 4, 1, 3, 2, 1, 1, 4, 2, 1, 1, 1, 2, 2, 3],
+        [14, 9, 2, 6, 2, 1, 2, 6, 2, 3, 4, 1, 3, 2, 1, 1, 4, 2, 1, 1, 1, 2, 2, 3],
     )[0]
     name = random.choice(["Pasta", "PASTA", "Rice", "Milk", "Eggs"])
     code = random.choice(CODES)
@@ -702,14 +711,20 @@ def some_change(random: Random, home: Household) -> Json | None:
                     "location_id": some("location"),
                     "expires_on": random.choice(dates),
                     "weight": random.choice([None, None, None, 480]),
+                    "left": random.choice([None, None, None, {"value": 200, "unit": "g"}]),
                     "count": random.randint(1, 3),
                 }
-            case "use" | "discard" | "move" | "set_expiry" | "set_weight" | "correct":
+            case "use" | "discard" | "move" | "set_expiry" | "set_weight" | "set_left" | "correct":
                 lot = random.choice(alive["lot"])
-                names = ("product_id", "location_id", "expires_on", "weight")
+                names = ("product_id", "location_id", "expires_on", "weight", "left")
                 count = random.randint(1, lot["count"])
                 changed = {"lot": {name: lot[name] for name in names}, "count": count}
-                if kind == "move":
+                part = {"value": random.choice([100, 200, 300]), "unit": "g"}
+                if kind in ("use", "discard") and random.random() < 0.5:
+                    changed |= {"count": 1, "amount": part}
+                elif kind == "set_left":
+                    changed["left"] = random.choice([None, part])
+                elif kind == "move":
                     changed["location_id"] = some("location")
                 elif kind == "set_expiry":
                     changed["expires_on"] = random.choice(dates)
@@ -752,6 +767,7 @@ def some_change(random: Random, home: Household) -> Json | None:
                     "parent_id": some("parent"),
                     "name": random.choice([None, name]),
                     "asks_for_weight": random.choice([True, False]),
+                    "asks_for_amount": random.choice([None, True, False]),
                     "no_minimum": random.choice([True, False]),
                 }
             case "delete_parent":

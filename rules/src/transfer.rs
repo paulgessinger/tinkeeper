@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use crate::apply::{
     checked_barcode, checked_bought, checked_count, checked_date, checked_edits, checked_minimum,
-    checked_name, checked_weight,
+    checked_name, checked_part, checked_weight,
 };
 use crate::command::{Bought, sensible};
 use crate::connect::{EDITABLE, checked};
@@ -21,13 +21,13 @@ use crate::household::Household;
 use crate::refusal::Refusal;
 use crate::rows::{
     self, Barcode, Date, Event, EventType, InboxItem, Location, Lot, LotChange, LotRef, Minimum,
-    Price, ProductField, ProductInfo, Row, Size, Time, Unit, User,
+    Part, Price, ProductField, ProductInfo, Row, Size, Time, Unit, User,
 };
 use crate::{barcodes, looks, names};
 
 const FORMAT: &str = "tinkeeper-household";
 /// Goes up when a file has something in it that an older server would leave out or get wrong.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 const MOST_OF_A_LOT: i64 = 1_000_000_000;
 const MOST_CENTS: i64 = 10_000_000;
@@ -75,6 +75,8 @@ pub struct Parent {
     pub asks_for_expiry: bool,
     #[serde(default)]
     pub asks_for_weight: bool,
+    #[serde(default)]
+    pub asks_for_amount: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minimum: Option<Minimum>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -131,6 +133,9 @@ pub struct Which {
     /// Of one item
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub grams: Option<i64>,
+    /// What is still in one item. None if nothing was taken out of it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Part>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -168,6 +173,9 @@ pub struct Change {
     pub changes: Vec<Delta>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<Uuid>,
+    /// What was taken out of one item, or put back into it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<Part>,
     /// How many items were gone already
     #[serde(default, skip_serializing_if = "is_zero")]
     pub short: i64,
@@ -348,6 +356,7 @@ impl Household {
                     default_location: parent.default_location_id.map(|id| self.place_name(id)),
                     asks_for_expiry: parent.asks_for_expiry,
                     asks_for_weight: parent.asks_for_weight,
+                    asks_for_amount: parent.asks_for_amount,
                     minimum: parent.minimum,
                     deleted_at: parent.deleted_at,
                     products: self.export_products(
@@ -426,6 +435,7 @@ impl Household {
             product_id: event.product_id,
             changes,
             undoes: event.undoes,
+            amount: event.amount,
             short: event.short,
             price: event.price.clone(),
             receipt_line_id: event.receipt_line_id,
@@ -434,7 +444,7 @@ impl Household {
 
     fn which(&self, lot: &Lot) -> Which {
         let location = self.place_name(lot.location_id);
-        Which { location, expires_on: lot.expires_on, grams: lot.weight }
+        Which { location, expires_on: lot.expires_on, grams: lot.weight, left: lot.left }
     }
 
     fn person_id(&self, id: Uuid) -> Option<Uuid> {
@@ -656,6 +666,7 @@ impl Import<'_> {
             location_id: self.place(&of.location)?,
             expires_on: checked_date(of.expires_on)?,
             weight: checked_weight(of.grams)?,
+            left: checked_part(of.left)?,
         })
     }
 
@@ -700,6 +711,7 @@ impl Import<'_> {
             default_location_id: place.map(|name| self.place(name)).transpose()?,
             asks_for_expiry: parent.asks_for_expiry,
             asks_for_weight: parent.asks_for_weight,
+            asks_for_amount: parent.asks_for_amount,
             minimum: checked_minimum(parent.minimum)?,
             deleted_at: parent.deleted_at.map(|time| self.time(Some(time))),
         })
@@ -796,7 +808,9 @@ impl Import<'_> {
                     return Err(missing("change of the history"));
                 }
             }
-            if change.short < 0 {
+            let can_be_part = |kind| matches!(kind, EventType::Use | EventType::Discard);
+            let of = change.undoes.map_or(change.kind, |id| self.kinds[&id]);
+            if change.short < 0 || change.amount.is_some() && !can_be_part(of) {
                 return Err(Refusal::invalid("A number in the history is wrong"));
             }
             checked_bought(&Bought { price: change.price.clone(), receipt_line_id: None })?;
@@ -811,6 +825,7 @@ impl Import<'_> {
                 device_id: None,
                 undoes: change.undoes.map(|id| self.id(id)),
                 changes: Vec::new(),
+                amount: checked_part(change.amount)?,
                 short: change.short,
                 price: change.price.clone(),
                 receipt_line_id: receipt_line_id.map(|id| self.id(id)),
@@ -850,6 +865,7 @@ impl Import<'_> {
                 device_id: None,
                 undoes: None,
                 changes: vec![LotChange { lot_id, delta: stock - sum }],
+                amount: None,
                 short: 0,
                 price: None,
                 receipt_line_id: None,
@@ -862,11 +878,12 @@ impl Import<'_> {
 
     fn lots(&self) -> Result<Vec<Lot>, Refusal> {
         let lot = |(lot, (count, _)): (&LotRef, &(i64, i64))| {
-            let LotRef { product_id, location_id, expires_on, weight } = *lot;
+            let LotRef { product_id, location_id, expires_on, weight, left } = *lot;
             if *count > MOST_OF_A_LOT {
                 return Err(Refusal::invalid("The number of items is wrong"));
             }
-            Ok(Lot { id: lot.id(), product_id, location_id, expires_on, weight, count: *count })
+            let (id, count) = (lot.id(), *count);
+            Ok(Lot { id, product_id, location_id, expires_on, weight, left, count })
         };
         self.lots.iter().map(lot).collect()
     }

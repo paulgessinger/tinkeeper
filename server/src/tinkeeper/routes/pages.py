@@ -99,6 +99,8 @@ cast(dict[str, Any], templates.env.filters).update(
     size=presentation.size,
     weight=presentation.weight,
     shows_total=presentation.shows_total,
+    part=presentation.part,
+    left=presentation.left,
     minimum=presentation.minimum,
     describe=presentation.describe,
     shelf=presentation.shelf,

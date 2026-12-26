@@ -321,7 +321,7 @@ actor LocalAPI: TinkeeperAPI {
     func send(_ event: EventRequest) async throws -> EventResult {
         try await ready()
         // Whether somebody else has put in the line of a receipt has to be known at once.
-        if case .add(_, _, _, _, _, _, receipt: .some) = event, server != nil {
+        if case .add(_, _, _, _, _, _, _, receipt: .some) = event, server != nil {
             return try await online { try await $0.send(event) }
         }
         let home = try household().home
@@ -344,9 +344,14 @@ actor LocalAPI: TinkeeperAPI {
 
     func resolveInboxItem(_ id: UUID, _ request: InboxResolve) async throws -> EventResult {
         try await ready()
+        let home = try household().home
+        let item: InboxItem? = try? read(home.inboxItem(id: id))
+        let product: Product? = try? read(home.product(id: request.productId))
+        let barcode = product?.barcodes.first { $0.code == item?.code }
+        // Somebody else can change what the barcode stands for before the server gets this.
         let content = CommandContent(
             type: .resolveInbox, itemId: id, productId: request.productId, locationId: request.locationId,
-            expiresOn: request.expiresOn, weight: request.weight)
+            expiresOn: request.expiresOn, weight: request.weight, itemsPerScan: barcode?.itemsPerScan)
         return try record(content, id: request.eventId)
     }
 

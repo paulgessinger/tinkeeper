@@ -76,8 +76,15 @@ final class ScanSession {
     var itemCount: Int { rows.reduce(0) { $0 + $1.itemCount } }
     /// What is lost by leaving.
     var unsentRows: [ScanRow] { rows.filter(\.isUnsent) }
-    /// The next question about which item to take. The oldest comes first.
-    var rowChoosingLot: ScanRow? { rows.last { $0.phase == .choosingLot } }
+    /// The next question about which item to take, or how much of it. The oldest comes first,
+    /// but waits while something else of its product is being taken out: what is there is another lot after that.
+    var rowChoosingLot: ScanRow? {
+        rows.last { row in
+            row.phase == .choosingLot && !rows.contains {
+                $0.phase == .counting && $0.product?.id == row.product?.id && $0.failure == nil && !$0.isUpToDate
+            }
+        }
+    }
     /// The last scan, if a date the camera sees now belongs to it.
     var awaitsDate: Bool { datedNext?.canGetDate == true }
     /// What the camera should read for the last scan.
@@ -278,17 +285,33 @@ final class ScanSession {
         receipt.tick(line, with: product, by: row.id)
     }
 
-    func choose(_ lot: Lot, for row: ScanRow) {
+    /// What to ask for ``ScanRow/Phase/choosingLot``.
+    func question(for row: ScanRow) -> TakeQuestion? {
+        guard let product = row.product else { return nil }
+        // A barcode that stands for several items is about whole ones.
+        let isSingle = row.leftover == nil && row.scannedItems == 1 && row.lookup?.itemsPerScan ?? 1 == 1
+        let asks = isSingle && parents[product.parent.id]?.asksForAmount == true
+        return TakeQuestion(products: [product], asksForAmount: asks, lot: LotChooser.onlyChoice(in: [product]))
+    }
+
+    /// Without an `amount`, all of it.
+    func choose(_ lot: Lot, amount: Part? = nil, for row: ScanRow) {
         guard row.phase == .choosingLot else { return }
-        let (counted, rest) = take(from: lot, for: row)
+        let (counted, rest) = take(from: lot, amount: amount, for: row)
         enqueue(counted)
         if let rest { enqueue(rest) }
     }
 
-    /// The question which item to take was closed without an answer.
+    /// The question which item to take, or how much of it, was closed without an answer.
     func cancelLotChoice(for row: ScanRow) {
         guard row.phase == .choosingLot else { return }
         if row.mode == .ask, row.leftover == nil {
+            // Scans that were counted together before, see `separate`.
+            let others = rows.filter {
+                $0 !== row && $0.phase == .choosingLot && $0.code == row.code && $0.mode == .ask && $0.leftover == nil
+            }
+            row.scans += others.reduce(0) { $0 + $1.scans }
+            rows.removeAll { row in others.contains { $0 === row } }
             row.direction = nil
             row.phase = .asking
         } else {
@@ -548,7 +571,7 @@ final class ScanSession {
             switch row.direction {
             case nil: ask(row)
             case .putIn: try await putIn(row)
-            case .takeOut: await takeOut(row)
+            case .takeOut: try await takeOut(row)
             }
         } catch {
             row.phase = .failed(error.localizedDescription)
@@ -657,12 +680,13 @@ final class ScanSession {
         await send(counted)
     }
 
-    /// Scans that were counted together before it was known that each of them has its own weight.
+    /// Scans that were counted together before it was known that each of them has its own weight, or that it is asked how
+    /// much was taken out.
     private func separate(_ row: ScanRow) {
         guard row.scans > 1, row.leftover == nil else { return }
         let others = (1..<row.scans).map { _ in
             let other = ScanRow(code: row.code, mode: row.mode)
-            other.direction = .putIn
+            other.direction = row.direction
             other.readDate = row.readDate
             return other
         }
@@ -671,14 +695,19 @@ final class ScanSession {
         others.forEach(enqueue)
     }
 
-    private func takeOut(_ row: ScanRow) async {
+    private func takeOut(_ row: ScanRow) async throws {
         let lots = row.product?.lots ?? []
         if lots.isEmpty {
             row.phase = .notInStock
             report(
                 .problem, String(localized: .scanNotInStock),
                 speech: .scanAnnounceNotInStock(product: ScanText.title(of: row)))
-        } else if let product = row.product, let lot = LotChooser.onlyChoice(in: [product]) {
+            return
+        }
+        if let product = row.product, try await parent(product.parent.id).asksForAmount, row.lookup?.itemsPerScan ?? 1 == 1 {
+            separate(row)
+        }
+        if let question = question(for: row), let lot = question.lot, !question.asksHowMuch(of: lot) {
             let (counted, rest) = take(from: lot, for: row)
             await send(counted)
             if let rest { enqueue(rest) }
@@ -689,10 +718,17 @@ final class ScanSession {
 
     /// The row that now counts it, and a new one if the lot does not cover everything. That one is looked
     /// up again, and only after the first was sent.
-    private func take(from lot: Lot, for row: ScanRow) -> (counted: ScanRow, rest: ScanRow?) {
+    private func take(from lot: Lot, amount: Part? = nil, for row: ScanRow) -> (counted: ScanRow, rest: ScanRow?) {
+        if let amount {
+            // Never together with others, as each of them is about another amount.
+            (row.lot, row.part, row.phase) = (lot, amount, .counting)
+            change(row) { $0.count = 1 }
+            report(.counted, "−\(StockText.part(amount))")
+            return (row, nil)
+        }
         let wanted = row.scannedItems
         let count = min(wanted, lot.count)
-        let same = rows.first { $0.phase == .counting && $0.direction == .takeOut && $0.lot?.id == lot.id }
+        let same = rows.first { $0.phase == .counting && $0.direction == .takeOut && $0.lot?.id == lot.id && $0.part == nil }
         if let same {
             replace(row, with: same)
         } else {
@@ -787,6 +823,7 @@ final class ScanSession {
             let lot = result.lots.first { $0.productId == row.product?.id } ?? result.lots.first
             settle(step, for: row, lotId: lot?.id)
             absorb(result)
+            if row.part != nil { row.partLeft = result.event.left }
             row.total = result.parent.count
         case let .enterInbox(request):
             row.inboxItems.append(try await api.addToInbox(request))
@@ -802,7 +839,7 @@ final class ScanSession {
         case let .event(.undo(_, eventId), _):
             row.stored.removeAll { $0.id == eventId }
         case let .event(request, delta):
-            if case let .add(_, _, locationId, expiresOn, weight, _, _) = request, row.direction == .putIn {
+            if case let .add(_, _, locationId, expiresOn, weight, _, _, _) = request, row.direction == .putIn {
                 row.storedPlace = .init(locationId: locationId, expiresOn: expiresOn, weight: weight)
             }
             row.stored.append(.init(id: request.id, delta: delta, lotId: lotId))
@@ -902,12 +939,18 @@ final class ScanSession {
     /// Brings the other rows about the same products up to date.
     private func absorb(_ result: EventResult) {
         if parents[result.parent.id] != nil { parents[result.parent.id] = result.parent }
-        for row in rows {
+        // The oldest first, as each may have to be asked about again.
+        for row in rows.reversed() {
             if row.product?.parent.id == result.parent.id, row.total != nil { row.total = result.parent.count }
             for lot in result.lots where lot.productId == row.product?.id {
                 row.product?.lots.removeAll { $0.id == lot.id }
                 if lot.count > 0 { row.product?.lots.append(lot) }
                 if row.lot?.id == lot.id { row.lot = lot }
+            }
+            // There may be nothing to ask any more, or nothing left.
+            if row.phase == .choosingLot, result.lots.contains(where: { $0.productId == row.product?.id }) {
+                row.phase = .lookingUp
+                enqueue(row)
             }
         }
     }

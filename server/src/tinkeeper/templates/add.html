@@ -10,6 +10,12 @@
 <form class="stacked" method="post" action="/products/{{ product.id }}/add">
   <input type="hidden" name="id" value="{{ new_id() }}">
   {{ fields.stock(draft, locations, asks_for_expiry, asks_for_weight) }}
+  {% if left_unit and not (full and full.value == 1) %}
+  <details{% if draft.left %} open{% endif %}>
+    <summary>It is already opened</summary>
+    {{ fields.part("left", "There is still", draft.left, left_unit, full, "left", optional=true) }}
+  </details>
+  {% endif %}
   <div class="actions"><button>Put in</button> <a class="button soft" href="/parents/{{ product.parent.id }}">Cancel</a></div>
 </form>
 {% endblock %}

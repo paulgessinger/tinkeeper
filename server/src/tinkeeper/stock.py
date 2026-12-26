@@ -35,6 +35,7 @@ from tinkeeper.models import (
     Product,
     ProductList,
     SetExpiryRequest,
+    SetLeftRequest,
     SetWeightRequest,
     Stock,
     TakeRequest,
@@ -132,8 +133,9 @@ def merge_parent(
 
 
 def _settings(request: ParentCreate | ParentUpdate) -> dict[str, Any]:
-    # Older apps do not send whether it asks for the weight, and must not reset it.
-    fields = {"name", "default_location_id", "minimum", "asks_for_expiry", "asks_for_weight"}
+    # Older apps do not send all that it asks for, and must not reset it.
+    asks = {"asks_for_expiry", "asks_for_weight", "asks_for_amount"}
+    fields = {"name", "default_location_id", "minimum"} | asks
     return request.model_dump(mode="json", include=fields, exclude_none=True)
 
 
@@ -152,7 +154,12 @@ def record_event(
 def _lot_ref(
     db: Connection,
     household_id: UUID,
-    request: TakeRequest | MoveRequest | SetExpiryRequest | SetWeightRequest | CorrectRequest,
+    request: TakeRequest
+    | MoveRequest
+    | SetExpiryRequest
+    | SetWeightRequest
+    | SetLeftRequest
+    | CorrectRequest,
 ) -> dict[str, Any]:
     """What makes the lot unique, which never changes. Commands do not name lots by their id."""
     lot = _stored_lot(db, household_id, request.lot_id)

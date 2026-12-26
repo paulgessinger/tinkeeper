@@ -56,3 +56,14 @@ document.addEventListener("visibilitychange", () => {
 
 // Back from the browser's memory, which has the numbers from before.
 window.addEventListener("pageshow", (event) => event.persisted && refresh());
+
+// What comes in pieces, such as eggs, is mostly taken out one by one. Only until somebody has
+// decided that.
+const asks = document.querySelector('.product-form [name="asks_for_amount"]');
+let isDecided = false;
+asks?.addEventListener("change", () => (isDecided = true));
+document.querySelector('.product-form [name="size_unit"]')?.addEventListener("change", (event) => {
+  if (asks && !isDecided) {
+    asks.checked = event.target.value === "pieces";
+  }
+});

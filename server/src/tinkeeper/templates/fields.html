@@ -28,6 +28,16 @@
 <input class="medium" type="number" id="{{ id }}" name="weight" value="{{ value }}" min="1" max="1000000" step="1" inputmode="numeric">
 {% endmacro %}
 
+{# `most` is what is in it, or none if nobody knows. #}
+{% macro part(name, label, value, unit, most, id, optional=false) %}
+<label for="{{ id }}">{{ label }}{% if optional %} <span class="optional">optional</span>{% endif %}</label>
+<div class="inline">
+  <input class="short" type="number" id="{{ id }}" name="{{ name }}" value="{{ value }}" min="1" max="{{ most.value if most else 10000000 }}" step="1" inputmode="numeric"{% if not optional %} required{% endif %} aria-describedby="{{ id }}-of">
+  <span class="secondary of" id="{{ id }}-of">{% if most %}of {{ most|part }}{% else %}{{ unit.value }}{% endif %}</span>
+</div>
+<input type="hidden" name="unit" value="{{ unit.value }}">
+{% endmacro %}
+
 {# Where new items go. The date and the weight are only in the way if nobody asked for them. #}
 {% macro stock(draft, locations, asks_for_expiry, asks_for_weight, with_count=true) %}
 {% if with_count %}{{ count(draft.count) }}{% endif %}
@@ -64,6 +74,8 @@
 </div>
 <label class="check"><input type="checkbox" name="asks_for_expiry" value="true"{% if draft.asks_for_expiry %} checked{% endif %}> Ask for expiry dates</label>
 <label class="check"><input type="checkbox" name="asks_for_weight" value="true"{% if draft.asks_for_weight %} checked{% endif %}> Ask for weight</label>
+<label class="check"><input type="checkbox" name="asks_for_amount" value="true"{% if draft.asks_for_amount %} checked{% endif %} aria-describedby="amount-hint"> Ask how much is taken out</label>
+<p class="hint" id="amount-hint">For what is used up bit by bit, such as eggs or flour. The product needs a size for it.</p>
 {% endmacro %}
 
 {# A product's own details. `choices` comes from presentation.shape_choices.
@@ -82,6 +94,7 @@
   <input class="short" type="number" id="size" name="size" value="{{ draft.size }}" min="0" step="any" inputmode="decimal">
   {{ units(draft.size_unit, "size_unit", "Unit of the size", amounts) }}
 </div>
+{% if draft.shape == "tray" and draft.size_unit != "pieces" %}<p class="hint">Enter the number of eggs in pieces instead, to take them out one by one.</p>{% endif %}
 {{ source(says, "size") }}
 {{ shapes_of(draft, choices) }}
 {{ source(says, "shape") }}

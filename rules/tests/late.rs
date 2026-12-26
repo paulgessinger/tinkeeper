@@ -8,7 +8,7 @@ use tinkeeper_rules::apply::{Answer, Sender};
 use tinkeeper_rules::command::Command;
 use tinkeeper_rules::household::Household;
 use tinkeeper_rules::refusal::Code;
-use tinkeeper_rules::rows::{Event, LotRef, ProductField, Row, Thing, Time, User};
+use tinkeeper_rules::rows::{Event, LotRef, Part, ProductField, Row, Thing, Time, Unit, User};
 use uuid::Uuid;
 
 const PANTRY: Uuid = Uuid::from_u128(11);
@@ -130,7 +130,7 @@ fn create_product(id: Uuid, parent_id: Uuid, code: Option<&str>) -> Value {
 }
 
 fn penne(location_id: Uuid) -> LotRef {
-    LotRef { product_id: PENNE, location_id, expires_on: None, weight: None }
+    LotRef { product_id: PENNE, location_id, expires_on: None, weight: None, left: None }
 }
 
 fn dated(lot: LotRef, date: &str) -> LotRef {
@@ -138,10 +138,10 @@ fn dated(lot: LotRef, date: &str) -> LotRef {
 }
 
 fn add(lot: LotRef, count: i64) -> Value {
-    let LotRef { product_id, location_id, expires_on, weight } = lot;
+    let LotRef { product_id, location_id, expires_on, weight, left } = lot;
     json!({
         "type": "add", "product_id": product_id, "location_id": location_id,
-        "expires_on": expires_on, "weight": weight, "count": count,
+        "expires_on": expires_on, "weight": weight, "left": left, "count": count,
     })
 }
 
@@ -344,6 +344,196 @@ fn corrections_are_about_one_place() {
     let late = json!({"type": "correct", "lot": penne(PANTRY), "delta": -1});
     let late = server.done(ben, late);
     assert_eq!((server.count(penne(CELLAR)), server.event(late).short), (1, 1));
+}
+
+// Taking a part out of something
+
+const EGGS: Uuid = Uuid::from_u128(23);
+const BOX: Uuid = Uuid::from_u128(33);
+
+/// A box of six in the pantry, with this many left if it was started
+fn eggs(left: Option<i64>) -> LotRef {
+    let left = left.map(|value| Part { value, unit: Unit::Pieces });
+    LotRef { product_id: BOX, left, ..penne(PANTRY) }
+}
+
+fn take_eggs(left: Option<i64>, value: i64) -> Value {
+    let amount = json!({"value": value, "unit": "pieces"});
+    json!({"type": "use", "lot": eggs(left), "count": 1, "amount": amount})
+}
+
+/// Both know of this many boxes with six eggs.
+fn with_eggs(count: i64) -> (Server, Phone, Phone) {
+    let mut server = Server::new();
+    let anna = server.phone(ANNA);
+    server.done(anna, create_parent(EGGS, "Eggs"));
+    server.done(
+        anna,
+        json!({
+            "type": "create_product", "product_id": BOX, "parent_id": EGGS,
+            "edits": {"size": {"value": 6, "unit": "pieces"}},
+        }),
+    );
+    server.done(anna, add(eggs(None), count));
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    (server, anna, ben)
+}
+
+fn pieces(value: i64) -> Option<Part> {
+    Some(Part { value, unit: Unit::Pieces })
+}
+
+#[test]
+fn both_take_eggs_out_of_the_same_box() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take_eggs(None, 2));
+    server.done(ben, take_eggs(None, 3));
+    assert_eq!(server.counts([eggs(None), eggs(Some(4)), eggs(Some(1))]), [0, 0, 1]);
+}
+
+#[test]
+fn both_open_a_box_if_there_are_two() {
+    let (mut server, anna, ben) = with_eggs(2);
+    server.done(anna, take_eggs(None, 2));
+    server.done(ben, take_eggs(None, 3));
+    // Nobody knows whether it was the same one, but there are as many eggs either way.
+    assert_eq!(server.counts([eggs(None), eggs(Some(4)), eggs(Some(3))]), [0, 1, 1]);
+}
+
+#[test]
+fn both_take_more_than_there_is() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take_eggs(None, 4));
+    let late = server.done(ben, take_eggs(None, 4));
+    assert_eq!(server.total(BOX), 0);
+    assert_eq!(server.event(late).amount, pieces(2));
+    // Only those two come back.
+    server.done(ben, undo(late));
+    assert_eq!(server.count(eggs(Some(2))), 1);
+
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take(eggs(None), 1));
+    let late = server.done(ben, take_eggs(None, 4));
+    let event = server.event(late);
+    assert_eq!((event.changes.len(), event.short, event.amount), (0, 1, None));
+}
+
+#[test]
+fn eggs_that_can_be_from_another_box() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take_eggs(None, 4));
+    server.done(anna, add(LotRef { location_id: CELLAR, ..eggs(None) }, 1));
+    server.refused(ben, take_eggs(None, 4), Code::NotEnoughStock);
+}
+
+#[test]
+fn a_box_is_followed_to_where_it_went() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, move_to(eggs(None), 1, CELLAR));
+    let cellar = |left| LotRef { location_id: CELLAR, ..eggs(left) };
+    server.done(ben, take_eggs(None, 2));
+    assert_eq!(server.count(cellar(Some(4))), 1);
+
+    // And the other way round
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take_eggs(None, 2));
+    server.done(ben, move_to(eggs(None), 1, CELLAR));
+    assert_eq!(server.count(cellar(Some(4))), 1);
+}
+
+#[test]
+fn a_box_is_followed_if_something_was_undone() {
+    let (mut server, anna, _) = with_eggs(1);
+    let two = server.done(anna, take_eggs(None, 2));
+    let ben = server.phone(BEN);
+    server.done(server.phone(ANNA), undo(two));
+    server.done(ben, take_eggs(Some(4), 1));
+    assert_eq!(server.count(eggs(Some(5))), 1);
+
+    let (mut server, anna, _) = with_eggs(1);
+    let moved = server.done(anna, move_to(eggs(None), 1, CELLAR));
+    let ben = server.phone(BEN);
+    server.done(server.phone(ANNA), undo(moved));
+    server.done(ben, take(LotRef { location_id: CELLAR, ..eggs(None) }, 1));
+    assert_eq!(server.total(BOX), 0);
+}
+
+#[test]
+fn what_is_left_is_compared_with_the_item_as_it_is_now() {
+    let (mut server, anna, _) = with_penne(1);
+    let grams = |value| json!({"value": value, "unit": "g"});
+    let started = json!({"type": "set_left", "lot": penne(PANTRY), "count": 1, "left": grams(400)});
+    server.done(anna, started);
+    let ben = server.phone(BEN);
+    let lot = LotRef { left: Some(Part { value: 400, unit: Unit::Gram }), ..penne(PANTRY) };
+    let weigh = json!({"type": "set_weight", "lot": lot, "count": 1, "weight": 500});
+    server.done(server.phone(ANNA), weigh);
+    let more = json!({"type": "set_left", "lot": lot, "count": 1, "left": grams(600)});
+    server.refused(ben, more, Code::InvalidRequest);
+    // As much as it weighs
+    server.done(ben, json!({"type": "set_left", "lot": lot, "count": 1, "left": grams(500)}));
+    assert_eq!(server.count(LotRef { weight: Some(500), ..penne(PANTRY) }), 1);
+}
+
+#[test]
+fn undoing_never_makes_more_than_the_most() {
+    let (mut server, anna, _) = with_penne(1);
+    let lot = |value| LotRef { left: Some(Part { value, unit: Unit::Gram }), ..penne(PANTRY) };
+    let set_left = |from: LotRef, value: i64| {
+        let left = json!({"value": value, "unit": "g"});
+        json!({"type": "set_left", "lot": from, "count": 1, "left": left})
+    };
+    server.done(anna, set_left(penne(PANTRY), Part::LARGEST));
+    let ten = json!({"value": 10, "unit": "g"});
+    let some = json!({"type": "use", "lot": lot(Part::LARGEST), "count": 1, "amount": ten});
+    let id = server.done(server.phone(ANNA), some);
+    let anna = server.phone(ANNA);
+    server.done(server.phone(BEN), set_left(lot(Part::LARGEST - 10), Part::LARGEST - 5));
+    server.refused(anna, undo(id), Code::CannotUndo);
+}
+
+#[test]
+fn an_opened_box_of_another_size() {
+    let (mut server, anna, _) = with_eggs(1);
+    server.done(
+        anna,
+        json!({"type": "edit_product", "product_id": BOX,
+        "edits": {"size": {"value": 4, "unit": "pieces"}}}),
+    );
+    // What a phone has put in stays as it was there, unless that is a full one here.
+    server.done(anna, add(eggs(Some(5)), 1));
+    server.done(anna, add(eggs(Some(4)), 1));
+    assert_eq!(server.counts([eggs(None), eggs(Some(4)), eggs(Some(5))]), [2, 0, 1]);
+}
+
+#[test]
+fn undoing_only_puts_back_what_was_taken() {
+    let (mut server, anna, ben) = with_eggs(1);
+    let two = server.done(anna, take_eggs(None, 2));
+    server.done(ben, take_eggs(None, 3));
+    let back = server.done(anna, undo(two));
+    assert_eq!(server.count(eggs(Some(3))), 1);
+    assert_eq!(server.event(back).amount, pieces(2));
+
+    // Ben has used up the rest, so nothing can come back.
+    let (mut server, anna, ben) = with_eggs(1);
+    let two = server.done(anna, take_eggs(None, 2));
+    server.done(ben, take(eggs(None), 1));
+    let back = server.done(anna, undo(two));
+    assert_eq!(server.total(BOX), 0);
+    assert_eq!((server.event(back).amount, server.event(back).short), (None, 1));
+}
+
+#[test]
+fn a_part_of_something_that_lost_its_size() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, json!({"type": "edit_product", "product_id": BOX, "reset": ["size"]}));
+    server.refused(ben, take_eggs(None, 2), Code::InvalidRequest);
+    // Of a box that was started, it is known.
+    let started = json!({"type": "set_left", "lot": eggs(None), "count": 1, "left": pieces(4)});
+    server.done(anna, started);
+    server.done(server.phone(BEN), take_eggs(Some(4), 2));
+    assert_eq!(server.count(eggs(Some(2))), 1);
 }
 
 // Undoing
@@ -631,6 +821,38 @@ fn both_sort_out_the_same_scan() {
     server.done(anna, undo(done));
     server.done(ben, discard);
     assert_eq!(server.home.list_inbox(), vec![]);
+}
+
+#[test]
+fn a_barcode_that_stands_for_another_number_meanwhile() {
+    let mut server = Server::new();
+    let (first, second) = (Uuid::from_u128(81), Uuid::from_u128(82));
+    let set_barcode = |items_per_scan: i64| {
+        json!({
+            "type": "set_barcode", "product_id": BASMATI, "code": CODE,
+            "items_per_scan": items_per_scan,
+        })
+    };
+    server.done(server.phone(ANNA), set_barcode(6));
+    for item in [first, second] {
+        let scan = json!({"type": "add_to_inbox", "item_id": item, "code": CODE, "scans": 2});
+        server.done(server.phone(ANNA), scan);
+    }
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    server.done(anna, set_barcode(1));
+    let resolve = |item: Uuid, items_per_scan: Option<i64>| {
+        json!({
+            "type": "resolve_inbox", "item_id": item, "items_per_scan": items_per_scan,
+            "product_id": BASMATI, "location_id": PANTRY,
+        })
+    };
+    server.refused(ben, resolve(first, Some(0)), Code::InvalidRequest);
+    // Ben's phone has shown twelve.
+    server.done(ben, resolve(first, Some(6)));
+    assert_eq!(server.total(BASMATI), 12);
+    // An older version of the app does not say so.
+    server.done(ben, resolve(second, None));
+    assert_eq!(server.total(BASMATI), 14);
 }
 
 #[test]

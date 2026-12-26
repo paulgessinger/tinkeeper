@@ -292,7 +292,10 @@ private nonisolated extension KeyedDecodingContainer {
             let moved: StockEvent.Moved?
             let dated: StockEvent.Dated?
             let weighed: StockEvent.Weighed?
+            let measured: StockEvent.Measured?
             let weight: Int?
+            let amount: Part?
+            let left: Part?
         }
 
         struct SentenceCase: Decodable {
@@ -312,7 +315,8 @@ private nonisolated extension KeyedDecodingContainer {
                 id: zero, type: item.event.type, productId: zero, productName: item.event.productName,
                 parent: ParentRef(id: zero, name: item.event.productName), delta: item.event.delta,
                 moved: item.event.moved, dated: item.event.dated, weighed: item.event.weighed,
-                weight: item.event.weight, userName: "Demo", createdAt: .now, undoes: nil, undoneBy: nil)
+                measured: item.event.measured, weight: item.event.weight, amount: item.event.amount,
+                left: item.event.left, userName: "Demo", createdAt: .now, undoes: nil, undoneBy: nil)
             #expect(
                 StockText.sentence(for: event) == item.expected,
                 "\(item.event.type.rawValue) \(item.event.delta) -> \(item.expected)")

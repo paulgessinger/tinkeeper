@@ -284,7 +284,8 @@ final class SortingModel {
         guard let location = form.defaultLocationId else { throw Stop(reason: entry.problem) }
         let request = entry.parentRequest ?? ParentCreate(
             id: UUID(), name: form.name.trimmed, defaultLocationId: location, minimum: form.minimum?.minimum,
-            asksForExpiry: form.asksForExpiry, asksForWeight: form.asksForWeight)
+            asksForExpiry: form.asksForExpiry, asksForWeight: form.asksForWeight,
+            asksForAmount: form.asksForAmount ?? entry.comesInPieces)
         entry.parentRequest = request
         do {
             let parent = try await api.createParent(request)

@@ -50,6 +50,8 @@ nonisolated struct ProductDetails: Equatable {
     }
     /// Nil leaves it to the id of the product.
     var look: PackageLook?
+    /// A tray holds eggs, which often have a weight as their size. They could not be taken out one by one with it.
+    var wantsPieces: Bool { shape == .tray && unit != .pieces }
 
     init(_ info: ProductInfo? = nil) {
         name = info?.name ?? ""
@@ -137,5 +139,7 @@ nonisolated struct ParentDraft: Equatable {
     var minimum: MinimumDraft?
     var asksForExpiry = false
     var asksForWeight = false
+    /// Nil until somebody has decided it. It then depends on the size of the product.
+    var asksForAmount: Bool?
     var defaultLocationId: UUID?
 }

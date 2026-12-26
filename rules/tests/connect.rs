@@ -11,7 +11,9 @@ use tinkeeper_rules::apply::Sender;
 use tinkeeper_rules::command::Command;
 use tinkeeper_rules::connect::{Difference, Places, Prepared, codes, prepare};
 use tinkeeper_rules::household::Household;
-use tinkeeper_rules::rows::{Location, Product, ProductField, ProductInfo, Record, Row};
+use tinkeeper_rules::rows::{
+    Amount, Location, Product, ProductField, ProductInfo, Record, Row, Unit,
+};
 use uuid::Uuid;
 
 /// A phone without a server.
@@ -113,6 +115,92 @@ fn places_go_by_name() {
         found,
         [("Keller", 0, Some(id(500))), ("Kühlschrank", 3, None), ("Vorrat", 0, None)]
     );
+}
+
+/// The phone knows from Open Food Facts how many are in it, and the server does not.
+#[test]
+fn eggs_that_only_the_phone_can_count() {
+    let mut phone = Phone::default();
+    phone.must(json!({"type": "create_location", "location_id": id(1), "name": "Fridge"}));
+    phone.must(json!({"type": "create_parent", "parent_id": id(10), "name": "Eggs",
+        "default_location_id": id(1), "asks_for_amount": true}));
+    let info = ProductInfo {
+        size: Some(Amount { value: 6.0, unit: Unit::Pieces }),
+        ..ProductInfo::default()
+    };
+    phone.home.load(Row::Record(Record { code: BARCODES[0].to_owned(), info: Some(info) }));
+    phone.must(json!({"type": "create_product", "product_id": id(11), "parent_id": id(10),
+        "barcode": {"code": BARCODES[0], "items_per_scan": 1}}));
+    phone.must(json!({"type": "add", "product_id": id(11), "location_id": id(1), "count": 2}));
+    let lot = json!({"product_id": id(11), "location_id": id(1)});
+    let two = json!({"value": 2, "unit": "pieces"});
+    phone.must(json!({"type": "use", "lot": lot, "count": 1, "amount": two}));
+
+    let mut server = server(&["Fridge"]);
+    let places = Places::from([(id(1), id(500))]);
+    let prepared = all(&phone, &server, &places);
+    assert!(prepared.has_history);
+    upload(&mut server, &prepared.commands);
+    let parent = server.parent_detail(id(10)).unwrap().parent;
+    assert_eq!((parent.count, parent.total.unwrap().value), (2, 10.0));
+    assert!(parent.asks_for_amount);
+}
+
+/// The server has another size, and on the phone the product is gone by now.
+#[test]
+fn eggs_that_were_counted_in_another_way() {
+    let mut phone = Phone::default();
+    phone.must(json!({"type": "create_location", "location_id": id(1), "name": "Fridge"}));
+    phone.must(json!({"type": "create_parent", "parent_id": id(10), "name": "Eggs",
+        "default_location_id": id(1)}));
+    let sized = |value, unit| {
+        let size = Some(Amount { value, unit });
+        let info = ProductInfo { size, ..ProductInfo::default() };
+        Row::Record(Record { code: BARCODES[0].to_owned(), info: Some(info) })
+    };
+    phone.home.load(sized(6.0, Unit::Pieces));
+    phone.must(json!({"type": "create_product", "product_id": id(11), "parent_id": id(10),
+        "barcode": {"code": BARCODES[0], "items_per_scan": 1}}));
+    phone.must(json!({"type": "add", "product_id": id(11), "location_id": id(1), "count": 1}));
+    let lot = json!({"product_id": id(11), "location_id": id(1)});
+    let some = |value| json!({"value": value, "unit": "pieces"});
+    phone.must(json!({"type": "use", "lot": lot, "count": 1, "amount": some(2)}));
+    let lot = json!({"product_id": id(11), "location_id": id(1), "left": some(4)});
+    phone.must(json!({"type": "use", "lot": lot, "count": 1, "amount": some(4)}));
+    phone.must(json!({"type": "delete_product", "product_id": id(11)}));
+
+    let mut server = server(&["Fridge"]);
+    server.load(sized(330.0, Unit::Gram));
+    let prepared = all(&phone, &server, &Places::from([(id(1), id(500))]));
+    assert!(prepared.has_history);
+    upload(&mut server, &prepared.commands);
+    assert!(server.products[&id(11)].deleted_at.is_some());
+}
+
+/// Somebody changes a barcode on the server before the scan is sorted out there.
+#[test]
+fn a_barcode_keeps_its_number() {
+    let mut phone = Phone::default();
+    phone.must(json!({"type": "create_location", "location_id": id(1), "name": "Fridge"}));
+    phone.must(json!({"type": "add_to_inbox", "item_id": id(12), "code": BARCODES[0],
+        "scans": 2}));
+    phone.must(json!({"type": "create_parent", "parent_id": id(10), "name": "Milk",
+        "default_location_id": id(1)}));
+    phone.must(json!({"type": "create_product", "product_id": id(11), "parent_id": id(10),
+        "barcode": {"code": BARCODES[0], "items_per_scan": 6}}));
+    phone.must(json!({"type": "resolve_inbox", "item_id": id(12), "product_id": id(11),
+        "location_id": id(1)}));
+
+    let mut server = server(&["Fridge"]);
+    let prepared = all(&phone, &server, &Places::from([(id(1), id(500))]));
+    let (last, before) = prepared.commands.split_last().unwrap();
+    upload(&mut server, before);
+    let change = json!({"id": id(900), "made_at": time(100_000), "content": {
+        "type": "set_barcode", "product_id": id(11), "code": BARCODES[0], "items_per_scan": 1}});
+    server.apply(&[Command::read(&change.to_string()).unwrap()], &sender(100_000)).unwrap();
+    upload(&mut server, std::slice::from_ref(last));
+    assert_eq!(phone.home.differences(&server, &BTreeSet::new()), []);
+    assert_eq!(server.product(id(11)).unwrap().count, 12);
 }
 
 #[test]
@@ -297,7 +385,8 @@ fn it_is_the_same_there() {
         let stock = |home: &Household, places: &dyn Fn(Uuid) -> Uuid| {
             let mut stock = BTreeMap::new();
             for lot in home.lots.values().filter(|lot| lot.count > 0) {
-                let what = (lot.product_id, places(lot.location_id), lot.expires_on, lot.weight);
+                let what =
+                    (lot.product_id, places(lot.location_id), lot.expires_on, lot.weight, lot.left);
                 *stock.entry(what).or_insert(0) += lot.count;
             }
             stock

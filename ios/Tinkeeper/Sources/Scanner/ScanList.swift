@@ -262,6 +262,15 @@ private struct ScanRowView: View {
 
     @ViewBuilder private var trailing: some View {
         switch row.phase {
+        case .counting where row.part != nil:
+            Button(.scanPutBack, systemImage: "arrow.uturn.backward") { session.changeCount(of: row, by: -1) }
+                .labelStyle(.iconOnly)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .disabled(!row.canTakeAway)
         case .counting:
             CountStepper(
                 count: row.target.count,
@@ -301,7 +310,8 @@ private struct ScanRowView: View {
             if row.scannedItems > 1 { parts.append(String(localized: .scanItems(count: row.scannedItems))) }
             return (parts + ScanText.read(for: row)).joined(separator: ", ")
         case .deleted: return String(localized: .scanDeleted)
-        case .choosingLot: return String(localized: .lotWhich)
+        case .choosingLot:
+            return String(localized: session.question(for: row)?.lot == nil ? .lotWhich : .takeHowMuch)
         case .notInStock: return String(localized: .scanNotInStockHint)
         case .whichLine: return String(localized: .scanWhichLine)
         case .fromReceipt: return String(localized: .scanFromReceipt(count: row.receiptCount ?? 0))
@@ -317,6 +327,7 @@ private struct ScanRowView: View {
         guard row.product != nil else {
             return String(localized: row.target.count == 0 ? .scanNewGone : .scanNewWaiting)
         }
+        if row.part != nil { return ScanText.part(of: row).joined(separator: ", ") }
         var parts: [String] = []
         if row.direction == .takeOut { parts.append(String(localized: .scanTakenOut)) }
         if row.receiptMark != nil { parts.append(String(localized: .scanTickedOff)) }

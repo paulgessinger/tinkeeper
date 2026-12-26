@@ -11,8 +11,8 @@ use crate::command::{
 use crate::household::{Answered, Changing, Household};
 use crate::refusal::{Code, Refusal};
 use crate::rows::{
-    Barcode, Date, EventType, Gone, InboxItem, Location, Minimum, Parent, Product, ProductField,
-    ProductInfo, Row, Thing, Time, Unit,
+    Barcode, Date, EventType, Gone, InboxItem, Location, Minimum, Parent, Part, Product,
+    ProductField, ProductInfo, Row, Thing, Time, Unit,
 };
 use crate::{barcodes, looks, names};
 
@@ -177,14 +177,8 @@ impl Run<'_, '_> {
                 let lot = checked_lot(&add.lot)?;
                 self.add(lot, checked_count(add.count)?, &add.bought)
             }
-            Content::Use(take) => {
-                let count = checked_count(take.count)?;
-                self.take(EventType::Use, take.lot, count)
-            }
-            Content::Discard(take) => {
-                let count = checked_count(take.count)?;
-                self.take(EventType::Discard, take.lot, count)
-            }
+            Content::Use(take) => self.take(EventType::Use, take),
+            Content::Discard(take) => self.take(EventType::Discard, take),
             Content::Correct(correct) => self.correct(correct.lot, correct.delta),
             Content::Move(change) => {
                 let count = checked_count(change.count)?;
@@ -197,6 +191,10 @@ impl Run<'_, '_> {
             Content::SetWeight(change) => {
                 let count = checked_count(change.count)?;
                 self.set_weight(change.lot, count, checked_weight(change.weight)?)
+            }
+            Content::SetLeft(change) => {
+                let count = checked_count(change.count)?;
+                self.set_left(change.lot, count, checked_part(change.left)?)
             }
             Content::Undo(undo) => self.undo(undo.event_id),
             Content::AddToInbox(new) => {
@@ -388,6 +386,7 @@ impl Run<'_, '_> {
             default_location_id: Some(default_location_id),
             asks_for_expiry: new.asks_for_expiry,
             asks_for_weight: new.asks_for_weight,
+            asks_for_amount: new.asks_for_amount,
             minimum,
             deleted_at: None,
         }));
@@ -418,6 +417,7 @@ impl Run<'_, '_> {
         parent.minimum = if edit.no_minimum { None } else { minimum.or(parent.minimum) };
         parent.asks_for_expiry = edit.asks_for_expiry.unwrap_or(parent.asks_for_expiry);
         parent.asks_for_weight = edit.asks_for_weight.unwrap_or(parent.asks_for_weight);
+        parent.asks_for_amount = edit.asks_for_amount.unwrap_or(parent.asks_for_amount);
         self.it.put(Row::Parent(parent));
         Ok(())
     }
@@ -667,7 +667,11 @@ impl Run<'_, '_> {
         else {
             return Err(Refusal::invalid("The product does not have this barcode"));
         };
-        let count = item.scans * barcode.items_per_scan;
+        let items_per_scan = match resolve.items_per_scan {
+            Some(of_then) => checked_count(of_then)?,
+            None => barcode.items_per_scan,
+        };
+        let count = item.scans * items_per_scan;
         self.add(lot, count, &resolve.bought)?;
         item.event_id = Some(self.command.id);
         self.it.put(Row::Inbox(item));
@@ -795,10 +799,23 @@ pub(crate) fn checked_weight(weight: Option<i64>) -> Result<Option<i64>, Refusal
     }
 }
 
+pub(crate) fn checked_part(part: Option<Part>) -> Result<Option<Part>, Refusal> {
+    let Some(Part { value, unit }) = part else { return Ok(None) };
+    if matches!(unit, Unit::Items | Unit::Other) {
+        return Err(Refusal::invalid("A part of an item is in g, ml or pieces"));
+    }
+    if !(1..=Part::LARGEST).contains(&value) {
+        return Err(Refusal::invalid("A part of an item is from 1 to 10000000"));
+    }
+    Ok(part)
+}
+
 /// For something that is put in. A lot that is there already was checked then.
 fn checked_lot(lot: &crate::rows::LotRef) -> Result<crate::rows::LotRef, Refusal> {
     checked_date(lot.expires_on)?;
     checked_weight(lot.weight)?;
+    // `Run::add` compares it with the size.
+    checked_part(lot.left)?;
     Ok(*lot)
 }
 

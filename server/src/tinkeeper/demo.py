@@ -111,6 +111,9 @@ def fill(
     )
     db.execute(insert(schema.dev_users).values(**here, name_key="demo", user_id=user_id))
     first_lots = {product.parent: product.lots[0] for product in reversed(PRODUCTS)}
+    in_pieces = {
+        product.parent for product in PRODUCTS if product.size and product.size[1] == "pieces"
+    }
     weighed = {product.parent for product in PRODUCTS if product.weights}
     for name, (_, location_id, days) in first_lots.items():
         db.execute(
@@ -122,6 +125,7 @@ def fill(
                 default_location_id=location_id,
                 asks_for_expiry=days is not None,
                 asks_for_weight=name in weighed,
+                asks_for_amount=name in in_pieces,
                 minimum_value=MINIMUMS.get(name),
                 minimum_unit="items" if name in MINIMUMS else None,
             )

@@ -11,7 +11,9 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::looks;
-use crate::rows::{Barcode, Date, LotRef, Minimum, Price, ProductField, ProductInfo, Time, Unit};
+use crate::rows::{
+    Barcode, Date, LotRef, Minimum, Part, Price, ProductField, ProductInfo, Time, Unit,
+};
 
 /// The start of 2000. A clock that says so is wrong anyway.
 const EARLIEST: Time = Time::from_timestamp(946_684_800, 0).unwrap();
@@ -35,6 +37,7 @@ pub enum Content {
     Move(Move),
     SetExpiry(SetExpiry),
     SetWeight(SetWeight),
+    SetLeft(SetLeft),
     Correct(Correct),
     Undo(Undo),
     AddToInbox(AddToInbox),
@@ -76,6 +79,9 @@ pub struct Bought {
 pub struct Take {
     pub lot: LotRef,
     pub count: i64,
+    /// Only this much of one item. Says the difference, never what is left then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<Part>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -101,6 +107,16 @@ pub struct SetWeight {
     /// Without it, they are not weighed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weight: Option<i64>,
+}
+
+/// Somebody has looked at how much is in it. Taking something out is a `Take` instead.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SetLeft {
+    pub lot: LotRef,
+    pub count: i64,
+    /// Without it, they are full.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Part>,
 }
 
 /// Counted differently than expected. Says the difference, never the new count.
@@ -130,6 +146,10 @@ pub struct AddToInbox {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ResolveInbox {
     pub item_id: Uuid,
+    /// What the barcode stood for then, as somebody can change that meanwhile. If it is missing,
+    /// what it stands for now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items_per_scan: Option<i64>,
     #[serde(flatten)]
     pub lot: LotRef,
     #[serde(flatten)]
@@ -163,6 +183,8 @@ pub struct CreateParent {
     pub asks_for_expiry: bool,
     #[serde(default)]
     pub asks_for_weight: bool,
+    #[serde(default)]
+    pub asks_for_amount: bool,
 }
 
 /// Only what was changed. What is left out stays as it is.
@@ -182,6 +204,8 @@ pub struct EditParent {
     pub asks_for_expiry: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks_for_weight: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asks_for_amount: Option<bool>,
 }
 
 /// With its products, or not at all.
@@ -311,6 +335,20 @@ fn unknown_field<'a>(sent: &'a Value, known: &Value) -> Option<&'a str> {
 }
 
 impl Content {
+    fn parts(&self) -> [Option<Part>; 2] {
+        match self {
+            Self::Add(add) => [add.lot.left, None],
+            Self::Use(take) | Self::Discard(take) => [take.lot.left, take.amount],
+            Self::Move(change) => [change.lot.left, None],
+            Self::SetExpiry(change) => [change.lot.left, None],
+            Self::SetWeight(change) => [change.lot.left, None],
+            Self::SetLeft(change) => [change.lot.left, change.left],
+            Self::Correct(correct) => [correct.lot.left, None],
+            Self::ResolveInbox(resolve) => [resolve.lot.left, None],
+            _ => [None, None],
+        }
+    }
+
     /// Units and shapes that only a newer version knows.
     fn check_words(&self) -> Result<(), NotUnderstood> {
         let (edits, minimum) = match self {
@@ -324,6 +362,10 @@ impl Content {
         if [size, minimum].into_iter().flatten().any(|amount| amount.unit == Unit::Other)
             || size.is_some_and(|size| size.unit == Unit::Items)
         {
+            return Err(NotUnderstood("unknown unit".into()));
+        }
+        let is_unknown = |part: &Part| matches!(part.unit, Unit::Items | Unit::Other);
+        if self.parts().into_iter().flatten().any(|part| is_unknown(&part)) {
             return Err(NotUnderstood("unknown unit".into()));
         }
         match edits.and_then(|edits| edits.shape.as_deref()) {

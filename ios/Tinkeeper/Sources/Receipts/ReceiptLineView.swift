@@ -437,7 +437,7 @@ private struct ReceiptLineView: View {
         } else if let found = candidate.found, let parent {
             let isNew = parent == newParent
             if isNew {
-                if await !model.createParent(parent, at: location) { return }
+                if await !model.createParent(parent, for: found.info, at: location) { return }
             }
             if let checked = checkedParent, checked.id == parent.id {
                 joined = checked.summary

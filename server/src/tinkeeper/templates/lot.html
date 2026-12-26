@@ -4,7 +4,7 @@
 {% import "fields.html" as fields %}
 {% block title %}Change {{ name }} – Tinkeeper{% endblock %}
 {# What was typed, but only in the form that it was typed in. #}
-{% macro typed(type, field, otherwise) %}{{ draft[field] if draft and ("use" if draft.type == "discard" else draft.type) == type else otherwise }}{% endmacro %}
+{% macro typed(type, field, otherwise) %}{{ draft[field] if draft and ("part" if draft.part else "use" if draft.type == "discard" else draft.type) == type else otherwise }}{% endmacro %}
 {% macro start(type) %}
 <input type="hidden" name="id" value="{{ new_id() }}">
 {% if type != "take" %}<input type="hidden" name="type" value="{{ type }}">{% endif %}
@@ -20,19 +20,35 @@
     <h1>{{ name }}</h1>
     <span class="secondary">{{ place }}
       {%- if lot.weight %}, {{ lot.weight|weight }}{% if lot.count > 1 %} each{% endif %}{% endif -%}
+      {%- if lot.left %}, <strong>{{ lot|left(product.info.size) }}</strong>{% endif -%}
       , {% if lot.expires_on %}by {{ lot.expires_on|full_date }}{% else %}no date{% endif %}. Part of <a href="/parents/{{ product.parent.id }}">{{ product.parent.name }}</a></span>
   </div>
   <span class="count">{{ lot.count }}<span class="hidden"> at home</span></span>
 </div>
 {{ fields.problem_note(problem) }}
 
-<div class="cards">
-<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="take-title">
-  <h2 id="take-title">Take out</h2>
+{% set can_part = held and held.value > 1 %}
+{% macro take_part() %}
+<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="part-title">
+  <h2 id="part-title">Take some out of it</h2>
   {{ start("take") }}
-  {{ how_many("use", 1) }}
+  <input type="hidden" name="part" value="true">
+  {{ fields.part("amount", "How much", typed("part", "amount", 1 if held.unit == "pieces" else "")|trim, held.unit, held, "amount") }}
+  {% if lot.count > 1 %}<p class="hint">Out of one of these {{ lot.count }}.</p>{% endif %}
   <div class="actions"><button name="type" value="use">Take out</button> <button class="soft" name="type" value="discard">Throw away</button></div>
 </form>
+{% endmacro %}
+{% set is_rest = lot.left and lot.count == 1 %}
+{% macro take_whole() %}
+<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="take-title">
+  <h2 id="take-title">{% if can_part %}{{ "Take out all that is left" if is_rest else "Take out whole" }}{% else %}Take out{% endif %}</h2>
+  {{ start("take") }}
+  {{ how_many("use", 1) }}
+  <div class="actions"><button name="type" value="use">{% if can_part %}{{ "Take all" if is_rest else "Take whole" }}{% else %}Take out{% endif %}</button> <button class="soft" name="type" value="discard">Throw away</button></div>
+</form>
+{% endmacro %}
+<div class="cards">
+{% if asks_how_much %}{{ take_part() }}{{ take_whole() }}{% else %}{{ take_whole() }}{% if can_part %}{{ take_part() }}{% endif %}{% endif %}
 
 {% if others %}
 <form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="move-title">
@@ -59,6 +75,19 @@
   {{ how_many("set_weight", [lot.count, 10000]|min) }}
   {{ fields.weight(typed("set_weight", "weight", lot.weight or "")|trim) }}
   <button class="soft">Save weight</button>
+</form>
+{% endif %}
+
+{% if full or lot.left %}
+{% set unit = (full or lot.left).unit %}
+{# After the size was changed, what is left can be something that it cannot hold. #}
+{% set fits = held.unit == unit and not (full and held.value > full.value) %}
+<form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="left-title">
+  <h2 id="left-title">What is left in it</h2>
+  {{ start("set_left") }}
+  {{ how_many("set_left", 1) }}
+  {{ fields.part("left", "There is still", typed("set_left", "left", held.value if fits else "")|trim, unit, full, "left") }}
+  <div class="actions"><button class="soft">Save</button>{% if lot.left %} <button class="soft" name="full" value="true" formnovalidate>Mark as full</button>{% endif %}</div>
 </form>
 {% endif %}
 

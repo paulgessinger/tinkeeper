@@ -46,8 +46,8 @@ pub struct Answered {
 pub struct Needed {
     /// Commands and events with these ids, and the events that undid them
     pub ids: BTreeSet<Uuid>,
-    /// All events of this product after `seen` that moved items or gave them another date or
-    /// weight, and those that undid them
+    /// All events of this product after `seen` for which `Event::is_transfer` is true, also what
+    /// was undone, and those that undid them
     pub transfers_of: Option<Uuid>,
 }
 
@@ -118,6 +118,7 @@ impl Household {
             Content::Move(change) => Some(change.lot.product_id),
             Content::SetExpiry(change) => Some(change.lot.product_id),
             Content::SetWeight(change) => Some(change.lot.product_id),
+            Content::SetLeft(change) => Some(change.lot.product_id),
             Content::Undo(undo) => {
                 ids.insert(undo.event_id);
                 self.events.get(&undo.event_id).map(|event| event.product_id)
