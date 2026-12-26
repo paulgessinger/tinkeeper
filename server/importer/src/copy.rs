@@ -10,7 +10,7 @@ use crate::names;
 use crate::product::Product;
 
 /// Raise it when the tables change. The copy is then made again.
-const VERSION: i64 = 3;
+const VERSION: i64 = 3; // Also in offcopy.py
 
 /// Besides the id. `write` fills them in this order.
 const COLUMNS: [(&str, &str); 13] = [

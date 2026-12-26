@@ -30,6 +30,9 @@ else:
 
 log = logging.getLogger("uvicorn.error")
 
+VERSION = 3
+"""Of the tables, as in ``copy.rs``. A copy with others counts as none until it is made again."""
+
 
 @dataclass(frozen=True)
 class Status:
@@ -119,19 +122,14 @@ def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[st
             return []
         for end in range(len(words), 0, -1):
             query = " ".join(f'"{word}"*' for word in words[:end])
-            try:
-                rows = db.execute(
-                    f"""SELECT code, {_NAME} AS name, brands, quantity FROM (
-                        SELECT rowid, rank FROM names WHERE names MATCH ? ORDER BY rank
-                        LIMIT {_SEARCHED}
-                    ) AS found JOIN products ON products.id = found.rowid
-                    WHERE {_NAME} IS NOT NULL ORDER BY rank LIMIT ?""",
-                    (query, limit),
-                ).fetchall()
-            except sqlite3.OperationalError as error:
-                # A copy of an older version has no index until it is made again.
-                log.warning("The copy of Open Food Facts cannot be searched: %s", error)
-                return []
+            rows = db.execute(
+                f"""SELECT code, {_NAME} AS name, brands, quantity FROM (
+                    SELECT rowid, rank FROM names WHERE names MATCH ? ORDER BY rank
+                    LIMIT {_SEARCHED}
+                ) AS found JOIN products ON products.id = found.rowid
+                WHERE {_NAME} IS NOT NULL ORDER BY rank LIMIT ?""",
+                (query, limit),
+            ).fetchall()
             if rows:
                 return [dict(row) for row in rows]
     return []
@@ -173,8 +171,8 @@ def _picture(code: str, front: str | None) -> str | None:
 
 @contextmanager
 def _reading(settings: Settings) -> Generator[sqlite3.Connection | None]:
-    """``None`` if there is no copy. If it cannot be read, the block just ends early:
-    everything has to work without a copy."""
+    """``None`` if there is no copy of this version. If it cannot be read, the block just ends
+    early: everything has to work without a copy."""
     path = settings.openfoodfacts_path
     if not settings.openfoodfacts_copy or not path.exists():
         yield None
@@ -182,9 +180,18 @@ def _reading(settings: Settings) -> Generator[sqlite3.Connection | None]:
     try:
         with closing(sqlite3.connect(path, timeout=10)) as db:
             db.row_factory = sqlite3.Row
-            yield db
+            yield db if _is_current(db) else None
     except sqlite3.DatabaseError as error:
         log.warning("The copy of Open Food Facts cannot be read: %s", error)
+
+
+def _is_current(db: sqlite3.Connection) -> bool:
+    try:
+        (version,) = db.execute("PRAGMA user_version").fetchone()
+    except sqlite3.DatabaseError as error:
+        log.warning("The copy of Open Food Facts cannot be read: %s", error)
+        return False
+    return version == VERSION
 
 
 # Keeping the copy up to date, in the server.

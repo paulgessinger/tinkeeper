@@ -268,7 +268,13 @@ def test_the_first_import_is_not_used_before_its_end(
 def test_copy_of_an_older_version_is_made_again(settings: Settings, upstream: Upstream) -> None:
     upstream.update(settings)
     with closing(sqlite3.connect(settings.openfoodfacts_path)) as db:
+        # The server must not fail either, or it would never start the import.
+        db.execute("ALTER TABLE state DROP COLUMN count")
+        db.execute("ALTER TABLE products DROP COLUMN lang")
         db.execute("PRAGMA user_version = 2")
+    assert read_status(settings) == Status()
+    assert find(settings, [NUTELLA]) == {}
+    assert offcopy.search(settings, ["nutella"], 3) == []
     upstream.requests.clear()
     upstream.update(settings)
     assert EXPORT in upstream.requests
