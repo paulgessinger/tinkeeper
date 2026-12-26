@@ -197,6 +197,11 @@ nonisolated struct HouseholdFile: Sendable {
                 INSERT INTO prepared_ever SELECT id FROM prepared;
                 """)
         }
+        migrator.registerMigration("import") { db in
+            // False after importing a file: its history has no commands in `queue`, so connecting to a server sends
+            // only what is there now.
+            try db.execute(sql: "ALTER TABLE household ADD COLUMN has_history INTEGER NOT NULL DEFAULT 1")
+        }
         return migrator
     }
 
@@ -331,13 +336,33 @@ nonisolated struct HouseholdFile: Sendable {
         try read { try String.fetchAll($0, sql: "SELECT row FROM events") }
     }
 
+    func hasHistory() throws -> Bool {
+        try read { try Bool.fetchOne($0, sql: "SELECT has_history FROM household") ?? true }
+    }
+
+    /// Oldest first, in parts, also those that changed nothing.
+    func allEvents(offset: Int, limit: Int) throws -> [String] {
+        try read { db in
+            try String.fetchAll(
+                db, sql: "SELECT row FROM events ORDER BY made_at, change, id LIMIT ? OFFSET ?",
+                arguments: [limit, offset])
+        }
+    }
+
     // MARK: Writing
 
     func save(_ record: Record) throws {
+        try save([record])
+    }
+
+    func save(_ records: [Record]) throws {
+        guard !records.isEmpty else { return }
         try write { db in
-            try db.execute(
-                sql: "INSERT OR REPLACE INTO records (code, product, asked_at) VALUES (?, ?, ?)",
-                arguments: [record.code, record.product, record.askedAt])
+            for record in records {
+                try db.execute(
+                    sql: "INSERT OR REPLACE INTO records (code, product, asked_at) VALUES (?, ?, ?)",
+                    arguments: [record.code, record.product, record.askedAt])
+            }
         }
     }
 
@@ -355,6 +380,27 @@ nonisolated struct HouseholdFile: Sendable {
             for command in commands {
                 try db.execute(
                     sql: "INSERT INTO queue (id, command) VALUES (?, ?)", arguments: [command.id.key, command.text])
+            }
+        }
+    }
+
+    /// Everything that came out of an imported file, or nothing.
+    func saveImported(
+        _ rows: [String], records: [Record] = [], change: Int64, clearsHistory: Bool
+    ) throws {
+        try write { db in
+            for record in records {
+                try db.execute(
+                    sql: "INSERT OR REPLACE INTO records (code, product, asked_at) VALUES (?, ?, ?)",
+                    arguments: [record.code, record.product, record.askedAt])
+            }
+            for row in rows { try Self.store(row, isOwn: true, in: db) }
+            if clearsHistory {
+                try db.execute(sql: "UPDATE household SET change = ?, has_history = 0", arguments: [change])
+                try db.execute(sql: "DELETE FROM connection")
+                try db.execute(sql: "DELETE FROM prepared")
+            } else {
+                try db.execute(sql: "UPDATE household SET change = ?", arguments: [change])
             }
         }
     }

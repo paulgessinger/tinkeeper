@@ -39,6 +39,7 @@ struct ContributionSheet: View {
     @State private var isAppMissing = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         NavigationStack {
@@ -87,7 +88,7 @@ struct ContributionSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: copied == value ? "checkmark" : "doc.on.doc")
                     .foregroundStyle(Theme.tint)
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reducesMotion ? .identity : .symbolEffect(.replace))
                     .accessibilityHidden(true)
             }
             .contentShape(.rect)

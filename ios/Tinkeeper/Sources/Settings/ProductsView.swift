@@ -158,7 +158,7 @@ struct ProductsView: View {
             Text(.deleteAction)
                 .fontWeight(.semibold)
                 .opacity(changes.isSending ? 0 : 1)
-                .overlay { if changes.isSending { ProgressView() } }
+                .overlay { if changes.isSending { ProgressView().accessibilityHidden(true) } }
                 .frame(maxWidth: .infinity, minHeight: 34)
         }
         .buttonStyle(.glassProminent)
@@ -205,15 +205,20 @@ struct ProductsView: View {
     ) -> some View {
         // One that was refused because it is at home after all stays chosen, and can be left out again.
         let canBeChosen = item.count == 0 || selection.contains(row)
-        return Button { onOpen(ParentRoute(parent)) } label: {
-            content()
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                .contentShape(.rect)
+        let label = content()
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .contentShape(.rect)
+        return Group {
+            if isSelecting {
+                label
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(selection.contains(row) ? .isSelected : [])
+            } else {
+                Button { onOpen(ParentRoute(parent)) } label: { label }
+                    .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
-        // The list takes the taps while selecting.
-        .allowsHitTesting(!isSelecting)
         .opacity(isSelecting && !canBeChosen ? 0.45 : 1)
         .accessibilityHint(isSelecting ? (canBeChosen ? "" : String(localized: .deleteAtHomeHint)) : String(localized: .parentOpenHint))
         .tag(row)

@@ -126,7 +126,7 @@ struct ShelfLineView: View {
     @ViewBuilder private var label: some View {
         if line.hidden > 0 {
             Text("+\(line.hidden)")
-                .contentTransition(.numericText(value: Double(line.hidden)))
+                .contentTransition(reducesMotion ? .identity : .numericText(value: Double(line.hidden)))
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.secondary)
                 .lineLimit(1)

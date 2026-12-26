@@ -5,16 +5,21 @@ struct ProductEditor: View {
     let product: Product
     /// The one it has now. A new one starts with the same settings.
     let parent: ParentSummary?
+    var onSecondProduct: (ParentSummary) -> Void = { _ in }
 
     @Environment(AppModel.self) private var model
     @State private var draft: ProductDraft
     @State private var choosesParent = false
     @State private var contribution: Contribution?
 
-    init(api: any TinkeeperAPI, product: Product, parent: ParentSummary?) {
+    init(
+        api: any TinkeeperAPI, product: Product, parent: ParentSummary?,
+        onSecondProduct: @escaping (ParentSummary) -> Void = { _ in }
+    ) {
         self.api = api
         self.product = product
         self.parent = parent
+        self.onSecondProduct = onSecondProduct
         _draft = State(initialValue: ProductDraft(product))
     }
 
@@ -74,11 +79,20 @@ struct ProductEditor: View {
         return name.isEmpty ? nil : name
     }
 
+    /// The target parent product if moving this product there gives it two products, so its name may need broadening.
+    static func parentToRename(draft: ProductDraft, api: any TinkeeperAPI) async -> ParentSummary? {
+        guard draft.movesToAnotherParent, case let .existing(target) = draft.parent else { return nil }
+        guard let before = try? await api.parent(target.id).parent, before.productCount == 1 else { return nil }
+        return before
+    }
+
     private func save() async -> FormOutcome {
         do {
+            let joined = await Self.parentToRename(draft: draft, api: api)
             if case let .new(request) = draft.parent { _ = try await api.createParent(request) }
             _ = try await api.updateProduct(product.id, draft.update)
             model.stockChanged()
+            if let joined { onSecondProduct(joined) }
             return .saved
         } catch {
             return model.report(error).map(FormOutcome.failed) ?? .ignored

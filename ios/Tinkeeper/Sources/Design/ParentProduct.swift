@@ -10,7 +10,7 @@ struct ParentProductLabel: View {
         Button { isExplaining = true } label: {
             HStack(spacing: 5) {
                 Text(title).multilineTextAlignment(.leading)
-                Image(systemName: "info.circle").foregroundStyle(Theme.tint)
+                Image(systemName: "info.circle").foregroundStyle(Theme.tint).accessibilityHidden(true)
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(Theme.secondary)
@@ -181,7 +181,11 @@ struct ParentSearch: View {
                 if let failure {
                     VStack(alignment: .leading) {
                         Text(failure).foregroundStyle(Theme.attention)
-                        Button(.commonTryAgain) { attempt += 1 }.buttonStyle(PillStyle())
+                        Button(.commonTryAgain) {
+                            self.failure = nil
+                            attempt += 1
+                        }
+                        .buttonStyle(PillStyle())
                     }
                 }
                 if results == nil, failure == nil { SkeletonRows() }
@@ -200,8 +204,12 @@ struct ParentSearch: View {
             if !hasAppeared, startsTyping { isTyping = true }
             hasAppeared = true
         }
+        .onChange(of: failure) { _, failure in
+            if let failure { AccessibilityNotification.Announcement(failure).post() }
+        }
         .task(id: "\(attempt) \(query)") {
             if results != nil, (try? await Task.sleep(for: .milliseconds(200))) == nil { return }
+            failure = nil
             do {
                 let found = try await search(query.trimmed)
                 if !Task.isCancelled { withAnimation(results == nil ? Skeleton.fade : nil) { (results, failure) = (found, nil) } }
@@ -228,7 +236,9 @@ struct ParentSearch: View {
                     Text(StockText.atHome(parent)).font(.subheadline).foregroundStyle(Theme.secondary)
                 }
                 Spacer()
-                if parent.id == chosenId { Image(systemName: "checkmark").foregroundStyle(Theme.tint) }
+                if parent.id == chosenId {
+                    Image(systemName: "checkmark").foregroundStyle(Theme.tint).accessibilityHidden(true)
+                }
             }
             .contentShape(.rect)
         }

@@ -14,6 +14,7 @@ extension View {
 private struct TabBarFade: ViewModifier {
     let isVisible: Bool
     @State private var isShown = true
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     func body(content: Content) -> some View {
         content
@@ -21,7 +22,7 @@ private struct TabBarFade: ViewModifier {
             .onChange(of: isVisible) {
                 // Only fades in. The first time after a launch, a bar that fades out does so once the page has
                 // arrived, and flashes over it.
-                withAnimation(isVisible ? .default : nil) { isShown = isVisible }
+                withAnimation(isVisible && !reducesMotion ? .default : nil) { isShown = isVisible }
             }
     }
 }

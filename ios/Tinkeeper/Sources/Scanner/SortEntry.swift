@@ -58,6 +58,10 @@ final class SortEntry: Identifiable {
     var productRequest: ProductCreate?
     /// Was created or got the barcode.
     var product: Product?
+    /// Pre-create lookup of the chosen parent, kept across retries after a lost answer.
+    var checkedParent: ParentSummary?
+    /// Had one product before this one joined it, so the user may want to broaden its name.
+    var parentToRename: ParentSummary?
     var storedItemsPerScan: Int?
     var hasClearedFields = false
     var resolveRequests: [UUID: InboxResolve] = [:]

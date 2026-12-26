@@ -1,6 +1,6 @@
 # Exported households
 
-"Export everything" in the settings of the web interface saves a household as one JSON file. An administrator can import it into an empty household, on the same or another server. Other programs can read such a file, and also write one. `rules/src/transfer.rs` has the types, `server/src/tinkeeper/transfer.py` the rest.
+"Export everything" in the settings of the web interface or the iPhone app saves a household as one JSON file. An administrator can import it into an empty household on the same or another server, and on an iPhone without a server anyone can import it into an empty household there. Other programs can read such a file, and also write one. `rules/src/transfer.rs` has the types, `server/src/tinkeeper/transfer.py` the server side, and `ios/Tinkeeper/Sources/Local/LocalTransfer.swift` the iPhone side.
 
 It is not a backup of the server: nothing about signing in is in it. For that, see "Backups" in `server/README.md`.
 
@@ -63,6 +63,7 @@ What is empty is mostly left out. Times are in UTC. Locations go by their names,
 - **`history`** is in the order in which it happened, with one line in the file for each change. It comes last, as it is the longest part. The types are those of events: `add`, `use`, `discard`, `move`, `set_expiry`, `set_weight`, `correct` and `undo`, with the id of the other change in `undoes`. The stock is the sum of all `changes`. `short` says how many of the items were gone already.
 - **`inbox`** has all scans of unknown products. One waits if it has neither `event_id` nor `discarded_at`.
 - **`receipts`** have amounts in cents. `event_id` of a line is the change that put it in. `receipt_links` say which product a line of a chain stands for.
+- **Phone exports**: when exported from the iPhone app, `household` is empty (`""`) and `receipts` and `receipt_links` are empty (`[]`), because phones do not keep receipts. Export from the web interface to include receipts and receipt links. Without a server, the local user has no name, so `people` is empty and `person_id` is omitted on events and inbox items.
 
 Not in it: pictures, roles, passkeys, sessions, invites, which phone made a change, and what merged parent products were called.
 
@@ -74,6 +75,7 @@ Not in it: pictures, roles, passkeys, sessions, invites, which phone made a chan
 - **People** who are in the household, or were, are recognised by their id or else by their name, if only one person has it. All others only become a name in the history, like members who were removed. Nobody gets access through a file.
 - **Open Food Facts**: the server uses its own records. What it does not know about a barcode becomes a local edit, as a file must not change what other households see.
 - **Phones** get it with the next sync, like any other change.
+- **Importing on an iPhone without a server**: `receipts` and `receipt_links` are ignored (not stored on the phone), and the app tells the user if any were in the file. If the household is later connected to a server, only the current products, stock and locations go along — the history on the phone (both imported and later changes) stays behind and is deleted at the end. To keep it, export from the phone and import that file on the web instead.
 - A file may have 20 MB, which is about 60,000 changes.
 
 **A file from another program** only needs `format`, `version`, `locations`, and `parent_products` with a `default_location`. Without `edits`, all that is said about a product counts as entered. For stock that `history` does not explain, there will be one change by whoever imports it. Ids have to be UUIDs, and only have to be unique in the file.

@@ -24,6 +24,7 @@ struct AddStockPage: View {
     @State private var hasDate: Bool
     @State private var date: LocalDate?
     @State private var weight: WeightDraft
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     init(
         detail: ParentDetail, locations: [Location], count: Int = 1, expiresOn: LocalDate? = nil, readWeight: Int? = nil,
@@ -119,7 +120,7 @@ struct AddStockPage: View {
             }
             if detail.parent.asksForExpiry || hasReadDate {
                 Section {
-                    Toggle(.fieldExpiryDate, isOn: $hasDate.animation())
+                    Toggle(.fieldExpiryDate, isOn: $hasDate.animation(reducesMotion ? nil : .default))
                     if hasDate {
                         // DatePicker always has a day selected, which could be saved by mistake.
                         MultiDatePicker(.fieldExpiryDate, selection: days)
@@ -156,7 +157,7 @@ struct AddStockPage: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if detail.products.count > 1, productId == product.id {
-                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.tint)
+                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.tint).accessibilityHidden(true)
             }
         }
         .contentShape(.rect)
@@ -231,6 +232,7 @@ struct MoveSheet: View {
                             Spacer()
                             if locationId == place.id {
                                 Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Theme.tint)
+                                    .accessibilityHidden(true)
                             }
                         }
                         .contentShape(.rect)
@@ -257,6 +259,7 @@ struct LotExpirySheet: View {
     @State private var count: Int
     @State private var hasDate = true
     @State private var date: LocalDate?
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     init(lot: Lot, name: String) {
         self.lot = lot
@@ -279,7 +282,7 @@ struct LotExpirySheet: View {
                 }
             }
             Section {
-                if lot.expiresOn != nil { Toggle(.fieldExpiryDate, isOn: $hasDate.animation()) }
+                if lot.expiresOn != nil { Toggle(.fieldExpiryDate, isOn: $hasDate.animation(reducesMotion ? nil : .default)) }
                 if hasDate { ExpiryEntry(date: $date).padding(.vertical, 4) }
             } header: {
                 if lot.count == 1 { Text(name) }
@@ -297,6 +300,7 @@ struct LotWeightSheet: View {
     @State private var count: Int
     @State private var hasWeight = true
     @State private var weight: WeightDraft
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     init(lot: Lot, name: String) {
         self.lot = lot
@@ -319,7 +323,7 @@ struct LotWeightSheet: View {
                 }
             }
             Section {
-                if lot.weight != nil { Toggle(.fieldWeight, isOn: $hasWeight.animation()) }
+                if lot.weight != nil { Toggle(.fieldWeight, isOn: $hasWeight.animation(reducesMotion ? nil : .default)) }
                 if hasWeight { WeightRow(weight: $weight, prompt: .fieldWeightAdd, startsTyping: lot.weight == nil) }
             } header: {
                 if lot.count == 1 { Text(name) }
@@ -381,6 +385,54 @@ struct ParentEditor: View {
                 name: draft.name.trimmed, defaultLocationId: locationId, minimum: draft.minimum?.minimum,
                 asksForExpiry: draft.asksForExpiry, asksForWeight: draft.asksForWeight))
             model.stockChanged()
+            return .saved
+        } catch {
+            return model.report(error).map(FormOutcome.failed) ?? .ignored
+        }
+    }
+}
+
+/// Offers a broader name when a second product joins a parent product.
+struct RenameParentSheet: View {
+    let api: any TinkeeperAPI
+    let parent: ParentSummary
+    var onRenamed: (ParentSummary) -> Void = { _ in }
+
+    @Environment(AppModel.self) private var model
+    @State private var name: String
+    @FocusState private var isFocused: Bool
+
+    init(api: any TinkeeperAPI, parent: ParentSummary, onRenamed: @escaping (ParentSummary) -> Void = { _ in }) {
+        self.api = api
+        self.parent = parent
+        self.onRenamed = onRenamed
+        _name = State(initialValue: parent.name)
+    }
+
+    var body: some View {
+        FormSheet(
+            title: .parentRename, saveTitle: .commonSave,
+            canSave: !name.trimmed.isEmpty && name.trimmed != parent.name, save: save
+        ) {
+            Section {
+                TextField(.parentName, text: $name, prompt: Text(.parentNameExample))
+                    .focused($isFocused)
+                    .accessibilityHint(.parentRenameSecondProduct(parent: parent.name))
+            } footer: {
+                Text(.parentRenameSecondProduct(parent: parent.name))
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .onAppear { isFocused = true }
+    }
+
+    private func save() async -> FormOutcome {
+        do {
+            let updated = try await api.updateParent(parent.id, ParentUpdate(
+                name: name.trimmed, defaultLocationId: parent.defaultLocationId, minimum: parent.minimum,
+                asksForExpiry: parent.asksForExpiry, asksForWeight: parent.asksForWeight))
+            model.stockChanged()
+            onRenamed(updated)
             return .saved
         } catch {
             return model.report(error).map(FormOutcome.failed) ?? .ignored

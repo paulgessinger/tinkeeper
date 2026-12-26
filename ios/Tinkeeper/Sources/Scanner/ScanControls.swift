@@ -11,19 +11,20 @@ struct CountStepper: View {
     /// Instead of the minus for the last one, if taking that away does more.
     var lastIcon: String?
     let change: (Int) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         HStack(spacing: 0) {
             button(count == 1 ? lastIcon ?? "minus" : "minus", difference: -1).disabled(!canTakeAway || count <= minimum)
             Text(count, format: .number)
                 .font(.callout.weight(.semibold).monospacedDigit())
-                .contentTransition(.numericText(value: Double(count)))
+                .contentTransition(reducesMotion ? .identity : .numericText(value: Double(count)))
                 .frame(minWidth: 20)
                 .fixedSize()
             button("plus", difference: 1).disabled(!canAdd)
         }
         .background(fill, in: .capsule)
-        .animation(.snappy(duration: 0.2), value: count)
+        .animation(reducesMotion ? nil : .snappy(duration: 0.2), value: count)
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(Text(count, format: .number))
@@ -40,7 +41,7 @@ struct CountStepper: View {
         Button { change(difference) } label: {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(reducesMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: 44, height: PillStyle.usualHeight)
                 .contentShape(.rect)
         }

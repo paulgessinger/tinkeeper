@@ -1,0 +1,84 @@
+{
+  "sentences": [
+    {
+      "event": {"type": "add", "product_name": "Jam", "delta": 1},
+      "expected": "Put in 1 Jam"
+    },
+    {
+      "event": {"type": "add", "product_name": "Jam", "delta": 3},
+      "expected": "Put in 3 Jam"
+    },
+    {
+      "event": {"type": "use", "product_name": "Jam", "delta": -1},
+      "expected": "Used 1 Jam"
+    },
+    {
+      "event": {"type": "use", "product_name": "Jam", "delta": -2},
+      "expected": "Used 2 Jam"
+    },
+    {
+      "event": {"type": "correct", "product_name": "Jam", "delta": 2},
+      "expected": "Corrected Jam by +2"
+    },
+    {
+      "event": {"type": "correct", "product_name": "Jam", "delta": -2},
+      "expected": "Corrected Jam by −2"
+    },
+    {
+      "event": {"type": "move", "product_name": "Jam", "delta": 0, "moved": {"count": 2, "location": "Cellar"}},
+      "expected": "Moved 2 Jam to Cellar"
+    },
+    {
+      "event": {"type": "move", "product_name": "Jam", "delta": 0},
+      "expected": "Moved Jam"
+    },
+    {
+      "event": {"type": "undo", "product_name": "Jam", "delta": 0, "moved": {"count": 2, "location": "Cellar"}},
+      "expected": "Moved 2 Jam back to Cellar"
+    },
+    {
+      "event": {"type": "set_expiry", "product_name": "Jam", "delta": 0, "dated": {"count": 2, "expires_on": null}},
+      "expected": "Removed the date of 2 Jam"
+    },
+    {
+      "event": {"type": "set_expiry", "product_name": "Jam", "delta": 0},
+      "expected": "Changed the date of Jam"
+    },
+    {
+      "event": {"type": "undo", "product_name": "Jam", "delta": 0, "dated": {"count": 2, "expires_on": null}},
+      "expected": "Removed the date of 2 Jam again"
+    },
+    {
+      "event": {"type": "set_weight", "product_name": "Jam", "delta": 0, "weighed": {"count": 1, "weight": 250}},
+      "expected": "Changed the weight of 1 Jam to 250 g"
+    },
+    {
+      "event": {"type": "set_weight", "product_name": "Jam", "delta": 0, "weighed": {"count": 2, "weight": 1250}},
+      "expected": "Changed the weight of 2 Jam to 1.25 kg each"
+    },
+    {
+      "event": {"type": "set_weight", "product_name": "Jam", "delta": 0, "weighed": {"count": 1, "weight": null}},
+      "expected": "Removed the weight of 1 Jam"
+    },
+    {
+      "event": {"type": "set_weight", "product_name": "Jam", "delta": 0},
+      "expected": "Changed the weight of Jam"
+    },
+    {
+      "event": {"type": "undo", "product_name": "Jam", "delta": 0, "weighed": {"count": 1, "weight": 500}},
+      "expected": "Changed the weight of 1 Jam back to 500 g"
+    },
+    {
+      "event": {"type": "undo", "product_name": "Jam", "delta": 0, "weighed": {"count": 2, "weight": 1500}},
+      "expected": "Changed the weight of 2 Jam back to 1.5 kg each"
+    },
+    {
+      "event": {"type": "undo", "product_name": "Jam", "delta": 0, "weighed": {"count": 1, "weight": null}},
+      "expected": "Removed the weight of 1 Jam again"
+    },
+    {
+      "event": {"type": "undo", "product_name": "Jam", "delta": 0},
+      "expected": "Undid a change to Jam"
+    }
+  ]
+}

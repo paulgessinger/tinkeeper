@@ -1,0 +1,53 @@
+{
+  "normalise": [
+    {"input": "3017620422003", "expected": "3017620422003"},
+    {"input": "036000291452", "expected": "0036000291452"},
+    {"input": "0036000291452", "expected": "0036000291452"},
+    {"input": "03017620422003", "expected": "3017620422003"},
+    {"input": "13017620422000", "expected": "13017620422000"},
+    {"input": "96385074", "expected": "96385074"},
+    {"input": "", "expected": null},
+    {"input": "3017620422004", "expected": null},
+    {"input": "123", "expected": null},
+    {"input": "30176204220o3", "expected": null},
+    {"input": "٣٠١٧٦٢٠٤", "expected": null},
+    {"input": " 3017620422003 ", "expected": null},
+    {"input": "04252614", "expected": null}
+  ],
+  "typed": [
+    {"input": " 3 017620-422003 ", "expected": "3017620422003"},
+    {"input": " 4 000000 002741 ", "expected": "4000000002741"},
+    {"input": "40170725", "expected": "40170725"},
+    {"input": "036000-291452", "expected": "0036000291452"},
+    {"input": "03017620422003", "expected": "3017620422003"},
+    {"input": "13017620422000", "expected": "13017620422000"},
+    {"input": "04252614", "expected": "0042100005264"},
+    {"input": "01234505", "expected": "0012000003455"},
+    {"input": "01234523", "expected": "0012200003453"},
+    {"input": "14252611", "expected": "0142100005261"},
+    {"input": "01234531", "expected": "0012300000451"},
+    {"input": "01234543", "expected": "0012340000053"},
+    {"input": "01234565", "expected": "01234565"},
+    {"input": "", "expected": null},
+    {"input": "4000000002742", "expected": null},
+    {"input": "04252615", "expected": null},
+    {"input": "24252615", "expected": null},
+    {"input": "0425261", "expected": null},
+    {"input": "0425261x", "expected": null},
+    {"input": "٠٤٢٥٢٦١٤", "expected": null},
+    {"input": "400000000274", "expected": null}
+  ],
+  "shop_internal": [
+    {"code": "2012345678900", "expected": true},
+    {"code": "2010694000970", "expected": true},
+    {"code": "0212345678909", "expected": true},
+    {"code": "0410694000976", "expected": true},
+    {"code": "01234565", "expected": true},
+    {"code": "20238902", "expected": false},
+    {"code": "20123451", "expected": false},
+    {"code": "3017620422003", "expected": false},
+    {"code": "0012345678905", "expected": false},
+    {"code": "13017620422000", "expected": false},
+    {"code": "", "expected": false}
+  ]
+}

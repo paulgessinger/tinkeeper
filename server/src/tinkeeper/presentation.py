@@ -64,7 +64,7 @@ class Drawing:
 
 def draw(package: Package) -> Drawing:
     symbol = _symbol(package)
-    if package.look:
+    if package.look and fits(package.look, package.shape):
         return Drawing(symbol, *_drawing_size(symbol), package.look.palette)
     palettes = PACKAGES["shapes"][symbol]["palettes"]
     colour = palettes[stable_hash(package.product_id) % len(palettes)]
@@ -117,7 +117,7 @@ def shape_name(shape: PackageShape) -> str:
 
 
 def _symbol(package: Package) -> str:
-    if package.look:
+    if package.look and fits(package.look, package.shape):
         return package.look.drawing
     drawings = drawings_of(package.shape)
     return drawings[(stable_hash(package.product_id) >> 35) % len(drawings)]
@@ -230,6 +230,8 @@ def _describe(event: Event) -> tuple[str, str]:
                 return _dated(event.dated, again=True)
             if event.weighed:
                 return _weighed(event.weighed, again=True)
+            if event.delta == 0:
+                return "Undid a change to", ""
             return f"Undid a change: {count}", "back in" if event.delta > 0 else "out again"
 
 
