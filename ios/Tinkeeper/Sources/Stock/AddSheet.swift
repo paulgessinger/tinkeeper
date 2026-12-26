@@ -60,7 +60,9 @@ struct AddSheet: View {
 
     private var search: some View {
         ParentSearch(
-            hint: .addSearchHint, suggestion: nameOnLabel, initialQuery: query, search: model.api.parents(matching:), newName: { $0.isEmpty ? nil : $0 },
+            hint: .addSearchHint, suggestion: nameOnLabel, initialQuery: query,
+            // Otherwise there is something to look at first. Going back from a product leads here as well.
+            startsTyping: labelText.isEmpty && query == nil && model.path.isEmpty, search: model.api.parents(matching:), newName: { $0.isEmpty ? nil : $0 },
             newTitle: { .addNewNamed(name: $0) }, offersNewLast: true, choose: model.choose,
             create: model.addNewProduct(named:))
             .task {

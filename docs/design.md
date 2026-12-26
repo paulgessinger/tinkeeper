@@ -66,6 +66,7 @@ Parent and child products are separate tables, unlike in Grocy, where both are r
 **Shown as such:** nobody knows the term beforehand. Pages say whose parent product something is ("Parent product of 2 products", "Part of Olive oil"), and a button next to it explains the term with an example.
 
 - "Part of Olive oil" leads to the parent's page, in the scan list and in the history. From the scanner it opens over the camera, and the list is up to date again when it closes.
+- At the top of the home screen are the search and the ways to put something in without scanning: "Read a receipt" and the +. Sorting is in the row of the filters.
 - Rows on the home screen stand for parent products. With more than one product they say so ("Pantry, 2 products"), also counting those that are not at home now.
 
 A product can be moved to another parent product, or to a new one, in the form for editing it. Its stock and history move with it. A new one takes over the usual place and the expiry setting, but not the minimum.
@@ -99,7 +100,7 @@ For loose food, and for what carries a shop's own barcode. It searches before it
 
 - A field for the name lists the parent products that match. Choosing one opens the form for putting it in, with its products.
 - "New product: Cherries" below them opens the form for a new product without a barcode, with that name for its parent product. It is always offered, unless a parent product has exactly this name.
-- It opens from a button in the scanner, from "Add by hand" after scanning a shop's own barcode, and from the search on the home screen, which offers the new product when it finds nothing with exactly this name.
+- It opens from the + on the home screen, from a button in the scanner, from "Add by hand" after scanning a shop's own barcode, and from the search on the home screen, which offers the new product when it finds nothing with exactly this name.
 - On a parent product's page, the + also offers "New product…": by scanning it, or without a barcode, with the parent product already chosen. That is also what the + does while there is no product yet.
 
 ### Weight of single items (decided)
@@ -489,7 +490,7 @@ The JSON is in `api/README.md`, "Receipts". Every request that creates something
 
 ### In the iPhone app
 
-- The way in is "Read a receipt" in its own section of the menu of the home screen. Its first page lists up to three receipts that are not finished, from `GET /api/v1/receipts`, to go on with one of them without another photo. It only shows when the server answers `GET /api/v1/receipts`, so an older server hides it. Debug builds always show it, to copy the recognized rows.
+- The way in is the button with a receipt at the top of the home screen, next to the + for adding without a barcode. Its first page lists up to three receipts that are not finished, from `GET /api/v1/receipts`, to go on with one of them without another photo. It only shows when the server answers `GET /api/v1/receipts`, so an older server hides it. Debug builds always show it, to copy the recognized rows.
 - The photo comes from the document camera (VisionKit), which finds the edges of the paper and straightens it, or from the photo library.
 - A debug build shows the rows that were recognized and can copy them, to collect the layouts of other chains. Only text is copied, never the picture.
 - A debug build can also keep the photos on the phone, with what was read, how the lines were matched and what was chosen for them, to improve reading and matching with real receipts. This is off until it is turned on in the settings, under "Debug". The photos leave the phone only when they are shared by hand, are not backed up, and stay until they are deleted there. `tools/label-reading/README.md`, "Receipts", says how to measure with them.

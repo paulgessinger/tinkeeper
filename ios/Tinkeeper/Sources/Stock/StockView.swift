@@ -23,12 +23,15 @@ struct StockView: View {
         case remove(ParentDetail, Removal)
         case putIn(ParentDetail)
         case addNew(String)
+        /// By typing, without having searched before.
+        case add
 
         var id: String {
             switch self {
             case let .remove(detail, _): "out \(detail.parent.id)"
             case let .putIn(detail): "in \(detail.parent.id)"
             case let .addNew(name): "new \(name)"
+            case .add: "add"
             }
         }
     }
@@ -102,6 +105,7 @@ struct StockView: View {
                     }
                 case let .putIn(detail): addSheet(.parent(detail))
                 case let .addNew(name): addSheet(.named(name))
+                case .add: addSheet(.search)
                 }
             }
             .sheet(isPresented: $isReadingReceipt) { ReceiptFlow(api: api) }
@@ -183,22 +187,19 @@ struct StockView: View {
         PageTitle(text: .stockTitle, isHidden: isSearching)
         if !isSearching {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu(.stockSort, systemImage: "line.3.horizontal.decrease") {
-                    Picker(.stockSortBy, selection: $order) {
-                        ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
-                    }
-                    // Only where the server can match the lines, see "Receipts" in the design.
-                    if canReadReceipts {
-                        Section {
-                            Button(.receiptTitle, systemImage: "receipt") { isReadingReceipt = true }
-                        }
-                    }
-                }
-                .tint(Theme.ink)
+                Button(.stockSearch, systemImage: "magnifyingglass") { withAnimation { isSearching = true } }
+                    .tint(Theme.ink)
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(.stockSearch, systemImage: "magnifyingglass") { withAnimation { isSearching = true } }
+            // The two ways to put something in without scanning it. A fourth button would not fit next to the title:
+            // all of these would then be hidden in a menu.
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                // Only where the server can match the lines, see "Receipts" in the design.
+                if canReadReceipts {
+                    Button(.receiptTitle, systemImage: "receipt") { isReadingReceipt = true }
+                        .tint(Theme.ink)
+                }
+                Button(.addTitle, systemImage: "plus") { question = .add }
                     .tint(Theme.ink)
             }
         }
@@ -324,6 +325,7 @@ struct StockView: View {
     private func filters(_ stock: Stock) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
+                sorting
                 chip(String(localized: .stockFilterAll), .all)
                 let low = StockList.lowCount(in: stock)
                 if low > 0 { chip(String(localized: .stockFilterLow(count: low)), .low) }
@@ -332,6 +334,29 @@ struct StockView: View {
             .padding(.horizontal, 20)
         }
         .padding(.top, 8)
+    }
+
+    /// Looks like a ``FilterChip``.
+    private var sorting: some View {
+        Menu {
+            Picker(.stockSortBy, selection: $order) {
+                ForEach(StockList.Order.allCases, id: \.self) { Text($0.title) }
+            }
+        } label: {
+            // A letter gives it the height of the other chips.
+            Text(verbatim: "A").hidden()
+                .overlay { Image(systemName: "arrow.up.arrow.down").fixedSize() }
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Theme.fill, in: .capsule)
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(.stockSort)
+        .accessibilityValue(Text(order.title))
     }
 
     private func chip(_ title: String, _ value: StockList.Filter) -> some View {
@@ -383,7 +408,7 @@ private struct StockSkeleton: View {
         VStack(alignment: .leading, spacing: 0) {
             if hasUseSoon { useSoon }
             HStack(spacing: 7) {
-                ForEach([42, 66, 72, 80], id: \.self) { width in
+                ForEach([34, 42, 66, 72, 80], id: \.self) { width in
                     Capsule().fill(Theme.fill).frame(width: width, height: 32).frame(height: 44)
                 }
             }

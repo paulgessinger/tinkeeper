@@ -140,6 +140,8 @@ struct ParentSearch: View {
     var suggestion: String?
     /// Typed in already, such as the line of a receipt.
     var initialQuery: String?
+    /// Opens the keyboard when it first appears.
+    var startsTyping = false
     let search: (String) async throws -> [ParentSummary]
     /// The name for something new, given what was typed. Nil if there is none to offer.
     let newName: (String) -> String?
@@ -151,6 +153,7 @@ struct ParentSearch: View {
 
     @State private var query = ""
     @State private var hasAppeared = false
+    @FocusState private var isTyping: Bool
     @State private var results: [ParentSummary]?
     @State private var failure: String?
     @State private var attempt = 0
@@ -191,8 +194,10 @@ struct ParentSearch: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: .parentNameExample)
+        .searchFocused($isTyping)
         .onAppear {
             if !hasAppeared, let initialQuery { query = initialQuery }
+            if !hasAppeared, startsTyping { isTyping = true }
             hasAppeared = true
         }
         .task(id: "\(attempt) \(query)") {
