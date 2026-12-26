@@ -46,7 +46,7 @@ Tried on 24 December 2026 with the front photos of 230 random products with barc
 
 Measures how the iPhone app reads receipts (`ReceiptReader.swift`, `ReceiptParser.swift`), on photos that it has kept. **They are private**: the repository is public, so neither the photos nor what was read from them may be committed. Lines for a test are written anew without names, shops' addresses, and the numbers of cards and receipts.
 
-In a debug build, "Read a receipt" has a menu with a beetle: "Keep photos of receipts". From then on each photo that is read is kept on the phone with what was found in it, also if that was nothing; `ReceiptCollection.swift` says what the files are. "Share all" in the same menu makes a zip file of them, for example for AirDrop. With the phone paired to the Mac, this copies them as well:
+In a debug build, the settings have a page "Debug" with a switch: "Keep photos of receipts". From then on each photo that is read is kept on the phone with what was found in it, also if that was nothing; `ReceiptCollection.swift` says what the files are. "Share all" on the same page makes a zip file of them, for example for AirDrop. With the phone paired to the Mac, this copies them as well:
 
     mkdir -p ~/Documents/tinkeeper-receipts
     xcrun devicectl device copy from --device <phone> --domain-type appDataContainer \

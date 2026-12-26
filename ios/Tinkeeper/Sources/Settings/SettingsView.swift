@@ -1,7 +1,11 @@
 import SwiftUI
 
 /// What the settings lead to.
-enum SettingsPage: Hashable { case products, parent(ParentRoute), locations, countries, licences, licence(Licence) }
+enum SettingsPage: Hashable {
+    case products, parent(ParentRoute), locations, countries, licences, licence(Licence)
+    /// Only debug builds lead to it.
+    case debug
+}
 
 struct SettingsView: View {
     let api: any TinkeeperAPI
@@ -35,6 +39,9 @@ struct SettingsView: View {
                     NavigationLink(.locationsTitle, value: SettingsPage.locations)
                 }
                 if let household { thisPhone(household) } else { account }
+                #if DEBUG
+                Section { NavigationLink(.settingsDebug, value: SettingsPage.debug) }
+                #endif
                 Section {
                     if household?.products != nil {
                         NavigationLink(.countriesTitle, value: SettingsPage.countries)
@@ -175,6 +182,10 @@ struct SettingsView: View {
         case .countries:
             if let files = household?.products { CountriesView(files: files) }
         case .licences: LicencesView()
+        case .debug:
+            #if DEBUG
+            DebugView()
+            #endif
         case let .licence(licence): LicenceView(licence: licence)
         case let .parent(route):
             ParentView(

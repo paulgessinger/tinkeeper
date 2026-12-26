@@ -5825,6 +5825,24 @@
         }
       }
     },
+    "receipt_collect_hint" : {
+      "comment" : "Only in debug builds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedes Foto eines Kassenbons bleibt mit dem, was darin gefunden und dafür ausgewählt wurde, auf diesem iPhone, bis du es hier löschst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each photo of a receipt stays on this iPhone, with what was found in it and what you chose, until you delete it here."
+          }
+        }
+      }
+    },
     "receipt_collected" : {
       "comment" : "Only in debug builds.",
       "extractionState" : "manual",
@@ -9024,6 +9042,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Licence of the data"
+          }
+        }
+      }
+    },
+    "settings_debug" : {
+      "comment" : "Only in debug builds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debug"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debug"
           }
         }
       }
