@@ -60,7 +60,7 @@ extension ExampleAPI: ReceiptsAPI {
 
     /// What adding without a barcode sends for a line.
     static func mark(_ event: EventRequest) {
-        guard case let .add(id, productId, _, _, _, _, receipt?) = event else { return }
+        guard case let .add(id, productId, _, _, _, _, _, receipt?) = event else { return }
         for (receiptId, detail) in receipts.withLock({ $0 }) {
             guard let index = detail.lines.firstIndex(where: { $0.id == receipt.lineId }) else { continue }
             receipts.withLock {

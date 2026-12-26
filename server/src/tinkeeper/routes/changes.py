@@ -17,6 +17,7 @@ from tinkeeper.models import (
     MoveRequest,
     Product,
     SetExpiryRequest,
+    SetLeftRequest,
     SetWeightRequest,
     TakeRequest,
     UndoRequest,
@@ -27,6 +28,7 @@ from tinkeeper.routes.forms import (
     read_count,
     read_date,
     read_location,
+    read_part,
     read_weight,
     read_whole,
     wrong,
@@ -101,6 +103,7 @@ def _add_page(
         "name": stock.full_name(product),
         "asks_for_expiry": parent.asks_for_expiry,
         "asks_for_weight": parent.asks_for_weight and product.info.size is None,
+        "full": presentation.full_size(product.info.size),
         "locations": admin.list_locations(db, session.household_id),
         "draft": draft,
         "problem": explain(error) if error else None,
@@ -112,7 +115,7 @@ def _add_page(
 
 
 class LotDraft(Draft):
-    type: Literal["use", "discard", "move", "set_expiry", "set_weight", "correct"]
+    type: Literal["use", "discard", "move", "set_expiry", "set_weight", "set_left", "correct"]
     id: UUID
     count: str = ""
     seen: str = ""
@@ -120,10 +123,19 @@ class LotDraft(Draft):
     location_id: str = ""
     expires_on: str = ""
     weight: str = ""
+    part: bool = False
+    """Only as much of one item as ``amount`` says is taken out."""
+    amount: str = ""
+    left: str = ""
+    unit: str = ""
+    """Of ``amount`` and ``left``"""
 
     def event(self, lot_id: UUID) -> EventRequest:
         if self.type == "correct":
             return CorrectRequest(type="correct", id=self.id, lot_id=lot_id, delta=self._delta())
+        if self.type in ("use", "discard") and self.part:
+            amount = read_part(self.amount, self.unit, "Enter how much, as a whole number.")
+            return TakeRequest(type=self.type, id=self.id, lot_id=lot_id, count=1, amount=amount)
         count = read_count(self.count)
         match self.type:
             case "use" | "discard":
@@ -142,6 +154,13 @@ class LotDraft(Draft):
                 weight = read_weight(self.weight)
                 return SetWeightRequest(
                     type="set_weight", id=self.id, lot_id=lot_id, weight=weight, count=count
+                )
+
+            case "set_left":
+                message = "Enter what is left, as a whole number. If nothing is, take it out."
+                left = read_part(self.left, self.unit, message)
+                return SetLeftRequest(
+                    type="set_left", id=self.id, lot_id=lot_id, left=left, count=count
                 )
 
     def _delta(self) -> int:
@@ -208,6 +227,9 @@ def _lot_page(
         "others": [place for place in locations if place.id != lot.location_id],
         "can_weigh": lot.weight is not None
         or (parent.asks_for_weight and product.info.size is None),
+        "held": presentation.held(lot, product.info.size),
+        "full": presentation.full(lot, product.info.size),
+        "asks_how_much": presentation.asks_how_much(lot, product, parent),
         "draft": draft,
         "problem": explain(error) if error else None,
     }

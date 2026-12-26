@@ -189,6 +189,12 @@ struct ParentFields: View {
     @Binding var draft: ParentDraft
     @Binding var locationId: UUID?
     let locations: [Location]
+    /// Of a new one, for ``ParentDraft/asksForAmount``.
+    var comesInPieces = false
+
+    private var asksForAmount: Binding<Bool> {
+        Binding { draft.asksForAmount ?? comesInPieces } set: { draft.asksForAmount = $0 }
+    }
 
     private var hasMinimum: Binding<Bool> {
         Binding { draft.minimum != nil } set: { draft.minimum = $0 ? MinimumDraft() : nil }
@@ -231,6 +237,11 @@ struct ParentFields: View {
         }
         Toggle(.parentAskExpiry, isOn: $draft.asksForExpiry).tint(Theme.tint)
         Toggle(.parentAskWeight, isOn: $draft.asksForWeight).tint(Theme.tint)
+        Toggle(isOn: asksForAmount) {
+            Text(.parentAskAmount)
+            Text(.parentAskAmountHint)
+        }
+        .tint(Theme.tint)
     }
 }
 

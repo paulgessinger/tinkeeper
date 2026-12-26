@@ -24,6 +24,9 @@ struct AddStockPage: View {
     @State private var hasDate: Bool
     @State private var date: LocalDate?
     @State private var weight: WeightDraft
+    /// Something of it is gone already.
+    @State private var isOpened = false
+    @State private var left: PartDraft?
 
     init(
         detail: ParentDetail, locations: [Location], count: Int = 1, expiresOn: LocalDate? = nil, readWeight: Int? = nil,
@@ -57,10 +60,12 @@ struct AddStockPage: View {
     }
 
     private var request: EventRequest? {
-        guard let productId, !hasDate || date != nil, !asksForWeight || !weight.isInvalid else { return nil }
+        guard let productId, !hasDate || date != nil, !asksForWeight || !weight.isInvalid,
+              !isOpened || left?.part != nil else { return nil }
         return .add(
             id: id, productId: productId, locationId: locationId, expiresOn: hasDate ? date : nil,
-            weight: asksForWeight ? weight.grams : nil, count: count, receipt: receipt)
+            weight: asksForWeight ? weight.grams : nil, left: isOpened && left?.isAll == false ? left?.part : nil,
+            count: count, receipt: receipt)
     }
 
     /// The minimum, if what is put in would not count towards it.
@@ -107,6 +112,17 @@ struct AddStockPage: View {
             } footer: {
                 if !asksForWeight { notCounted }
             }
+            if let full = product?.info.size?.part, full.value > 1 {
+                Section {
+                    Toggle(.addOpened, isOn: $isOpened.animation())
+                    if isOpened, let draft = Binding($left) {
+                        PartRow(title: .leftStillInIt, draft: draft, startsTyping: true)
+                    }
+                } footer: {
+                    if isOpened, let left, left.isInvalid { PartProblem(draft: left) }
+                }
+                .onChange(of: full, initial: true) { left = PartDraft(of: full) }
+            }
             if asksForWeight {
                 Section {
                     WeightRow(weight: $weight)
@@ -138,7 +154,7 @@ struct AddStockPage: View {
     }
 
     private func saved(_ request: EventRequest) {
-        guard case let .add(_, productId, _, _, weight, count, _) = request,
+        guard case let .add(_, productId, _, _, weight, _, count, _) = request,
               let product = detail.products.first(where: { $0.id == productId }) else { return }
         onSaved(AddedItems(product: product, count: count, weight: weight))
     }
@@ -331,6 +347,55 @@ struct LotWeightSheet: View {
     }
 }
 
+/// Says what is still in one of the items, after a mistake or if nobody wrote down what was taken out.
+struct LotLeftSheet: View {
+    let lot: Lot
+    let name: String
+    /// What a full one holds, if that is known.
+    private let full: Part?
+
+    @State private var id = UUID()
+    @State private var count = 1
+    @State private var left: PartDraft
+
+    /// Nil if nobody knows what it holds.
+    init?(lot: Lot, product: Product, name: String) {
+        guard let held = lot.held(in: product) else { return nil }
+        self.lot = lot
+        self.name = name
+        full = lot.full(in: product)
+        let most = full.flatMap { $0.unit == held.unit && $0.value >= held.value ? $0 : nil } ?? held
+        _left = State(initialValue: PartDraft(of: most, value: held.value))
+    }
+
+    private var request: EventRequest? {
+        guard let part = left.part else { return nil }
+        let new = part == full ? nil : part
+        return new == lot.left ? nil : .setLeft(id: id, lotId: lot.id, left: new, count: count)
+    }
+
+    var body: some View {
+        ChangeSheet(title: .leftTitle, saveTitle: .commonSave, request: request) {
+            if lot.count > 1 {
+                Section(.moveCountHere(product: name, count: lot.count)) {
+                    CountField(title: .fieldCount, count: $count, range: 1...lot.count)
+                }
+            }
+            Section {
+                PartRow(title: .leftStillInIt, draft: $left, startsTyping: true)
+            } header: {
+                if lot.count == 1 { Text(name) }
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    PartProblem(draft: left)
+                    Text(.leftHint)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 struct ParentEditor: View {
     let api: any TinkeeperAPI
     let id: UUID
@@ -345,7 +410,7 @@ struct ParentEditor: View {
         id = parent.id
         _draft = State(initialValue: ParentDraft(
             name: parent.name, minimum: parent.minimum.map { MinimumDraft($0) }, asksForExpiry: parent.asksForExpiry,
-            asksForWeight: parent.asksForWeight, defaultLocationId: parent.defaultLocationId))
+            asksForWeight: parent.asksForWeight, asksForAmount: parent.asksForAmount, defaultLocationId: parent.defaultLocationId))
     }
 
     private var canSave: Bool { !draft.name.trimmed.isEmpty && (draft.minimum == nil || draft.minimum?.minimum != nil) }
@@ -379,7 +444,8 @@ struct ParentEditor: View {
         do {
             _ = try await api.updateParent(id, ParentUpdate(
                 name: draft.name.trimmed, defaultLocationId: locationId, minimum: draft.minimum?.minimum,
-                asksForExpiry: draft.asksForExpiry, asksForWeight: draft.asksForWeight))
+                asksForExpiry: draft.asksForExpiry, asksForWeight: draft.asksForWeight,
+                asksForAmount: draft.asksForAmount ?? false))
             model.stockChanged()
             return .saved
         } catch {

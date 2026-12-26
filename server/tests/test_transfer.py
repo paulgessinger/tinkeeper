@@ -84,6 +84,10 @@ def full(app: FastAPI, client: TestClient, db: Connection, settings: Settings) -
     event("undo", event_id=use)
     event("move", lot_id=str(lot_of(8, 0)), location_id=str(CELLAR), count=1)
     event("discard", lot_id=str(lot_of(1, 0)), count=1)
+    # A bag that is opened, and one that somebody has weighed again
+    part = {"value": 200, "unit": "g"}
+    event("use", lot_id=str(lot_of(11, 0)), count=1, amount=part)
+    event("set_left", lot_id=str(lot_of(11, 2)), count=1, left=part)
     home.api("PATCH", f"products/{OIL}", {"clear": ["brand"], "edits": {"name": "Öl"}})
     home.api("PUT", f"parents/{EGGS}", {
         "name": "Eggs", "default_location_id": str(PANTRY), "asks_for_expiry": True,
@@ -162,7 +166,7 @@ def test_file_can_be_read_by_others(full: Home) -> None:
     assert list(file)[:4] == ["format", "version", "household", "exported_at"]
     assert (file["format"], file["version"], file["household"]) == (
         "tinkeeper-household",
-        1,
+        2,
         "Demo",
     )
     assert {place["name"] for place in file["locations"]} >= {"Pantry", "Cellar"}
@@ -177,7 +181,20 @@ def test_file_can_be_read_by_others(full: Home) -> None:
     counts = {it["name"]: it["count"] for it in stock["parents"]}
     assert sum(lot["count"] for lot in product["stock"]) == counts["Eggs"]
     assert "Bread" in {it["name"] for it in file["parent_products"] if "deleted_at" in it}
-    assert {it["type"] for it in file["history"]} == {"add", "use", "undo", "move", "discard"}
+    kinds = {"add", "use", "undo", "move", "discard", "set_left"}
+    assert {it["type"] for it in file["history"]} == kinds
+    cherries = next(it for it in file["parent_products"] if it["name"] == "Cherries")
+    started = [lot for lot in cherries["products"][0]["stock"] if "left" in lot]
+    assert sorted((lot["grams"], lot["left"]["value"]) for lot in started) == [
+        (450, 200),
+        (500, 300),
+    ]
+    assert [it["amount"] for it in file["history"] if "amount" in it] == [
+        {"value": 200, "unit": "g"}
+    ]
+    assert next(it for it in file["parent_products"] if it["name"] == "Duck eggs")[
+        "asks_for_amount"
+    ]
     times = [it["made_at"] for it in file["history"]]
     assert times == sorted(times)
 
@@ -255,7 +272,8 @@ def test_everything_comes_back(full: Home, empty: Home, db: Connection) -> None:
 
     def shown(home: Home) -> list[Any]:
         stock = home.api("GET", "stock")
-        return [(it["name"], it["count"], it["is_low"]) for it in stock["parents"]]
+        keys = ("name", "count", "is_low", "started", "total", "asks_for_amount")
+        return [[it[key] for key in keys] for it in stock["parents"]]
 
     assert shown(empty) == shown(full)
     # The receipt goes on, and is recognised.
@@ -331,7 +349,7 @@ def test_wrong_files(full: Home, empty: Home, db: Connection) -> None:
         (b"\xff\xfe\x00", "not a file that Tinkeeper"),
         (b"PK\x03\x04", "not a file that Tinkeeper"),
         (b"[" * 10_000, "not a file that Tinkeeper"),
-        (file | {"version": 2}, "newer version"),
+        (file | {"version": 3}, "newer version"),
         (file | {"locations": []}, "location “"),
         (file | {"people": []}, "refers to a person"),
         (file | {"people": [{"id": str(uuid4()), "name": "<b>" * 100}]}, "&lt;b&gt;"),

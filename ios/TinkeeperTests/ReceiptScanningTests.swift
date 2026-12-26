@@ -23,7 +23,7 @@ import Testing
     }
 
     private var weights: [Int?] {
-        api.sent.compactMap { if case let .add(_, _, _, _, weight, _, _) = $0 { weight } else { nil } }
+        api.sent.compactMap { if case let .add(_, _, _, _, weight, _, _, _) = $0 { weight } else { nil } }
     }
 
     private func scan(_ code: String, in session: ScanSession) async {
@@ -32,7 +32,7 @@ import Testing
     }
 
     private var adds: [(count: Int, receipt: ReceiptMark?)] {
-        api.sent.compactMap { if case let .add(_, _, _, _, _, count, receipt) = $0 { (count, receipt) } else { nil } }
+        api.sent.compactMap { if case let .add(_, _, _, _, _, _, count, receipt) = $0 { (count, receipt) } else { nil } }
     }
 
     @Test func aScanPutsInTheCountOfItsLine() async throws {

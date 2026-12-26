@@ -14,24 +14,28 @@
 {% if row.problem %}{% set says = row.problem %}
 {% elif row.state == "asking" %}{% set says = row.name ~ ". Put in or take out?" %}
 {% elif row.state == "choosing" %}{% set says = row.name ~ ". Which one?" %}
+{% elif row.state == "measuring" %}{% set says = row.name ~ ". How much?" %}
 {% elif row.state == "not_in_stock" %}{% set says = row.name ~ " is not in stock" %}
 {% elif row.state == "shop_only" %}{% set says = "Barcode of a shop" %}
 {% elif row.state == "waiting" %}{% set says = "+1 " ~ row.name ~ by ~ ", to sort out" %}
 {% elif undone %}{% set says = "Undone: " ~ row.name %}
+{% elif event and event.amount %}{% set says = "−" ~ event.amount|part ~ ", " ~ row.name %}
 {% elif event %}{% set says = "%+d"|format(event.delta)|replace("-", "−") ~ " " ~ row.name ~ by %}
 {% else %}{% set says = row.name %}{% endif %}
-<li data-row="{{ row.id }}" data-says="{{ says }}"{% if row.state in ("asking", "choosing") %} data-open{% endif %}{% if row.problem or row.state in ("not_in_stock", "shop_only") %} data-problem{% endif %}{% if row.can_be_dated and not row.expires_on %} data-expiry="/scan/{{ row.id }}/expiry"{% endif %} tabindex="-1">
+<li data-row="{{ row.id }}" data-says="{{ says }}"{% if row.state in ("asking", "choosing", "measuring") %} data-open{% endif %}{% if row.problem or row.state in ("not_in_stock", "shop_only") %} data-problem{% endif %}{% if row.can_be_dated and not row.expires_on %} data-expiry="/scan/{{ row.id }}/expiry"{% endif %} tabindex="-1">
   {% if row.drawing %}<span class="stand">{{ package(row.drawing) }}</span>{% endif %}
   <div class="text">
     <span class="name">{% if undone %}<s>{{ row.name }}</s>{% else %}{{ title(row) }}{% endif %}</span>
     <div class="secondary">
       {%- if row.state == "asking" %}{% if row.is_new %}New, barcode {{ row.code }}{% else %}{{ row.product.count }} at home{% endif %}
       {%- elif row.state == "choosing" %}Which one{% if row.count > 1 %}? {{ row.count }} to take out{% else %} do you take out?{% endif %}
+      {%- elif row.state == "measuring" %}How much do you take out?
       {%- elif row.state == "not_in_stock" %}{% if row.is_new %}New, so nothing was taken out{% elif row.count > 1 %}{{ row.count }} not in stock{% else %}Not in stock, nothing was changed{% endif %}
       {%- elif row.state == "shop_only" %}This barcode only works in the shop. <a href="/put-in">Look for the product by its name</a>
       {%- elif row.state == "waiting" %}New, waits to be sorted out{{ by }}
       {%- elif row.state == "gone" %}New, not waiting any more
       {%- elif undone %}Undone
+      {%- elif event and event.amount %}Taken out {{ event.amount|part }}, {{ event.left|part ~ " left in it" if event.left else "nothing left in it" }}
       {%- elif event %}{{ "Put in" if event.delta > 0 else "Taken out" }} {{ event.delta|abs }}{% if row.product %}, now {{ row.product.count }} at home{% endif %}{{ by }}
       {%- if event.type == "add" and row.parent and row.parent.default_location_id in names %}. Usually kept in {{ names[row.parent.default_location_id] }}{% endif %}
       {%- endif -%}
@@ -51,8 +55,21 @@
     <input type="hidden" name="count" value="{{ row.count }}">
     {% for lot in row.lots %}
     <button class="soft" name="lot_id" value="{{ lot.id }}">
-      {%- if lot.expires_on %}By {{ lot.expires_on|full_date }}{% else %}No date{% endif %}, {{ names[lot.location_id] }}{% if lot.weight %}, {{ lot.weight|weight }}{% endif %} <span class="secondary">({{ lot.count }})</span></button>
+      {%- if lot.expires_on %}By {{ lot.expires_on|full_date }}{% else %}No date{% endif %}, {{ names[lot.location_id] }}{% if lot.left %}, {{ lot|left(row.product.info.size) }}{% elif lot.weight %}, {{ lot.weight|weight }}{% endif %} <span class="secondary">({{ lot.count }})</span></button>
     {% endfor %}
+  </form>
+  {% elif row.state == "measuring" %}
+  <form class="choices" method="post" action="/scan">
+    {{ start(row) }}
+    <input type="hidden" name="mode" value="take_out">
+    <input type="hidden" name="lot_id" value="{{ row.lots[0].id }}">
+    <input type="hidden" name="count" value="1">
+    <input type="hidden" name="unit" value="{{ row.held.unit.value }}">
+    <label for="amount-{{ row.id }}">How much</label>
+    <input class="short" type="number" id="amount-{{ row.id }}" name="amount" value="{{ row.amount }}" min="1" max="{{ row.held.value }}" step="1" inputmode="numeric" required aria-describedby="of-{{ row.id }}">
+    <span class="secondary" id="of-{{ row.id }}">of {{ row.held|part }}</span>
+    <button>Take out</button>
+    <button class="soft" name="whole" value="true" formnovalidate>{{ "All that is left" if row.lots[0].left else "Whole package" }}</button>
   </form>
   {% elif row.state == "waiting" or (event and not undone and row.product) %}
   <div class="actions">

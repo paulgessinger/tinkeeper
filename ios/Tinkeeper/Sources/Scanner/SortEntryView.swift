@@ -380,7 +380,7 @@ struct SortEntryView: View {
                 locationId: Binding { entry.newParent.defaultLocationId } set: { id in
                     if let id { model.setDefaultLocation(id, for: entry) }
                 },
-                locations: model.locations)
+                locations: model.locations, comesInPieces: entry.comesInPieces)
         }
     }
 

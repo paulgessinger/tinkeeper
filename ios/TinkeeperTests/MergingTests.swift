@@ -185,7 +185,7 @@ private actor Switch: HTTPTransport {
         let parent = try #require(await phone.api.stock().parents.first { $0.id == product.parent.id })
         _ = try await phone.api.updateParent(parent.id, ParentUpdate(
             name: name, defaultLocationId: parent.defaultLocationId, minimum: nil, asksForExpiry: false,
-            asksForWeight: false))
+            asksForWeight: false, asksForAmount: false))
     }
 
     private func expected(_ food: Food, eggs: Int, jam: Int, called name: String = "Jam") -> [String: Int] {

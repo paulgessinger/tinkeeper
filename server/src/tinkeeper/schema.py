@@ -251,6 +251,7 @@ parents = Table(
     Column("default_location_id", Uuid),
     Column("asks_for_expiry", Boolean, nullable=False),
     Column("asks_for_weight", Boolean, nullable=False, default=False),
+    Column("asks_for_amount", Boolean, nullable=False, default=False),
     Column("minimum_value", Float),
     Column("minimum_unit", String),
     Column("deleted_at", UtcDateTime),
@@ -331,8 +332,9 @@ source_records = Table(
     Column("fetched_at", UtcDateTime, nullable=False),
 )
 
-# Unique by product, location, date and weight. A unique constraint does not cover lots
-# without a date, because no NULL equals another, so those have an index of their own.
+# Unique by product, location, date, weight and what is left in an item. A unique constraint does
+# not cover lots without a date, because no NULL equals another, so those have an index of their
+# own.
 lots = Table(
     "lots",
     metadata,
@@ -343,14 +345,30 @@ lots = Table(
     Column("expires_on", Date),
     # Of one item, in grams. 0 if it was not weighed: a NULL would need two more indexes.
     Column("weight", Integer, nullable=False, default=0),
+    # What is still in one item. 0 and an empty text if nothing was taken out of it, for the same
+    # reason.
+    Column("left_value", Integer, nullable=False, default=0),
+    Column("left_unit", String, nullable=False, default=""),
     Column("count", Integer, nullable=False),
     _changed(),
     PrimaryKeyConstraint("household_id", "id"),
     Index("ix_lots_changed", "household_id", "changed"),
-    UniqueConstraint("household_id", "product_id", "location_id", "expires_on", "weight"),
+    UniqueConstraint(
+        "household_id",
+        "product_id",
+        "location_id",
+        "expires_on",
+        "weight",
+        "left_value",
+        "left_unit",
+        name="uq_lots_same",  # The usual one would be too long for PostgreSQL.
+    ),
     _refers_to("products", "product_id"),
     _refers_to("locations", "location_id"),
     CheckConstraint("weight >= 0", name="weight"),
+    CheckConstraint("left_value >= 0", name="left_value"),
+    CheckConstraint("left_unit IN ('', 'g', 'ml', 'pieces')", name="left_unit"),
+    CheckConstraint("(left_value = 0) = (left_unit = '')", name="left"),
     CheckConstraint("count >= 0", name="count"),
 )
 Index(
@@ -359,6 +377,8 @@ Index(
     lots.c.product_id,
     lots.c.location_id,
     lots.c.weight,
+    lots.c.left_value,
+    lots.c.left_unit,
     unique=True,
     sqlite_where=lots.c.expires_on.is_(None),
     postgresql_where=lots.c.expires_on.is_(None),
@@ -372,7 +392,8 @@ def id_of_lot(
 ) -> UUID:
     """Everybody gets the same id for the same lot, also a phone without a connection.
 
-    Never change this: `rules/src/rows.rs` does the same.
+    Only for lots that nothing was taken out of, as in the demo. Never change this:
+    `rules/src/rows.rs` does the same.
     """
     return uuid5(_LOTS, f"{product_id}/{location_id}/{expires_on or ''}/{weight or 0}")
 
@@ -425,6 +446,9 @@ events = Table(
     # The app session that sent it, which can be over by now. Nothing for the web
     Column("device_id", Uuid),
     Column("undoes", Uuid),
+    # What was taken out of one item, or put back into it by undoing that
+    Column("amount_value", Integer),
+    Column("amount_unit", String),
     # How many items were gone already when it arrived. If all were, it has no changes.
     Column("short", Integer, nullable=False, default=0),
     # What one item cost. Here and not in the lot, where purchases at several prices can end up.
@@ -441,10 +465,14 @@ events = Table(
     _refers_to("users", "user_id"),
     _refers_to("events", "undoes"),
     CheckConstraint(
-        "type IN ('add', 'use', 'discard', 'move', 'set_expiry', 'set_weight', 'correct', 'undo')",
+        "type IN ('add', 'use', 'discard', 'move', 'set_expiry', 'set_weight', 'set_left',"
+        " 'correct', 'undo')",
         name="type",
     ),
     CheckConstraint("(type = 'undo') = (undoes IS NOT NULL)", name="undo"),
+    CheckConstraint("amount_value > 0", name="amount_value"),
+    CheckConstraint("amount_unit IN ('g', 'ml', 'pieces')", name="amount_unit"),
+    CheckConstraint("(amount_value IS NULL) = (amount_unit IS NULL)", name="amount"),
     CheckConstraint("short >= 0", name="short"),
     CheckConstraint("price >= 0", name="price_value"),
     CheckConstraint("(price IS NULL) = (currency IS NULL)", name="price"),
@@ -453,8 +481,8 @@ events = Table(
     Index("ix_events_changed", "household_id", "changed"),
 )
 
-# A lot's count is always the sum of its changes. A move, a new date and a new weight have
-# two of them.
+# A lot's count is always the sum of its changes. A move, a new date, a new weight and taking a
+# part out of an item have two of them.
 event_changes = Table(
     "event_changes",
     metadata,

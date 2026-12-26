@@ -287,3 +287,110 @@ def test_minimum(minimum: str, unit: str, expected: tuple[float, str] | None) ->
     )
     stored = draft.update().minimum
     assert (stored and (stored.value, stored.unit.value)) == expected
+
+
+# Parts of an item
+
+EGGS_PAGE = f"/lots/{lot_of(12, 0)}"
+EGGS_PARENT = f"/parents/{demo_id('Duck eggs')}"
+
+
+def next_lot(client: TestClient) -> str:
+    """The page of the only item of the duck eggs."""
+    (path,) = set(re.findall(r'"(/lots/[^"]+)"', client.get(EGGS_PARENT).text))
+    return path
+
+
+def test_take_some_out(browser: TestClient) -> None:
+    # The parent product asks how much, so its button leads there and takes nothing out by itself.
+    page = browser.get(EGGS_PARENT).text
+    assert f'<form action="{EGGS_PAGE}"><button class="soft">Take out…' in page
+    page = browser.get(EGGS_PAGE).text
+    assert page.index("Take some out of it") < page.index("Take out whole")
+    assert 'max="6"' in page and "of 6 pieces" in page
+
+    def take(**values: str) -> str:
+        path = next_lot(browser)
+        form = {"type": "use", "part": "true", "unit": "pieces"} | values
+        return text(follow(browser, send(browser, path, **form)))
+
+    page = take(amount="2")
+    assert "Used 2 pieces of Coop Duck eggs (4 pieces left) Undo" in page
+    assert "1 at home, 4 pieces, 1 opened" in page
+    assert "4 of 6 pieces left" in page
+    assert "Duck eggs Pantry, 4 pieces, 1 opened 1 at home" in text(browser.get("/").text)
+    assert "Threw away 1 piece" in take(amount="1", type="discard")
+    page = text(browser.get(next_lot(browser)).text)
+    assert "3 of 6 pieces left" in page and "Take out all that is left" in page
+    assert "Used the last 3 pieces of Coop Duck eggs" in take(amount="3")
+
+
+def test_undoing_a_part(browser: TestClient) -> None:
+    event = str(uuid4())
+    form = {"id": event, "type": "use", "part": "true", "unit": "pieces", "amount": "2"}
+    follow(browser, browser.post(EGGS_PAGE, data=form))
+    page = text(follow(browser, send(browser, f"/events/{event}/undo")))
+    assert "Put 2 pieces back into Coop Duck eggs (full again)" in page
+
+
+@pytest.mark.parametrize(
+    ("values", "message", "status"),
+    [
+        ({"amount": "", "unit": "pieces"}, "Enter how much", 422),
+        ({"amount": "0", "unit": "pieces"}, "Enter how much", 422),
+        ({"amount": "1.5", "unit": "pieces"}, "Enter how much", 422),
+        ({"amount": "2", "unit": "eggs"}, "not complete", 422),
+        ({"amount": "7", "unit": "pieces"}, "6 pieces", 409),
+    ],
+)
+def test_wrong_parts(
+    browser: TestClient, db: Connection, values: dict[str, str], message: str, status: int
+) -> None:
+    before = number_of_events(db)
+    answer = send(browser, EGGS_PAGE, type="use", part="true", **values)
+    assert (answer.status_code, message in text(answer.text)) == (status, True), text(answer.text)
+    assert number_of_events(db) == before
+
+
+def test_change_what_is_left(browser: TestClient) -> None:
+    values = {"type": "set_left", "count": "1", "unit": "pieces"}
+    page = text(follow(browser, send(browser, EGGS_PAGE, left="4", **values)))
+    assert "Changed what is left in 1 Coop Duck eggs to 4 pieces" in page
+    refused = send(browser, next_lot(browser), left="0", **values)
+    assert refused.status_code == 422 and "If nothing is, take it out" in refused.text
+    page = text(follow(browser, send(browser, next_lot(browser), left="6", **values)))
+    assert "Changed what is left in 1 Coop Duck eggs to full" in page
+
+
+def test_put_in_opened(browser: TestClient) -> None:
+    path = f"/products/{demo_id('Coop Duck eggs')}/add"
+    assert "It is already opened" in browser.get(path).text
+    values = {"location_id": str(PANTRY), "count": "1", "unit": "pieces"}
+    assert "Enter what is left" in send(browser, path, left="many", **values).text
+    page = text(follow(browser, send(browser, path, left="4", **values)))
+    assert "2 at home, 10 pieces, 1 opened" in page
+    assert "(4 pieces left in it)" in page
+
+
+def test_only_asks_how_much_if_somebody_wants_that(browser: TestClient) -> None:
+    page = browser.get(f"/lots/{JUICE}").text
+    assert page.index("Take out whole") < page.index("Take some out of it")
+    parent = demo_id("Apple juice")
+    page = browser.get(f"/parents/{parent}/edit").text
+    assert 'name="asks_for_amount" value="true" aria-describedby' in page
+    form = {"parent_name": "Apple juice", "default_location_id": str(CELLAR)}
+    follow(browser, send(browser, f"/parents/{parent}/edit", asks_for_amount="true", **form))
+    assert "Take out…" in browser.get(f"/parents/{parent}").text
+
+
+def test_nothing_to_divide_without_a_size(browser: TestClient) -> None:
+    follow(
+        browser,
+        browser.post(
+            f"/products/{demo_id('Coop Duck eggs')}/edit",
+            data={"name": "Duck eggs", "size": "", "parent": str(demo_id("Duck eggs"))},
+        ),
+    )
+    page = browser.get(EGGS_PAGE).text
+    assert "Take some out" not in page and "What is left" not in page
+    assert "Take one out" in browser.get(EGGS_PARENT).text

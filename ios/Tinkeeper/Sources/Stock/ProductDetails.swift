@@ -137,5 +137,7 @@ nonisolated struct ParentDraft: Equatable {
     var minimum: MinimumDraft?
     var asksForExpiry = false
     var asksForWeight = false
+    /// Nil until somebody has decided it. It then depends on the size of the product.
+    var asksForAmount: Bool?
     var defaultLocationId: UUID?
 }

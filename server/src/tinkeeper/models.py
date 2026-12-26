@@ -83,6 +83,13 @@ class Size(BaseModel):
     unit: SizeUnit
 
 
+class Part(BaseModel):
+    """A part of one item, such as 2 of the 6 eggs in a box."""
+
+    value: Annotated[int, Field(ge=1, le=10_000_000)]
+    unit: SizeUnit
+
+
 class PackageShape(StrEnum):
     TIN = "tin"
     CAN = "can"
@@ -258,6 +265,7 @@ class ParentSummary(Response):
         description="Items at home that do not count, because no weight or size of that kind "
         "is known"
     )
+    started: int = Field(description="Items at home that something was taken out of")
     total: Size | None = Field(
         description="What all items at home hold together. None without any, or if it is not "
         "known for all of them or in different units"
@@ -266,6 +274,9 @@ class ParentSummary(Response):
     default_location_id: UUID
     asks_for_expiry: bool
     asks_for_weight: bool
+    asks_for_amount: bool = Field(
+        description="Taking something out asks how much of it, and not only which item"
+    )
     location_ids: list[UUID] = Field(description="Where there is stock now")
     next_expiry: date | None
     packages: list[Package]
@@ -283,6 +294,7 @@ class ParentCreate(Request):
     minimum: Minimum | None = None
     asks_for_expiry: bool = False
     asks_for_weight: bool = False
+    asks_for_amount: bool = False
 
 
 class ParentUpdate(Request):
@@ -293,6 +305,9 @@ class ParentUpdate(Request):
     minimum: Minimum | None
     asks_for_expiry: bool
     asks_for_weight: bool | None = Field(
+        default=None, description="Without it, the setting stays as it is"
+    )
+    asks_for_amount: bool | None = Field(
         default=None, description="Without it, the setting stays as it is"
     )
 
@@ -311,7 +326,12 @@ class Lot(Response):
     product_id: UUID
     location_id: UUID
     expires_on: date | None
-    weight: int | None = Field(description="Of one item, in grams. None if it was not weighed")
+    weight: int | None = Field(
+        description="Of one item, in grams, as it was bought. None if it was not weighed"
+    )
+    left: Part | None = Field(
+        description="What is still in one item. None if nothing was taken out of it"
+    )
     count: int
 
 
@@ -381,6 +401,9 @@ class ExpiringLot(Response):
     look: PackageLook | None
     expires_on: date
     weight: int | None = Field(description="Of one item, in grams. None if it was not weighed")
+    left: Part | None = Field(
+        description="What is still in one item. None if nothing was taken out of it"
+    )
     count: int
 
 
@@ -412,6 +435,9 @@ class AddRequest(Request):
     location_id: UUID
     expires_on: ExpiryDate | None = None
     weight: Weight | None = Field(default=None, description="Of one item, in grams")
+    left: Part | None = Field(
+        default=None, description="What is in one item, if some of it is gone already"
+    )
     count: Count
     price: Price | None = Field(default=None, description="Of one item")
     receipt_line_id: UUID | None = None
@@ -422,6 +448,9 @@ class TakeRequest(Request):
     id: UUID
     lot_id: UUID
     count: Count
+    amount: Part | None = Field(
+        default=None, description="Only this much of one item. The `count` is then 1"
+    )
 
 
 class MoveRequest(Request):
@@ -450,6 +479,18 @@ class SetWeightRequest(Request):
     count: Count
 
 
+class SetLeftRequest(Request):
+    """Somebody has looked at how much is in it. To take something out, send ``use``."""
+
+    type: Literal["set_left"]
+    id: UUID
+    lot_id: UUID
+    left: Part | None = Field(
+        default=None, description="What is still in one item. Without it, they are full"
+    )
+    count: Count
+
+
 class CorrectRequest(Request):
     """Counted differently than expected. ``delta`` is the difference, never the new count."""
 
@@ -471,6 +512,7 @@ type EventRequest = Annotated[
     | MoveRequest
     | SetExpiryRequest
     | SetWeightRequest
+    | SetLeftRequest
     | CorrectRequest
     | UndoRequest,
     Field(discriminator="type"),
@@ -484,6 +526,7 @@ class EventType(StrEnum):
     MOVE = "move"
     SET_EXPIRY = "set_expiry"
     SET_WEIGHT = "set_weight"
+    SET_LEFT = "set_left"
     CORRECT = "correct"
     UNDO = "undo"
 
@@ -503,6 +546,11 @@ class Weighed(Response):
     weight: int | None = Field(description="What one of them weighs now, in grams")
 
 
+class Measured(Response):
+    count: int
+    left: Part | None = Field(description="What is in one of them now. None if they are full")
+
+
 class Event(Response):
     id: UUID
     type: EventType
@@ -516,9 +564,21 @@ class Event(Response):
     moved: Moved | None = Field(description="Only for a move and for undoing one")
     dated: Dated | None = Field(description="Only for a new expiry date and for undoing one")
     weighed: Weighed | None = Field(description="Only for a new weight and for undoing one")
+    measured: Measured | None = Field(
+        description="Only if somebody said what is left, and for undoing that"
+    )
     weight: int | None = Field(
         description="Of one item, in grams, if it was weighed. Only for add, use, discard and "
         "correct, and for undoing one"
+    )
+    amount: Part | None = Field(
+        description="What was taken out of one item, or put back by undoing that. None if it was "
+        "about whole items. The `delta` is then 0, or -1 if this was the rest of it"
+    )
+    left: Part | None = Field(
+        description="With an `amount`, what is in the item since then: None if it is full or gone. "
+        "Otherwise what is in one of the items that were added, taken out or corrected, if it was "
+        "started"
     )
     user_name: str
     created_at: AwareDatetime

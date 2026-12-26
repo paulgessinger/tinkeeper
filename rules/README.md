@@ -54,6 +54,7 @@ Kotlin has not been built yet.
 |---|---|
 | `commands.rs` | The format. Its examples in `commands.json` may never change |
 | `python.rs` | Random commands of one person do the same as in the Python code before, with every page compared at the end |
+| `parts.rs` | Taking a part out of an item, and what is left in it |
 | `late.rs` | Every case of the table, and the ways in which it could go wrong |
 | `connect.rs` | Takes households with random changes to a server, where some of their locations become the same one, and in several parts. Counts and the history have to stay |
 | `merge.rs` | Takes random households to others, in parts, with changes and other answers in between. What is on the phone has to arrive once, and nothing of the others may change |

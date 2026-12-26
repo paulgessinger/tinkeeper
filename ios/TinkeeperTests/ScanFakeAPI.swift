@@ -23,6 +23,8 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     private(set) var inboxItems: [InboxItem] = []
     private var events: [UUID: (request: EventRequest, lotId: UUID, delta: Int)] = [:]
     private var undone: Set<UUID> = []
+    /// What was in an item before something was taken out of it.
+    private var parts: [UUID: Part?] = [:]
     /// Receipt lines that were put in, with the "add" that did it. Undoing it opens the line again.
     private(set) var doneLines: [UUID: UUID] = [:]
     private var deletedIds: Set<UUID> = []
@@ -52,10 +54,12 @@ final class FakeAPI: nonisolated TinkeeperAPI {
     @discardableResult
     func addProduct(
         _ name: String, code: String, parent: String = "Parent", asksForExpiry: Bool = false,
-        asksForWeight: Bool = false, size: Size? = nil, itemsPerScan: Int = 1, lots counts: [(Location, String?, Int)] = []
+        asksForWeight: Bool = false, asksForAmount: Bool = false, size: Size? = nil, itemsPerScan: Int = 1,
+        lots counts: [(Location, String?, Int)] = []
     ) -> Product {
         let known = parentsById.values.first { $0.name == parent }
-            ?? addParent(parent, asksForExpiry: asksForExpiry, asksForWeight: asksForWeight)
+            ?? addParent(
+                parent, asksForExpiry: asksForExpiry, asksForWeight: asksForWeight, asksForAmount: asksForAmount)
         let product = Product(
             id: UUID(), parent: ParentRef(id: known.id, name: parent), info: ProductInfo(name: name, size: size), displayName: name,
             editedFields: [], barcodes: [Barcode(code: code, itemsPerScan: itemsPerScan)], count: 0, lots: [])
@@ -69,11 +73,12 @@ final class FakeAPI: nonisolated TinkeeperAPI {
 
     @discardableResult
     func addParent(
-        _ name: String, minimum: Minimum? = nil, asksForExpiry: Bool = false, asksForWeight: Bool = false
+        _ name: String, minimum: Minimum? = nil, asksForExpiry: Bool = false, asksForWeight: Bool = false,
+        asksForAmount: Bool = false
     ) -> ParentSummary {
         let parent = ParentSummary(
             id: UUID(), name: name, count: 0, minimum: minimum, isLow: false, defaultLocationId: pantry.id,
-            asksForExpiry: asksForExpiry, asksForWeight: asksForWeight, locationIds: [], nextExpiry: nil, packages: [])
+            asksForExpiry: asksForExpiry, asksForWeight: asksForWeight, asksForAmount: asksForAmount, locationIds: [], nextExpiry: nil, packages: [])
         parentsById[parent.id] = parent
         return parent
     }
@@ -318,7 +323,7 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         let index: Int
         let delta: Int
         switch event {
-        case let .add(_, productId, locationId, expiresOn, weight, count, receipt):
+        case let .add(_, productId, locationId, expiresOn, weight, _, count, receipt):
             if let receipt, doneLines[receipt.lineId] != nil { throw rejected("line_done") }
             if let known = lots.firstIndex(where: {
                 $0.productId == productId && $0.locationId == locationId && $0.expiresOn == expiresOn
@@ -331,14 +336,18 @@ final class FakeAPI: nonisolated TinkeeperAPI {
                 index = lots.count - 1
             }
             delta = count
-        case let .use(_, lotId, count), let .discard(_, lotId, count):
+        case let .use(_, lotId, _, amount?):
+            return try take(amount, of: lotId, by: event)
+        case let .use(_, lotId, count, nil), let .discard(_, lotId, count, _):
             index = lots.firstIndex { $0.id == lotId }!
             delta = -count
-        case .move, .setExpiry, .setWeight:
+        case .move, .setExpiry, .setWeight, .setLeft:
             throw rejected("not_implemented")
         case let .correct(_, lotId, difference):
             index = lots.firstIndex { $0.id == lotId }!
             delta = difference
+        case let .undo(_, eventId) where parts[eventId] != nil:
+            return try putBack(eventId, by: event)
         case let .undo(_, eventId):
             guard let old = events[eventId] else { throw rejected("not_found") }
             guard !undone.contains(eventId) else { throw rejected("already_undone") }
@@ -353,18 +362,40 @@ final class FakeAPI: nonisolated TinkeeperAPI {
             undone.insert(eventId)
             doneLines = doneLines.filter { $0.value != eventId }
         }
-        if case let .add(id, _, _, _, _, _, receipt?) = event { doneLines[receipt.lineId] = id }
+        if case let .add(id, _, _, _, _, _, _, receipt?) = event { doneLines[receipt.lineId] = id }
         lots[index].count += delta
         events[event.id] = (event, lots[index].id, delta)
         return result(event.id, lots[index].id, replayed: false)
     }
 
-    private func result(_ id: UUID, _ lotId: UUID, replayed: Bool) -> EventResult {
+    /// Only for a single item.
+    private func take(_ amount: Part, of lotId: UUID, by event: EventRequest) throws -> EventResult {
+        let index = lots.firstIndex { $0.id == lotId }!
+        let held = lots[index].held(in: productsById[lots[index].productId]!)!
+        guard lots[index].count == 1, held.value >= amount.value else { throw rejected("not_enough_stock") }
+        parts[event.id] = lots[index].left
+        if held == amount { lots[index].count = 0 } else {
+            lots[index].left = Part(value: held.value - amount.value, unit: held.unit)
+        }
+        events[event.id] = (event, lotId, held == amount ? -1 : 0)
+        return result(event.id, lotId, replayed: false, left: held == amount ? nil : lots[index].left)
+    }
+
+    private func putBack(_ eventId: UUID, by event: EventRequest) throws -> EventResult {
+        guard undone.insert(eventId).inserted else { throw rejected("already_undone") }
+        let index = lots.firstIndex { $0.id == events[eventId]!.lotId }!
+        lots[index].left = parts[eventId]!
+        lots[index].count = 1
+        events[event.id] = (event, lots[index].id, 0)
+        return result(event.id, lots[index].id, replayed: false, left: lots[index].left)
+    }
+
+    private func result(_ id: UUID, _ lotId: UUID, replayed: Bool, left: Part? = nil) -> EventResult {
         let lot = lots.first { $0.id == lotId }!, product = productsById[lot.productId]!
         return EventResult(
             event: StockEvent(
                 id: id, type: .add, productId: product.id, productName: product.displayName, parent: product.parent,
-                delta: events[id]?.delta ?? 0, userName: "A", createdAt: .now, undoes: nil, undoneBy: nil),
+                delta: events[id]?.delta ?? 0, left: left, userName: "A", createdAt: .now, undoes: nil, undoneBy: nil),
             replayed: replayed, lots: [lot], parent: summary(product.parent.id))
     }
 

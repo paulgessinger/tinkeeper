@@ -32,7 +32,14 @@ from tinkeeper.config import Settings
 from tinkeeper.deps import AppSettings, Db
 from tinkeeper.errors import ErrorCode, TinkeeperError
 from tinkeeper.invites import Creator
-from tinkeeper.models import LocationCreate, Package, PackageLook, PackageShape, Product
+from tinkeeper.models import (
+    LocationCreate,
+    Package,
+    PackageLook,
+    PackageShape,
+    ParentSummary,
+    Product,
+)
 from tinkeeper.routes.pages import (
     DONE,
     FROM_THIS_SITE,
@@ -138,7 +145,7 @@ def show_parent(
     in_parent = events.c.product_id.in_([product.id for product in detail.products])
     context: dict[str, object] = {
         "parent": detail.parent,
-        "products": [_product_view(product) for product in detail.products],
+        "products": [_product_view(product, detail.parent) for product in detail.products],
         "names": {place.id: place.name for place in admin.list_locations(db, session.household_id)},
         "changes": stock.find_events(db, session.household_id, in_parent, LATEST_CHANGES),
         "today": today(),
@@ -184,13 +191,15 @@ def _one(product_id: UUID, shape: PackageShape, look: PackageLook | None) -> Pac
     return Package(product_id=product_id, shape=shape, look=look, count=1)
 
 
-def _product_view(product: Product) -> dict[str, object]:
+def _product_view(product: Product, parent: ParentSummary) -> dict[str, object]:
+    asking = {lot.id for lot in product.lots if presentation.asks_how_much(lot, product, parent)}
     return {
         "id": product.id,
         "name": stock.full_name(product),
         "size": product.info.size,
         "count": product.count,
         "lots": product.lots,
+        "asking": asking,
         "drawing": presentation.draw(presentation.one(product)),
     }
 

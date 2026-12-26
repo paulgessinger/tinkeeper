@@ -62,7 +62,8 @@ struct ProductEditor: View {
                 guard let parent else { return }
                 draft.parent = .new(ParentCreate(
                     id: UUID(), name: name, defaultLocationId: parent.defaultLocationId, minimum: nil,
-                    asksForExpiry: parent.asksForExpiry, asksForWeight: parent.asksForWeight))
+                    asksForExpiry: parent.asksForExpiry, asksForWeight: parent.asksForWeight,
+                    asksForAmount: parent.asksForAmount))
             }
         }
     }

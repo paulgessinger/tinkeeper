@@ -147,7 +147,7 @@ def rows(
             _row("product", row | _of_product(barcodes_of.get(row["id"]), edits_of.get(row["id"])))
             for row in found("product", products)
         ),
-        *(_row("lot", row | {"weight": row["weight"] or None}) for row in found("lot", lots)),
+        *(_row("lot", row | _of_lot(row)) for row in found("lot", lots)),
         *(_events(db, household_id, events.c.id.in_(history)) if history else ()),
         *(_row("inbox", row) for row in items),
         *(_row("gone", row) for row in found("gone", gone)),
@@ -161,6 +161,19 @@ def _row(table: str, row: Json) -> Json:
 def _minimum(row: Json) -> Json | None:
     unit = row["minimum_unit"]
     return None if unit is None else {"value": row["minimum_value"], "unit": unit}
+
+
+def _of_lot(row: Json) -> Json:
+    value = row["left_value"]
+    return {
+        "weight": row["weight"] or None,
+        "left": {"value": value, "unit": row["left_unit"]} if value else None,
+    }
+
+
+def _amount(row: Json) -> Json | None:
+    unit = row["amount_unit"]
+    return None if unit is None else {"value": row["amount_value"], "unit": unit}
 
 
 def _of_product(owned: list[Json] | None, edits: Json | None) -> Json:
@@ -228,6 +241,7 @@ def _events(db: Connection, household_id: UUID, wanted: ColumnElement[bool]) -> 
                 "price": None
                 if row["price"] is None
                 else {"value": row["price"], "currency": row["currency"]},
+                "amount": _amount(dict(row)),
                 "arrived_at": row["created_at"],
                 "change": row["changed"],
             },
@@ -391,7 +405,10 @@ def _with_history(
         return home
     transfers = (
         (events.c.product_id == UUID(product_id))
-        & events.c.type.in_(("move", "set_expiry", "set_weight"))
+        & or_(
+            events.c.type.in_(("move", "set_expiry", "set_weight", "set_left")),
+            events.c.type.in_(("use", "discard")) & events.c.amount_unit.is_not(None),
+        )
         & (events.c.changed > (command.get("seen") or 0))
     )
     return with_events(db, household_id, home, transfers)
@@ -518,10 +535,18 @@ def _columns(name: str, row: Json) -> Json:
             "minimum_unit": minimum["unit"],
         }
     if name == "lot":
-        return {"weight": row["weight"] or 0}
+        left = row["left"] or {"value": 0, "unit": ""}
+        return {
+            "weight": row["weight"] or 0,
+            "left_value": left["value"],
+            "left_unit": left["unit"],
+        }
     if name == "event":
         price = row["price"] or {"value": None, "currency": None}
+        amount = row["amount"] or {"value": None, "unit": None}
         return {
+            "amount_value": amount["value"],
+            "amount_unit": amount["unit"],
             "price": price["value"],
             "currency": price["currency"],
             "created_at": row["arrived_at"],

@@ -1,0 +1,10 @@
+{
+  "type": "use",
+  "id": "cb7afdb4-5efe-5b3d-b8eb-27883449e6a4",
+  "lot_id": "2b648877-f7a2-5bbf-b9ef-e55e2d51d746",
+  "count": 1,
+  "amount": {
+    "value": 1,
+    "unit": "pieces"
+  }
+}

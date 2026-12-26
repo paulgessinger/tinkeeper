@@ -1,5 +1,6 @@
 """How the web pages show dates, sizes, changes and packages."""
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -10,6 +11,8 @@ from tinkeeper.models import (
     Dated,
     Event,
     EventType,
+    Lot,
+    Measured,
     Minimum,
     MinimumUnit,
     Moved,
@@ -17,6 +20,7 @@ from tinkeeper.models import (
     PackageLook,
     PackageShape,
     ParentSummary,
+    Part,
     Product,
     Size,
     SizeUnit,
@@ -188,20 +192,74 @@ def weight(grams: int) -> str:
     return size(Size(value=grams, unit=SizeUnit.GRAM))
 
 
+def part(value: Part) -> str:
+    return size(Size(value=value.value, unit=value.unit))
+
+
+def full(lot: Lot, of_product: Size | None) -> Part | None:
+    """What one item holds that nothing was taken out of. The rules do the same."""
+    if lot.weight is not None:
+        return Part(value=lot.weight, unit=SizeUnit.GRAM)
+    return full_size(of_product)
+
+
+def full_size(of_product: Size | None) -> Part | None:
+    if of_product is None or not 1 <= (value := math.floor(of_product.value + 0.5)) <= 10_000_000:
+        return None
+    return Part(value=value, unit=of_product.unit)
+
+
+def held(lot: Lot, of_product: Size | None) -> Part | None:
+    """What is in one item now. None if nobody knows."""
+    return lot.left or full(lot, of_product)
+
+
+def asks_how_much(lot: Lot, product: Product, parent: ParentSummary) -> bool:
+    """Not for the last piece, which is all of it."""
+    now = held(lot, product.info.size)
+    return parent.asks_for_amount and now is not None and now.value > 1
+
+
+def left(lot: Lot, of_product: Size | None) -> str | None:
+    """Such as "4 of 6 pieces left". None if nothing was taken out of it."""
+    if lot.left is None:
+        return None
+    whole = full(lot, of_product)
+    if whole is None or whole.unit != lot.left.unit or whole.value <= lot.left.value:
+        return f"{part(lot.left)} left"
+    if whole.unit == SizeUnit.PIECES:
+        return f"{lot.left.value} of {part(whole)} left"
+    return f"{part(lot.left)} of {part(whole)} left"
+
+
 def shows_total(parent: ParentSummary) -> bool:
     """In the list, where the number of items alone would say too little."""
     if parent.total is None:
         return False
-    return parent.asks_for_weight or parent.total.unit == SizeUnit.PIECES
+    asks = parent.asks_for_weight or parent.asks_for_amount
+    return asks or parent.started > 0 or parent.total.unit == SizeUnit.PIECES
 
 
 def describe(event: Event) -> tuple[str, str]:
     """What to write before and after the name of the product."""
+    if event.amount is not None:
+        return _describe_part(event, event.amount)
     before, after = _describe(event)
+    if event.left is not None:
+        return before, f"({part(event.left)} left in it) {after}".rstrip()
     if event.weight is not None:
         each = " each" if abs(event.delta) > 1 else ""
         after = f"({weight(event.weight)}{each}) {after}".rstrip()
     return before, after
+
+
+def _describe_part(event: Event, amount: Part) -> tuple[str, str]:
+    rest = f"({part(event.left)} left)" if event.left else ""
+    if event.type == EventType.UNDO:
+        return f"Put {part(amount)} back into", rest or "(full again)"
+    the = "" if event.left else "the last "
+    done = "Threw away" if event.type == EventType.DISCARD else "Used"
+    return f"{done} {the}{part(amount)} of", rest
 
 
 def _describe(event: Event) -> tuple[str, str]:
@@ -221,6 +279,8 @@ def _describe(event: Event) -> tuple[str, str]:
             return _dated(event.dated) if event.dated else ("Changed the date of", "")
         case EventType.SET_WEIGHT:
             return _weighed(event.weighed) if event.weighed else ("Changed the weight of", "")
+        case EventType.SET_LEFT:
+            return _measured(event.measured) if event.measured else ("Changed what is left in", "")
         case EventType.CORRECT:
             return "Corrected", f"by {'+' if event.delta > 0 else '−'}{count}"
         case EventType.UNDO:
@@ -230,6 +290,8 @@ def _describe(event: Event) -> tuple[str, str]:
                 return _dated(event.dated, again=True)
             if event.weighed:
                 return _weighed(event.weighed, again=True)
+            if event.measured:
+                return _measured(event.measured, again=True)
             return f"Undid a change: {count}", "back in" if event.delta > 0 else "out again"
 
 
@@ -246,6 +308,13 @@ def _weighed(weighed: Weighed, again: bool = False) -> tuple[str, str]:
     to = "back to" if again else "to"
     each = " each" if weighed.count > 1 else ""
     return f"Changed the weight of {weighed.count}", f"{to} {weight(weighed.weight)}{each}"
+
+
+def _measured(measured: Measured, again: bool = False) -> tuple[str, str]:
+    to = "back to" if again else "to"
+    each = " each" if measured.count > 1 else ""
+    value = "full" if measured.left is None else part(measured.left)
+    return f"Changed what is left in {measured.count}", f"{to} {value}{each}"
 
 
 def _to(moved: Moved) -> str:

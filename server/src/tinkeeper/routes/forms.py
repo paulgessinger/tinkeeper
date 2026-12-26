@@ -22,6 +22,7 @@ from tinkeeper.models import (
     ParentCreate,
     ParentSummary,
     ParentUpdate,
+    Part,
     ProductField,
     ProductInfo,
     ProductUpdate,
@@ -77,6 +78,17 @@ def read_weight(typed: str) -> int | None:
     """Empty is not weighed."""
     message = "Enter the weight in whole grams, such as 1500."
     return _read(_weight, typed, message) if typed.strip() else None
+
+
+def read_part(typed: str, unit: str, message: str) -> Part:
+    """``unit`` is a hidden field, so that nobody means something else once the size changed."""
+    if unit not in {known.value for known in SizeUnit}:
+        raise wrong("This form is not complete.")
+    value = read_whole(typed, message)
+    try:
+        return Part(value=value, unit=SizeUnit(unit))
+    except ValidationError:
+        raise wrong(message) from None
 
 
 def read_whole(typed: str, message: str) -> int:
@@ -137,6 +149,10 @@ class StockDraft(Draft):
     expires_on: str = ""
     weight: str = ""
     count: str = ""
+    left: str = ""
+    """In one item, if it is already opened. Empty is a full one."""
+    unit: str = ""
+    """Of ``left``"""
 
     def add(self, event_id: UUID, product_id: UUID) -> AddRequest:
         return AddRequest(
@@ -146,8 +162,14 @@ class StockDraft(Draft):
             location_id=read_location(self.location_id),
             expires_on=read_date(self.expires_on),
             weight=read_weight(self.weight),
+            left=self._left(),
             count=read_count(self.count),
         )
+
+    def _left(self) -> Part | None:
+        if not self.left.strip():
+            return None
+        return read_part(self.left, self.unit, "Enter what is left in it, as a whole number.")
 
 
 class ParentDraft(Draft):
@@ -160,6 +182,7 @@ class ParentDraft(Draft):
     minimum_unit: str = "items"
     asks_for_expiry: bool = False
     asks_for_weight: bool = False
+    asks_for_amount: bool = False
 
     @classmethod
     def of(cls, parent: ParentSummary) -> Self:
@@ -173,6 +196,7 @@ class ParentDraft(Draft):
             minimum_unit=unit,
             asks_for_expiry=parent.asks_for_expiry,
             asks_for_weight=parent.asks_for_weight,
+            asks_for_amount=parent.asks_for_amount,
         )
 
     def update(self) -> ParentUpdate:
@@ -204,6 +228,7 @@ class ParentDraft(Draft):
             "minimum": self._minimum(),
             "asks_for_expiry": self.asks_for_expiry,
             "asks_for_weight": self.asks_for_weight,
+            "asks_for_amount": self.asks_for_amount,
         }
 
     def _minimum(self) -> Minimum | None:

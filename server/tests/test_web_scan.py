@@ -415,3 +415,41 @@ def test_the_date_reader_is_offered_if_it_is_there(
         assert pages.static_file(name) in page
     # They are only loaded when somebody wants it.
     assert "dates" not in scripts(page)
+
+
+# Parts of an item
+
+EGGS_CODE = "4000000000129"
+EGGS_LOT = lot_of(12, 0)
+
+
+def test_how_much(browser: TestClient, db: Connection) -> None:
+    before, scan_id = number_of_events(db), uuid4()
+    row = scan(browser, EGGS_CODE, "take_out", scan_id)
+    assert says(row) == "Coop Duck eggs. How much?"
+    assert "data-open" in row
+    assert "How much do you take out?" in text(row) and "of 6 pieces" in text(row)
+    assert buttons(row) == ["Take out", "Whole package"]
+    assert number_of_events(db) == before
+    answer = {"lot_id": EGGS_LOT, "count": 1, "unit": "pieces"}
+    for amount, problem in (("some", "Enter how much"), ("7", "There is only 6 pieces left")):
+        row = scan(browser, EGGS_CODE, "take_out", scan_id, amount=amount, **answer)
+        assert problem in text(row)
+        assert f'value="{amount}"' in row and "data-open" in row
+    for _ in range(2):
+        row = scan(browser, EGGS_CODE, "take_out", scan_id, amount="2", **answer)
+        assert "Taken out 2 pieces, 4 pieces left in it" in text(row)
+        assert says(row) == "−2 pieces, Coop Duck eggs"
+        assert "data-open" not in row
+    assert number_of_events(db) == before + 1
+    # The next scan of the same box
+    row = scan(browser, EGGS_CODE, "take_out", uuid4())
+    assert "of 4 pieces" in text(row)
+    assert buttons(row) == ["Take out", "All that is left"]
+
+
+def test_the_whole_package(browser: TestClient, db: Connection) -> None:
+    answer = {"lot_id": EGGS_LOT, "count": 1, "unit": "pieces", "amount": "1", "whole": "true"}
+    row = scan(browser, EGGS_CODE, "take_out", uuid4(), **answer)
+    assert "Taken out 1, now 0 at home" in text(row)
+    assert count(db, EGGS_LOT) == 0
