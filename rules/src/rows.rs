@@ -39,6 +39,48 @@ pub enum Unit {
     Other,
 }
 
+impl Unit {
+    /// As in JSON. The ids of lots are made from it, so it can never change.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Items => "items",
+            Self::Gram => "g",
+            Self::Millilitre => "ml",
+            Self::Pieces => "pieces",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// A part of one item, such as 2 of the 6 eggs in a box. Always whole, so that taking parts out
+/// adds up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Part {
+    pub value: i64,
+    pub unit: Unit,
+}
+
+impl Part {
+    pub const LARGEST: i64 = 10_000_000;
+
+    /// None if it is too small or too large to take a part of it.
+    pub fn of(size: Size) -> Option<Self> {
+        let value = size.value.round();
+        let is_right = (1.0..=Self::LARGEST as f64).contains(&value);
+        is_right.then_some(Self { value: value as i64, unit: size.unit })
+    }
+
+    pub fn is_as_much_as(self, other: Self) -> bool {
+        self.unit == other.unit && self.value >= other.value
+    }
+}
+
+impl From<Part> for Amount {
+    fn from(part: Part) -> Self {
+        Self { value: part.value as f64, unit: part.unit }
+    }
+}
+
 /// A drawing and its colours, by their names in `brand/packages.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Look {
@@ -137,6 +179,9 @@ pub struct Parent {
     pub default_location_id: Option<Uuid>,
     pub asks_for_expiry: bool,
     pub asks_for_weight: bool,
+    /// Taking something out asks how much of it, and not only which item.
+    #[serde(default)]
+    pub asks_for_amount: bool,
     pub minimum: Option<Minimum>,
     pub deleted_at: Option<Time>,
 }
@@ -173,6 +218,9 @@ pub struct LotRef {
     /// Of one item, in grams. None if it was not weighed
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weight: Option<i64>,
+    /// What is still in one item. None if nothing was taken out of it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Part>,
 }
 
 /// Can never change: all ids of lots are made from it.
@@ -182,7 +230,10 @@ impl LotRef {
     pub fn id(&self) -> Uuid {
         let date = self.expires_on.map(|date| date.to_string()).unwrap_or_default();
         let weight = self.weight.unwrap_or(0);
-        let name = format!("{}/{}/{date}/{weight}", self.product_id, self.location_id);
+        let mut name = format!("{}/{}/{date}/{weight}", self.product_id, self.location_id);
+        if let Some(Part { value, unit }) = self.left {
+            name += &format!("/{value}{}", unit.name());
+        }
         Uuid::new_v5(&LOTS, name.as_bytes())
     }
 }
@@ -194,7 +245,10 @@ pub struct Lot {
     pub product_id: Uuid,
     pub location_id: Uuid,
     pub expires_on: Option<Date>,
+    /// As it was bought, also when a part of it is gone
     pub weight: Option<i64>,
+    #[serde(default)]
+    pub left: Option<Part>,
     pub count: i64,
 }
 
@@ -205,6 +259,7 @@ impl Lot {
             location_id: self.location_id,
             expires_on: self.expires_on,
             weight: self.weight,
+            left: self.left,
         }
     }
 }
@@ -218,6 +273,7 @@ pub enum EventType {
     Move,
     SetExpiry,
     SetWeight,
+    SetLeft,
     Correct,
     Undo,
     /// From a newer server. The lots are right anyway.
@@ -226,9 +282,10 @@ pub enum EventType {
 }
 
 impl EventType {
-    /// Two lots change if items get another location, date or weight.
+    /// Two lots change if items get another location, date or weight, or if somebody says what is
+    /// left in them.
     pub fn is_transfer(self) -> bool {
-        matches!(self, Self::Move | Self::SetExpiry | Self::SetWeight)
+        matches!(self, Self::Move | Self::SetExpiry | Self::SetWeight | Self::SetLeft)
     }
 }
 
@@ -261,6 +318,10 @@ pub struct Event {
     pub undoes: Option<Uuid>,
     /// Empty if a late change had nothing left to change
     pub changes: Vec<LotChange>,
+    /// What was taken out of one item, or put back into it by undoing that. The item is then in
+    /// another lot, or gone if nothing is left of it.
+    #[serde(default)]
+    pub amount: Option<Part>,
     /// How many items were not there any more when it arrived
     #[serde(default)]
     pub short: i64,
@@ -273,6 +334,18 @@ pub struct Event {
     pub arrived_at: Time,
     /// The number of the household after it. Tells the order of arrival
     pub change: i64,
+}
+
+impl Event {
+    /// Whether items are in another lot now, where a late command has to look for them.
+    pub fn is_transfer(&self) -> bool {
+        self.kind.is_transfer() || self.is_part_taken()
+    }
+
+    /// Only a part of one item was taken out.
+    pub fn is_part_taken(&self) -> bool {
+        self.amount.is_some() && matches!(self.kind, EventType::Use | EventType::Discard)
+    }
 }
 
 /// Waiting while both `event_id` and `discarded_at` are empty.
@@ -348,15 +421,21 @@ mod tests {
             location_id: uuid!("22222222-2222-4222-8222-222222222222"),
             expires_on: None,
             weight: None,
+            left: None,
         };
         let dated = LotRef { expires_on: Date::from_ymd_opt(2027, 5, 1), ..lot };
         let weighed = LotRef { weight: Some(480), ..dated };
+        let part = |value, unit| Some(Part { value, unit });
+        let started = LotRef { left: part(4, Unit::Pieces), ..lot };
+        let half = LotRef { left: part(280, Unit::Gram), ..weighed };
         assert_eq!(
-            [lot.id(), dated.id(), weighed.id()].map(|id| id.to_string()),
+            [lot.id(), dated.id(), weighed.id(), started.id(), half.id()].map(|id| id.to_string()),
             [
                 "52614e00-23ab-5bcd-b7ce-d89d0a351b34",
                 "ed9fa3b8-17f1-56dc-9d6e-fe9f733ea134",
                 "d2713e47-a02a-5aae-b513-4b73d620de16",
+                "2e52d6e2-e334-5260-a85b-962ef91848ed",
+                "7536a6fc-4b59-5ae8-b5a4-d60d0f5f58d0",
             ]
         );
     }

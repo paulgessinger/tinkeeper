@@ -46,7 +46,7 @@ impl Server {
         assert_eq!(needed.ids, ids);
         self.load_events(&mut lean, |event| {
             Some(event.product_id) == needed.transfers_of
-                && event.kind.is_transfer()
+                && event.is_transfer()
                 && event.change > command.seen.unwrap_or(0)
         });
         lean

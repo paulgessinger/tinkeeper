@@ -363,6 +363,7 @@ impl Merge<'_> {
                 minimum: parent.minimum,
                 asks_for_expiry: parent.asks_for_expiry,
                 asks_for_weight: parent.asks_for_weight,
+                asks_for_amount: parent.asks_for_amount,
             };
             if self.add(format!("parent/{}", parent.id), Content::CreateParent(create)) {
                 let id = self.home.current(Thing::Parent, there.id);
@@ -382,6 +383,7 @@ impl Merge<'_> {
             minimum: parent.minimum.filter(|minimum| there.minimum != Some(*minimum)),
             asks_for_expiry: (parent.asks_for_expiry && !there.asks_for_expiry).then_some(true),
             asks_for_weight: (parent.asks_for_weight && !there.asks_for_weight).then_some(true),
+            asks_for_amount: (parent.asks_for_amount && !there.asks_for_amount).then_some(true),
             ..same.clone()
         };
         let name = (parent.name != there.name).then(|| parent.name.clone());

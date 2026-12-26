@@ -21,12 +21,21 @@ fn without_null(value: &Value) -> Value {
     }
 }
 
+/// A setting that an old command does not have is written as "no", which it meant before.
+fn without_new_settings(mut written: Value, example: &Value) -> Value {
+    if example["content"].get("asks_for_amount").is_none() {
+        let content = written["content"].as_object_mut().unwrap();
+        assert!([None, Some(json!(false))].contains(&content.remove("asks_for_amount")));
+    }
+    written
+}
+
 #[test]
 fn understands_every_example() {
     for example in examples() {
         let command = Command::read(&example.to_string()).unwrap();
         let written: Value = serde_json::from_str(&command.write()).unwrap();
-        assert_eq!(without_null(&written), example);
+        assert_eq!(without_new_settings(without_null(&written), &example), example);
         assert_eq!(Command::read(&command.write()).unwrap(), command);
     }
 }
@@ -55,6 +64,7 @@ fn leaves_nothing_out_that_it_does_not_know() {
     let edit = |edits: Value| json!({"type": "edit_product", "product_id": ID, "edits": edits});
     let minimum = json!({"value": 1, "unit": "crates"});
     let lot = json!({"product_id": ID, "location_id": ID, "opened": true});
+    let (known, crates) = (json!({"product_id": ID, "location_id": ID}), &minimum);
     for newer in [
         json!({"type": "freeze", "product_id": ID}),
         json!({"type": "undo", "event_id": ID, "partly": true}),
@@ -65,6 +75,9 @@ fn leaves_nothing_out_that_it_does_not_know() {
         edit(json!({"shape": "amphora"})),
         json!({"type": "edit_parent", "parent_id": ID, "minimum": minimum}),
         json!({"type": "edit_product", "product_id": ID, "clear": ["origin"]}),
+        json!({"type": "add", "product_id": ID, "location_id": ID, "count": 1, "left": crates}),
+        json!({"type": "use", "lot": known, "count": 1, "amount": crates}),
+        json!({"type": "set_left", "lot": known, "count": 1, "left": crates}),
     ] {
         assert!(read(&newer).is_err(), "{newer}");
     }

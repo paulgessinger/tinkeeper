@@ -10,8 +10,8 @@ use crate::household::Household;
 use crate::names::{fold, key};
 use crate::refusal::Refusal;
 use crate::rows::{
-    self, Barcode, Date, Event, EventType, Location, Look, Lot, Minimum, ProductField, ProductInfo,
-    Size, Time, Unit,
+    self, Barcode, Date, Event, EventType, Location, Look, Lot, Minimum, Part, ProductField,
+    ProductInfo, Size, Time, Unit,
 };
 use crate::{barcodes, looks};
 
@@ -43,11 +43,14 @@ pub struct ParentSummary {
     pub minimum: Option<Minimum>,
     pub held: Option<f64>,
     pub uncounted: i64,
+    /// Items at home that something was taken out of
+    pub started: i64,
     pub total: Option<Size>,
     pub is_low: bool,
     pub default_location_id: Option<Uuid>,
     pub asks_for_expiry: bool,
     pub asks_for_weight: bool,
+    pub asks_for_amount: bool,
     pub location_ids: Vec<Uuid>,
     pub next_expiry: Option<Date>,
     pub packages: Vec<Package>,
@@ -95,6 +98,7 @@ pub struct ExpiringLot {
     pub look: Option<Look>,
     pub expires_on: Date,
     pub weight: Option<i64>,
+    pub left: Option<Part>,
     pub count: i64,
 }
 
@@ -125,6 +129,12 @@ pub struct Weighed {
     pub weight: Option<i64>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Measured {
+    pub count: i64,
+    pub left: Option<Part>,
+}
+
 /// An event in the history.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EventLine {
@@ -139,7 +149,10 @@ pub struct EventLine {
     pub moved: Option<Moved>,
     pub dated: Option<Dated>,
     pub weighed: Option<Weighed>,
+    pub measured: Option<Measured>,
     pub weight: Option<i64>,
+    pub amount: Option<Part>,
+    pub left: Option<Part>,
     pub user_name: String,
     /// When somebody made it, not when it arrived
     pub created_at: Time,
@@ -216,6 +229,7 @@ impl Household {
                     look,
                     expires_on,
                     weight: lot.weight,
+                    left: lot.left,
                     count: lot.count,
                 });
             }
@@ -315,11 +329,13 @@ impl Household {
                 minimum: None,
                 held: None,
                 uncounted: 0,
+                started: 0,
                 total: None,
                 is_low: false,
                 default_location_id: lots.first().map(|lot| lot.location_id),
                 asks_for_expiry: false,
                 asks_for_weight: false,
+                asks_for_amount: false,
                 location_ids: Vec::new(),
                 next_expiry: None,
                 packages: Vec::new(),
@@ -454,7 +470,10 @@ impl Household {
             lots_of.entry(lot.product_id).or_default().push(lot);
         }
         for lots in lots_of.values_mut() {
-            lots.sort_by_key(|lot| (lot.expires_on.is_none(), lot.expires_on, lot.id));
+            // Of those with the same date, what was started is to be used first.
+            lots.sort_by_key(|lot| {
+                (lot.expires_on.is_none(), lot.expires_on, lot.left.is_none(), lot.left, lot.id)
+            });
         }
         lots_of
     }
@@ -496,9 +515,11 @@ impl Household {
         let undone = event.undoes.and_then(|id| self.events.get(&id));
         let kind = undone.map_or(event.kind, |undone| undone.kind);
         // Two lots change if items get another location, date or weight. The positive change says
-        // what they have now. All other events are about one lot, unless items were moved
-        // meanwhile.
-        let shown = event.changes.iter().filter(|change| !kind.is_transfer() || change.delta > 0);
+        // what they have now. So it does if a part was taken out of an item, unless that was the
+        // rest of it. All other events are about one lot, unless items were moved meanwhile.
+        let has_two = kind.is_transfer()
+            || event.amount.is_some() && event.changes.iter().any(|change| change.delta > 0);
+        let shown = event.changes.iter().filter(|change| !has_two || change.delta > 0);
         let count = shown.clone().map(|change| change.delta).sum();
         let lot = shown.clone().find_map(|change| self.lots.get(&change.lot_id));
         let of = |wanted: EventType| lot.filter(|_| kind == wanted);
@@ -518,7 +539,12 @@ impl Household {
             }),
             dated: of(EventType::SetExpiry).map(|lot| Dated { count, expires_on: lot.expires_on }),
             weighed: of(EventType::SetWeight).map(|lot| Weighed { count, weight: lot.weight }),
+            measured: of(EventType::SetLeft).map(|lot| Measured { count, left: lot.left }),
             weight: lot.filter(|_| !kind.is_transfer()).and_then(|lot| lot.weight),
+            amount: event.amount,
+            left: lot
+                .filter(|_| !kind.is_transfer() && (has_two || event.amount.is_none()))
+                .and_then(|lot| lot.left),
             user_name: self.user_name(event.user_id),
             created_at: event.made_at,
             undoes: event.undoes,
@@ -579,11 +605,13 @@ fn summary(parent: &rows::Parent, products: &[Product]) -> ParentSummary {
         minimum: parent.minimum,
         held,
         uncounted,
+        started: held_lots().filter(|lot| lot.left.is_some()).map(|lot| lot.count).sum(),
         total: total(&children),
         is_low: missing.is_some(),
         default_location_id: parent.default_location_id,
         asks_for_expiry: parent.asks_for_expiry,
         asks_for_weight: parent.asks_for_weight,
+        asks_for_amount: parent.asks_for_amount,
         location_ids,
         next_expiry: held_lots().filter_map(|lot| lot.expires_on).min(),
         packages: children.iter().map(|product| package(product, product.count)).collect(),
@@ -596,22 +624,34 @@ fn amount_of(product: &Product, lot: Option<&Lot>, unit: Unit) -> Option<f64> {
     if unit == Unit::Items {
         return Some(1.0);
     }
+    if let Some(left) = lot.and_then(|lot| lot.left) {
+        return (left.unit == unit).then_some(left.value as f64);
+    }
+    full_amount(product, lot, unit)
+}
+
+/// The same for one that nothing was taken out of.
+fn full_amount(product: &Product, lot: Option<&Lot>, unit: Unit) -> Option<f64> {
+    if unit == Unit::Items {
+        return Some(1.0);
+    }
     if let (Unit::Gram, Some(weight)) = (unit, lot.and_then(|lot| lot.weight)) {
         return Some(weight as f64);
     }
     product.info.size.filter(|size| size.unit == unit).map(|size| size.value)
 }
 
-/// The average of the items at home that count, because their weights can differ.
+/// The average of the items at home that count, because their weights can differ. As they were
+/// bought: whoever buys more gets full ones.
 fn usual_amount(product: &Product, unit: Unit) -> Option<f64> {
     let (mut sum, mut count) = (0.0, 0);
     for lot in &product.lots {
-        if let Some(amount) = amount_of(product, Some(lot), unit) {
+        if let Some(amount) = full_amount(product, Some(lot), unit) {
             sum += lot.count as f64 * amount;
             count += lot.count;
         }
     }
-    if count == 0 { amount_of(product, None, unit) } else { Some(sum / count as f64) }
+    if count == 0 { full_amount(product, None, unit) } else { Some(sum / count as f64) }
 }
 
 /// Only if it is known for every item, in the same unit.
@@ -620,7 +660,7 @@ fn total(stocked: &[&Product]) -> Option<Size> {
     for product in stocked {
         for lot in &product.lots {
             let weight = lot.weight.map(|weight| Size { value: weight as f64, unit: Unit::Gram });
-            let size = weight.or(product.info.size)?;
+            let size = lot.left.map(Size::from).or(weight).or(product.info.size)?;
             let sum = total.get_or_insert(Size { value: 0.0, unit: size.unit });
             if sum.unit != size.unit {
                 return None;

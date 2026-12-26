@@ -8,7 +8,7 @@ use tinkeeper_rules::apply::{Answer, Sender};
 use tinkeeper_rules::command::Command;
 use tinkeeper_rules::household::Household;
 use tinkeeper_rules::refusal::Code;
-use tinkeeper_rules::rows::{Event, LotRef, ProductField, Row, Thing, Time, User};
+use tinkeeper_rules::rows::{Event, LotRef, Part, ProductField, Row, Thing, Time, Unit, User};
 use uuid::Uuid;
 
 const PANTRY: Uuid = Uuid::from_u128(11);
@@ -130,7 +130,7 @@ fn create_product(id: Uuid, parent_id: Uuid, code: Option<&str>) -> Value {
 }
 
 fn penne(location_id: Uuid) -> LotRef {
-    LotRef { product_id: PENNE, location_id, expires_on: None, weight: None }
+    LotRef { product_id: PENNE, location_id, expires_on: None, weight: None, left: None }
 }
 
 fn dated(lot: LotRef, date: &str) -> LotRef {
@@ -138,10 +138,10 @@ fn dated(lot: LotRef, date: &str) -> LotRef {
 }
 
 fn add(lot: LotRef, count: i64) -> Value {
-    let LotRef { product_id, location_id, expires_on, weight } = lot;
+    let LotRef { product_id, location_id, expires_on, weight, left } = lot;
     json!({
         "type": "add", "product_id": product_id, "location_id": location_id,
-        "expires_on": expires_on, "weight": weight, "count": count,
+        "expires_on": expires_on, "weight": weight, "left": left, "count": count,
     })
 }
 
@@ -344,6 +344,131 @@ fn corrections_are_about_one_place() {
     let late = json!({"type": "correct", "lot": penne(PANTRY), "delta": -1});
     let late = server.done(ben, late);
     assert_eq!((server.count(penne(CELLAR)), server.event(late).short), (1, 1));
+}
+
+// Taking a part out of something
+
+const EGGS: Uuid = Uuid::from_u128(23);
+const BOX: Uuid = Uuid::from_u128(33);
+
+/// A box of six in the pantry, with this many left if it was started
+fn eggs(left: Option<i64>) -> LotRef {
+    let left = left.map(|value| Part { value, unit: Unit::Pieces });
+    LotRef { product_id: BOX, left, ..penne(PANTRY) }
+}
+
+fn take_eggs(left: Option<i64>, value: i64) -> Value {
+    let amount = json!({"value": value, "unit": "pieces"});
+    json!({"type": "use", "lot": eggs(left), "count": 1, "amount": amount})
+}
+
+/// Both know of this many boxes with six eggs.
+fn with_eggs(count: i64) -> (Server, Phone, Phone) {
+    let mut server = Server::new();
+    let anna = server.phone(ANNA);
+    server.done(anna, create_parent(EGGS, "Eggs"));
+    server.done(
+        anna,
+        json!({
+            "type": "create_product", "product_id": BOX, "parent_id": EGGS,
+            "edits": {"size": {"value": 6, "unit": "pieces"}},
+        }),
+    );
+    server.done(anna, add(eggs(None), count));
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    (server, anna, ben)
+}
+
+fn pieces(value: i64) -> Option<Part> {
+    Some(Part { value, unit: Unit::Pieces })
+}
+
+#[test]
+fn both_take_eggs_out_of_the_same_box() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take_eggs(None, 2));
+    server.done(ben, take_eggs(None, 3));
+    assert_eq!(server.counts([eggs(None), eggs(Some(4)), eggs(Some(1))]), [0, 0, 1]);
+}
+
+#[test]
+fn both_open_a_box_if_there_are_two() {
+    let (mut server, anna, ben) = with_eggs(2);
+    server.done(anna, take_eggs(None, 2));
+    server.done(ben, take_eggs(None, 3));
+    // Nobody knows whether it was the same one, but there are as many eggs either way.
+    assert_eq!(server.counts([eggs(None), eggs(Some(4)), eggs(Some(3))]), [0, 1, 1]);
+}
+
+#[test]
+fn both_take_more_than_there_is() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take_eggs(None, 4));
+    let late = server.done(ben, take_eggs(None, 4));
+    assert_eq!(server.total(BOX), 0);
+    assert_eq!(server.event(late).amount, pieces(2));
+    // Only those two come back.
+    server.done(ben, undo(late));
+    assert_eq!(server.count(eggs(Some(2))), 1);
+
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take(eggs(None), 1));
+    let late = server.done(ben, take_eggs(None, 4));
+    let event = server.event(late);
+    assert_eq!((event.changes.len(), event.short, event.amount), (0, 1, None));
+}
+
+#[test]
+fn eggs_that_can_be_from_another_box() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take_eggs(None, 4));
+    server.done(anna, add(LotRef { location_id: CELLAR, ..eggs(None) }, 1));
+    server.refused(ben, take_eggs(None, 4), Code::NotEnoughStock);
+}
+
+#[test]
+fn a_box_is_followed_to_where_it_went() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, move_to(eggs(None), 1, CELLAR));
+    let cellar = |left| LotRef { location_id: CELLAR, ..eggs(left) };
+    server.done(ben, take_eggs(None, 2));
+    assert_eq!(server.count(cellar(Some(4))), 1);
+
+    // And the other way round
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, take_eggs(None, 2));
+    server.done(ben, move_to(eggs(None), 1, CELLAR));
+    assert_eq!(server.count(cellar(Some(4))), 1);
+}
+
+#[test]
+fn undoing_only_puts_back_what_was_taken() {
+    let (mut server, anna, ben) = with_eggs(1);
+    let two = server.done(anna, take_eggs(None, 2));
+    server.done(ben, take_eggs(None, 3));
+    let back = server.done(anna, undo(two));
+    assert_eq!(server.count(eggs(Some(3))), 1);
+    assert_eq!(server.event(back).amount, pieces(2));
+
+    // Ben has used up the rest, so nothing can come back.
+    let (mut server, anna, ben) = with_eggs(1);
+    let two = server.done(anna, take_eggs(None, 2));
+    server.done(ben, take(eggs(None), 1));
+    let back = server.done(anna, undo(two));
+    assert_eq!(server.total(BOX), 0);
+    assert_eq!((server.event(back).amount, server.event(back).short), (None, 1));
+}
+
+#[test]
+fn a_part_of_something_that_lost_its_size() {
+    let (mut server, anna, ben) = with_eggs(1);
+    server.done(anna, json!({"type": "edit_product", "product_id": BOX, "reset": ["size"]}));
+    server.refused(ben, take_eggs(None, 2), Code::InvalidRequest);
+    // Of a box that was started, it is known.
+    let started = json!({"type": "set_left", "lot": eggs(None), "count": 1, "left": pieces(4)});
+    server.done(anna, started);
+    server.done(server.phone(BEN), take_eggs(Some(4), 2));
+    assert_eq!(server.count(eggs(Some(2))), 1);
 }
 
 // Undoing

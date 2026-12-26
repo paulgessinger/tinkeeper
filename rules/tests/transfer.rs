@@ -184,7 +184,7 @@ fn everything_comes_back() {
         }
         check(&to);
     }
-    assert_eq!(kinds.len(), 8, "{kinds:?}");
+    assert_eq!(kinds.len(), 9, "{kinds:?}");
 }
 
 fn read(value: &Value) -> File {
@@ -265,12 +265,21 @@ fn only_into_an_empty_household() {
     assert!(refused.message.contains("already"), "{refused}");
 }
 
+/// Files from before anybody could take a part out of something
+#[test]
+fn reads_the_first_version() {
+    let mut home = new_household();
+    let file = read(&changed("/version", json!(1)));
+    put(&file, &mut home).unwrap();
+    assert!(home.lots.values().all(|lot| lot.left.is_none()));
+}
+
 #[test]
 fn refuses_what_is_no_export() {
     for text in ["", "[]", "{}", "null", r#"{"format": "x", "version": 1}"#] {
         assert!(File::read(text).unwrap_err().message.contains("not a file"), "{text}");
     }
-    let newer = File::read(&changed("/version", json!(2)).to_string()).unwrap_err();
+    let newer = File::read(&changed("/version", json!(3)).to_string()).unwrap_err();
     assert!(newer.message.contains("newer"), "{newer}");
     let wrong = File::read(&changed("/people", json!([{"id": 1}])).to_string()).unwrap_err();
     assert!(wrong.message.contains("line 1"), "{wrong}");
@@ -320,6 +329,14 @@ fn refuses_what_does_not_fit() {
         ("shape", changed(&format!("{product}/size/unit"), json!("items"))),
         ("number of items", changed(&format!("{product}/stock/0/count"), json!(-1))),
         ("weight", changed(&format!("{product}/stock/0/grams"), json!(0))),
+        (
+            "from 1 to 10000000",
+            changed(&format!("{product}/stock/0/left"), json!({"value": 0, "unit": "g"})),
+        ),
+        (
+            "history is wrong",
+            changed("/history", json!([event(json!({"amount": {"value": 2, "unit": "g"}}))])),
+        ),
         ("date", changed(&format!("{product}/stock/0/expires_on"), json!("1900-01-01"))),
         ("“Penne”: ", changed(&format!("{product}/barcodes/0/code"), json!("4000000000014"))),
         ("newer", changed("/history", json!([event(json!({"type": "eat"}))]))),

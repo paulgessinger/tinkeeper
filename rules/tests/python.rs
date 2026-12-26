@@ -89,12 +89,19 @@ fn views(home: &Household, today: Date) -> Value {
     })
 }
 
+/// What the Python code did not have yet. It never happens there.
+const NEWER: [&str; 5] = ["amount", "asks_for_amount", "left", "measured", "started"];
+
 /// Numbers are the same if their values are.
 fn compare(found: &Value, expected: &Value, place: &str) {
     match (found, expected) {
         (Value::Object(found), Value::Object(expected)) => {
-            let names = |map: &Map<_, _>| map.keys().cloned().collect::<Vec<String>>();
-            assert_eq!(names(found), names(expected), "{place}");
+            let is_newer = |name: &str| NEWER.contains(&name) && !expected.contains_key(name);
+            for (_, value) in found.iter().filter(|(name, _)| is_newer(name)) {
+                assert!([json!(null), json!(false), json!(0)].contains(value), "{place}");
+            }
+            let names = found.keys().filter(|name| !is_newer(name));
+            assert!(names.eq(expected.keys()), "{place}");
             for (name, value) in expected {
                 compare(&found[name], value, &format!("{place}.{name}"));
             }
