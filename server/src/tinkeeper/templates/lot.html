@@ -33,17 +33,18 @@
   <h2 id="part-title">Take some out of it</h2>
   {{ start("take") }}
   <input type="hidden" name="part" value="true">
-  {{ fields.part("amount", "How much", typed("part", "amount", 1 if held.unit == "pieces" else "")|trim, held, "amount") }}
+  {{ fields.part("amount", "How much", typed("part", "amount", 1 if held.unit == "pieces" else "")|trim, held.unit, held, "amount") }}
   {% if lot.count > 1 %}<p class="hint">Out of one of these {{ lot.count }}.</p>{% endif %}
   <div class="actions"><button name="type" value="use">Take out</button> <button class="soft" name="type" value="discard">Throw away</button></div>
 </form>
 {% endmacro %}
+{% set is_rest = lot.left and lot.count == 1 %}
 {% macro take_whole() %}
 <form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="take-title">
-  <h2 id="take-title">{% if can_part %}{{ "Take out all that is left" if lot.left else "Take out whole" }}{% else %}Take out{% endif %}</h2>
+  <h2 id="take-title">{% if can_part %}{{ "Take out all that is left" if is_rest else "Take out whole" }}{% else %}Take out{% endif %}</h2>
   {{ start("take") }}
   {{ how_many("use", 1) }}
-  <div class="actions"><button name="type" value="use">{{ "Take all" if can_part else "Take out" }}</button> <button class="soft" name="type" value="discard">Throw away</button></div>
+  <div class="actions"><button name="type" value="use">{% if can_part %}{{ "Take all" if is_rest else "Take whole" }}{% else %}Take out{% endif %}</button> <button class="soft" name="type" value="discard">Throw away</button></div>
 </form>
 {% endmacro %}
 <div class="cards">
@@ -78,13 +79,15 @@
 {% endif %}
 
 {% if full or lot.left %}
-{% set most = full or lot.left %}
+{% set unit = (full or lot.left).unit %}
+{# After the size was changed, what is left can be something that it cannot hold. #}
+{% set fits = held.unit == unit and not (full and held.value > full.value) %}
 <form class="card" method="post" action="/lots/{{ lot.id }}" aria-labelledby="left-title">
   <h2 id="left-title">What is left in it</h2>
   {{ start("set_left") }}
   {{ how_many("set_left", 1) }}
-  {{ fields.part("left", "There is still", typed("set_left", "left", held.value)|trim, most, "left") }}
-  <button class="soft">Save</button>
+  {{ fields.part("left", "There is still", typed("set_left", "left", held.value if fits else "")|trim, unit, full, "left") }}
+  <div class="actions"><button class="soft">Save</button>{% if lot.left %} <button class="soft" name="full" value="true" formnovalidate>Mark as full</button>{% endif %}</div>
 </form>
 {% endif %}
 

@@ -19,6 +19,7 @@ from tinkeeper.models import (
     SetExpiryRequest,
     SetLeftRequest,
     SetWeightRequest,
+    SizeUnit,
     TakeRequest,
     UndoRequest,
 )
@@ -98,12 +99,16 @@ def _add_page(
     error: TinkeeperError | None = None,
 ) -> Response:
     parent = stock.get_parent(db, session.household_id, product.parent.id).parent
+    full = presentation.full_size(product.info.size)
+    # What gets weighed holds as much as it weighs, which nobody has typed yet.
+    is_weighed = full is None and (parent.asks_for_weight or bool(draft.weight))
     context: dict[str, object] = {
         "product": product,
         "name": stock.full_name(product),
         "asks_for_expiry": parent.asks_for_expiry,
         "asks_for_weight": parent.asks_for_weight and product.info.size is None,
-        "full": presentation.full_size(product.info.size),
+        "full": full,
+        "left_unit": full.unit if full else SizeUnit.GRAM if is_weighed else None,
         "locations": admin.list_locations(db, session.household_id),
         "draft": draft,
         "problem": explain(error) if error else None,
@@ -127,6 +132,8 @@ class LotDraft(Draft):
     """Only as much of one item as ``amount`` says is taken out."""
     amount: str = ""
     left: str = ""
+    full: bool = False
+    """Nothing is missing, instead of ``left``."""
     unit: str = ""
     """Of ``amount`` and ``left``"""
 
@@ -158,7 +165,7 @@ class LotDraft(Draft):
 
             case "set_left":
                 message = "Enter what is left, as a whole number. If nothing is, take it out."
-                left = read_part(self.left, self.unit, message)
+                left = None if self.full else read_part(self.left, self.unit, message)
                 return SetLeftRequest(
                     type="set_left", id=self.id, lot_id=lot_id, left=left, count=count
                 )

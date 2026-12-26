@@ -9,10 +9,11 @@ from conftest import lot_of
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from sqlalchemy import Connection, func, select
+from sqlalchemy import Connection, func, select, update
 from test_web import text
 
-from tinkeeper import schema
+from tinkeeper import kept, schema
+from tinkeeper.db import transaction
 from tinkeeper.demo import CELLAR, FREEZER, HOUSEHOLD_ID, PANTRY, demo_id
 from tinkeeper.models import ProductField, ProductInfo, Size, SizeUnit
 from tinkeeper.products import delete_product
@@ -340,7 +341,7 @@ def test_undoing_a_part(browser: TestClient) -> None:
         ({"amount": "0", "unit": "pieces"}, "Enter how much", 422),
         ({"amount": "1.5", "unit": "pieces"}, "Enter how much", 422),
         ({"amount": "2", "unit": "eggs"}, "not complete", 422),
-        ({"amount": "7", "unit": "pieces"}, "6 pieces", 409),
+        ({"amount": "7", "unit": "pieces"}, "There is not that much left in it", 409),
     ],
 )
 def test_wrong_parts(
@@ -362,6 +363,48 @@ def test_change_what_is_left(browser: TestClient) -> None:
     assert "Changed what is left in 1 Coop Duck eggs to full" in page
 
 
+def test_mark_as_full(browser: TestClient) -> None:
+    assert "Mark as full" not in browser.get(EGGS_PAGE).text
+    values = {"type": "set_left", "count": "1", "unit": "pieces"}
+    follow(browser, send(browser, EGGS_PAGE, left="4", **values))
+    assert "Mark as full" in browser.get(path := next_lot(browser)).text
+    page = text(follow(browser, send(browser, path, left="", full="true", **values)))
+    assert "Changed what is left in 1 Coop Duck eggs to full" in page
+
+
+def test_what_is_left_after_the_size_was_changed(browser: TestClient) -> None:
+    values = {"type": "set_left", "count": "1", "unit": "pieces"}
+    follow(browser, send(browser, EGGS_PAGE, left="4", **values))
+    path = next_lot(browser)
+
+    def field(size: str, unit: str) -> str:
+        follow(
+            browser,
+            browser.post(
+                f"/products/{demo_id('Coop Duck eggs')}/edit",
+                data={
+                    "name": "Duck eggs",
+                    "size": size,
+                    "size_unit": unit,
+                    "parent": str(demo_id("Duck eggs")),
+                },
+            ),
+        )
+        page = browser.get(path).text
+        return page[page.index('id="left-title"') : page.index('id="correct-title"')]
+
+    form = field("400", "g")
+    assert 'name="left" value=""' in form and "of 400 g" in form
+    assert 'name="unit" value="g"' in form
+    form = field("3", "pieces")
+    assert 'name="left" value=""' in form and 'max="3"' in form
+    # Nobody knows how many a full one has, so it can be more than now.
+    form = field("", "g")
+    assert 'name="left" value="4"' in form and 'max="4"' not in form and "of 4" not in form
+    page = text(follow(browser, send(browser, path, left="5", **values)))
+    assert "Changed what is left in 1 Duck eggs to 5 pieces" in page
+
+
 def test_put_in_opened(browser: TestClient) -> None:
     path = f"/products/{demo_id('Coop Duck eggs')}/add"
     assert "It is already opened" in browser.get(path).text
@@ -370,6 +413,32 @@ def test_put_in_opened(browser: TestClient) -> None:
     page = text(follow(browser, send(browser, path, left="4", **values)))
     assert "2 at home, 10 pieces, 1 opened" in page
     assert "(4 pieces left in it)" in page
+    # All of them are a full box.
+    page = text(follow(browser, send(browser, path, left="6", **values)))
+    assert "3 at home, 16 pieces, 1 opened" in page
+    refused = send(browser, path, left="7", **values)
+    assert (refused.status_code, "does not hold that much" in refused.text) == (422, True)
+
+
+def test_put_in_opened_and_weighed(browser: TestClient, db: Connection) -> None:
+    with transaction(db):
+        db.execute(
+            update(schema.parents)
+            .where(schema.in_household(schema.parents, HOUSEHOLD_ID))
+            .where(schema.parents.c.id == demo_id("Duck eggs"))
+            .values(asks_for_weight=True)
+        )
+    kept.clear()
+    product = demo_id("Coop Duck eggs")
+    data = {"name": "Duck eggs", "size": "", "parent": str(demo_id("Duck eggs"))}
+    follow(browser, browser.post(f"/products/{product}/edit", data=data))
+    path = f"/products/{product}/add"
+    page = browser.get(path).text
+    assert "It is already opened" in page and 'name="unit" value="g"' in page
+    values = {"location_id": str(PANTRY), "count": "1", "unit": "g", "weight": "500"}
+    assert send(browser, path, left="600", **values).status_code == 422
+    page = text(follow(browser, send(browser, path, left="300", **values)))
+    assert "300 g of 500 g left" in page
 
 
 def test_only_asks_how_much_if_somebody_wants_that(browser: TestClient) -> None:

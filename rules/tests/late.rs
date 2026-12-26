@@ -442,6 +442,71 @@ fn a_box_is_followed_to_where_it_went() {
 }
 
 #[test]
+fn a_box_is_followed_if_something_was_undone() {
+    let (mut server, anna, _) = with_eggs(1);
+    let two = server.done(anna, take_eggs(None, 2));
+    let ben = server.phone(BEN);
+    server.done(server.phone(ANNA), undo(two));
+    server.done(ben, take_eggs(Some(4), 1));
+    assert_eq!(server.count(eggs(Some(5))), 1);
+
+    let (mut server, anna, _) = with_eggs(1);
+    let moved = server.done(anna, move_to(eggs(None), 1, CELLAR));
+    let ben = server.phone(BEN);
+    server.done(server.phone(ANNA), undo(moved));
+    server.done(ben, take(LotRef { location_id: CELLAR, ..eggs(None) }, 1));
+    assert_eq!(server.total(BOX), 0);
+}
+
+#[test]
+fn what_is_left_is_compared_with_the_item_as_it_is_now() {
+    let (mut server, anna, _) = with_penne(1);
+    let grams = |value| json!({"value": value, "unit": "g"});
+    let started = json!({"type": "set_left", "lot": penne(PANTRY), "count": 1, "left": grams(400)});
+    server.done(anna, started);
+    let ben = server.phone(BEN);
+    let lot = LotRef { left: Some(Part { value: 400, unit: Unit::Gram }), ..penne(PANTRY) };
+    let weigh = json!({"type": "set_weight", "lot": lot, "count": 1, "weight": 500});
+    server.done(server.phone(ANNA), weigh);
+    let more = json!({"type": "set_left", "lot": lot, "count": 1, "left": grams(600)});
+    server.refused(ben, more, Code::InvalidRequest);
+    // As much as it weighs
+    server.done(ben, json!({"type": "set_left", "lot": lot, "count": 1, "left": grams(500)}));
+    assert_eq!(server.count(LotRef { weight: Some(500), ..penne(PANTRY) }), 1);
+}
+
+#[test]
+fn undoing_never_makes_more_than_the_most() {
+    let (mut server, anna, _) = with_penne(1);
+    let lot = |value| LotRef { left: Some(Part { value, unit: Unit::Gram }), ..penne(PANTRY) };
+    let set_left = |from: LotRef, value: i64| {
+        let left = json!({"value": value, "unit": "g"});
+        json!({"type": "set_left", "lot": from, "count": 1, "left": left})
+    };
+    server.done(anna, set_left(penne(PANTRY), Part::LARGEST));
+    let ten = json!({"value": 10, "unit": "g"});
+    let some = json!({"type": "use", "lot": lot(Part::LARGEST), "count": 1, "amount": ten});
+    let id = server.done(server.phone(ANNA), some);
+    let anna = server.phone(ANNA);
+    server.done(server.phone(BEN), set_left(lot(Part::LARGEST - 10), Part::LARGEST - 5));
+    server.refused(anna, undo(id), Code::CannotUndo);
+}
+
+#[test]
+fn an_opened_box_of_another_size() {
+    let (mut server, anna, _) = with_eggs(1);
+    server.done(
+        anna,
+        json!({"type": "edit_product", "product_id": BOX,
+        "edits": {"size": {"value": 4, "unit": "pieces"}}}),
+    );
+    // What a phone has put in stays as it was there, unless that is a full one here.
+    server.done(anna, add(eggs(Some(5)), 1));
+    server.done(anna, add(eggs(Some(4)), 1));
+    assert_eq!(server.counts([eggs(None), eggs(Some(4)), eggs(Some(5))]), [2, 0, 1]);
+}
+
+#[test]
 fn undoing_only_puts_back_what_was_taken() {
     let (mut server, anna, ben) = with_eggs(1);
     let two = server.done(anna, take_eggs(None, 2));

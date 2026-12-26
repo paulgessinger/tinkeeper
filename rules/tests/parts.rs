@@ -254,3 +254,28 @@ fn items_that_were_started_count_as_items() {
     home.done(take(lot(None, None), pieces(5)));
     assert_eq!((home.parent().held, home.parent().is_low), (Some(2.0), false));
 }
+
+#[test]
+fn putting_in_what_is_opened() {
+    let mut home = eggs();
+    home.add(1, None, pieces(6));
+    assert_eq!(home.lots(), [(1, None)]);
+    for left in [pieces(7), part(3, Unit::Gram)] {
+        let new = json!({
+            "type": "add", "product_id": PRODUCT, "location_id": PANTRY, "count": 1, "left": left,
+        });
+        assert_eq!(home.refused(new), Code::InvalidRequest);
+    }
+}
+
+#[test]
+fn a_weight_that_does_not_fit_what_is_left() {
+    let mut home = Home::new(json!({"value": 6, "unit": "pieces"}), Value::Null);
+    home.add(1, Some(400), part(300, Unit::Gram));
+    // Without the weight, it is counted in pieces again.
+    home.done(json!({
+        "type": "set_weight", "lot": lot(Some(400), part(300, Unit::Gram)), "count": 1,
+        "weight": null,
+    }));
+    assert_eq!(home.lots(), [(1, None)]);
+}

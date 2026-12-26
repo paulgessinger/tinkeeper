@@ -46,8 +46,8 @@ pub struct Answered {
 pub struct Needed {
     /// Commands and events with these ids, and the events that undid them
     pub ids: BTreeSet<Uuid>,
-    /// All events of this product after `seen` for which `Event::is_transfer` is true, and those
-    /// that undid them
+    /// All events of this product after `seen` for which `Event::is_transfer` is true, also what
+    /// was undone, and those that undid them
     pub transfers_of: Option<Uuid>,
 }
 

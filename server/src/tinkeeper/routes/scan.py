@@ -297,24 +297,29 @@ def _take_out(db: Connection, session: SignedIn, form: ScanForm, lookup: Barcode
         return replace(row, count=wanted, problem=problem)
     count = min(wanted, lot.count)
     event = TakeRequest(type="use", id=form.id, lot_id=lot.id, count=count)
-    if product and wanted == 1 and not form.whole:
+    if product and not form.whole:
         parent = stock.get_parent(db, household_id, product.parent.id).parent
-        if form.amount or presentation.asks_how_much(lot, product, parent):
+        # Also not for what is still missing of a multipack.
+        is_one = lookup.items_per_scan == 1 and wanted == 1
+        if form.amount or (is_one and presentation.asks_how_much(lot, product, parent)):
             held = presentation.held(lot, product.info.size)
-            one = "1" if held and held.unit == SizeUnit.PIECES else ""
-            asking = replace(
-                _of(form, lookup, "measuring"), lots=(lot,), held=held, amount=form.amount or one
-            )
+            if held is None:
+                raise wrong("Nobody knows any more how much is in it. Scan it again.")
+            one = "1" if held.unit == SizeUnit.PIECES else ""
+            asking = replace(_of(form, lookup, "measuring"), lots=(lot,), held=held, amount=one)
             if not form.amount:
                 return asking
             try:
                 message = "Enter how much, as a whole number."
                 amount = read_part(form.amount, form.unit, message)
-                if held and amount.unit == held.unit and amount.value > held.value:
-                    raise wrong(f"There is only {presentation.part(held)} left in it.")
             except TinkeeperError as error:
-                return replace(asking, problem=explain(error))
-            event = event.model_copy(update={"amount": amount})
+                return replace(asking, amount=form.amount, problem=explain(error))
+            if amount.unit != held.unit:
+                return replace(asking, problem="Its size was changed. Enter how much again.")
+            if amount.value > held.value:
+                problem = f"There is only {presentation.part(held)} left in it."
+                return replace(asking, amount=form.amount, problem=problem)
+            event = event.model_copy(update={"amount": amount, "count": 1})
     try:
         stock.record_event(db, household_id, session.user, event)
     except TinkeeperError as error:
@@ -334,11 +339,23 @@ def _check_same(db: Connection, household_id: UUID, row: Row, form: ScanForm) ->
             and known.product is not None
             and known.product.id == row.event.product_id
             and row.event.type == ("add" if form.mode == Mode.PUT_IN else "use")
+            and _is_same_part(row.event, form)
         )
     else:
         is_same = row.code == form.code and form.mode == Mode.PUT_IN
     if not is_same:
         raise TinkeeperError(ErrorCode.ID_REUSED, "This form was sent before")
+
+
+def _is_same_part(event: Event, form: ScanForm) -> bool:
+    if form.whole:
+        return event.amount is None
+    if not form.amount:
+        return True
+    try:
+        return event.amount == read_part(form.amount, form.unit, "")
+    except TinkeeperError:
+        return False
 
 
 def _of(

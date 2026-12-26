@@ -28,8 +28,14 @@ impl Found {
 impl Run<'_, '_> {
     pub fn add(&mut self, lot: LotRef, count: i64, bought: &Bought) -> Done {
         checked_bought(bought)?;
-        let lot = self.lot_now(lot);
+        let mut lot = self.lot_now(lot);
         self.product(lot.product_id)?;
+        match self.left_of(lot, lot.left) {
+            Ok(left) => lot.left = left,
+            // The size can be another one since a phone has put it in. Its weight cannot.
+            Err(_) if self.is_late() && lot.weight.is_none() => {}
+            Err(refusal) => return Err(refusal),
+        }
         self.location(lot.location_id)?;
         self.put_in(lot, count);
         let event = Event {
@@ -123,39 +129,48 @@ impl Run<'_, '_> {
         let location_id = self.now(Thing::Location, location_id);
         self.require_product_unless_late(self.lot_now(lot))?;
         self.location(location_id)?;
-        let change = |lot: LotRef| LotRef { location_id, ..lot };
+        let change = |_: &Self, lot: LotRef| LotRef { location_id, ..lot };
         self.transfer(EventType::Move, lot, count, change, "It is there already")
     }
 
     pub fn set_expiry(&mut self, lot: LotRef, count: i64, expires_on: Option<Date>) -> Done {
-        let change = |lot: LotRef| LotRef { expires_on, ..lot };
+        let change = |_: &Self, lot: LotRef| LotRef { expires_on, ..lot };
         self.transfer(EventType::SetExpiry, lot, count, change, "It has this date already")
     }
 
     pub fn set_weight(&mut self, lot: LotRef, count: i64, weight: Option<i64>) -> Done {
-        // It cannot hold more than it weighed.
-        let full = weight.map(|value| Part { value, unit: Unit::Gram });
-        let is_less = |left: &Part| !full.is_some_and(|full| left.is_as_much_as(full));
-        let change = |lot: LotRef| LotRef { weight, left: lot.left.filter(is_less), ..lot };
+        // It cannot hold more than it weighed, or something that is counted in another way.
+        let change = |run: &Self, lot: LotRef| {
+            let lot = LotRef { weight, ..lot };
+            LotRef { left: run.left_of(lot, lot.left).unwrap_or(None), ..lot }
+        };
         self.transfer(EventType::SetWeight, lot, count, change, "It has this weight already")
     }
 
     pub fn set_left(&mut self, lot: LotRef, count: i64, left: Option<Part>) -> Done {
-        let lot = self.lot_now(lot);
-        let full = self.full(lot);
-        if let (Some(left), Some(full)) = (left, full) {
-            if left.unit != full.unit {
-                let message = format!("What is in it is counted in {}", full.unit.name());
-                return Err(Refusal::invalid(message));
-            }
-            if left.value > full.value {
-                return Err(Refusal::invalid("A full one does not hold that much"));
-            }
+        // Compared with the item that it is by now, which can have got a weight meanwhile.
+        for (here, _) in self.find(self.lot_now(lot), count)?.parts {
+            self.left_of(here, left)?;
         }
-        // One that is as much as full is the same as one that nobody has opened.
-        let left = left.filter(|left| !full.is_some_and(|full| left.is_as_much_as(full)));
-        let change = |lot: LotRef| LotRef { left, ..lot };
+        let change = |run: &Self, lot: LotRef| LotRef {
+            left: run.left_of(lot, left).unwrap_or(None),
+            ..lot
+        };
         self.transfer(EventType::SetLeft, lot, count, change, "It has this much left already")
+    }
+
+    /// What is `left` in an item of this lot. As much as in a full one is the same as if nobody
+    /// has opened it.
+    fn left_of(&self, lot: LotRef, left: Option<Part>) -> Result<Option<Part>, Refusal> {
+        let (Some(left), Some(full)) = (left, self.full(lot)) else { return Ok(left) };
+        if left.unit != full.unit {
+            let message = format!("What is in it is counted in {}", full.unit.name());
+            return Err(Refusal::invalid(message));
+        }
+        if left.value > full.value {
+            return Err(Refusal::invalid("A full one does not hold that much"));
+        }
+        Ok((left.value < full.value).then_some(left))
     }
 
     /// What one item holds that nothing was taken out of. None if nobody knows
@@ -183,17 +198,20 @@ impl Run<'_, '_> {
         kind: EventType,
         lot: LotRef,
         count: i64,
-        change: impl Fn(LotRef) -> LotRef,
+        change: impl Fn(&Self, LotRef) -> LotRef,
         unchanged: &str,
     ) -> Done {
         let lot = self.lot_now(lot);
         self.require_product_unless_late(lot)?;
-        if change(lot) == lot && !self.is_late() {
+        if change(self, lot) == lot && !self.is_late() {
             return Err(Refusal::invalid(unchanged));
         }
         let found = self.find(lot, count)?;
-        let changes: Vec<_> =
-            found.parts.iter().flat_map(|(lot, n)| [(*lot, -n), (change(*lot), *n)]).collect();
+        let changes: Vec<_> = found
+            .parts
+            .iter()
+            .flat_map(|(lot, n)| [(*lot, -n), (change(self, *lot), *n)])
+            .collect();
         for (lot, delta) in &changes {
             self.put_in(*lot, *delta);
         }
@@ -305,6 +323,10 @@ impl Run<'_, '_> {
         }
         let left = Part { value: left.value + amount.value, ..left };
         let is_full = self.full(lot).is_some_and(|full| left.is_as_much_as(full));
+        if !is_full && left.value > Part::LARGEST {
+            let message = "Somebody has said since how much is in it";
+            return Err(Refusal::new(Code::CannotUndo, message));
+        }
         Ok(LotRef { left: (!is_full).then_some(left), ..lot })
     }
 
@@ -313,7 +335,7 @@ impl Run<'_, '_> {
     /// For a late command, others may have moved them or taken them out meanwhile:
     ///
     /// - What was moved, got another date or weight, or had a part taken out of it, is followed, if
-    ///   it went to one place only.
+    ///   it went to one place only. So is what went back because that was undone.
     /// - If then too few are left, and nothing else of the product is at home, nobody has to be
     ///   asked: those that are missing are gone, and that was what the command was about.
     /// - Otherwise nobody can say which other items were meant.

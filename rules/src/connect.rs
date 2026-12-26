@@ -338,7 +338,7 @@ impl Trial<'_> {
     }
 
     /// Nobody can take a part out of something without knowing how much is in it, so the server
-    /// has to know that before, and not only at the end.
+    /// has to know that before, and not only at the end. It can also know another size.
     fn keep_size(&mut self, command: &Command) {
         let (Content::Use(Take { lot, amount: part @ Some(_), .. })
         | Content::Discard(Take { lot, amount: part @ Some(_), .. })
@@ -346,11 +346,18 @@ impl Trial<'_> {
         else {
             return;
         };
+        // What was weighed holds that, whatever the size.
+        if lot.weight.is_some() {
+            return;
+        }
         let id = self.home.current(Thing::Product, lot.product_id);
-        let size = |home: &Household| home.live_product(id).and_then(|it| home.info(it).size);
+        let Some(product) = self.home.live_product(id) else { return };
+        // As the phone knew it then: by now, it may be deleted there or have another size.
+        let mine = Household { records: self.phone.records.clone(), ..Household::default() };
+        let mine = mine.info(product).size;
         let unit = part.map(|part| part.unit);
-        let mine = size(self.phone).filter(|size| unit.is_none_or(|unit| size.unit == unit));
-        if size(&self.home).is_none() && mine.is_some() {
+        let is_meant = mine.is_some_and(|size| unit.is_none_or(|unit| size.unit == unit));
+        if is_meant && self.home.info(product).size != mine {
             let edits = checked(ProductInfo { size: mine, ..ProductInfo::default() });
             self.edit(command.id, command.made_at, id, edits);
         }

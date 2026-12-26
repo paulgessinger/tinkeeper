@@ -146,6 +146,37 @@ fn eggs_that_only_the_phone_can_count() {
     assert!(parent.asks_for_amount);
 }
 
+/// The server has another size, and on the phone the product is gone by now.
+#[test]
+fn eggs_that_were_counted_in_another_way() {
+    let mut phone = Phone::default();
+    phone.must(json!({"type": "create_location", "location_id": id(1), "name": "Fridge"}));
+    phone.must(json!({"type": "create_parent", "parent_id": id(10), "name": "Eggs",
+        "default_location_id": id(1)}));
+    let sized = |value, unit| {
+        let size = Some(Amount { value, unit });
+        let info = ProductInfo { size, ..ProductInfo::default() };
+        Row::Record(Record { code: BARCODES[0].to_owned(), info: Some(info) })
+    };
+    phone.home.load(sized(6.0, Unit::Pieces));
+    phone.must(json!({"type": "create_product", "product_id": id(11), "parent_id": id(10),
+        "barcode": {"code": BARCODES[0], "items_per_scan": 1}}));
+    phone.must(json!({"type": "add", "product_id": id(11), "location_id": id(1), "count": 1}));
+    let lot = json!({"product_id": id(11), "location_id": id(1)});
+    let some = |value| json!({"value": value, "unit": "pieces"});
+    phone.must(json!({"type": "use", "lot": lot, "count": 1, "amount": some(2)}));
+    let lot = json!({"product_id": id(11), "location_id": id(1), "left": some(4)});
+    phone.must(json!({"type": "use", "lot": lot, "count": 1, "amount": some(4)}));
+    phone.must(json!({"type": "delete_product", "product_id": id(11)}));
+
+    let mut server = server(&["Fridge"]);
+    server.load(sized(330.0, Unit::Gram));
+    let prepared = all(&phone, &server, &Places::from([(id(1), id(500))]));
+    assert!(prepared.has_history);
+    upload(&mut server, &prepared.commands);
+    assert!(server.products[&id(11)].deleted_at.is_some());
+}
+
 #[test]
 fn two_places_become_one() {
     let mut phone = Phone::default();

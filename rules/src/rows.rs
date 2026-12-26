@@ -339,7 +339,14 @@ pub struct Event {
 impl Event {
     /// Whether items are in another lot now, where a late command has to look for them.
     pub fn is_transfer(&self) -> bool {
-        self.kind.is_transfer() || self.is_part_taken()
+        self.kind.is_transfer() || self.is_part_taken() || self.puts_back()
+    }
+
+    /// Undoes one that has brought items to another lot.
+    fn puts_back(&self) -> bool {
+        self.kind == EventType::Undo
+            && self.changes.iter().any(|change| change.delta < 0)
+            && self.changes.iter().any(|change| change.delta > 0)
     }
 
     /// Only a part of one item was taken out.

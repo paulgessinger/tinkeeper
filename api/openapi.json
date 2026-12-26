@@ -1838,7 +1838,7 @@
                 "type": "null"
               }
             ],
-            "description": "What was taken out of one item, or put back by undoing that. None if it was about whole items. The `delta` is then 0, or -1 if this was the rest of it"
+            "description": "What was taken out of one item, or put back by undoing that. None if it was about whole items. The `delta` is then 0, or -1 if this was the rest of it, and 1 if that was undone"
           },
           "left": {
             "anyOf": [

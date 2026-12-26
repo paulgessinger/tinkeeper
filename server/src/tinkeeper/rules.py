@@ -406,7 +406,7 @@ def _with_history(
     transfers = (
         (events.c.product_id == UUID(product_id))
         & or_(
-            events.c.type.in_(("move", "set_expiry", "set_weight", "set_left")),
+            events.c.type.in_(("move", "set_expiry", "set_weight", "set_left", "undo")),
             events.c.type.in_(("use", "discard")) & events.c.amount_unit.is_not(None),
         )
         & (events.c.changed > (command.get("seen") or 0))

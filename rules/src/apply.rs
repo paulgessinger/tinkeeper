@@ -810,7 +810,7 @@ pub(crate) fn checked_part(part: Option<Part>) -> Result<Option<Part>, Refusal> 
 fn checked_lot(lot: &crate::rows::LotRef) -> Result<crate::rows::LotRef, Refusal> {
     checked_date(lot.expires_on)?;
     checked_weight(lot.weight)?;
-    // Not compared with the size: what a phone brings along stays as it was there.
+    // `Run::add` compares it with the size.
     checked_part(lot.left)?;
     Ok(*lot)
 }

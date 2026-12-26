@@ -28,14 +28,14 @@
 <input class="medium" type="number" id="{{ id }}" name="weight" value="{{ value }}" min="1" max="1000000" step="1" inputmode="numeric">
 {% endmacro %}
 
-{# `most` is what is in it, with the unit. #}
-{% macro part(name, label, value, most, id, optional=false) %}
+{# `most` is what is in it, or none if nobody knows. #}
+{% macro part(name, label, value, unit, most, id, optional=false) %}
 <label for="{{ id }}">{{ label }}{% if optional %} <span class="optional">optional</span>{% endif %}</label>
 <div class="inline">
-  <input class="short" type="number" id="{{ id }}" name="{{ name }}" value="{{ value }}" min="1" max="{{ most.value }}" step="1" inputmode="numeric"{% if not optional %} required{% endif %} aria-describedby="{{ id }}-of">
-  <span class="secondary of" id="{{ id }}-of">of {{ most|part }}</span>
+  <input class="short" type="number" id="{{ id }}" name="{{ name }}" value="{{ value }}" min="1" max="{{ most.value if most else 10000000 }}" step="1" inputmode="numeric"{% if not optional %} required{% endif %} aria-describedby="{{ id }}-of">
+  <span class="secondary of" id="{{ id }}-of">{% if most %}of {{ most|part }}{% else %}{{ unit.value }}{% endif %}</span>
 </div>
-<input type="hidden" name="unit" value="{{ most.unit.value }}">
+<input type="hidden" name="unit" value="{{ unit.value }}">
 {% endmacro %}
 
 {# Where new items go. The date and the weight are only in the way if nobody asked for them. #}

@@ -573,7 +573,8 @@ class Event(Response):
     )
     amount: Part | None = Field(
         description="What was taken out of one item, or put back by undoing that. None if it was "
-        "about whole items. The `delta` is then 0, or -1 if this was the rest of it"
+        "about whole items. The `delta` is then 0, or -1 if this was the rest of it, and 1 if that "
+        "was undone"
     )
     left: Part | None = Field(
         description="With an `amount`, what is in the item since then: None if it is full or gone. "
