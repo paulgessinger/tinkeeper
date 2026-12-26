@@ -8,6 +8,11 @@ nonisolated enum ReceiptReader {
         return receipt.lines.isEmpty ? nil : receipt
     }
 
+    /// Upright: photos are stored as the sensor saw them, and only say how to turn them.
+    static func image(from data: Data) -> CIImage? {
+        CIImage(data: data, options: [.applyOrientationProperty: true])
+    }
+
     static func rows(in image: CIImage) async -> [String] {
         var request = RecognizeDocumentsRequest()
         // It would turn abbreviations and prices into words.

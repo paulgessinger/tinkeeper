@@ -25,6 +25,7 @@ struct ReceiptFlow: View {
                         Button(.commonClose, systemImage: "xmark") { dismiss() }
                     }
                     #if DEBUG
+                    ToolbarItem(placement: .primaryAction) { ReceiptCollectionMenu(phase: model.phase) }
                     if !model.rows.isEmpty, model.detail != nil {
                         ToolbarItem(placement: .primaryAction) {
                             Button(.receiptRows, systemImage: "text.alignleft") { showsRows = true }
@@ -46,7 +47,7 @@ struct ReceiptFlow: View {
             guard let item else { return }
             photo = nil
             Task {
-                guard let data = try? await item.loadTransferable(type: Data.self), let image = CIImage(data: data) else {
+                guard let data = try? await item.loadTransferable(type: Data.self), let image = ReceiptReader.image(from: data) else {
                     return
                 }
                 await model.read([image])
@@ -171,15 +172,6 @@ struct ReceiptFlow: View {
     }
 }
 
-extension ReceiptModel {
-    /// The pages of one receipt, which may be too long for one photo.
-    func read(_ pages: [CIImage]) async {
-        var rows: [String] = []
-        for page in pages { rows += await ReceiptReader.rows(in: page) }
-        await read(rows: rows)
-    }
-}
-
 /// The list while the photo is read.
 private struct ReceiptSkeleton: View {
     var body: some View {
@@ -285,3 +277,42 @@ private struct ReceiptRowsSheet: View {
         }
     }
 }
+
+#if DEBUG
+/// Keeps the photos with what was found in them, see ``ReceiptCollection``.
+private struct ReceiptCollectionMenu: View {
+    /// A photo may have been added since.
+    let phase: ReceiptModel.Phase
+    @AppStorage(ReceiptCollection.key) private var isOn = false
+    @State private var count = 0
+    @State private var asksToDelete = false
+
+    private var collection: ReceiptCollection { ReceiptCollection() }
+
+    var body: some View {
+        Menu {
+            Toggle(.receiptCollect, isOn: $isOn)
+            if count > 0 {
+                Section(String(localized: .receiptCollected(count: count))) {
+                    ShareLink(
+                        item: ReceiptCollection.Archive(directory: collection.directory),
+                        preview: SharePreview(String(localized: .receiptCollected(count: count)))
+                    ) {
+                        Label(.receiptCollectedShare, systemImage: "square.and.arrow.up")
+                    }
+                    Button(.receiptCollectedDelete, systemImage: "trash", role: .destructive) { asksToDelete = true }
+                }
+            }
+        } label: {
+            Label(.receiptCollect, systemImage: isOn ? "ladybug.fill" : "ladybug")
+        }
+        .confirmationDialog(.receiptCollectedDeleteQuestion, isPresented: $asksToDelete, titleVisibility: .visible) {
+            Button(.receiptCollectedDelete, role: .destructive) {
+                try? collection.removeAll()
+                count = collection.entries.count
+            }
+        }
+        .task(id: phase) { count = collection.entries.count }
+    }
+}
+#endif

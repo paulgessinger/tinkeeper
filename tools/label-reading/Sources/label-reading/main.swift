@@ -101,6 +101,9 @@ case "front-rules", "front-model":
             print(sheet.picture, error, to: &standardError)
         }
     }
+case "receipts" where arguments.count > 1:
+    // receipts <folder> [rows]: from the pictures, or from the rows that the iPhone recognized
+    try await Receipts.measure(URL(filePath: arguments[1]), useRows: arguments.dropFirst(2).first == "rows")
 default:
-    print("usage: label-reading languages | read <languages> <turn> <picture>... | rules <pages> <barcodes> | names <pages> | model <pages> [<folder>]")
+    print("usage: label-reading languages | receipts <folder> [rows] | read <languages> <turn> <picture>... | rules <pages> <barcodes> | names <pages> | model <pages> [<folder>]")
 }

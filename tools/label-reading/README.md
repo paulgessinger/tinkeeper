@@ -41,3 +41,23 @@ Tried on 24 December 2026 with the front photos of 230 random products with barc
 - The size rules were changed once more after looking at the 170, so its last column is a little too good. Often the size is not on the front. Some of the "wrong" ones are only missing or wrong in Open Food Facts.
 - 75 % of the 170 fronts were taken for one, and 14 of the 97 other sides.
 - The model takes about a second for each picture on a Mac.
+
+## Receipts
+
+Measures how the iPhone app reads receipts (`ReceiptReader.swift`, `ReceiptParser.swift`), on photos that it has kept. **They are private**: the repository is public, so neither the photos nor what was read from them may be committed. Lines for a test are written anew without names, shops' addresses, and the numbers of cards and receipts.
+
+In a debug build, "Read a receipt" has a menu with a beetle: "Keep photos of receipts". From then on each photo that is read is kept on the phone with what was found in it, also if that was nothing; `ReceiptCollection.swift` says what the files are. "Share all" in the same menu makes a zip file of them, for example for AirDrop. With the phone paired to the Mac, this copies them as well:
+
+    mkdir -p ~/Documents/tinkeeper-receipts
+    xcrun devicectl device copy from --device <phone> --domain-type appDataContainer \
+      --domain-identifier com.paulgessinger.Tinkeeper \
+      --source "Library/Application Support/receipts" --destination ~/Documents/tinkeeper-receipts
+
+Then:
+
+    $P receipts ~/Documents/tinkeeper-receipts         # reads the photos again, with the rules as they are now
+    $P receipts ~/Documents/tinkeeper-receipts rows    # only the parser, with the text the iPhone has recognized
+
+To measure, a receipt needs `expected.json`, which is `receipt.json` corrected by hand while looking at the photo. `-` marks an item that was not found like this, `+` one that was found instead. The last line of the summary matters most: receipts with a mistake that the app cannot notice, as the lines add up anyway. `result.json` has what was chosen for each line, to measure the matching.
+
+Keep about a third of the receipts for measuring only, and do not look at them while changing the rules.

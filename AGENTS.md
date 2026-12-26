@@ -99,6 +99,7 @@ iOS:
 - Colours and the wide font come from `Design/Theme.swift`.
 - **Texts are never written in the code.** Add an entry to `Sources/Texts/Localizable.xcstrings`, in English and German, with a key such as `stock_put_in`, and use the symbol Xcode generates for it: `Text(.stockPutIn)`, or `String(localized: .eventAdded(count: 2, product: name))`. Placeholders are numbered and named, `%1$(count)lld` or `%2$(product)@`. Set `extractionState` to `manual`, or there is no symbol. Write whole sentences, use the German terms in `docs/design.md`, "Texts and languages", and run `just check-texts`.
 - Reading labels (`Scanner/ShopLabel.swift`, `LabelName.swift`) and the fronts of packages (`PackageFront.swift`, `PackageText.swift`) was measured on real photos. After changing its rules, measure again: `tools/label-reading/README.md`.
+- Receipts (`Receipts/ReceiptReader.swift`, `ReceiptParser.swift`) are measured with the same tool, on photos that a debug build keeps (`ReceiptCollection`). They are private: never commit them, or what was read from them.
 - A page that loads shows grey shapes in the places of its content, not a spinner: `skeleton(isLoading:)` in `Design/Skeleton.swift`, on Android `design/Skeleton.kt`. Spinners are for something being sent.
 - A new `ErrorCode` of the server needs a text in `APIError.text(for:message:)`.
 - Where the design leaves something open, follow the owner's other apps: `~/dev/parton` (networking, keychain, project setup) and `~/dev/obelisk` (iOS 27 look, tabs, small helpers).

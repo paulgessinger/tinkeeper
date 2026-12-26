@@ -492,6 +492,7 @@ The JSON is in `api/README.md`, "Receipts". Every request that creates something
 - The way in is "Read a receipt" in its own section of the menu of the home screen. Its first page lists up to three receipts that are not finished, from `GET /api/v1/receipts`, to go on with one of them without another photo. It only shows when the server answers `GET /api/v1/receipts`, so an older server hides it. Debug builds always show it, to copy the recognized rows.
 - The photo comes from the document camera (VisionKit), which finds the edges of the paper and straightens it, or from the photo library.
 - A debug build shows the rows that were recognized and can copy them, to collect the layouts of other chains. Only text is copied, never the picture.
+- A debug build can also keep the photos on the phone, with what was read, how the lines were matched and what was chosen for them, to improve reading and matching with real receipts. This is off until it is turned on in the menu with the beetle. The photos leave the phone only when they are shared by hand, are not backed up, and stay until they are deleted there. `tools/label-reading/README.md`, "Receipts", says how to measure with them.
 - **Without a server** (`plans/local-mode.md`) receipts are left out at first: matching needs the copy of Open Food Facts on the server. Matching against the household's own products alone could work on the phone later.
 
 ## Login (proposed)

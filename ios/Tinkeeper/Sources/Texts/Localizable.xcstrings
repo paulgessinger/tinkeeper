@@ -5807,6 +5807,120 @@
         }
       }
     },
+    "receipt_collect" : {
+      "comment" : "Only in debug builds: a switch. The photos are kept to improve reading receipts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotos von Kassenbons behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep photos of receipts"
+          }
+        }
+      }
+    },
+    "receipt_collected" : {
+      "comment" : "Only in debug builds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Kassenbon behalten"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Kassenbons behalten"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld receipt kept"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld receipts kept"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "receipt_collected_delete" : {
+      "comment" : "Only in debug builds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete all"
+          }
+        }
+      }
+    },
+    "receipt_collected_delete_question" : {
+      "comment" : "Only in debug builds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle behaltenen Fotos von Kassenbons löschen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete all photos of receipts that were kept?"
+          }
+        }
+      }
+    },
+    "receipt_collected_share" : {
+      "comment" : "Only in debug builds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle teilen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share all"
+          }
+        }
+      }
+    },
     "receipt_count_from_deposit" : {
       "comment" : "The deposit is an amount, such as “0,48 €”.",
       "extractionState" : "manual",

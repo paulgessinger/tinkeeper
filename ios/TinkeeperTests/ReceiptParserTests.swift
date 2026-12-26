@@ -186,7 +186,35 @@ import UIKit
     }
 
     @Test func readsADrawnReceipt() async throws {
-        let lines = Self.rewe.components(separatedBy: "\n")
+        let rows = await ReceiptReader.rows(in: try Self.drawn())
+        let receipt = ReceiptParser.parse(rows)
+        #expect(receipt.chain == .rewe)
+        #expect(receipt.total == 1903)
+        #expect(receipt.number == "4321", "\(rows.joined(separator: " | "))")
+        #expect(receipt.items.count == 5)
+        #expect(receipt.addsUp == true)
+    }
+
+    /// Photos in the library are stored as the sensor saw them, on their side, and say how to turn them.
+    @Test func readsAPhotoStoredOnItsSide() async throws {
+        let upright = try Self.drawn()
+        let data = NSMutableData()
+        let file = try #require(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+        let onItsSide = upright.oriented(.left)
+        let pixels = try #require(CIContext().createCGImage(onItsSide, from: onItsSide.extent))
+        CGImageDestinationAddImage(
+            file, pixels, [kCGImagePropertyOrientation: CGImagePropertyOrientation.right.rawValue] as CFDictionary)
+        #expect(CGImageDestinationFinalize(file))
+
+        let photo = try #require(ReceiptReader.image(from: data as Data))
+        #expect(photo.extent.size == upright.extent.size)
+        let receipt = ReceiptParser.parse(await ReceiptReader.rows(in: photo))
+        #expect(receipt.items.count == 5)
+        #expect(receipt.addsUp == true)
+    }
+
+    static func drawn() throws -> CIImage {
+        let lines = rewe.components(separatedBy: "\n")
         let size = CGSize(width: 1000, height: 60 * lines.count + 100)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -209,13 +237,6 @@ import UIKit
                 }
             }
         }
-        let image = CIImage(cgImage: try #require(drawn.cgImage))
-        let rows = await ReceiptReader.rows(in: image)
-        let receipt = ReceiptParser.parse(rows)
-        #expect(receipt.chain == .rewe)
-        #expect(receipt.total == 1903)
-        #expect(receipt.number == "4321", "\(rows.joined(separator: " | "))")
-        #expect(receipt.items.count == 5)
-        #expect(receipt.addsUp == true)
+        return CIImage(cgImage: try #require(drawn.cgImage))
     }
 }

@@ -1,0 +1,1 @@
+../../../../ios/Tinkeeper/Sources/Receipts/Receipt.swift

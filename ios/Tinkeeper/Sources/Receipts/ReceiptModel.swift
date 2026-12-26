@@ -40,10 +40,18 @@ final class ReceiptModel {
 
     /// Where ``scannedNew`` is kept while the receipt is not finished.
     private let kept: ReceiptBarcodes
+    /// Asked each time, as it can be turned on while this page is open.
+    private let collection: () -> ReceiptCollection
+    /// Where the photo that is being read was kept.
+    private var collected: URL?
 
-    init(api: any TinkeeperAPI, kept: ReceiptBarcodes = ReceiptBarcodes()) {
+    init(
+        api: any TinkeeperAPI, kept: ReceiptBarcodes = ReceiptBarcodes(),
+        collection: @escaping () -> ReceiptCollection = { ReceiptCollection() }
+    ) {
         self.api = api
         self.kept = kept
+        self.collection = collection
         receipts = api.receipts
     }
 
@@ -59,9 +67,17 @@ final class ReceiptModel {
 
     // MARK: Reading
 
-    func read(_ image: CIImage) async {
+    /// The pages of one receipt, which may be too long for one photo.
+    func read(_ pages: [CIImage]) async {
         phase = .reading
-        await read(rows: await ReceiptReader.rows(in: image))
+        var rows: [String] = []
+        for page in pages { rows += await ReceiptReader.rows(in: page) }
+        do {
+            collected = try await collection().save(pages, rows: rows)
+        } catch {
+            problem = error.localizedDescription
+        }
+        await read(rows: rows)
     }
 
     func read(rows: [String]) async {
@@ -98,6 +114,10 @@ final class ReceiptModel {
         async let stock = api.stock()
         let detail = try await receipt()
         self.detail = detail
+        if let entry = collected {
+            collected = nil
+            try? collection().saveMatched(detail, in: entry)
+        }
         scannedNew = kept.load(detail.id)
         keepScanned()
         parents = Dictionary(
@@ -117,6 +137,7 @@ final class ReceiptModel {
     func startOver() {
         (phase, rows, receipt, detail, counts, unticked, problem) = (.choosing, [], nil, nil, [:], [], nil)
         scannedNew = [:]
+        collected = nil
     }
 
     // MARK: The lines
@@ -261,16 +282,19 @@ final class ReceiptModel {
 
     private func send(_ request: ReceiptPutIn) async -> Bool {
         guard let receipts, let detail, !request.lines.isEmpty else { return false }
-        return await sending { try await receipts.putIn(request, on: detail.id) }
+        let counts = Dictionary(request.lines.map { ($0.lineId, $0.count) }) { _, last in last }
+        return await sending(counts) { try await receipts.putIn(request, on: detail.id) }
     }
 
-    private func sending(_ request: () async throws -> ReceiptDetail) async -> Bool {
+    private func sending(_ counts: [UUID: Int] = [:], _ request: () async throws -> ReceiptDetail) async -> Bool {
         guard !isSending else { return false }
         isSending = true
         defer { isSending = false }
         do {
-            detail = try await request()
+            let detail = try await request()
+            self.detail = detail
             keepScanned()
+            try? collection().saveResult(detail, counts: counts)
             problem = nil
             return true
         } catch {
