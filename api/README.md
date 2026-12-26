@@ -2,7 +2,7 @@
 
 - `openapi.json` is generated from `server/src/tinkeeper/models.py` and `routes/api.py` with `just openapi`. A test fails if it is out of date.
 - `examples/` holds one file per important request and response. The server tests check them against the models, the app tests against the Swift and Kotlin types, and the apps can run on them alone (`ExampleAPI`, `ExampleApi`).
-- `commands.md` describes the changes that phones send, and `export.md` the file of an exported household.
+- `commands.md` describes the changes that phones send, `export.md` the file of an exported household, and `products.md` the files with the products of Open Food Facts.
 
 To change the contract: change the models, run `just openapi`, update the examples, `ios/Tinkeeper/Sources/API/Models.swift` and `api/Models.kt` in the Android app, then run `just check` and `just test-android`.
 

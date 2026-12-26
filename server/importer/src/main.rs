@@ -1,54 +1,58 @@
-//! Fills the local copy of Open Food Facts from its exports.
+//! Fills the local copy of Open Food Facts, from the product files that Tinkeeper publishes every
+//! night, see `api/products.md`. If they are out of date, it goes on with the exports of Open Food
+//! Facts itself.
 //!
 //! The server starts this every day (`offcopy.py`) and reads the file that it makes. It is a
-//! program of its own because the export is several gigabytes, and the server has little memory:
-//! everything is read as a stream, and nothing is kept but one batch of rows.
+//! program of its own because all products are several hundred megabytes, and the server has little
+//! memory: everything is read as a stream, and nothing is kept but one batch of products.
 //!
 //! What is stored are the original values, so that they can be converted again.
 
-mod convert;
-mod copy;
-mod download;
-mod downloads;
-mod names;
-
-use std::error::Error;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use convert::{Header, Row};
-use copy::{Before, Copy};
-use download::{Damaged, Export, Lines, Source};
-use downloads::Downloads;
+use offimport::convert::Record;
+use offimport::copy::{Before, Copy};
+use offimport::download::{Damaged, Source};
+use offimport::downloads::Downloads;
+use offimport::exports::{self, DATA};
+use offimport::files::{self, Layer};
+use offimport::product::Product;
+use offimport::registry::Registry;
+use offimport::{DAY, REGISTRY, Res, seconds_now, tag};
 
-/// Errors are for administrators: the server page shows them.
-type Res<T> = Result<T, Box<dyn Error + Send + Sync>>;
-
-const DATA: &str = "https://static.openfoodfacts.org/data";
-const EXPORT: &str = "en.openfoodfacts.org.products.csv.gz";
-/// Rows in memory at once.
+/// Products in memory at once.
 const BATCH: usize = 500;
 const SPACE_NEEDED: u64 = 4 << 30;
-const DAY: i64 = 86400;
+/// If the product files are older than that, their publication has probably stopped.
+const OUTDATED: i64 = 3 * DAY;
+/// So often in a row the files have to be missing until it goes on without them. After failures the
+/// server waits longer each time, so this is after about five hours. The export of Open Food Facts
+/// is 14 GB, and not worth it for a short failure.
+const PATIENCE: i64 = 5;
 /// A setting of the server, which passes on its environment. As an option, other users of the
 /// machine could see it.
 const CONTACT: &str = "TINKEEPER_OPENFOODFACTS_CONTACT";
 
 struct Options {
     path: PathBuf,
-    /// Where the export is kept, see `downloads.rs`
+    /// Where the product files are kept, see `downloads.rs`
     downloads: Option<PathBuf>,
     /// Sent to Open Food Facts. The server has checked it.
     contact: Option<String>,
     /// The others are for tests.
+    registry: String,
     source: String,
     space_needed: u64,
     first_delay: Duration,
+    now: i64,
+    /// See `PATIENCE`
+    patience: i64,
 }
 
 fn options() -> Res<Options> {
@@ -57,9 +61,12 @@ fn options() -> Res<Options> {
         path: PathBuf::new(),
         downloads: None,
         contact: std::env::var(CONTACT).ok().filter(|contact| !contact.is_empty()),
+        registry: REGISTRY.to_owned(),
         source: DATA.to_owned(),
         space_needed: SPACE_NEEDED,
         first_delay: Duration::from_secs(2),
+        now: seconds_now(),
+        patience: PATIENCE,
     };
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
@@ -72,9 +79,12 @@ fn options() -> Res<Options> {
         let value = value.ok_or_else(|| format!("{name} needs a value"))?;
         match name {
             "--downloads" => options.downloads = Some(PathBuf::from(value)),
+            "--registry" => options.registry = value,
             "--source" => options.source = value,
             "--space-needed" => options.space_needed = value.parse()?,
             "--first-delay" => options.first_delay = Duration::from_secs_f64(value.parse()?),
+            "--patience" => options.patience = value.parse()?,
+            "--now" => options.now = value.parse()?,
             _ => return Err(format!("Unknown option {name}").into()),
         }
     }
@@ -95,7 +105,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Import the export if there is no complete copy, then all changes since.
+/// Make a copy if there is none, or bring it up to date.
 fn run(options: &Options) -> Res<i64> {
     let folder = match options.path.parent() {
         Some(folder) if !folder.as_os_str().is_empty() => folder,
@@ -162,68 +172,163 @@ fn lock(path: &Path) -> Res<File> {
     Err("An update is running already".into())
 }
 
-fn seconds(time: SystemTime) -> i64 {
-    time.duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs() as i64)
-}
-
-fn seconds_now() -> i64 {
-    seconds(SystemTime::now())
-}
-
 fn update(options: &Options, folder: &Path, copy: &Mutex<Copy>, before: &Before) -> Res<()> {
-    let source = Source::new(&options.source, options.contact.as_deref(), options.first_delay);
-    let changes = parse_changes(&source.text("delta/index.txt")?);
-    if changes.is_empty() {
-        return Err("Open Food Facts does not list any changes.".into());
+    if before.covered_until.is_none() {
+        check_space(folder, options.space_needed)?;
     }
-    let mut covered = before.covered_until;
-    let mut needed = changes_since(covered, &changes);
-    access(copy).set_kind(needed.is_none())?;
-    let downloads = options.downloads.as_deref().map(|folder| Downloads { folder });
-    // Of use as long as Open Food Facts still has all changes since.
-    let is_outdated = |downloads: &Downloads| {
-        let covered = downloads.changed_at().map(covered_by);
-        changes_since(covered, &changes).is_none()
+    match use_product_files(options, folder, copy, before) {
+        Err(error) if before.failures < options.patience => Err(error),
+        Err(_) => use_exports(options, copy, before.covered_until),
+        Ok(covered) if options.now - covered < OUTDATED => Ok(()),
+        Ok(covered) => use_exports(options, copy, Some(covered)),
+    }
+}
+
+/// Return up to when the copy has all changes.
+fn use_product_files(
+    options: &Options,
+    folder: &Path,
+    copy: &Mutex<Copy>,
+    before: &Before,
+) -> Res<i64> {
+    let tag = tag("world");
+    let registry = Registry::new(&options.registry, None, options.first_delay);
+    let published = registry.published(&tag)?.ok_or("There are no product files.")?;
+    if let Some(covered) = before.covered_until.filter(|covered| *covered > published.covered) {
+        return Ok(covered); // From Open Food Facts itself, while there were no new files.
+    }
+    let needed = published.needed(before.version);
+    let is_all = needed.first().is_some_and(|layer| layer.from.is_none());
+    access(copy).set_kind(is_all)?;
+    let total: u64 = needed.iter().map(|layer| layer.size).sum();
+    let downloads = match &options.downloads {
+        Some(folder) => Downloads::open(folder, true)?,
+        None => Downloads::open(folder, false)?,
     };
-    let renew = |downloads: &Downloads| {
-        downloads.renew(source.download(EXPORT), options.space_needed, |(done, total)| {
-            access(copy).set_progress(done, total)
-        })
-    };
-    if needed.is_none() {
-        let is_first = covered.is_none();
-        if is_first {
-            check_space(folder, options.space_needed)?;
-        }
-        let until = if let Some(downloads) = &downloads {
-            if is_outdated(downloads) {
-                renew(downloads)?;
-            }
-            let result = import_export(Lines::new(downloads.open()?), copy, is_first);
-            if result.as_ref().is_err_and(|error| error.is::<Damaged>()) {
-                downloads.remove()?;
-            }
-            result?
-        } else {
-            import_export(Lines::new(source.download(EXPORT)), copy, is_first)?
+    let mut done = 0;
+    for layer in needed {
+        // Downloading and importing are half of it each.
+        let report = |bytes: u64| {
+            access(copy).set_progress((2 * done + bytes) as i64, Some(2 * total as i64))
         };
-        covered = Some(until);
-        needed = changes_since(covered, &changes);
+        let file = downloads.get(&registry, &tag, layer, report)?;
+        if layer.from.is_none() {
+            let is_first = before.covered_until.is_none();
+            import_base(copy, &file.path, is_first, |bytes| report(layer.size + bytes))?;
+            access(copy).finish_all(published.covered, Some(layer.to))?;
+        } else {
+            import_difference(copy, layer, &file.path)?;
+        }
+        done += layer.size;
     }
-    let needed = needed.unwrap_or_default();
-    access(copy).set_progress(0, Some(needed.len() as i64))?;
-    access(copy).set_kind(false)?;
-    for (number, file) in (1..).zip(needed) {
-        import_changes(&source, copy, file)?;
-        access(copy).set_covered(file.end, number)?;
+    access(copy).set_covered(published.covered)?;
+    Ok(published.covered)
+}
+
+fn import_base(
+    copy: &Mutex<Copy>,
+    path: &Path,
+    is_first: bool,
+    report: impl Fn(u64) -> Res<()>,
+) -> Res<()> {
+    if is_first {
+        // Of an earlier attempt there can be a part, which is of no use.
+        access(copy).start_over()?;
     }
-    // Also if this copy does not need it: the next one will, or that of another server.
-    if let Some(downloads) = &downloads
-        && is_outdated(downloads)
-    {
-        renew(downloads)?;
+    let mut after = String::new();
+    let mut lines = files::lines(path)?;
+    loop {
+        let products = next_products(&mut lines)?;
+        let Some(last) = products.last() else { break };
+        if !products.is_sorted_by(|a, b| a.code < b.code) || products[0].code <= after {
+            return Err(Damaged("A product file is not sorted.").into());
+        }
+        let last = last.code.clone();
+        if is_first {
+            access(copy).store(&products)?;
+        } else {
+            access(copy).store_all(&after, Some(&products))?;
+        }
+        after = last;
+        report(lines.text().total_in())?;
+    }
+    if !is_first {
+        access(copy).store_all(&after, None)?;
     }
     Ok(())
+}
+
+fn import_difference(copy: &Mutex<Copy>, layer: &Layer, path: &Path) -> Res<()> {
+    let mut lines = files::lines(path)?;
+    loop {
+        let products = next_products(&mut lines)?;
+        if products.is_empty() {
+            return access(copy).set_version(layer.to);
+        }
+        access(copy).store(&products)?;
+    }
+}
+
+fn next_products(lines: &mut files::ProductLines) -> Res<Vec<Product>> {
+    let mut products = Vec::with_capacity(BATCH);
+    while products.len() < BATCH
+        && let Some(line) = lines.next_line()?
+    {
+        let product = serde_json::from_slice(line);
+        products.push(product.map_err(|_| Damaged("A product file cannot be read."))?);
+    }
+    Ok(products)
+}
+
+/// Go on with the daily changes of Open Food Facts, or start with all of its products if it does
+/// not have all changes since.
+fn use_exports(options: &Options, copy: &Mutex<Copy>, mut covered: Option<i64>) -> Res<()> {
+    let source = Source::new(&options.source, options.contact.as_deref(), options.first_delay);
+    let changes = exports::changes(&source)?;
+    let mut needed = exports::since(covered, &changes);
+    access(copy).set_kind(needed.is_none())?;
+    if needed.is_none() {
+        if covered.is_none() {
+            access(copy).start_over()?;
+        }
+        let mut products = Vec::with_capacity(BATCH);
+        let until = exports::read_all(&source, |record, (done, total)| {
+            products.push(newer(record));
+            if products.len() == BATCH {
+                access(copy).store_newer(&products)?;
+                access(copy).set_progress(done, total)?;
+                products.clear();
+            }
+            Ok(())
+        })?;
+        access(copy).store_newer(&products)?;
+        access(copy).finish_all(until, None)?;
+        covered = Some(until);
+        needed = exports::since(covered, &changes);
+    }
+    let needed = needed.unwrap_or_default();
+    let count = needed.len() as i64;
+    access(copy).set_kind(false)?;
+    for (number, file) in (0..).zip(needed) {
+        access(copy).set_progress(number, Some(count))?;
+        let mut products = Vec::with_capacity(BATCH);
+        file.read(&source, |record| {
+            products.push(newer(record));
+            if products.len() == BATCH {
+                access(copy).store_newer(&products)?;
+                products.clear();
+            }
+            Ok(())
+        })?;
+        access(copy).store_newer(&products)?;
+        access(copy).set_covered(file.end)?;
+    }
+    Ok(())
+}
+
+fn newer(record: Record) -> (Product, i64) {
+    let Record { product, modified, is_food, .. } = record;
+    (if is_food { product } else { Product::deleted(&product.code) }, modified)
 }
 
 fn check_space(folder: &Path, needed: u64) -> Res<()> {
@@ -237,111 +342,4 @@ fn check_space(folder: &Path, needed: u64) -> Res<()> {
         .into());
     }
     Ok(())
-}
-
-/// Up to when an export surely has all changes. `changed_at` is when it was finished. Writing it
-/// takes hours, so go back a day.
-fn covered_by(changed_at: SystemTime) -> i64 {
-    seconds(changed_at) - DAY
-}
-
-// The daily changes. Open Food Facts keeps the files for about two weeks.
-
-#[derive(Debug, PartialEq)]
-struct Changes {
-    name: String,
-    start: i64,
-    end: i64,
-}
-
-fn parse_changes(index: &str) -> Vec<Changes> {
-    let parse = |line: &str| {
-        let name = line.trim_end();
-        let times = name.strip_prefix("openfoodfacts_products_")?.strip_suffix(".json.gz")?;
-        let (start, end) = times.split_once('_')?;
-        let time = |text: &str| {
-            let is_time = text.len() <= 12 && text.bytes().all(|c| c.is_ascii_digit());
-            text.parse().ok().filter(|_| is_time)
-        };
-        Some(Changes { name: name.to_owned(), start: time(start)?, end: time(end)? })
-    };
-    let mut changes: Vec<_> = index.lines().filter_map(parse).collect();
-    changes.sort_by_key(|file| file.start);
-    changes
-}
-
-/// In order. `None` if some are missing, so that the export is needed.
-fn changes_since(covered: Option<i64>, changes: &[Changes]) -> Option<Vec<&Changes>> {
-    let mut until = covered?;
-    let mut needed = Vec::new();
-    for file in changes {
-        if file.end <= until {
-            continue;
-        }
-        if file.start > until {
-            return None;
-        }
-        needed.push(file);
-        until = file.end;
-    }
-    Some(needed)
-}
-
-fn import_changes(source: &Source, copy: &Mutex<Copy>, file: &Changes) -> Res<()> {
-    let mut lines = Lines::new(source.download(&format!("delta/{}", file.name)));
-    let mut rows = Vec::with_capacity(BATCH);
-    while let Some(line) = lines.next()? {
-        rows.extend(convert::from_json(line));
-        if rows.len() == BATCH {
-            access(copy).store(&rows, None)?;
-            rows.clear();
-        }
-    }
-    access(copy).store(&rows, None)
-}
-
-/// Return up to when the copy surely has all changes.
-fn import_export<R: Export>(mut lines: Lines<R>, copy: &Mutex<Copy>, is_first: bool) -> Res<i64> {
-    if is_first {
-        // Of an earlier attempt there can be a part, which is of no use.
-        access(copy).start_over()?;
-    }
-    let header = Header::new(lines.next()?.unwrap_or_default())?;
-    let mut rows: Vec<Row> = Vec::with_capacity(BATCH);
-    while let Some(line) = lines.next()? {
-        rows.extend(convert::from_csv(&header, line));
-        if rows.len() == BATCH {
-            let progress = lines.progress();
-            access(copy).store(&rows, Some(progress))?;
-            rows.clear();
-        }
-    }
-    access(copy).store(&rows, Some(lines.progress()))?;
-    let changed_at = lines.changed_at().ok_or("The export does not say how old it is.")?;
-    let covered = covered_by(changed_at);
-    access(copy).finish_export(covered)?;
-    Ok(covered)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn changes_are_found_and_sorted() {
-        let changes = parse_changes(
-            "openfoodfacts_products_20_30.json.gz\r\nother.json.gz\n\
-             openfoodfacts_products_10_20.json.gz\nopenfoodfacts_products_+1_20.json.gz\n",
-        );
-        assert_eq!(
-            changes.iter().map(|c| (c.start, c.end)).collect::<Vec<_>>(),
-            [(10, 20), (20, 30)]
-        );
-        let since = |covered| changes_since(covered, &changes).map(|needed| needed.len());
-        assert_eq!(since(None), None);
-        assert_eq!(since(Some(9)), None); // One is missing.
-        assert_eq!(since(Some(10)), Some(2));
-        assert_eq!(since(Some(25)), Some(1));
-        assert_eq!(since(Some(30)), Some(0));
-    }
 }

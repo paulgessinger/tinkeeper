@@ -124,7 +124,7 @@ One table, `invites`, holds a hashed token, kind, household, user, who created i
 - Local edits are never shared between households.
 - Credit Open Food Facts and its licence (ODbL) in the footer of the web pages and in the app's settings.
 
-The local copy of Open Food Facts exists by now and is shared as it is, so the API is only asked for the few barcodes missing from it.
+The local copy of Open Food Facts exists by now and is shared as it is, so the API is only asked for the few barcodes missing from it. `product-data.md` says how it is filled.
 
 ## Step 4: public hosting
 

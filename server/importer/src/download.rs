@@ -1,4 +1,4 @@
-//! Getting the files of Open Food Facts, line by line.
+//! Getting files, line by line.
 
 use std::error::Error;
 use std::fmt;
@@ -28,17 +28,7 @@ pub struct Source {
 impl Source {
     /// `contact` is the email address of whoever runs the server, if it is known.
     pub fn new(address: &str, contact: Option<&str>, first_delay: Duration) -> Self {
-        let user_agent = format!("{NAME} ({})", contact.unwrap_or(PROJECT));
-        let agent = Agent::config_builder()
-            .timeout_resolve(Some(Duration::from_secs(10)))
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_per_read(Some(Duration::from_secs(60)))
-            .timeout_per_write(Some(Duration::from_secs(60)))
-            .user_agent(user_agent)
-            .accept_encoding("identity")
-            .build()
-            .into();
-        Source { agent, address: address.to_owned(), first_delay }
+        Source { agent: agent(contact), address: address.to_owned(), first_delay }
     }
 
     /// A short one.
@@ -52,18 +42,22 @@ impl Source {
     }
 
     pub fn download(&self, name: &str) -> Download {
-        Download {
-            agent: self.agent.clone(),
-            url: format!("{}/{name}", self.address),
-            first_delay: self.first_delay,
-            body: None,
-            etag: None,
-            failures: 0,
-            position: 0,
-            total: None,
-            changed_at: None,
-        }
+        let url = format!("{}/{name}", self.address);
+        Download::new(&self.agent, url, None, self.first_delay)
     }
+}
+
+/// `contact` is sent in place of the page of the project.
+pub fn agent(contact: Option<&str>) -> Agent {
+    Agent::config_builder()
+        .timeout_resolve(Some(Duration::from_secs(10)))
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_per_read(Some(Duration::from_secs(60)))
+        .timeout_per_write(Some(Duration::from_secs(60)))
+        .user_agent(format!("{NAME} ({})", contact.unwrap_or(PROJECT)))
+        .accept_encoding("identity")
+        .build()
+        .into()
 }
 
 /// The message is for administrators.
@@ -82,17 +76,9 @@ fn failed(message: impl Into<String>) -> io::Error {
     io::Error::other(Failed(message.into()))
 }
 
-/// What `Lines` reads the export from.
-pub trait Export: Read {
-    /// Bytes that have arrived, and of how many.
-    fn progress(&self) -> (i64, Option<i64>);
-    /// When it was made
-    fn changed_at(&self) -> Option<SystemTime>;
-}
-
 /// The file itself is of no use. All other errors can go away.
 #[derive(Debug)]
-pub struct Damaged(&'static str);
+pub struct Damaged(pub &'static str);
 
 impl fmt::Display for Damaged {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -106,6 +92,8 @@ impl Error for Damaged {}
 pub struct Download {
     agent: Agent,
     url: String,
+    /// Not sent on to another server, if this one says that the file is there
+    authorization: Option<String>,
     first_delay: Duration,
     body: Option<BodyReader<'static>>,
     etag: Option<String>,
@@ -116,8 +104,41 @@ pub struct Download {
 }
 
 impl Download {
+    pub fn new(
+        agent: &Agent,
+        url: String,
+        authorization: Option<String>,
+        first_delay: Duration,
+    ) -> Self {
+        Download {
+            agent: agent.clone(),
+            url,
+            authorization,
+            first_delay,
+            body: None,
+            etag: None,
+            failures: 0,
+            position: 0,
+            total: None,
+            changed_at: None,
+        }
+    }
+
+    /// Bytes that have arrived, and of how many.
+    pub fn progress(&self) -> (i64, Option<i64>) {
+        (self.position as i64, self.total.map(|total| total as i64))
+    }
+
+    /// When the file was made
+    pub fn changed_at(&self) -> Option<SystemTime> {
+        self.changed_at
+    }
+
     fn open(&mut self) -> Result<Result<BodyReader<'static>, ureq::Error>, io::Error> {
         let mut request = self.agent.get(&self.url);
+        if let Some(authorization) = &self.authorization {
+            request = request.header("Authorization", authorization);
+        }
         if self.position > 0 {
             request = request.header("Range", format!("bytes={}-", self.position));
             if let Some(etag) = &self.etag {
@@ -183,17 +204,7 @@ impl Read for Download {
     }
 }
 
-impl Export for Download {
-    fn progress(&self) -> (i64, Option<i64>) {
-        (self.position as i64, self.total.map(|total| total as i64))
-    }
-
-    fn changed_at(&self) -> Option<SystemTime> {
-        self.changed_at
-    }
-}
-
-fn header(response: &Response<Body>, name: &str) -> Option<String> {
+pub fn header(response: &Response<Body>, name: &str) -> Option<String> {
     Some(response.headers().get(name)?.to_str().ok()?.to_owned())
 }
 
@@ -206,7 +217,7 @@ fn reason(error: &ureq::Error) -> String {
 
 /// What a compressed file consists of. In memory is not more than the longest line.
 pub struct Lines<R> {
-    text: MultiGzDecoder<BufReader<R>>,
+    text: R,
     buffer: Vec<u8>,
     /// What was read into the buffer, and what of it was not returned yet.
     start: usize,
@@ -216,19 +227,31 @@ pub struct Lines<R> {
     is_at_end: bool,
 }
 
-impl<R: Read> Lines<R> {
-    pub fn new(compressed: R) -> Self {
-        Lines {
-            text: MultiGzDecoder::new(BufReader::with_capacity(64 * 1024, compressed)),
-            buffer: vec![0; 256 * 1024],
-            start: 0,
-            end: 0,
-            searched: 0,
-            is_at_end: false,
-        }
+/// How Open Food Facts compresses files
+type Gzip<R> = MultiGzDecoder<BufReader<R>>;
+
+impl<R: Read> Lines<Gzip<R>> {
+    pub fn of_gzip(compressed: R) -> Self {
+        Lines::new(MultiGzDecoder::new(BufReader::with_capacity(64 * 1024, compressed)))
     }
 
-    pub fn next(&mut self) -> Res<Option<&[u8]>> {
+    pub fn source(&self) -> &R {
+        self.text.get_ref().get_ref()
+    }
+}
+
+impl<R: Read> Lines<R> {
+    /// `text` unpacks the file.
+    pub fn new(text: R) -> Self {
+        Lines { text, buffer: vec![0; 256 * 1024], start: 0, end: 0, searched: 0, is_at_end: false }
+    }
+
+    /// What unpacks the file
+    pub fn text(&self) -> &R {
+        &self.text
+    }
+
+    pub fn next_line(&mut self) -> Res<Option<&[u8]>> {
         loop {
             if let Some(length) = memchr::memchr(b'\n', &self.buffer[self.searched..self.end]) {
                 let line = self.start..self.searched + length;
@@ -278,16 +301,6 @@ impl<R: Read> Lines<R> {
     }
 }
 
-impl<R: Export> Lines<R> {
-    pub fn progress(&self) -> (i64, Option<i64>) {
-        self.text.get_ref().get_ref().progress()
-    }
-
-    pub fn changed_at(&self) -> Option<SystemTime> {
-        self.text.get_ref().get_ref().changed_at()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Write;
@@ -304,9 +317,9 @@ mod tests {
     }
 
     fn read(compressed: &[u8]) -> Res<Vec<Vec<u8>>> {
-        let mut lines = Lines::new(compressed);
+        let mut lines = Lines::of_gzip(compressed);
         let mut found = Vec::new();
-        while let Some(line) = lines.next()? {
+        while let Some(line) = lines.next_line()? {
             found.push(line.to_vec());
         }
         Ok(found)

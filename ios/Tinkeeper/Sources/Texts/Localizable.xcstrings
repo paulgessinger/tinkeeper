@@ -1733,6 +1733,138 @@
         }
       }
     },
+    "countries_failed" : {
+      "comment" : "Below the name of a country",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konnte nicht geladen werden. Tinkeeper versucht es später noch einmal."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not be loaded. Tinkeeper tries again later."
+          }
+        }
+      }
+    },
+    "countries_hint" : {
+      "comment" : "Below the list of countries",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Produkte aus diesen Ländern werden auch ohne Verbindung erkannt. Ein Land zu laden braucht 5 bis 20 MB, und auf diesem iPhone bis zu etwa 100 MB. Das passiert nur über WLAN. Etwa einmal pro Woche kommen Änderungen dazu."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Products of these countries are recognized without a connection. A country takes 5 to 20 MB to load, and up to about 100 MB on this iPhone. This only happens over Wi-Fi, and about once a week changes are added."
+          }
+        }
+      }
+    },
+    "countries_loaded" : {
+      "comment" : "Below the name of a country. The date is that of the data.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Produkt, Stand %2$(date)@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld Produkte, Stand %2$(date)@"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld product, as of %2$(date)@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$(count)lld products, as of %2$(date)@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "countries_source" : {
+      "comment" : "Below the list of countries",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Daten sind aus Open Food Facts gemacht und liegen bei GitHub. Dort sieht man die Internetadresse dieses iPhones, aber nicht, was du scannst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The data is made from Open Food Facts and stored at GitHub. They see the internet address of this iPhone, but not what you scan."
+          }
+        }
+      }
+    },
+    "countries_title" : {
+      "comment" : "Page in the settings where countries are chosen whose products are kept on the iPhone. Only without a server.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Produkte auf diesem iPhone"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Products on this iPhone"
+          }
+        }
+      }
+    },
+    "countries_waiting" : {
+      "comment" : "Below the name of a country",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht geladen, braucht WLAN"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not loaded yet, needs Wi-Fi"
+          }
+        }
+      }
+    },
     "delete_action" : {
       "comment" : "Deletes parent products and products for good.",
       "extractionState" : "manual",
@@ -8737,13 +8869,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn du etwas Neues scannst, fragt dieses iPhone bei Open Food Facts nach. Dort sieht man den Barcode und die Internetadresse dieses iPhones."
+            "value" : "Wenn du etwas Neues scannst, das nicht auf diesem iPhone ist, fragt es bei Open Food Facts nach. Dort sieht man den Barcode und die Internetadresse dieses iPhones."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "When you scan something new, this iPhone asks Open Food Facts about it. They see the barcode and the internet address of this iPhone."
+            "value" : "When you scan something new that is not on this iPhone, it asks Open Food Facts about it. They see the barcode and the internet address of this iPhone."
           }
         }
       }

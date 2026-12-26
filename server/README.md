@@ -14,9 +14,9 @@ Settings are environment variables:
 | `TINKEEPER_PUBLIC_URL` | Where people reach the server, such as `https://tinkeeper.example.org`. Needed unless the development login is on. Passkeys are bound to this name: **if it changes, everybody needs a new passkey** |
 | `TINKEEPER_IOS_APP_URL`, `_ANDROID_APP_URL` | Where to get the apps, shown to people who have just joined |
 | `TINKEEPER_OPENFOODFACTS_CONTACT` | Optional: the email address of whoever runs this server, such as `you@example.org`. Open Food Facts wants to know how to reach somebody if a program causes trouble there. By default the server sends it a link to this project, with this setting your address instead. Nobody else gets it |
-| `TINKEEPER_OPENFOODFACTS_COPY` | `false` to only use the API of Open Food Facts. By default the server keeps a local copy in the data folder and updates it every day. The first import downloads 1.6 GB. The server page shows its state, and `tinkeeper update-openfoodfacts` updates it by hand |
+| `TINKEEPER_OPENFOODFACTS_COPY` | `false` to only use the API of Open Food Facts. By default the server keeps a local copy in the data folder and updates it every day. It comes from the product files that this project publishes every night, see `../api/products.md`. The first import downloads 70 to 100 MB and needs 4 GB of free space, though the copy only takes about 1 GB. If the files are missing for some hours, it reads the complete export of Open Food Facts instead, 14 GB. The server page shows its state, and `tinkeeper update-openfoodfacts` updates it by hand |
 | `TINKEEPER_OPENFOODFACTS_IMPORTER` | The program that fills this copy, `tinkeeper-offimport` by default. The Docker image contains it, and `just serve-env` sets this to the one it builds |
-| `TINKEEPER_OPENFOODFACTS_DOWNLOADS` | Only for development: a folder in which the server keeps the export of Open Food Facts itself, 1.6 GB. A server with an empty data folder, or after a change of the copy's tables, then reads it from there instead of downloading it. Several servers can share the folder. The daily update replaces the file when it is too old, about every two weeks. Not set by default, and of no use for a server in real use, which rarely needs the export |
+| `TINKEEPER_OPENFOODFACTS_DOWNLOADS` | Only for development: a folder in which the server keeps the product files, about 100 MB. A server with an empty data folder, or after a change of the copy's tables, then reads them from there instead of downloading them. Several servers can share the folder. Not set by default, and of no use for a server in real use |
 | `TINKEEPER_DEV_LOGIN` | `true` to sign in without a password. Never on a server that others can reach, and never with real data. It is refused together with a public HTTPS address, or if the server does not listen on this machine only. Its sessions end when the server starts without it, but not those of people who were invited during it: start a public server with an empty database |
 | `TZ` | Time zone for dates on the web pages and for what expires soon |
 | `FORWARDED_ALLOW_IPS` | Read by uvicorn: address of the HTTPS proxy in front of the server, needed for secure cookies unless it is 127.0.0.1 |
@@ -59,7 +59,7 @@ Put the address into `server/.env`, let the server into the tailnet with the lin
     just up
     cd server && docker compose exec tinkeeper tinkeeper setup
 
-To keep the export of Open Food Facts outside of the container, also set `TINKEEPER_OPENFOODFACTS_DOWNLOADS` there, to a folder of this machine that user 10001 can write to. It is mounted as `/downloads`.
+To keep the product files outside of the container, also set `TINKEEPER_OPENFOODFACTS_DOWNLOADS` there, to a folder of this machine that user 10001 can write to. It is mounted as `/downloads`.
 
 If the tailnet already has a `tinkeeper`, the new one is called `tinkeeper-1`, and the address has to say so. The admin console shows the name. Turn off key expiry for it there, or it has to join again after some months.
 

@@ -149,11 +149,8 @@ def update_record(db: Connection, household_id: UUID, settings: Settings, code: 
     if (record is None or record.payload is None) and (copied := _copied(db, settings, code)):
         _store_copied(db, {code: copied})
         record = _record(db, code)
-    if (
-        record is None
-        or now() - record.fetched_at
-        >= (NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME)
-        or _lacks_original_name(record.payload)
+    if record is None or now() - record.fetched_at >= (
+        NOT_FOUND_LIFETIME if record.payload is None else RECORD_LIFETIME
     ):
         try:
             _ask(db, household_id, settings, code)
@@ -175,12 +172,6 @@ def use_copy(db: Connection, settings: Settings, codes: Collection[str]) -> None
     db.rollback()  # As in _ask: the copy can be busy
     if new := [code for code in codes if code not in known]:
         _store_copied(db, offcopy.find(settings, new))
-
-
-def _lacks_original_name(payload: dict[str, Any] | None) -> bool:
-    """Most records of the copy only have an English name, or what someone wrote in its place,
-    such as "Do not add English". Only answers of the API contain the code."""
-    return payload is not None and not payload.get("product_name") and "code" not in payload
 
 
 def _record(db: Connection, code: str) -> Row[Any] | None:

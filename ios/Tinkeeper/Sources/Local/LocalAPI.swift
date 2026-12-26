@@ -26,6 +26,8 @@ actor LocalAPI: TinkeeperAPI {
     private let url: URL
     private let firstLocations: [String]
     private let source: OpenFoodFacts
+    /// Nil if there are none, as with a server.
+    nonisolated let products: ProductFiles?
     let now: @Sendable () -> Date
     /// Nil for using the app without one.
     nonisolated let server: ServerAPI?
@@ -52,11 +54,12 @@ actor LocalAPI: TinkeeperAPI {
     /// Starts a new household with these locations if there is none.
     init(
         _ url: URL = HouseholdFile.standard, firstLocations: [String], source: OpenFoodFacts = OpenFoodFacts(),
-        now: @escaping @Sendable () -> Date = { .now }
+        products: ProductFiles? = nil, now: @escaping @Sendable () -> Date = { .now }
     ) {
         self.url = url
         self.firstLocations = firstLocations
         self.source = source
+        self.products = products
         self.now = now
         server = nil
         appVersion = ""
@@ -71,6 +74,7 @@ actor LocalAPI: TinkeeperAPI {
         self.url = url
         firstLocations = []
         self.source = source
+        products = nil
         self.now = now
         self.server = server
         self.appVersion = appVersion
@@ -84,7 +88,7 @@ actor LocalAPI: TinkeeperAPI {
         LocalAPI(url, firstLocations: [
             String(localized: .startPantry), String(localized: .startCellar), String(localized: .startFreezer),
             String(localized: .startFridge),
-        ])
+        ], products: ProductFiles())
     }
 
     static func exists(at url: URL = HouseholdFile.standard) -> Bool {
@@ -247,17 +251,26 @@ actor LocalAPI: TinkeeperAPI {
         return try read(change(new).product(id: productId))
     }
 
-    /// Asks the server or Open Food Facts if the household does not have the barcode.
+    /// If the household does not have the barcode, asks the server. Without one, looks into the files with products on
+    /// this iPhone, and asks Open Food Facts if they do not have it either.
     func lookUp(_ code: String) async throws -> BarcodeLookup {
         try await ready()
         let here = try lookUpHere(code)
         if here.status == .known || here.status == .shopInternal { return here }
         if let server { return try await lookUp(here, at: server) }
         let record = try household().file.record(here.code)
+        var isRecent = false
         if let record {
             let lifetime = record.product == nil ? Self.notFoundLifetime : Self.recordLifetime
-            if now().timeIntervalSince(record.askedAt) < lifetime { return here }
+            isRecent = now().timeIntervalSince(record.askedAt) < lifetime
+            if isRecent, record.product != nil { return here }
         }
+        // The files can have it since it was not found.
+        if let product = await products?.product(here.code) {
+            try save(HouseholdFile.Record(code: here.code, product: product, askedAt: now()))
+            return try lookUpHere(here.code)
+        }
+        if isRecent { return here }
         do {
             // What has disappeared there is still the same product here.
             let product = try await source.product(here.code) ?? record?.product
@@ -383,6 +396,7 @@ actor LocalAPI: TinkeeperAPI {
         let folder = url.deletingLastPathComponent()
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
         if !keepingPictures { await source.removePictures() }
+        await products?.removeAll()
     }
 
     func removePictures() async { await source.removePictures() }

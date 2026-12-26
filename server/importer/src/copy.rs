@@ -3,27 +3,25 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rusqlite::types::{Assign, ToSql};
-use rusqlite::{
-    Connection, InterruptHandle, Transaction, TransactionBehavior, params, params_from_iter,
-};
+use rusqlite::{Connection, InterruptHandle, Transaction, TransactionBehavior, params};
 
 use crate::Res;
-use crate::convert::{Row, Value};
 use crate::names;
+use crate::product::Product;
 
 /// Raise it when the tables change. The copy is then made again.
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 
-/// Besides the id. Nothing is ever deleted, so the highest id is the number of products.
-/// `convert.rs` fills them by position.
-pub const COLUMNS: [(&str, &str); 28] = [
+/// Besides the id. `write` fills them in this order.
+const COLUMNS: [(&str, &str); 13] = [
     ("code", "VARCHAR NOT NULL"),
+    // According to Open Food Facts. 0 if it comes from a product file, which is always right.
     ("modified", "INTEGER NOT NULL"),
-    // In the main language of the package. The export does not have it: its names are English
-    // where there is an English one.
+    ("lang", "VARCHAR"),
+    // In that language, the main one of the package.
     ("name", "VARCHAR"),
-    ("name_en", "VARCHAR"),
+    // In others, by language.
+    ("names", "JSON"),
     ("brands", "VARCHAR"),
     ("quantity", "VARCHAR"),
     ("amount", "FLOAT"),
@@ -31,70 +29,70 @@ pub const COLUMNS: [(&str, &str); 28] = [
     // Tags are joined with commas, which they cannot contain.
     ("categories", "VARCHAR"),
     ("packaging", "VARCHAR"),
-    // Only the daily changes have these.
     ("packagings", "JSON"),
-    ("picture", "VARCHAR"),
-    // Not used yet.
-    ("ingredients", "VARCHAR"),
-    ("allergens", "VARCHAR"),
-    ("traces", "VARCHAR"),
-    ("additives", "VARCHAR"),
-    ("labels", "VARCHAR"),
-    ("serving_size", "VARCHAR"),
-    ("nutriscore", "VARCHAR"),
-    ("nova", "INTEGER"),
-    // Per 100 g or 100 ml.
-    ("energy_kj", "FLOAT"),
-    ("fat", "FLOAT"),
-    ("saturated_fat", "FLOAT"),
-    ("carbohydrates", "FLOAT"),
-    ("sugars", "FLOAT"),
-    ("fiber", "FLOAT"),
-    ("proteins", "FLOAT"),
-    ("salt", "FLOAT"),
+    // Language and revision of the picture, `de.7`.
+    ("front", "VARCHAR"),
 ];
+
+macro_rules! insert {
+    () => {
+        "INSERT INTO products (code, modified, lang, name, names, brands, quantity, amount, unit,
+            categories, packaging, packagings, front)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"
+    };
+}
+macro_rules! update {
+    () => {
+        "modified = excluded.modified, lang = excluded.lang, name = excluded.name,
+        names = excluded.names, brands = excluded.brands, quantity = excluded.quantity,
+        amount = excluded.amount, unit = excluded.unit, categories = excluded.categories,
+        packaging = excluded.packaging, packagings = excluded.packagings, front = excluded.front"
+    };
+}
+const INSERT: &str = insert!();
+/// What is already the same costs little: SQLite does not write a page if nothing in it changes.
+const REPLACE: &str = concat!(insert!(), " ON CONFLICT (code) DO UPDATE SET ", update!());
+const REPLACE_OLDER: &str = concat!(
+    insert!(),
+    " ON CONFLICT (code) DO UPDATE SET ",
+    update!(),
+    " WHERE excluded.modified >= products.modified"
+);
 
 /// One row. Times are seconds since 1970, as in the exports.
 const STATE: &str = "CREATE TABLE state (
     id INTEGER NOT NULL PRIMARY KEY,
     -- Every change up to here is in the copy. Empty until the first import is complete.
     covered_until INTEGER,
+    -- The version of the product files that is in the copy. Empty if there is none.
+    version INTEGER,
+    -- Products after the last successful run
+    count INTEGER NOT NULL,
     started_at INTEGER,
     updated_at INTEGER,
     -- Unsuccessful attempts since the last successful one, and why the last one failed.
     failures INTEGER NOT NULL,
     error VARCHAR,
-    -- Of the current run: bytes of the export, or files with changes.
+    -- Of the current run: bytes of all products, or files with changes.
     is_full INTEGER NOT NULL,
     done INTEGER NOT NULL,
     total INTEGER
 )";
 
-impl ToSql for Value {
-    fn to_sql(&self, assign: Assign) -> rusqlite::Result<()> {
-        match self {
-            Value::Null => assign.assign_null(),
-            Value::Integer(value) => assign.assign_int(*value),
-            Value::Real(value) => assign.assign_real(*value),
-            Value::Text(value) => value.to_sql(assign),
-        }
-    }
-}
-
 /// The state when the run started.
 #[derive(Clone)]
 pub struct Before {
     pub covered_until: Option<i64>,
+    pub version: Option<i64>,
     started_at: Option<i64>,
-    failures: i64,
+    /// Attempts in a row
+    pub failures: i64,
     error: Option<String>,
 }
 
 pub struct Copy {
     db: Connection,
-    upsert: String,
-    insert: String,
-    /// During the first import. It would take most of the time to keep the index up to date:
+    /// During the first import. It could take most of the time to keep the index up to date:
     /// barcodes come in no order, so every batch changes pages everywhere in it.
     has_no_index: bool,
 }
@@ -106,7 +104,7 @@ impl Copy {
             Ok(Some(db)) => db,
             _ => Self::create(path)?,
         };
-        Ok(Copy { db, upsert: upsert(), insert: insert(), has_no_index: false })
+        Ok(Copy { db, has_no_index: false })
     }
 
     fn connect(path: &Path) -> rusqlite::Result<Connection> {
@@ -138,8 +136,10 @@ impl Copy {
         change.execute_batch(&create_products())?;
         change.execute_batch(names::CREATE)?;
         change.execute_batch(STATE)?;
-        change
-            .execute("INSERT INTO state (id, failures, is_full, done) VALUES (1, 0, 1, 0)", [])?;
+        change.execute(
+            "INSERT INTO state (id, count, failures, is_full, done) VALUES (1, 0, 0, 1, 0)",
+            [],
+        )?;
         change.pragma_update(None, "user_version", VERSION)?;
         change.commit()?;
         Ok(db)
@@ -152,14 +152,15 @@ impl Copy {
     /// Counted as a failure until it has worked, in case the process is killed.
     pub fn start(&self, now: i64) -> Res<Before> {
         let before = self.db.query_row(
-            "SELECT covered_until, started_at, failures, error FROM state",
+            "SELECT covered_until, version, started_at, failures, error FROM state",
             [],
             |row| {
                 Ok(Before {
                     covered_until: row.get(0)?,
-                    started_at: row.get(1)?,
-                    failures: row.get(2)?,
-                    error: row.get(3)?,
+                    version: row.get(1)?,
+                    started_at: row.get(2)?,
+                    failures: row.get(3)?,
+                    error: row.get(4)?,
                 })
             },
         )?;
@@ -185,7 +186,11 @@ impl Copy {
     }
 
     pub fn succeeded(&self, now: i64) -> Res<()> {
-        self.db.execute("UPDATE state SET failures = 0, error = NULL, updated_at = ?", [now])?;
+        self.db.execute(
+            "UPDATE state SET failures = 0, error = NULL, updated_at = ?,
+                count = (SELECT count(*) FROM products)",
+            [now],
+        )?;
         Ok(())
     }
 
@@ -201,28 +206,70 @@ impl Copy {
         Ok(())
     }
 
-    pub fn set_covered(&self, until: i64, done: i64) -> Res<()> {
-        self.db.execute("UPDATE state SET covered_until = ?, done = ?", [until, done])?;
+    pub fn set_covered(&self, until: i64) -> Res<()> {
+        self.db.execute("UPDATE state SET covered_until = ?", [until])?;
+        Ok(())
+    }
+
+    pub fn set_version(&self, version: i64) -> Res<()> {
+        self.db.execute("UPDATE state SET version = ?", [version])?;
         Ok(())
     }
 
     pub fn count(&self) -> Res<i64> {
-        Ok(self.db.query_row("SELECT coalesce(max(id), 0) FROM products", [], |row| row.get(0))?)
+        Ok(self.db.query_row("SELECT count FROM state", [], |row| row.get(0))?)
     }
 
-    pub fn store(&mut self, rows: &[Row], progress: Option<(i64, Option<i64>)>) -> Res<()> {
+    /// Products of a difference between two versions, or of the base for a new copy.
+    pub fn store(&mut self, products: &[Product]) -> Res<()> {
+        let is_first = self.has_no_index;
         let change = writing(&mut self.db)?;
-        {
-            let sql = if self.has_no_index { &self.insert } else { &self.upsert };
-            let mut statement = change.prepare_cached(sql)?;
-            for row in rows {
-                statement.execute(params_from_iter(row))?;
+        for product in products {
+            if product.deleted {
+                delete(&change, &product.code)?;
+            } else {
+                let sql = if is_first { INSERT } else { REPLACE };
+                write(&change, sql, product, 0)?;
             }
-            if let Some((done, total)) = progress {
-                change
-                    .prepare_cached("UPDATE state SET done = ?, total = ?")?
-                    .execute(params![done, total])?;
+        }
+        Ok(change.commit()?)
+    }
+
+    /// Products of Open Food Facts itself, with the time of their last change. The export can be
+    /// older than what is here already.
+    pub fn store_newer(&mut self, products: &[(Product, i64)]) -> Res<()> {
+        let is_first = self.has_no_index;
+        let change = writing(&mut self.db)?;
+        for (product, modified) in products {
+            if product.deleted {
+                delete(&change, &product.code)?;
+            } else {
+                let sql = if is_first { INSERT } else { REPLACE_OLDER };
+                write(&change, sql, product, *modified)?;
             }
+        }
+        Ok(change.commit()?)
+    }
+
+    /// Products of the base, for a copy that has some. The base is sorted, so everything between
+    /// two of its barcodes is gone. `after` is the last one before these. `None` for `products`
+    /// means that there are no more.
+    pub fn store_all(&mut self, after: &str, products: Option<&[Product]>) -> Res<()> {
+        let change = writing(&mut self.db)?;
+        let products = products.unwrap_or_default();
+        // Greater than all barcodes
+        let last = products.last().map_or("~", |product| &product.code);
+        let old: Vec<String> = change
+            .prepare_cached("SELECT code FROM products WHERE code > ? AND code <= ?")?
+            .query_map([after, last], |row| row.get(0))?
+            .collect::<Result<_, _>>()?;
+        for code in old {
+            if products.binary_search_by(|product| product.code.cmp(&code)).is_err() {
+                delete(&change, &code)?;
+            }
+        }
+        for product in products {
+            write(&change, REPLACE, product, 0)?;
         }
         Ok(change.commit()?)
     }
@@ -241,41 +288,36 @@ impl Copy {
         Ok(())
     }
 
+    /// All products are there, with all changes up to `covered_until`. `version` is that of the
+    /// product files, if they come from there.
+    ///
     /// Of a barcode that is there several times, the newest row stays, and the last of those that
-    /// are equally new. That is what the upsert does.
-    pub fn finish_export(&mut self, covered_until: i64) -> Res<()> {
+    /// are equally new, as `REPLACE_OLDER` does it.
+    pub fn finish_all(&mut self, covered_until: i64, version: Option<i64>) -> Res<()> {
         let change = writing(&mut self.db)?;
         if self.has_no_index {
             change.execute_batch("CREATE INDEX products_code ON products (code)")?;
-            let older: Vec<i64> = change
-                .prepare(
-                    "SELECT id FROM (
+            change.execute_batch(
+                "DELETE FROM products WHERE id IN (
+                    SELECT id FROM (
                         SELECT id, row_number() OVER (
                             PARTITION BY code ORDER BY modified DESC, id DESC
                         ) AS place
                         FROM products WHERE code IN (
                             SELECT code FROM products GROUP BY code HAVING count(*) > 1
                         )
-                    ) WHERE place > 1 ORDER BY id DESC",
-                )?
-                .query_map([], |row| row.get(0))?
-                .collect::<Result<_, _>>()?;
-            // The last row fills the gap, because the highest id is the number of products. The
-            // highest is deleted first, so that none of the others is the one that moves.
-            for id in older {
-                change.execute("DELETE FROM products WHERE id = ?", [id])?;
-                change.execute(
-                    "UPDATE products SET id = ?1
-                     WHERE id = (SELECT max(id) FROM products) AND id > ?1",
-                    [id],
-                )?;
-            }
+                    ) WHERE place > 1
+                )",
+            )?;
             change.execute_batch(
                 "DROP INDEX products_code; CREATE UNIQUE INDEX products_code ON products (code)",
             )?;
             change.execute_batch(names::FILL)?;
         }
-        change.execute("UPDATE state SET covered_until = ?", [covered_until])?;
+        change.execute(
+            "UPDATE state SET covered_until = ?, version = coalesce(?, version)",
+            params![covered_until, version],
+        )?;
         change.commit()?;
         self.has_no_index = false;
         Ok(())
@@ -286,30 +328,37 @@ fn writing(db: &mut Connection) -> rusqlite::Result<Transaction<'_>> {
     db.transaction_with_behavior(TransactionBehavior::Immediate)
 }
 
-/// Without the index on the barcode, see `Copy::finish_export`.
+/// Without the index on the barcode, see `Copy::finish_all`.
 fn create_products() -> String {
     let columns: Vec<_> = COLUMNS.iter().map(|(name, kind)| format!("{name} {kind}")).collect();
     format!("CREATE TABLE products (id INTEGER NOT NULL PRIMARY KEY, {})", columns.join(", "))
 }
 
-fn insert() -> String {
-    let names = COLUMNS.map(|(name, _)| name).join(", ");
-    let places = ["?"; COLUMNS.len()].join(", ");
-    format!("INSERT INTO products ({names}) VALUES ({places})")
+fn write(change: &Transaction<'_>, sql: &str, product: &Product, modified: i64) -> Res<()> {
+    let names = product.names();
+    let json = |is_empty: bool, text: serde_json::Result<String>| {
+        if is_empty { Ok(None) } else { text.map(Some) }
+    };
+    let tags = |tags: &[String]| (!tags.is_empty()).then(|| tags.join(","));
+    change.prepare_cached(sql)?.execute(params![
+        product.code,
+        modified,
+        product.lang,
+        product.product_name,
+        json(names.is_empty(), serde_json::to_string(&names))?,
+        product.brands,
+        product.quantity,
+        product.product_quantity,
+        product.product_quantity_unit,
+        tags(&product.categories_tags),
+        tags(&product.packaging_tags),
+        json(product.packagings.is_empty(), serde_json::to_string(&product.packagings))?,
+        product.front,
+    ])?;
+    Ok(())
 }
 
-fn upsert() -> String {
-    let new = COLUMNS[1..].iter().map(|(name, _)| match *name {
-        // What the export does not have stays as the changes said.
-        "name" | "packagings" => (name, format!("coalesce(excluded.{name}, products.{name})")),
-        _ => (name, format!("excluded.{name}")),
-    });
-    let set: Vec<_> = new.map(|(name, new)| format!("{name} = {new}")).collect();
-    // The export can be older than the changes that are already here. Rows that are already the
-    // same cost little: SQLite does not write a page if nothing in it changes.
-    format!(
-        "{} ON CONFLICT (code) DO UPDATE SET {} WHERE excluded.modified >= products.modified",
-        insert(),
-        set.join(", ")
-    )
+fn delete(change: &Transaction<'_>, code: &str) -> Res<()> {
+    change.prepare_cached("DELETE FROM products WHERE code = ?")?.execute([code])?;
+    Ok(())
 }

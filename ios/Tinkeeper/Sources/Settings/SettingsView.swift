@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the settings lead to.
-enum SettingsPage: Hashable { case products, parent(ParentRoute), locations, licences, licence(Licence) }
+enum SettingsPage: Hashable { case products, parent(ParentRoute), locations, countries, licences, licence(Licence) }
 
 struct SettingsView: View {
     let api: any TinkeeperAPI
@@ -36,6 +36,9 @@ struct SettingsView: View {
                 }
                 if let household { thisPhone(household) } else { account }
                 Section {
+                    if household?.products != nil {
+                        NavigationLink(.countriesTitle, value: SettingsPage.countries)
+                    }
                     Link(destination: URL(string: "https://world.openfoodfacts.org")!) { Text(verbatim: "Open Food Facts") }
                     Link(.settingsDataLicence, destination: URL(string: "https://opendatacommons.org/licenses/odbl/1-0/")!)
                 } header: {
@@ -169,6 +172,8 @@ struct SettingsView: View {
             ProductsView(api: api) { path.append(.parent($0)) }
         case .locations:
             LocationsView(api: api)
+        case .countries:
+            if let files = household?.products { CountriesView(files: files) }
         case .licences: LicencesView()
         case let .licence(licence): LicenceView(licence: licence)
         case let .parent(route):

@@ -1,0 +1,63 @@
+# Makes the product files from Open Food Facts every night and publishes them on ghcr.io, from
+# where the servers and the iPhone app load them. See docs/plans/product-data.md.
+#
+# GitHub switches the schedule off after 60 days without a commit. Starting it by hand always
+# works, also from elsewhere: `gh workflow run products.yml`.
+name: Product files
+
+on:
+  schedule:
+    # Open Food Facts has the changes of the last day at about 6:45 UTC.
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+    inputs:
+      complete:
+        description: Read all products, as it happens once a month (14 GB)
+        type: boolean
+        default: false
+      start_over:
+        description: Ignore what is published. Needed the first time. Everybody loads everything again
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: product-files
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'paulgessinger/tinkeeper'
+    runs-on: ubuntu-24.04
+    # Reading all products takes as long as the download of 14 GB does.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2.0.5
+      - name: Build
+        working-directory: server/importer
+        run: cargo build --release --locked --bin tinkeeper-offpublish
+      - name: Make the files
+        env:
+          TINKEEPER_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          COMPLETE: ${{ inputs.complete }}
+          START_OVER: ${{ inputs.start_over }}
+        run: |
+          set -o pipefail
+          options=("$RUNNER_TEMP/products")
+          if [[ $COMPLETE == true ]]; then options+=(--complete); fi
+          if [[ $START_OVER == true ]]; then options+=(--start-over); fi
+          server/importer/target/release/tinkeeper-offpublish "${options[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish them
+        env:
+          PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+          USER_NAME: ${{ github.actor }}
+        run: |
+          oras login ghcr.io --username "$USER_NAME" --password-stdin <<<"$PASSWORD"
+          server/importer/push.sh "$RUNNER_TEMP/products" ghcr.io/paulgessinger/tinkeeper/products

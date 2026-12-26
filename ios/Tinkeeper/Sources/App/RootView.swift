@@ -87,6 +87,9 @@ private struct MainView: View {
                 try? await Task.sleep(for: Syncing.interval)
             }
         }
+        .task(id: scenePhase == .active) {
+            if scenePhase == .active { await (api as? LocalAPI)?.products?.update() }
+        }
         .onChange(of: model.syncing?.state.refused) { _, new in changes.bringBack(new ?? []) }
         // Also for what is shown over the tabs.
         .environment(changes)

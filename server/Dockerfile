@@ -4,9 +4,9 @@ FROM rust:1-slim-trixie AS importer
 WORKDIR /importer
 ENV CARGO_NET_RETRY=10
 COPY server/importer/Cargo.toml server/importer/Cargo.lock ./
-RUN mkdir src && touch src/main.rs && cargo fetch --locked
+RUN mkdir src && touch src/lib.rs src/main.rs && cargo fetch --locked
 COPY server/importer/src src
-RUN cargo build --release --locked --offline
+RUN cargo build --release --locked --offline --bin tinkeeper-offimport
 
 # What browsers need to read expiry dates
 FROM python:3.14-slim-trixie AS reader

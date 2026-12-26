@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from household_guard import refuse_unscoped_statements
 from sqlalchemy import Connection, Engine, insert, select
 from tinkeeper_rules import Household
+from upstream import Upstream, running_upstream
 
 from tinkeeper import auth, demo, kept, openfoodfacts, rules
 from tinkeeper.app import create_app
@@ -130,3 +131,9 @@ def client(app: FastAPI, db: Connection) -> Generator[TestClient]:
     """Signed in as the demo user."""
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def upstream() -> Generator[Upstream]:
+    with running_upstream() as upstream:
+        yield upstream

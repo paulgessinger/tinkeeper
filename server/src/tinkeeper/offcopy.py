@@ -1,4 +1,5 @@
-"""The local copy of Open Food Facts: a disposable SQLite file, filled from its exports.
+"""The local copy of Open Food Facts: a disposable SQLite file, filled from the product files that
+Tinkeeper publishes, see ``api/products.md``.
 
 A program of its own fills it, in ``server/importer``, which needs far less memory and time than
 Python would. The server only reads the file, and starts that program when an update is due.
@@ -51,13 +52,12 @@ class Status:
 def read_status(settings: Settings) -> Status:
     running = _is_running(settings)
     with _reading(settings) as db:
-        statement = "SELECT *, (SELECT max(id) FROM products) AS count FROM state"
-        row = db.execute(statement).fetchone() if db else None
+        row = db.execute("SELECT * FROM state").fetchone() if db else None
         if row is None:
             return Status(running)
         return Status(
             is_running=running,
-            count=row["count"] or 0,
+            count=row["count"],
             covered_until=_time(row["covered_until"]),
             started_at=_time(row["started_at"]),
             updated_at=_time(row["updated_at"]),
@@ -121,11 +121,11 @@ def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[st
             query = " ".join(f'"{word}"*' for word in words[:end])
             try:
                 rows = db.execute(
-                    f"""SELECT code, name, name_en, brands, quantity FROM (
+                    f"""SELECT code, {_NAME} AS name, brands, quantity FROM (
                         SELECT rowid, rank FROM names WHERE names MATCH ? ORDER BY rank
                         LIMIT {_SEARCHED}
                     ) AS found JOIN products ON products.id = found.rowid
-                    WHERE coalesce(name, name_en) IS NOT NULL ORDER BY rank LIMIT ?""",
+                    WHERE {_NAME} IS NOT NULL ORDER BY rank LIMIT ?""",
                     (query, limit),
                 ).fetchall()
             except sqlite3.OperationalError as error:
@@ -137,15 +137,19 @@ def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[st
     return []
 
 
+_NAME = "coalesce(products.name, names->>'de', names->>'fr', names->>'en')"
+"""The one that is shown, as in ``product_info`` of the rules."""
+
 _SEARCHED = 30
 """Best matches that are looked at, of which those without a name are left out."""
 
 
 def _payload(row: sqlite3.Row) -> dict[str, Any]:
+    names: dict[str, str] = json.loads(row["names"]) if row["names"] else {}
     values = {
+        "lang": row["lang"],
         "product_name": row["name"],
-        # Comes last when converting, so it does not hide a name that the API gave.
-        "product_name_en": row["name_en"],
+        **{f"product_name_{language}": name for language, name in names.items()},
         "brands": row["brands"],
         "quantity": row["quantity"],
         "product_quantity": row["amount"],
@@ -153,9 +157,18 @@ def _payload(row: sqlite3.Row) -> dict[str, Any]:
         "categories_tags": row["categories"].split(",") if row["categories"] else None,
         "packaging_tags": row["packaging"].split(",") if row["packaging"] else None,
         "packagings": json.loads(row["packagings"]) if row["packagings"] else None,
-        "image_front_small_url": row["picture"],
+        "image_front_small_url": _picture(row["code"], row["front"]),
     }
     return {key: value for key, value in values.items() if value is not None}
+
+
+def _picture(code: str, front: str | None) -> str | None:
+    """The address of the small front picture. ``front`` is its language and revision, ``de.7``."""
+    if front is None:
+        return None
+    code = code.zfill(13)
+    folder = "/".join([code[:3], code[3:6], code[6:9], code[9:]])
+    return f"https://images.openfoodfacts.org/images/products/{folder}/front_{front}.200.jpg"
 
 
 @contextmanager

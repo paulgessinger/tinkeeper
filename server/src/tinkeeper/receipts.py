@@ -119,7 +119,7 @@ def known(products: Iterable[Product]) -> list[Known]:
 def searching_copy(settings: Settings) -> SearchCopy:
     def search(wanted: Sequence[str], limit: int) -> list[Found]:
         return [
-            Found(row["code"], row["brands"], row["name"] or row["name_en"], row["quantity"])
+            Found(row["code"], row["brands"], row["name"], row["quantity"])
             for row in offcopy.search(settings, wanted, limit)
         ]
 

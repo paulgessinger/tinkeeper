@@ -77,7 +77,7 @@ The demo is for App Review and nobody else (the owner, 24 December 2026). The pa
 | Quota of Open Food Facts | The existing limits: 15 lookups a minute, 10 for one household. The rest waits in the inbox |
 | Break-in | A container and network of its own, no volume, no way to the real server, the home network or the tailnet |
 
-**No local copy of Open Food Facts** (`TINKEEPER_OPENFOODFACTS_COPY=false`). It would need 2 GB and a daily import for a few scans a year. The limit of the API applies to an IP address, and two servers do not know of each other's requests. So the demo should not share its address with the real server.
+**No local copy of Open Food Facts** (`TINKEEPER_OPENFOODFACTS_COPY=false`). It would need 1 GB and a daily import for a few scans a year. The limit of the API applies to an IP address, and two servers do not know of each other's requests. So the demo should not share its address with the real server.
 
 **Running it**: the same image, one container, no backup, no commands to run. A restart during a review only means signing in again. It has to be updated together with the real server, so that new versions of the app work with it. Its address should be next to the real one and not below it: `tinkeeper-demo.example.org`, not `demo.tinkeeper.example.org`.
 

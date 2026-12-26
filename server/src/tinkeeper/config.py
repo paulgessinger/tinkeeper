@@ -21,12 +21,12 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("data")
 
-    # Keep a local copy of Open Food Facts (about 2 GB) and update it every day.
+    # Keep a local copy of Open Food Facts (about 1 GB) and update it every day.
     openfoodfacts_copy: bool = True
     # The program that fills it: a path, or a name to look for in PATH.
     openfoodfacts_importer: str = "tinkeeper-offimport"
-    # Only for development: a folder that keeps the export itself (1.6 GB) and is kept up to date,
-    # so that servers with an empty data folder or new tables do not download it again.
+    # Only for development: a folder that keeps the product files (about 100 MB), so that servers
+    # with an empty data folder or new tables do not download them again.
     openfoodfacts_downloads: Path | None = None
     # The email address of whoever runs this server, sent to Open Food Facts in place of the page
     # of the project. The importer reads the same variable itself.

@@ -49,7 +49,7 @@
   {% if copy.covered_until %}
   <p>The local copy has {{ "{:,}".format(copy.count) }} products and all changes until {{ moment(copy.covered_until) }}. It is updated every day.</p>
   {% else %}
-  <p>There is no complete local copy yet{% if copy.count %}, only {{ "{:,}".format(copy.count) }} products{% endif %}. Until there is, other products are looked up with the Open Food Facts API.</p>
+  <p>There is no complete local copy yet. Until there is, other products are looked up with the Open Food Facts API.</p>
   {% endif %}
   {% if copy.is_running %}
   <p role="status">{{ "Importing all products" if copy.is_full else "Importing the latest changes" }}{% if copy.percent is not none %}: {{ copy.percent }} %{% endif %}.</p>

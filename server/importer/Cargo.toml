@@ -2,19 +2,26 @@
 name = "tinkeeper-offimport"
 version = "0.1.0"
 edition = "2024"
-description = "Fills Tinkeeper's local copy of Open Food Facts"
+description = "Fills Tinkeeper's local copy of Open Food Facts, and makes the product files it comes from"
 publish = false
+default-run = "tinkeeper-offimport"
+
+[lib]
+name = "offimport"
 
 [dependencies]
+base64 = "0.22"
 ctrlc = { version = "3", features = ["termination"] }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 fs4 = "0.13"
 httpdate = "1"
+liblzma = { version = "0.4", features = ["parallel", "static"] }
 memchr = "2"
 rusqlite = { version = "0.44", features = ["bundled", "functions"] }
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 # Without this feature the last digit of some numbers is wrong.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [profile.release]
