@@ -6,17 +6,19 @@ struct ReceiptLines: View {
     let lines: [UUID]
     let close: () -> Void
     @State private var index = 0
+    @State private var isDone = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         NavigationStack {
             Group {
                 if index < lines.count, let line = model.line(lines[index]) {
-                    ReceiptLineView(model: model, line: line, next: next)
+                    ReceiptLineView(model: model, line: line, isDone: $isDone, next: next)
                         .id(line.id)
-                        .transition(.push(from: .trailing))
+                        .transition(reduceMotion ? .opacity : .push(from: .trailing))
                 }
             }
-            .animation(.snappy, value: index)
+            .animation(reduceMotion ? nil : .snappy, value: index)
             .background(Theme.background)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -26,17 +28,23 @@ struct ReceiptLines: View {
                 ToolbarItem(placement: .principal) {
                     Text(lines.count > 1 ? .receiptPosition(index: index + 1, count: lines.count) : .receiptOneToLookAt)
                         .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItem(placement: .primaryAction) {
                     // Leaves the line open, see "Receipts" in the design.
-                    Button(.receiptLater, action: next).tint(Theme.tint)
+                    Button(.receiptLater, action: next).tint(Theme.tint).disabled(isDone || model.isSending)
                 }
             }
         }
     }
 
     private func next() {
-        if index + 1 < lines.count { index += 1 } else { close() }
+        if index + 1 < lines.count {
+            isDone = false
+            index += 1
+        } else {
+            close()
+        }
     }
 }
 
@@ -44,6 +52,7 @@ struct ReceiptLines: View {
 private struct ReceiptLineView: View {
     let model: ReceiptModel
     let line: ReceiptLineDetail
+    @Binding var isDone: Bool
     let next: () -> Void
 
     /// The server's, with a scanned barcode in front.
@@ -59,12 +68,15 @@ private struct ReceiptLineView: View {
     @State private var isScanning = false
     @State private var adding = false
     @State private var choosesParent = false
+    @State private var checkedParent: (id: UUID, summary: ParentSummary)?
+    @State private var parentToRename: ParentSummary?
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(model: ReceiptModel, line: ReceiptLineDetail, next: @escaping () -> Void) {
+    init(model: ReceiptModel, line: ReceiptLineDetail, isDone: Binding<Bool>, next: @escaping () -> Void) {
         self.model = model
         self.line = line
+        _isDone = isDone
         self.next = next
         _candidates = State(initialValue: line.candidates)
         _chosen = State(initialValue: line.candidates.isEmpty ? nil : 0)
@@ -77,7 +89,7 @@ private struct ReceiptLineView: View {
     private var candidate: ReceiptCandidate? { chosen.flatMap { candidates.indices.contains($0) ? candidates[$0] : nil } }
 
     private var canPutIn: Bool {
-        guard let candidate, location != nil, !model.isSending else { return false }
+        guard let candidate, location != nil, !model.isSending, !isDone else { return false }
         return candidate.product != nil || parent != nil
     }
 
@@ -115,6 +127,7 @@ private struct ReceiptLineView: View {
                 api: model.api, start: .search, count: count, weight: line.grams,
                 query: ReceiptText.name(of: line.text), receipt: model.mark(of: line), locations: model.locations,
                 onAdded: { _ in
+                    isDone = true
                     Task {
                         await model.reload()
                         next()
@@ -128,6 +141,14 @@ private struct ReceiptLineView: View {
                 let named = ParentRef(id: UUID(), name: name)
                 (parent, newParent) = (named, named)
             }
+        }
+        .sheet(item: $parentToRename, onDismiss: next) { parent in
+            RenameParentSheet(api: model.api, parent: parent) { _ in
+                Task { await model.reload() }
+            }
+        }
+        .onChange(of: model.problem) { _, problem in
+            if let problem { AccessibilityNotification.Announcement(problem).post() }
         }
     }
 
@@ -151,6 +172,7 @@ private struct ReceiptLineView: View {
         .background(Theme.paper, in: .rect(cornerRadius: 6))
         .shadow(color: .black.opacity(0.08), radius: 3, y: 1)
         .padding(.top, 8)
+        .accessibilityElement(children: .combine)
     }
 
     /// Text and amount side by side, or the amount below where the text needs the width.
@@ -181,6 +203,7 @@ private struct ReceiptLineView: View {
                 Text(questionText).font(.subheadline).foregroundStyle(Theme.secondary)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
     /// Scanned for this line in "Scan the packages", which says nothing about having put it in before.
@@ -209,6 +232,7 @@ private struct ReceiptLineView: View {
                     candidateRow(candidate, isChosen: chosen == index)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(chosen == index ? .isSelected : [])
                 Divider().overlay(Theme.hairline)
             }
         }
@@ -240,7 +264,6 @@ private struct ReceiptLineView: View {
         .background(isChosen ? Theme.fill : .clear)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
     private func source(of candidate: ReceiptCandidate) -> String {
@@ -263,9 +286,11 @@ private struct ReceiptLineView: View {
                         Spacer()
                         Text(.receiptChangeParent).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.tint)
                     }
+                    .frame(minHeight: 44)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .accessibilityHint(.productParentHint)
             } else {
                 Button(.sortChooseParent, systemImage: "magnifyingglass") { choosesParent = true }
                     .buttonStyle(PillStyle(kind: .attention, height: 44))
@@ -277,7 +302,7 @@ private struct ReceiptLineView: View {
     private var searchField: some View {
         Button { adding = true } label: {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary).accessibilityHidden(true)
                 Text(ReceiptText.query(of: line.text)).foregroundStyle(Theme.ink)
                 Spacer()
             }
@@ -287,6 +312,7 @@ private struct ReceiptLineView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(.receiptSearch)
+        .accessibilityValue(ReceiptText.query(of: line.text))
     }
 
     private var countRow: some View {
@@ -322,6 +348,8 @@ private struct ReceiptLineView: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(.fieldLocation)
     }
 
     private var buttons: some View {
@@ -337,7 +365,7 @@ private struct ReceiptLineView: View {
                 .disabled(!canPutIn)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
-        .disabled(model.isSending)
+        .disabled(model.isSending || isDone)
         .padding(.horizontal, 20)
         .padding(.bottom, 4)
         .padding(.top, 8)
@@ -349,41 +377,66 @@ private struct ReceiptLineView: View {
             Label(.receiptScanPackage, systemImage: "barcode.viewfinder")
         }
         .buttonStyle(PillStyle(height: 50, isWide: true))
+        .disabled(model.isSending || isDone)
     }
 
     private var notFoodButton: some View {
         Button(.receiptNotFood) {
-            Task { if await model.setNotFood(true, line) { next() } }
+            Task {
+                if await model.setNotFood(true, line) {
+                    isDone = true
+                    next()
+                }
+            }
         }
         .buttonStyle(PillStyle(height: 50, isWide: true))
         .fixedSize(horizontal: true, vertical: false)
+        .disabled(model.isSending || isDone)
     }
 
     // MARK: Actions
 
     private func putIn() async {
-        guard let candidate, let location else { return }
-        var isDone = false
+        guard !isDone, let candidate, let location else { return }
+        var succeeded = false
+        var joined: ParentSummary?
         if let product = candidate.product {
-            isDone = await model.putIn(line, product: product, location: location, count: count)
+            succeeded = await model.putIn(line, product: product, location: location, count: count)
         } else if let found = candidate.found, let parent {
-            if parent == newParent, await !model.createParent(parent, for: found.info, at: location) { return }
-            isDone = await model.putIn(line, new: found, in: parent.id, location: location, count: count)
+            let isNew = parent == newParent
+            if isNew {
+                if await !model.createParent(parent, for: found.info, at: location) { return }
+            }
+            if let checked = checkedParent, checked.id == parent.id {
+                joined = checked.summary
+            } else {
+                joined = await ReceiptModel.parentToRename(parentId: parent.id, isNewParent: isNew, api: model.api)
+                checkedParent = joined.map { (parent.id, $0) }
+            }
+            succeeded = await model.putIn(line, new: found, in: parent.id, location: location, count: count)
         }
-        if isDone {
+        if succeeded {
+            isDone = true
             app.stockChanged()
-            next()
+            if let joined {
+                parentToRename = joined
+            } else {
+                next()
+            }
         }
     }
 
     /// Settles the line for certain: a product of the household is put in, a new one becomes the choice.
     private func scanned(_ code: String) async {
+        guard !isDone else { return }
+        model.problem = nil
         do {
             let lookup = try await model.api.lookUp(code)
             switch lookup.status {
             case .known:
                 guard let product = lookup.product, let location = model.location(for: product) ?? location else { return }
                 if await model.putIn(line, product: product, location: location, count: count) {
+                    isDone = true
                     app.stockChanged()
                     next()
                 }

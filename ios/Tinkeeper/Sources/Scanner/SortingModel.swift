@@ -69,7 +69,9 @@ final class SortingModel {
 
     var waiting: [SortEntry] { entries.filter { $0.state == .waiting || $0.state == .skipped } }
     /// The one to show when going through them one by one.
-    var current: SortEntry? { entries.first { $0.state == .waiting } }
+    var current: SortEntry? {
+        entries.first { $0.state == .waiting || $0.parentToRename != nil }
+    }
 
     func load() async {
         if entries.isEmpty { phase = .loading }
@@ -311,6 +313,13 @@ final class SortingModel {
                 entry.product = product
                 entry.hasClearedFields = true
             } else {
+                let existing: ParentSummary?
+                if let checked = entry.checkedParent, checked.id == parent.id {
+                    existing = checked
+                } else {
+                    existing = try? await api.parent(parent.id).parent
+                    entry.checkedParent = existing
+                }
                 let request = entry.productRequest ?? ProductCreate(
                     id: entry.newProductId, parentId: parent.id,
                     barcode: entry.code.map { Barcode(code: $0, itemsPerScan: entry.itemsPerScan) }, edits: entry.edits)
@@ -318,9 +327,11 @@ final class SortingModel {
                 entry.product = try await api.createProduct(request)
                 entry.productRequest = nil
                 entry.storedItemsPerScan = request.barcode?.itemsPerScan
+                if existing?.productCount == 1 { entry.parentToRename = existing }
             }
         } catch let APIError.rejected(code, message) {
             entry.productRequest = nil
+            entry.checkedParent = nil
             guard code == "barcode_taken", let barcode = entry.code else {
                 throw APIError.rejected(code: code, message: message)
             }

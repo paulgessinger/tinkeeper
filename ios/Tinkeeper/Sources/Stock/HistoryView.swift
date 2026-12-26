@@ -7,6 +7,7 @@ struct HistoryView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(StockChanges.self) private var changes
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var history: HistoryPages
     /// For the pages of parent products.
     @State private var locations: [Location] = []
@@ -74,7 +75,7 @@ struct HistoryView: View {
         }
         // Not hidden by the page itself, for the same reason as in ``StockView``.
         .showsTabBar(isHistory)
-        .animation(.default, value: isHistory)
+        .animation(reducesMotion ? nil : .default, value: isHistory)
         .onChange(of: path) { isLeavingPage = false }
         .onChange(of: changes.deletedParents) { path.removeAll { changes.deletedParents.contains($0.id) } }
         .task { await loadLocations() }
@@ -88,14 +89,21 @@ struct HistoryView: View {
     private func loadLocations() async { await model.loadLocations(from: api) { locations = $0 } }
 
     private func row(_ event: StockEvent) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            if changes.hasPage(event) {
-                Button { path.append(ParentRoute(event.parent)) } label: { summary(event) }
-                    .buttonStyle(.plain)
-            } else {
-                summary(event)
+        let canUndo = changes.canUndo(event)
+        return HStack(alignment: .top, spacing: 12) {
+            Group {
+                if changes.hasPage(event) {
+                    Button { path.append(ParentRoute(event.parent)) } label: { summary(event) }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(.parentOpenHint)
+                } else {
+                    summary(event)
+                }
             }
-            if changes.canUndo(event) {
+            .accessibilityActions {
+                if canUndo { undoButton(event) }
+            }
+            if canUndo {
                 Menu(.commonMore, systemImage: "ellipsis") { undoButton(event) }
                     .labelStyle(.iconOnly)
                     .foregroundStyle(Theme.secondary)
@@ -109,9 +117,8 @@ struct HistoryView: View {
         .listRowInsets(.init(top: 4, leading: 20, bottom: 4, trailing: 12))
         .listRowBackground(Color.clear)
         .listRowSeparatorTint(Theme.hairline)
-        .accessibilityElement(children: .combine)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if changes.canUndo(event) { undoButton(event).tint(Theme.brand) }
+            if canUndo { undoButton(event).tint(Theme.brand) }
         }
     }
 
@@ -134,6 +141,7 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 
     private func undoButton(_ event: StockEvent) -> some View {

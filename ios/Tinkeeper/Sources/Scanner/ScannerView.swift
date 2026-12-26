@@ -221,8 +221,12 @@ struct ScannerView: View {
             VStack(spacing: 10) {
                 Text(.scanNoCamera).font(.headline)
                 if let settings = URL(string: UIApplication.openSettingsURLString) {
-                    Link(.scanOpenSettings, destination: settings)
-                        .font(.headline).frame(minHeight: 44)
+                    Link(destination: settings) {
+                        Text(.scanOpenSettings)
+                            .font(.headline)
+                            .frame(minHeight: 44)
+                            .contentShape(.rect)
+                    }
                 }
             }
             .foregroundStyle(.white)
@@ -254,6 +258,7 @@ struct ScannerView: View {
                     .alignmentGuide(.top) { $0[.bottom] + 12 }
                 }
                 .opacity(isTyping ? 0 : 1)
+                .accessibilityHidden(isTyping)
                 .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: isTyping)
         }
     }
@@ -284,6 +289,7 @@ struct ScannerView: View {
                 .font(.headline)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
@@ -431,6 +437,7 @@ struct ScannerView: View {
         case .discarded: session.markSorted(row, as: "")
         case .waiting, .skipped: break
         }
+        if let id = entry.product?.parent.id { Task { await session.refresh(id) } }
     }
 }
 
@@ -569,7 +576,7 @@ private struct ScanBadge: View {
         .allowsHitTesting(false)
         .task(id: feedback) {
             guard let feedback else { return }
-            withAnimation(.snappy(duration: 0.2)) { shown = feedback }
+            withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .snappy(duration: 0.2)) { shown = feedback }
             guard (try? await Task.sleep(for: .seconds(1.4))) != nil else { return }
             withAnimation(.easeOut(duration: 0.2)) { shown = nil }
         }

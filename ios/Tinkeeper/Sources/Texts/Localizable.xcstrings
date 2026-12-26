@@ -1509,6 +1509,40 @@
         }
       }
     },
+    "connect_without_history" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Verlauf kommt nicht mit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The history stays behind"
+          }
+        }
+      }
+    },
+    "connect_without_history_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur deine Produkte, dein Vorrat und deine Orte gehen auf den Server. Der Verlauf auf diesem iPhone kommt nicht mit und wird am Ende gelöscht. Um ihn zu behalten, brich hier ab, exportiere alles und importiere die neue Datei über die Weboberfläche."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only your products, stock and locations go to the server. The history on this iPhone does not come along and is deleted at the end. To keep it, stop here, export everything, and import that new file in the web interface."
+          }
+        }
+      }
+    },
     "contribute_add" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5762,6 +5796,42 @@
         }
       }
     },
+    "parent_rename" : {
+      "comment" : "Title of the sheet offering to rename a parent product when a second product joins it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Produkttyp umbenennen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rename parent product"
+          }
+        }
+      }
+    },
+    "parent_rename_second_product" : {
+      "comment" : "Shown when a second product joins a parent product whose name may have been copied from the first.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu „%1$(parent)@“ gehören jetzt zwei Produkte. Gib dem Produkttyp einen Namen, der zu beiden passt, oder behalte den bisherigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$(parent)@” now has two products. Give it a name that fits both, or keep the current one."
+          }
+        }
+      }
+    },
     "parent_total_size" : {
       "comment" : "The size is “2 kg”.",
       "extractionState" : "manual",
@@ -6755,6 +6825,24 @@
         }
       }
     },
+    "receipt_food_after_all_for" : {
+      "comment" : "VoiceOver label for the Food after all button on a receipt line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doch Lebensmittel: %1$(item)@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Food after all: %1$(item)@"
+          }
+        }
+      }
+    },
     "receipt_from_open_food_facts" : {
       "comment" : "Under a suggestion that the household does not have yet.",
       "extractionState" : "manual",
@@ -6894,6 +6982,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Look"
+          }
+        }
+      }
+    },
+    "receipt_look_for" : {
+      "comment" : "VoiceOver label for the Look button on a receipt line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(item)@ ansehen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look at %1$(item)@"
           }
         }
       }
@@ -9522,6 +9628,24 @@
         }
       }
     },
+    "scan_row_details_hint" : {
+      "comment" : "VoiceOver",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet oder schließt die Optionen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens or closes the options"
+          }
+        }
+      }
+    },
     "scan_send_again" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9901,6 +10025,295 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Example data"
+          }
+        }
+      }
+    },
+    "settings_export" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export"
+          }
+        }
+      }
+    },
+    "settings_export_action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles exportieren…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export everything…"
+          }
+        }
+      }
+    },
+    "settings_export_and_import" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren und importieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export and import"
+          }
+        }
+      }
+    },
+    "settings_export_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exportieren fehlgeschlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not export"
+          }
+        }
+      }
+    },
+    "settings_export_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Datei mit Produkten, Vorrat, Orten und Verlauf aus diesem Haushalt. Kassenbons sind nicht enthalten. Es ist JSON, das auch andere Programme lesen können."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One file with products, stock, locations and history from this household. Receipts are not included. It is JSON, which other programs can read as well."
+          }
+        }
+      }
+    },
+    "settings_export_hint_server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Datei mit Produkten, Vorrat, Orten und Verlauf aus diesem Haushalt, ohne Kassenbons und ihre Zuordnungen. Exportiere über die Weboberfläche, wenn auch diese dabei sein sollen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One file with products, stock, locations and history from this household, without receipts or receipt links. Export in the web interface to include those too."
+          }
+        }
+      }
+    },
+    "settings_import_action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importieren…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import…"
+          }
+        }
+      }
+    },
+    "settings_import_connecting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe das Verbinden mit dem Server ab oder brich es ab, bevor du eine Datei importierst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish or stop connecting to the server before importing a file."
+          }
+        }
+      }
+    },
+    "settings_import_done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imported"
+          }
+        }
+      }
+    },
+    "settings_import_done_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alles aus der Datei ist jetzt in diesem Haushalt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Everything in the file is in this household now."
+          }
+        }
+      }
+    },
+    "settings_import_done_without_receipts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Produkte, Vorrat, Orte und Verlauf aus der Datei sind jetzt in diesem Haushalt. Kassenbons und ihre Zuordnungen aus der Datei wurden auf diesem iPhone nicht importiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Products, stock, locations and history from the file are in this household now. Receipts and receipt links from the file were not imported on this iPhone."
+          }
+        }
+      }
+    },
+    "settings_import_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importieren fehlgeschlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not import"
+          }
+        }
+      }
+    },
+    "settings_import_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Importieren wird alles aus einer Datei samt Verlauf wiederhergestellt. Das lässt sich nicht rückgängig machen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importing brings back everything in a file, with its history. This cannot be undone."
+          }
+        }
+      }
+    },
+    "settings_import_needs_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Datei kann nur in einen leeren Haushalt importiert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A file can only be imported into an empty household."
+          }
+        }
+      }
+    },
+    "settings_import_not_file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist keine Datei, die Tinkeeper exportiert hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is not a file that Tinkeeper has exported."
+          }
+        }
+      }
+    },
+    "settings_import_not_local" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien können nur in einen Haushalt auf diesem iPhone importiert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files can only be imported into a household on this iPhone."
+          }
+        }
+      }
+    },
+    "settings_import_too_large" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei ist zu groß zum Importieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file is too large to import."
           }
         }
       }

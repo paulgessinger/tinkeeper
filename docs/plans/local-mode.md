@@ -262,6 +262,8 @@ Built, in `rules/src/merge.rs` and `Merging.swift`. **Only what is there now is 
 
 **If only a part of the history was sent** before "Do not connect", and nobody else has used the household since, the rest follows with the history. Otherwise what is there now is merged.
 
+**An imported household** (`has_history` is 0 in `household`) has no commands in its queue for what came from the file, only rows. When it connects to an empty household on a server, the app warns beforehand that the history on the phone (both imported and later changes) will not come along and will be deleted at the end, and after confirmation sends only what is there now, as when merging. Importing a file that only adds locations keeps `has_history` intact. Importing clears any stopped connection (`connection` and `prepared`, keeping `prepared_ever`) when `has_history` is cleared, and is refused while a connection is active.
+
 **Left out**:
 
 - **Going back**: keeping the old database for 30 days would need a page to look at it and a way to leave the server again. The added items are events and can be undone one by one.

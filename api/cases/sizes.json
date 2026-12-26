@@ -1,0 +1,27 @@
+{
+  "format": [
+    {"value": 400, "unit": "g", "expected": "400 g"},
+    {"value": 12.5, "unit": "g", "expected": "12.5 g"},
+    {"value": 999, "unit": "g", "expected": "999 g"},
+    {"value": 1000, "unit": "g", "expected": "1 kg"},
+    {"value": 1250, "unit": "g", "expected": "1.25 kg"},
+    {"value": 1234, "unit": "g", "expected": "1.234 kg"},
+    {"value": 500, "unit": "ml", "expected": "500 ml"},
+    {"value": 750, "unit": "ml", "expected": "750 ml"},
+    {"value": 1000, "unit": "ml", "expected": "1 l"},
+    {"value": 1500, "unit": "ml", "expected": "1.5 l"},
+    {"value": 1, "unit": "pieces", "expected": "1 piece"},
+    {"value": 6, "unit": "pieces", "expected": "6 pieces"},
+    {"value": 12, "unit": "pieces", "expected": "12 pieces"}
+  ],
+  "minimum": [
+    {"value": 1, "unit": "items", "expected": "1"},
+    {"value": 4, "unit": "items", "expected": "4"},
+    {"value": 500, "unit": "g", "expected": "500 g"},
+    {"value": 2000, "unit": "g", "expected": "2 kg"},
+    {"value": 500, "unit": "ml", "expected": "500 ml"},
+    {"value": 1500, "unit": "ml", "expected": "1.5 l"},
+    {"value": 1, "unit": "pieces", "expected": "1 piece"},
+    {"value": 12, "unit": "pieces", "expected": "12 pieces"}
+  ]
+}

@@ -27,7 +27,12 @@ struct MergeSheet: View {
                 Section {
                     if let problem {
                         Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.attention)
-                        if results == nil { Button(.commonTryAgain) { attempt += 1 } }
+                        if results == nil {
+                            Button(.commonTryAgain) {
+                                self.problem = nil
+                                attempt += 1
+                            }
+                        }
                     }
                     if results == nil, problem == nil { SkeletonRows() }
                     ForEach(results ?? []) { row($0) }
@@ -36,17 +41,8 @@ struct MergeSheet: View {
                 }
             }
             .disabled(isMerging)
-            .overlay {
-                if isMerging {
-                    ProgressView()
-                } else if results?.isEmpty == true {
-                    if query.isEmpty {
-                        ContentUnavailableView(.mergeNoOther, systemImage: "square.stack.3d.up")
-                    } else {
-                        ContentUnavailableView.search(text: query)
-                    }
-                }
-            }
+            .accessibilityHidden(isMerging)
+            .overlay { overlayContent }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: .parentProduct)
             .navigationTitle(.mergeParent)
             .navigationBarTitleDisplayMode(.inline)
@@ -56,6 +52,9 @@ struct MergeSheet: View {
                 }
             }
             .task(id: Search(query: query, attempt: attempt)) { await search() }
+            .onChange(of: problem) { _, problem in
+                if let problem { AccessibilityNotification.Announcement(problem).post() }
+            }
             .alert(.mergeQuestion(target: chosen?.name ?? ""), isPresented: $isAsking, presenting: chosen) { target in
                 Button(.mergeTitle, role: .destructive) { merge(into: target) }
                 Button(.commonCancel, role: .cancel) {}
@@ -64,6 +63,18 @@ struct MergeSheet: View {
             }
         }
         .interactiveDismissDisabled(isMerging)
+    }
+
+    @ViewBuilder private var overlayContent: some View {
+        if isMerging {
+            ProgressView().accessibilityLabel(.commonLoading)
+        } else if results?.isEmpty == true {
+            if query.isEmpty {
+                ContentUnavailableView(.mergeNoOther, systemImage: "square.stack.3d.up")
+            } else {
+                ContentUnavailableView.search(text: query)
+            }
+        }
     }
 
     private func row(_ target: ParentSummary) -> some View {
@@ -104,6 +115,7 @@ struct MergeSheet: View {
 
     private func merge(into target: ParentSummary) {
         isMerging = true
+        problem = nil
         Task {
             defer { isMerging = false }
             do {

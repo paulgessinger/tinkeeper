@@ -4,6 +4,7 @@ import SwiftUI
 struct SignInView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.webAuthenticationSession) private var browser
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @State private var server = SessionStore().server
     @State private var address = ""
     @State private var isEditing = false
@@ -39,9 +40,12 @@ struct SignInView: View {
         }
         .foregroundStyle(.white)
         .background(Theme.brand.ignoresSafeArea())
-        .animation(.snappy, value: isAddressFocused)
+        .animation(reducesMotion ? nil : .snappy, value: isAddressFocused)
         .environment(\.colorScheme, .light)
         .onAppear { problem = model.signInNotice }
+        .onChange(of: problem) { _, problem in
+            if let problem { AccessibilityNotification.Announcement(problem).post() }
+        }
         .onChange(of: model.suggestedServer, initial: true) { _, suggested in
             guard let suggested, !isSigningIn else { return }
             address = ServerAddress.display(suggested)
@@ -83,7 +87,7 @@ struct SignInView: View {
     @ViewBuilder private var signingIn: some View {
         if asksForServer {
             VStack(alignment: .leading, spacing: 8) {
-                Text(.signinAddress).font(.subheadline.weight(.semibold))
+                Text(.signinAddress).font(.subheadline.weight(.semibold)).accessibilityHidden(true)
                 TextField(
                     .signinAddress, text: $address,
                     prompt: Text(verbatim: "tinkeeper.example.org").foregroundStyle(Theme.secondary))
@@ -202,7 +206,7 @@ private struct MainButton: View {
         Button(action: action) {
             ZStack {
                 Text(title).opacity(isBusy ? 0 : 1)
-                if isBusy { ProgressView().tint(Theme.brand) }
+                if isBusy { ProgressView().tint(Theme.brand).accessibilityHidden(true) }
             }
             .font(.body.weight(.semibold))
             .foregroundStyle(Theme.brand)

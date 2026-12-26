@@ -19,6 +19,7 @@ struct ReceiptView: View {
     /// Scanning for a receipt is not kept on the phone, so it needs the server.
     @State private var isOnline = true
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         if let detail = model.detail {
@@ -37,8 +38,11 @@ struct ReceiptView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 24)
             }
-            .animation(.snappy, value: model.ready.map(\.id))
-            .animation(.snappy, value: model.toLookAt.map(\.id))
+            .animation(reducesMotion ? nil : .snappy, value: model.ready.map(\.id))
+            .animation(reducesMotion ? nil : .snappy, value: model.toLookAt.map(\.id))
+            .onChange(of: model.problem) { _, problem in
+                if looking == nil, let problem { AccessibilityNotification.Announcement(problem).post() }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomButton }
             .sheet(item: $looking) { looking in
                 ReceiptLines(model: model, lines: looking.lines) { self.looking = nil }
@@ -57,6 +61,7 @@ struct ReceiptView: View {
             Text(detail.chain?.rawValue ?? String(localized: .receiptUnknownShop))
                 .font(.wide(.largeTitle))
                 .foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
             if let when = when(detail) {
                 Text(when).font(.subheadline).foregroundStyle(Theme.secondary)
             }
@@ -111,6 +116,7 @@ struct ReceiptView: View {
             Text(title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.secondary)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.top, 28)
                 .padding(.bottom, 4)
             ForEach(lines) { line in
@@ -179,16 +185,19 @@ private struct ReceiptRow: View {
             if typeSize.isAccessibilitySize {
                 // Too wide for one row: the text gets the full width, between the pictures and the action.
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
-                        tick
-                        picture.frame(width: 34, height: 44)
-                        if model.isOpen(line), model.scannedNew[line.id] == nil, let level = line.level { LevelBadge(level: level) }
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 12) {
+                            tick
+                            picture.frame(width: 34, height: 44)
+                            if model.isOpen(line), model.scannedNew[line.id] == nil, let level = line.level { LevelBadge(level: level) }
+                        }
+                        Text(line.text)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        texts
                     }
-                    Text(line.text)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(Theme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    texts
+                    .accessibilityElement(children: .combine)
                     action
                 }
             } else {
@@ -205,13 +214,14 @@ private struct ReceiptRow: View {
                         }
                         texts
                     }
+                    .accessibilityElement(children: .combine)
                     Spacer(minLength: 0)
                     action
                 }
             }
         }
         .padding(.vertical, 10)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var texts: some View {
@@ -270,13 +280,16 @@ private struct ReceiptRow: View {
 
     @ViewBuilder private var action: some View {
         if isReady {
-            CountStepper(count: model.count(of: line), lastIcon: "xmark") { model.change(line, by: $0) }
+            CountStepper(count: model.count(of: line), label: .scanCountLabel(product: title), lastIcon: "xmark") { model.change(line, by: $0) }
         } else if model.isOpen(line) {
-            Button(.receiptLook, action: look).buttonStyle(PillStyle(kind: .attention, height: 44))
+            Button(.receiptLook, action: look)
+                .buttonStyle(PillStyle(kind: .attention, height: 44))
+                .accessibilityLabel(.receiptLookFor(item: title))
         } else if line.state == .notFood {
             Button(.receiptFoodAfterAll) { Task { await model.setNotFood(false, line) } }
                 .buttonStyle(PillStyle())
                 .disabled(model.isSending)
+                .accessibilityLabel(.receiptFoodAfterAllFor(item: title))
         }
     }
 }

@@ -123,13 +123,15 @@ private struct LookedUpValue: View {
                 Text(source == .photo ? .fieldOnPhoto(value: text) : .fieldLookedUp(value: text))
                     .foregroundStyle(Theme.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button(.fieldLookedUpUse) { details.use(field, from: lookedUp) }
-                    .buttonStyle(.borderless)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Theme.tint)
-                    .frame(minWidth: 44, minHeight: 36, alignment: .trailing)
-                    .contentShape(.rect)
-                    .accessibilityLabel(source == .photo ? .fieldOnPhotoUseLabel(value: text) : .fieldLookedUpUseLabel(value: text))
+                Button { details.use(field, from: lookedUp) } label: {
+                    Text(.fieldLookedUpUse)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Theme.tint)
+                        .frame(minWidth: 44, minHeight: 44, alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(source == .photo ? .fieldOnPhotoUseLabel(value: text) : .fieldLookedUpUseLabel(value: text))
             }
             .font(.footnote)
         }
@@ -196,6 +198,7 @@ struct ParentFields: View {
     @Binding var draft: ParentDraft
     @Binding var locationId: UUID?
     let locations: [Location]
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     /// Of a new one, for ``ParentDraft/asksForAmount``.
     var comesInPieces = false
 
@@ -226,7 +229,7 @@ struct ParentFields: View {
             .padding(.leading, -12)
             Spacer(minLength: 0)
         }
-        Toggle(.parentKeepMinimum, isOn: hasMinimum.animation()).tint(Theme.tint)
+        Toggle(.parentKeepMinimum, isOn: hasMinimum.animation(reducesMotion ? nil : .default)).tint(Theme.tint)
         if draft.minimum != nil {
             FieldRow(title: .parentAtLeast) {
                 if minimum.wrappedValue.isCounted {

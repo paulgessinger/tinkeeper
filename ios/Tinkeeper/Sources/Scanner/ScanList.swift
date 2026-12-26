@@ -140,7 +140,9 @@ struct ScanList: View {
                 .disabled(!session.canUndo)
                 .accessibilityHint(.scanUndoHint)
             Button(action: onDone) {
-                Text(session.newProducts > 0 ? .scanFillInNew(count: session.newProducts) : .commonDone).opacity(isFinishing ? 0 : 1).overlay { if isFinishing { ProgressView().tint(Theme.onTint) } }
+                Text(session.newProducts > 0 ? .scanFillInNew(count: session.newProducts) : .commonDone)
+                    .opacity(isFinishing ? 0 : 1)
+                    .overlay { if isFinishing { ProgressView().tint(Theme.onTint).accessibilityHidden(true) } }
             }
             .buttonStyle(PillStyle(kind: .tint))
             .disabled(isFinishing)
@@ -233,10 +235,16 @@ private struct ScanRowView: View {
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             // Behind the texts, as the one in the middle is a button of its own.
             .background {
-                Button(action: onOpen) { Color.clear.contentShape(.rect) }
-                    .buttonStyle(.plain)
-                    .allowsHitTesting(row.phase == .counting)
-                    .accessibilityLabel([ScanText.title(of: row), subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
+                let summaryLabel = [ScanText.title(of: row), subtitle].filter { !$0.isEmpty }.joined(separator: ", ")
+                let isCounting = row.phase == .counting
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture { if isCounting { onOpen() } }
+                    .accessibilityElement()
+                    .accessibilityLabel(summaryLabel)
+                    .accessibilityAddTraits(isCounting ? .isButton : [])
+                    .accessibilityHint(isCounting ? String(localized: .scanRowDetailsHint) : "")
+                    .accessibilityAction { if isCounting { onOpen() } }
             }
             .task(id: isBusy) {
                 showsBusy = false
@@ -249,7 +257,7 @@ private struct ScanRowView: View {
 
     /// After the text, which would jump otherwise, and not for the usual short moment.
     @ViewBuilder private var busy: some View {
-        if showsBusy { ProgressView().controlSize(.mini) }
+        if showsBusy { ProgressView().controlSize(.mini).accessibilityHidden(true) }
     }
 
     @ViewBuilder private var trailing: some View {

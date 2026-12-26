@@ -246,8 +246,8 @@ struct ChangeConfirmation: View {
                 }
             }
         }
-        .animation(.snappy, value: changes.confirmation)
-        .animation(.snappy, value: changes.isDeleting)
+        .animation(reducesMotion ? .easeInOut(duration: 0.2) : .snappy, value: changes.confirmation)
+        .animation(reducesMotion ? .easeInOut(duration: 0.2) : .snappy, value: changes.isDeleting)
         .sensoryFeedback(trigger: changes.confirmation) { _, new in new == nil ? nil : .success }
     }
 }

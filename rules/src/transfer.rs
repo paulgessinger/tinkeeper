@@ -366,7 +366,7 @@ impl Household {
                 })
                 .collect(),
             inbox: inbox.into_iter().map(|item| self.export_scan(item)).collect(),
-            people: self.users.values().cloned().collect(),
+            people: self.users.values().filter(|user| !user.name.is_empty()).cloned().collect(),
             receipts: about.receipts,
             receipt_links: about.receipt_links,
             history: Vec::new(),
@@ -411,7 +411,7 @@ impl Household {
             scans: item.scans,
             location: item.location_id.map(|id| self.place_name(id)),
             expires_on: item.expires_on,
-            person_id: Some(item.user_id),
+            person_id: self.person_id(item.user_id),
             created_at: Some(item.created_at),
             event_id: item.event_id,
             discarded_at: item.discarded_at,
@@ -431,7 +431,7 @@ impl Household {
             kind: event.kind,
             made_at: event.made_at,
             arrived_at: Some(event.arrived_at),
-            person_id: Some(event.user_id),
+            person_id: self.person_id(event.user_id),
             product_id: event.product_id,
             changes,
             undoes: event.undoes,
@@ -445,6 +445,10 @@ impl Household {
     fn which(&self, lot: &Lot) -> Which {
         let location = self.place_name(lot.location_id);
         Which { location, expires_on: lot.expires_on, grams: lot.weight, left: lot.left }
+    }
+
+    fn person_id(&self, id: Uuid) -> Option<Uuid> {
+        self.users.get(&id).filter(|user| !user.name.is_empty()).map(|_| id)
     }
 
     fn place_name(&self, id: Uuid) -> String {
@@ -484,7 +488,7 @@ impl File {
 }
 
 fn newer() -> Refusal {
-    Refusal::invalid("The file is from a newer version of Tinkeeper. Update this server first")
+    Refusal::invalid("The file is from a newer version of Tinkeeper. Update Tinkeeper first")
 }
 
 /// With what the message is about

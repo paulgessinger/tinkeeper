@@ -2,6 +2,12 @@
 
 - `openapi.json` is generated from `server/src/tinkeeper/models.py` and `routes/api.py` with `just openapi`. A test fails if it is out of date.
 - `examples/` holds one file per important request and response. The server tests check them against the models, the app tests against the Swift and Kotlin types, and the apps can run on them alone (`ExampleAPI`, `ExampleApi`).
+- `cases/` holds shared test cases as JSON for rules that have to give the same result everywhere (barcodes, expiry dates, package drawings, server addresses, sizes and the wording of changes). They are currently run by the Rust (`rules`), Python (`server`), and Swift (`ios`) test suites; Android is not wired up yet while on hold. A few intentional or locale-dependent differences stay out of `cases/`:
+  - **Event weights**: the web puts an event's weight in parentheses (`"Used 2 Bag of cherries (450 g each)"`), whereas iOS appends it after a comma (`"Used 2 Bag of cherries, 450 g each"`).
+  - **`set_expiry` with a date**: formatting a concrete `expires_on` uses `"1 May 2030"` on the web and the device locale on iOS, so `changes.json` only covers `expires_on: null` and absent `dated`.
+  - **Web `discard` and non-zero `undo` wording**: the web says `"Threw away …"` and `"Undid a change: <n> … back in"` / `"out again"`, whereas iOS says `"Discarded …"` and `"Undid a change: +<n> …"` / `"−<n> …"`.
+  - **6-digit UPC-E in typed barcodes**: iOS `ScannedCode.typed` also expands 6-digit UPC-E codes (without the number system and check digit); `rules` and `server` only expand 8-digit UPC-E.
+  - **Large sizes (≥ 1000)**: iOS uses locale-aware grouping (`en_US` formats thousands with a comma), whereas the web formats numbers without grouping separators.
 - `commands.md` describes the changes that phones send, `export.md` the file of an exported household, and `products.md` the files with the products of Open Food Facts.
 
 To change the contract: change the models, run `just openapi`, update the examples, `ios/Tinkeeper/Sources/API/Models.swift` and `api/Models.kt` in the Android app, then run `just check` and `just test-android`.

@@ -390,3 +390,37 @@ fn refuses_what_does_not_fit() {
     check(&home);
     assert!(home.events.values().any(|event| event.changes[0].delta == 4));
 }
+
+#[test]
+fn local_nameless_user_exports_without_people_and_reimports() {
+    let mut from = Household::default();
+    let local_user = id(1);
+    from.load(Row::User(User { id: local_user, name: String::new() }));
+    let sender = Sender { user_id: local_user, device_id: None, now: time(10) };
+    let commands: Vec<_> = [
+        json!({"id": id(10), "made_at": time(10), "content": {"type": "create_location", "location_id": id(20), "name": "Pantry"}}),
+        json!({"id": id(11), "made_at": time(10), "content": {"type": "create_parent", "parent_id": id(21), "name": "Pasta", "default_location_id": id(20)}}),
+        json!({"id": id(12), "made_at": time(10), "content": {"type": "create_product", "product_id": id(22), "parent_id": id(21), "barcode": {"code": "4000000000013", "items_per_scan": 1}}}),
+        json!({"id": id(13), "made_at": time(10), "content": {"type": "add", "product_id": id(22), "location_id": id(20), "count": 2}}),
+        json!({"id": id(14), "made_at": time(10), "content": {"type": "add_to_inbox", "item_id": id(23), "code": "4000000000020", "scans": 1, "location_id": id(20)}}),
+    ]
+    .into_iter()
+    .map(|value| Command::read(&value.to_string()).unwrap())
+    .collect();
+    from.apply(&commands, &sender).unwrap();
+
+    let file = exported(&from);
+    assert!(file.people.is_empty());
+    assert_eq!(file.history.len(), 1);
+    assert_eq!(file.history[0].person_id, None);
+    assert_eq!(file.inbox.len(), 1);
+    assert_eq!(file.inbox[0].person_id, None);
+
+    let mut to = new_household();
+    put(&file, &mut to).unwrap();
+    check(&to);
+    assert_eq!(to.events.len(), 1);
+    assert_eq!(to.events.values().next().unwrap().user_id, id(900));
+    assert_eq!(to.inbox.len(), 1);
+    assert_eq!(to.inbox.values().next().unwrap().user_id, id(900));
+}

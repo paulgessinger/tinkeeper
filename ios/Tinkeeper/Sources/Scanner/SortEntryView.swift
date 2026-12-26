@@ -63,6 +63,7 @@ struct SortEntryView: View {
     @State private var contribution: Contribution?
     @State private var enlarges = false
     @State private var photographs = false
+    @State private var parentToRename: ParentSummary?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private let inset: CGFloat = 20
@@ -97,17 +98,17 @@ struct SortEntryView: View {
                     Menu(.commonMore, systemImage: "ellipsis") {
                         Button(.sortNotNow, systemImage: "clock") {
                             model.skip(entry)
-                            onFinished()
+                            finish()
                         }
                         Button(.sortDiscard, systemImage: "trash", role: .destructive) { asksToDiscard = true }
                     }
-                    .disabled(entry.isSaving)
+                    .disabled(entry.isSaving || entry.state != .waiting)
                 }
             }
         }
         .confirmationDialog(.sortDiscardQuestion, isPresented: $asksToDiscard, titleVisibility: .visible) {
             Button(.sortDiscard, role: .destructive) {
-                Task { if await model.discard(entry) { onFinished() } }
+                Task { if await model.discard(entry) { finish() } }
             }
         } message: {
             Text(.sortDiscardHint)
@@ -121,6 +122,22 @@ struct SortEntryView: View {
         }
         .sheet(isPresented: $choosesDate) {
             ExpirySheet(title: entry.title, date: entry.expiresOn) { entry.chooseExpiry($0) }
+        }
+        .sheet(item: $parentToRename) {
+            entry.parentToRename = nil
+            onFinished()
+        } content: { parent in
+            RenameParentSheet(api: model.api, parent: parent) { updated in
+                let ref = ParentRef(id: updated.id, name: updated.name)
+                for other in model.entries {
+                    if case let .existing(chosen) = other.parent, chosen.id == updated.id {
+                        other.parent = .existing(updated)
+                    }
+                    if other.product?.parent.id == updated.id {
+                        other.product?.parent = ref
+                    }
+                }
+            }
         }
         .task { await model.prepare(entry) }
         .onChange(of: entry.details.name) { old, new in
@@ -157,6 +174,7 @@ struct SortEntryView: View {
                 Text(.photoReading)
             }
             .font(.subheadline).foregroundStyle(Theme.secondary).frame(minHeight: 48)
+            .accessibilityElement(children: .combine)
         } else if !isFound, canEdit, entry.code != nil, PackageCamera.isAvailable {
             VStack(alignment: .leading, spacing: 0) {
                 Button(entry.onPhoto == nil ? .photoFillIn : .photoRetake, systemImage: "camera", action: takePhoto)
@@ -356,8 +374,9 @@ struct SortEntryView: View {
     }
 
     private var attachMenu: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(.sortKnownQuestion).font(.subheadline).foregroundStyle(Theme.secondary)
+        let chosen = entry.attachTo.map { ScanText.title($0.info, fallback: $0.displayName) } ?? String(localized: .sortKnownNo)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(.sortKnownQuestion).font(.subheadline).foregroundStyle(Theme.secondary).accessibilityHidden(true)
             Menu {
                 Picker(.product, selection: $entry.attachTo) {
                     Text(.sortKnownNo).tag(Product?.none)
@@ -366,9 +385,10 @@ struct SortEntryView: View {
                     }
                 }
             } label: {
-                dropDown(
-                    entry.attachTo.map { ScanText.title($0.info, fallback: $0.displayName) } ?? String(localized: .sortKnownNo))
+                dropDown(chosen)
             }
+            .accessibilityLabel(.sortKnownQuestion)
+            .accessibilityValue(chosen)
         }
         .padding(.top, 4)
     }
@@ -452,6 +472,7 @@ struct SortEntryView: View {
                                 .font(.subheadline).foregroundStyle(Theme.secondary)
                         }
                     }
+                    .accessibilityElement(children: .combine)
                     Spacer()
                     CountStepper(count: entry.itemsPerScan, label: .sortItemsPerBarcode, minimum: 1) {
                         entry.itemsPerScan = max(1, entry.itemsPerScan + $0)
@@ -490,6 +511,7 @@ struct SortEntryView: View {
         HStack(spacing: 5) {
             Text(text).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
             Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(Theme.secondary)
+                .accessibilityHidden(true)
         }
         .frame(minHeight: 44)
         .contentShape(.rect)
@@ -513,15 +535,18 @@ struct SortEntryView: View {
             .padding(.vertical, 4)
             .background(Theme.background, in: .rect(cornerRadius: 14))
             Button {
-                Task { if await model.save(entry) { onFinished() } }
+                Task {
+                    guard await model.save(entry) else { return }
+                    finish()
+                }
             } label: {
                 Text(saveTitle)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     .opacity(entry.isSaving ? 0 : 1)
-                    .overlay { if entry.isSaving { ProgressView().tint(Theme.onTint) } }
+                    .overlay { if entry.isSaving { ProgressView().tint(Theme.onTint).accessibilityHidden(true) } }
             }
             .buttonStyle(PillStyle(kind: .tint, height: 52, isWide: true))
-            .disabled(entry.isSaving || !entry.isPrepared || entry.problem != nil)
+            .disabled(entry.isSaving || entry.state != .waiting || !entry.isPrepared || entry.problem != nil)
             // Translucent while disabled
             .background(Theme.background, in: .capsule)
         }
@@ -529,6 +554,14 @@ struct SortEntryView: View {
         .padding(.horizontal, inset)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
+    }
+
+    private func finish() {
+        if let parent = entry.parentToRename {
+            parentToRename = parent
+        } else {
+            onFinished()
+        }
     }
 
     private var saveTitle: LocalizedStringResource {

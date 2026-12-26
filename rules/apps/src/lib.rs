@@ -19,6 +19,7 @@ use tinkeeper_rules::merge::{self, Food};
 use tinkeeper_rules::openfoodfacts;
 use tinkeeper_rules::refusal::Refusal;
 use tinkeeper_rules::rows::{Record, Row, Thing};
+use tinkeeper_rules::transfer;
 use uuid::Uuid;
 
 uniffi::setup_scaffolding!();
@@ -96,6 +97,16 @@ pub struct Merged {
     pub matches: HashMap<Uuid, Uuid>,
     /// What comes of it, `Merged` in `merge.rs`
     pub outcome: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct Imported {
+    pub is_repeated: bool,
+    pub change: i64,
+    pub rows: Vec<String>,
+    pub dropped_receipts: u32,
+    pub dropped_receipt_links: u32,
+    pub clears_history: bool,
 }
 
 /// A command that was done before.
@@ -177,6 +188,19 @@ pub fn open_food_facts_picture(product: &str) -> Option<String> {
     openfoodfacts::picture_url(&product).map(str::to_owned)
 }
 
+/// Barcodes whose records should be there before an exported file is imported.
+#[uniffi::export]
+pub fn codes_in_file(file: &str) -> Result<Vec<String>> {
+    let parsed = transfer::File::read(file).map_err(|refusal| refused(0, refusal))?;
+    Ok(parsed.codes().into_iter().collect())
+}
+
+/// What comes after the history of an exported file.
+#[uniffi::export]
+pub fn export_end() -> String {
+    transfer::END.into()
+}
+
 #[uniffi::export]
 impl Household {
     /// `rows` has one text for each row, `change` is the number of the household.
@@ -255,6 +279,54 @@ impl Household {
     /// Nothing that somebody has entered. The locations are there from the start.
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    /// Everything in the exported file before the history. `export_history` and `export_end`
+    /// have to follow.
+    pub fn export_start(&self, household: String, exported_at: Option<String>) -> Result<String> {
+        let about = transfer::About {
+            household,
+            exported_at: exported_at.as_deref().map(str::parse).transpose().map_err(wrong)?,
+            receipts: Vec::new(),
+            receipt_links: Vec::new(),
+        };
+        Ok(self.0.export_start(about))
+    }
+
+    /// The next part of the history of an exported file, from stored event rows.
+    pub fn export_history(&self, events: Vec<String>, is_first: bool) -> Result<String> {
+        let events = events
+            .iter()
+            .map(|text| match read::<Row>(text)? {
+                Row::Event(event) => Ok(event),
+                _ => Err(wrong("expected an event row")),
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(self.0.export_history(events, is_first))
+    }
+
+    /// Imports an exported file into an empty household. All ids are new.
+    pub fn import_file(
+        &self,
+        file: &str,
+        seed: Uuid,
+        user_id: Uuid,
+        now: &str,
+    ) -> Result<Imported> {
+        let parsed = transfer::File::read(file).map_err(|refusal| refused(0, refusal))?;
+        let now = now.parse().map_err(wrong)?;
+        let done = transfer::import(&parsed, &self.0, seed, user_id, now)
+            .map_err(|refusal| refused(0, refusal))?;
+        let clears_history =
+            done.rows.iter().any(|row| !matches!(row, Row::Location(_) | Row::User(_)));
+        Ok(Imported {
+            is_repeated: done.is_repeated,
+            change: done.change,
+            rows: done.rows.iter().map(write).collect(),
+            dropped_receipts: done.receipts.len().min(u32::MAX as usize) as u32,
+            dropped_receipt_links: done.receipt_links.len().min(u32::MAX as usize) as u32,
+            clears_history,
+        })
     }
 
     /// Whether the server that this comes from has done some of these commands before.

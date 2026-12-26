@@ -761,6 +761,20 @@ def test_chosen_look_is_drawn() -> None:
     missing = summary(0, 1, PackageShape.BOX).model_copy(update={"missing": package})
     assert [(d.symbol, d.colour) for d in presentation.shelf(missing)] == [("flat-box", None)]
 
+    # An unknown or non-fitting look falls back to automatic selection.
+    unknown = Package(
+        product_id=UUID("00000000-0000-0000-0000-000000000000"),
+        shape=PackageShape.BOX,
+        look=PackageLook(drawing="unknown", palette="ice"),
+        count=1,
+    )
+    fallback = presentation.draw(unknown)
+    assert (fallback.symbol, fallback.colour) == ("flat-box", "forest")
+    missing_unknown = summary(0, 1, PackageShape.BOX).model_copy(update={"missing": unknown})
+    assert [(d.symbol, d.colour) for d in presentation.shelf(missing_unknown)] == [
+        ("flat-box", None)
+    ]
+
 
 def test_shapes_are_called_as_in_the_app() -> None:
     texts = json.loads(
