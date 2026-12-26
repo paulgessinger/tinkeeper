@@ -115,6 +115,8 @@ nonisolated struct ReceiptLineDetail: Codable, Hashable, Sendable, Identifiable 
 nonisolated struct ReceiptCandidate: Codable, Hashable, Sendable {
     var product: Product?
     var found: FoundProduct?
+
+    var isWithoutBarcode: Bool { found?.withoutBarcode == true }
 }
 
 /// New for the household: from Open Food Facts, or a barcode that was scanned.
@@ -122,6 +124,8 @@ nonisolated struct FoundProduct: Codable, Hashable, Sendable {
     var code: String
     var info: ProductInfo
     var suggestedParent: ParentRef?
+    /// Its barcode only means something in one shop, so the server creates the product without it. Nil from older servers.
+    var withoutBarcode: Bool?
 }
 
 nonisolated struct ReceiptPutIn: Codable, Hashable, Sendable {

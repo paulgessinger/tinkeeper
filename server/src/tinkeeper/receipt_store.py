@@ -15,7 +15,7 @@ from sqlalchemy import Connection, Row, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from tinkeeper import offcopy, openfoodfacts, receipts
-from tinkeeper.barcodes import normalise
+from tinkeeper.barcodes import is_shop_internal, normalise
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 from tinkeeper.db import all_or_nothing, transaction
@@ -233,22 +233,23 @@ def put_in(
         if line.line_id not in lines:
             raise TinkeeperError(ErrorCode.NOT_FOUND, "This line of a receipt does not exist")
     # New products get what Open Food Facts knows, which may have to be asked first.
-    for line in request.lines:
-        if line.code is not None:
-            update_record(db, household_id, settings, normalise(line.code))
+    codes = {line.line_id: normalise(line.code) for line in request.lines if line.code is not None}
+    of_shops = offcopy.find(settings, [code for code in codes.values() if is_shop_internal(code)])
+    for code in codes.values():
+        if not is_shop_internal(code):
+            update_record(db, household_id, settings, code)
     with all_or_nothing(db):
         for line in request.lines:
-            if line.code is not None and line.parent_id is not None:
-                create_product(
-                    db,
-                    household_id,
-                    ProductCreate(
-                        id=line.product_id,
-                        parent_id=line.parent_id,
-                        barcode=Barcode(code=normalise(line.code)),
-                    ),
-                )
             printed = lines[line.line_id]
+            if (code := codes.get(line.line_id)) is not None and line.parent_id is not None:
+                new = ProductCreate(id=line.product_id, parent_id=line.parent_id)
+                if not is_shop_internal(code):
+                    new.barcode = Barcode(code=code)
+                elif code in of_shops:
+                    # Without a barcode nothing leads back to the record, so the product keeps it.
+                    info = openfoodfacts.to_product_info(code, of_shops[code])
+                    new.edits = _without_barcode(info, printed.grams is not None)
+                create_product(db, household_id, new)
             record_event(
                 db,
                 household_id,
@@ -266,6 +267,13 @@ def put_in(
                 ),
             )
     return get_receipt(db, household_id, settings, receipt_id)
+
+
+def _without_barcode(info: ProductInfo, weighed: bool) -> ProductInfo:
+    """What a product gets from a record whose barcode only means something in one shop. The size of
+    weighed food is that of the package somebody scanned."""
+    size = None if weighed else info.size
+    return ProductInfo(name=info.name, brand=info.brand, size=size, shape=info.shape)
 
 
 def price_of(amount: int, count: int, currency: str) -> Price | None:
@@ -349,13 +357,13 @@ class _Matching:
             self._links = {row.key: row.product_id for row in rows}
         return self._links
 
-    def match(self, text: str) -> tuple[MatchLevel, list[ReceiptCandidate]]:
+    def match(self, text: str, weighed: bool) -> tuple[MatchLevel, list[ReceiptCandidate]]:
         found = receipts.match(
             text,
             self.chain,
             receipts.known(self.products.values()),
             self.links,
-            receipts.searching_copy(self.settings),
+            receipts.searching_copy(self.settings, weighed),
         )
         new = [c.product.code for c in found.candidates if isinstance(c.product, receipts.Found)]
         records = offcopy.find(self.settings, new) if new else {}
@@ -379,14 +387,14 @@ class _Matching:
                             product = self.products[lookup.product.id]
                             candidates.append(ReceiptCandidate(product=product, found=None))
                         continue
-                    candidates.append(
-                        ReceiptCandidate(
-                            product=None,
-                            found=FoundProduct(
-                                code=code, info=info, suggested_parent=lookup.suggested_parent
-                            ),
-                        )
+                    without_barcode = lookup.status == LookupStatus.SHOP_INTERNAL
+                    new_product = FoundProduct(
+                        code=code,
+                        info=_without_barcode(info, weighed) if without_barcode else info,
+                        suggested_parent=lookup.suggested_parent,
+                        without_barcode=without_barcode,
                     )
+                    candidates.append(ReceiptCandidate(product=None, found=new_product))
         level = MatchLevel(found.level.value)
         if not candidates:
             level = MatchLevel.UNKNOWN
@@ -401,7 +409,7 @@ class _Matching:
 
 def _line(row: Row[Any], matching: _Matching) -> ReceiptLineDetail:
     is_open = row.kind == ReceiptLineKind.ITEM and row.event_id is None and not row.not_food
-    level, candidates = matching.match(row.text) if is_open else (None, [])
+    level, candidates = matching.match(row.text, row.grams is not None) if is_open else (None, [])
     if row.product_id in matching.products:
         # What it was put in as, for its name and drawing in the list.
         candidates = [ReceiptCandidate(product=matching.products[row.product_id], found=None)]

@@ -39,6 +39,8 @@ struct ReceiptLines: View {
     }
 
     private func next() {
+        // It was about the line that is left.
+        model.problem = nil
         if index + 1 < lines.count {
             isDone = false
             index += 1
@@ -67,10 +69,12 @@ private struct ReceiptLineView: View {
     @State private var location: UUID?
     @State private var isScanning = false
     @State private var adding = false
+    @State private var position = ScrollPosition()
     @State private var choosesParent = false
     @State private var checkedParent: (id: UUID, summary: ParentSummary)?
     @State private var parentToRename: ParentSummary?
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     init(model: ReceiptModel, line: ReceiptLineDetail, isDone: Binding<Bool>, next: @escaping () -> Void) {
@@ -99,8 +103,8 @@ private struct ReceiptLineView: View {
                 paper
                 question.padding(.top, 18)
                 candidateList.padding(.top, 10)
-                if candidate?.found != nil { parentRow.padding(.top, 14) }
                 searchField.padding(.top, 14)
+                if candidate?.found != nil { parentRow.padding(.top, 22) }
                 countRow.padding(.top, 22)
                 locationChips.padding(.top, 18)
                 if typeSize.isAccessibilitySize {
@@ -114,6 +118,7 @@ private struct ReceiptLineView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
+        .scrollPosition($position)
         .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
         .sheet(isPresented: $isScanning) {
             ReceiptScanSheet { code in
@@ -135,7 +140,7 @@ private struct ReceiptLineView: View {
                 })
         }
         .sheet(isPresented: $choosesParent) {
-            ParentPicker(chosenId: parent?.id, search: model.api.parents(matching:), newName: { $0 }) {
+            ParentPicker(chosenId: parent?.id, search: model.api.parents(matching:), newName: newParentName) {
                 parent = ParentRef(id: $0.id, name: $0.name)
             } create: { name in
                 let named = ParentRef(id: UUID(), name: name)
@@ -148,7 +153,10 @@ private struct ReceiptLineView: View {
             }
         }
         .onChange(of: model.problem) { _, problem in
-            if let problem { AccessibilityNotification.Announcement(problem).post() }
+            guard let problem else { return }
+            // It is at the end of the page, where the buttons may cover it.
+            withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .bottom) }
+            AccessibilityNotification.Announcement(problem).post()
         }
     }
 
@@ -239,8 +247,16 @@ private struct ReceiptLineView: View {
         .padding(.horizontal, -20)
     }
 
+    /// Named after the product until something is typed, as when editing a product. Never without a name.
+    private func newParentName(_ query: String) -> String? {
+        let known = candidate?.found?.info.name?.trimmed ?? ""
+        return [query, known, ReceiptText.name(of: line.text)].first { !$0.isEmpty }
+    }
+
     private func choose(_ index: Int) {
         chosen = index
+        // What was refused was about another product.
+        model.problem = nil
         let candidate = candidates[index]
         if let product = candidate.product, let location = model.location(for: product) { self.location = location }
         parent = candidate.found?.suggestedParent
@@ -271,7 +287,7 @@ private struct ReceiptLineView: View {
             return String(localized: .receiptYours(parent: product.parent.name, count: product.count))
         }
         if candidate.found?.info == ProductInfo() { return String(localized: .receiptScannedNew) }
-        return String(localized: .receiptFromOpenFoodFacts)
+        return String(localized: candidate.isWithoutBarcode ? .receiptWithoutBarcode : .receiptFromOpenFoodFacts)
     }
 
     /// Where a new product belongs, suggested as when sorting out a scan.
@@ -281,12 +297,21 @@ private struct ReceiptLineView: View {
                 ? .sortSuggestedParent : .parentProduct)
             if let parent {
                 Button { choosesParent = true } label: {
-                    HStack {
-                        Text(parent.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Spacer()
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(parent.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                                .multilineTextAlignment(.leading)
+                            if parent == newParent {
+                                Text(.productParentNew).font(.subheadline).foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
                         Text(.receiptChangeParent).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.tint)
                     }
-                    .frame(minHeight: 44)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 52)
+                    .background(Theme.fill, in: .rect(cornerRadius: 14))
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -348,11 +373,15 @@ private struct ReceiptLineView: View {
                 }
             }
         }
+        // They scroll to the edges of the screen, and start in line with the rest.
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .padding(.horizontal, -20)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(.fieldLocation)
     }
 
     private var buttons: some View {
+        // The page scrolls behind it, so only the buttons have a background, which hides it while they are translucent.
         VStack(spacing: 8) {
             if !typeSize.isAccessibilitySize {
                 ViewThatFits(in: .horizontal) {
@@ -360,16 +389,17 @@ private struct ReceiptLineView: View {
                     VStack(spacing: 8) { scanButton; notFoodButton }
                 }
             }
-            Button(.receiptPutInCount(count: count)) { Task { await putIn() } }
+            Button(candidate?.isWithoutBarcode == true
+                ? .receiptPutInWithoutBarcode(count: count) : .receiptPutInCount(count: count)) { Task { await putIn() } }
                 .buttonStyle(PillStyle(kind: .tint, height: 56, isWide: true))
                 .disabled(!canPutIn)
+                .background(Theme.background, in: .capsule)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .disabled(model.isSending || isDone)
         .padding(.horizontal, 20)
         .padding(.bottom, 4)
         .padding(.top, 8)
-        .background(Theme.background.opacity(0.9))
     }
 
     private var scanButton: some View {
@@ -378,6 +408,7 @@ private struct ReceiptLineView: View {
         }
         .buttonStyle(PillStyle(height: 50, isWide: true))
         .disabled(model.isSending || isDone)
+        .background(Theme.background, in: .capsule)
     }
 
     private var notFoodButton: some View {
@@ -392,6 +423,7 @@ private struct ReceiptLineView: View {
         .buttonStyle(PillStyle(height: 50, isWide: true))
         .fixedSize(horizontal: true, vertical: false)
         .disabled(model.isSending || isDone)
+        .background(Theme.background, in: .capsule)
     }
 
     // MARK: Actions

@@ -272,7 +272,7 @@ Requested by the owner, and only in the iPhone app. The details are proposed:
 
 ### Special barcodes
 
-Shop-internal barcodes (such as weighed produce) are not globally unique and can contain a price or weight. The app says so and offers to add the item by hand, see "Adding without a barcode". They are never looked up or remembered. The iPhone app reads the label for that form, see "Labels of weighed food".
+Shop-internal barcodes (such as weighed produce) are not globally unique and can contain a price or weight. The app says so and offers to add the item by hand, see "Adding without a barcode". They are never looked up or remembered. Only a receipt uses what Open Food Facts has under them, without the barcode, see "Receipts". The iPhone app reads the label for that form, see "Labels of weighed food".
 
 Barcodes of eight digits starting with 2 are treated like all others, although they are meant for use within one shop: Lidl, Aldi, Penny and other chains print them on their own brands, and Open Food Facts knows about 70,000 of them. Two chains can use the same one for different products.
 
@@ -420,7 +420,7 @@ The countries where a product is sold would add about 60 MB; 37 % of the product
 
 Receipts shorten words anywhere and write umlauts out, so both the line and the names are folded the same way (ö → oe, ä → ae, ü → ue, ß → ss, case) and every word of the line is matched as the start of a word. A test on the copy's German barcodes found "REWE Bio passierte Tomaten" from `REWE BIO TOM.PASS.`, but not Barilla's spaghetti, whose barcodes are Italian: filtering the copy by barcode country is wrong. It would need the countries where a product is sold, which the copy does not keep yet.
 
-A receipt rarely says which size or variety it was, so Open Food Facts gives a short list to choose from, not an answer.
+A receipt rarely says which size or variety it was, so Open Food Facts gives a short list to choose from, not an answer. Products with a shop-internal barcode are suggested too: name, brand, shape and size fill in the new product, but the barcode is left out. The suggestion and the button say so ("Put in 1 without a barcode"). They come after the others, but first for a line with a weight, whose size is then left out as well. Each name is listed once, as there is an entry for every weight somebody scanned.
 
 ### Confidence
 
@@ -433,7 +433,7 @@ Each line shows one of four levels, not a percentage, as the scores of a full-te
 | Guess | Several candidates, or only Open Food Facts | Not ticked |
 | Unknown | Nothing found | Not ticked |
 
-Weighed food without a remembered link is usually Unknown, as it has no brand and receipts name it in a few letters (`BANANE`).
+Weighed food without a remembered link is a Guess if Open Food Facts has something by that name, and Unknown otherwise. Once put in, its text on the receipt is what identifies it.
 
 ### The list
 
@@ -446,8 +446,8 @@ Mockups: screens 7 and 8 in `mockups/core-screens.html` (section "Receipts"), al
 - The rest are shown one at a time (screen 8):
   - At the top, the line as it was printed, with the deposit line under it if there is one, so that the count can be checked.
   - The best three candidates, each saying where it comes from: "Yours" with its parent product and stock, or "Open Food Facts, new for you". One is chosen with a tap. Each shows its package, its shape guessed from the categories as for a scan; only "Not found" has the empty dashed outline.
-  - For a candidate from Open Food Facts, the parent product it goes into, suggested as when sorting out a scan and changed with a tap. Choosing the candidate and "Put in 6" is then enough: the line does not go through sorting out.
   - A search field, already filled in with the line.
+  - For a candidate from Open Food Facts, the parent product it goes into, suggested as when sorting out a scan and changed with a tap. A new one is offered with the name of the product, until another is typed. Choosing the candidate and "Put in 6" is then enough: the line does not go through sorting out.
   - The count, with where it came from ("6 bottles, from the deposit of 0,48 €") and the price per item; the location, from the parent product's default.
   - **Scan the package**, "Not food" and "Later". Scanning settles the line for certain and brings the barcode: one of the household's products is put in at once, a code that is new for the household becomes the chosen candidate, as one from Open Food Facts. "Later" leaves the line open on the receipt.
   - A line that is not found, and food that has no barcode, use "Adding without a barcode": the name field is filled in with the line, written normally (`BANANE CHIQUITA` becomes "Banane Chiquita") to be corrected, and lists the parent products that match, with "New product: …" below them. The form gets the count, price and weight from the line, and its "add" carries the line, so that the server marks it in the same transaction.

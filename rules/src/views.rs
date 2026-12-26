@@ -367,6 +367,9 @@ impl Household {
         };
         if barcodes::is_shop_internal(&answer.code) {
             answer.status = LookupStatus::ShopInternal;
+            // Only a line of a receipt comes with a record of one, to add the product without the barcode.
+            let info = self.records.get(&answer.code).and_then(|record| record.info.as_ref());
+            answer.suggested_parent = info.and_then(|info| self.suggest_parent(info));
         } else if let Some(product) = self.owner(&answer.code).and_then(|id| self.product(id)) {
             answer.status = LookupStatus::Known;
             let mut known = product.barcodes.iter().filter(|barcode| barcode.code == answer.code);

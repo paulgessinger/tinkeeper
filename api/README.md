@@ -97,7 +97,7 @@ The answer, also of `GET /api/v1/receipts/{id}` and of the changes below, is the
     "candidates": [
       {"product": null, "found": {"code": "9000000000001",
         "info": {"…": "a ProductInfo, as for a scan, with shape and size"},
-        "suggested_parent": {"id": "…", "name": "Beer"}}},
+        "suggested_parent": {"id": "…", "name": "Beer"}, "without_barcode": false}},
       {"product": {"…": "a Product, as GET /products has it"}, "found": null}
     ]
   }]
@@ -113,7 +113,7 @@ The answer, also of `GET /api/v1/receipts/{id}` and of the changes below, is the
             "location_id": "…", "count": 6, "weight": null, "expires_on": null}]}
 ```
 
-Each line becomes an `add` with that event id, and the price per item is the line's amount divided by `count`, not rounded (6,39 / 6). Sending it again has no further effect, as with events. `code` and `parent_id` come together, for a product the household does not have yet: it is created with `product_id`, that barcode and what the copy of Open Food Facts knows. A line that is done already is refused with `line_done`.
+Each line becomes an `add` with that event id, and the price per item is the line's amount divided by `count`, not rounded (6,39 / 6). Sending it again has no further effect, as with events. `code` and `parent_id` come together, for a product the household does not have yet: it is created with `product_id`, that barcode and what the copy of Open Food Facts knows. If the candidate says `without_barcode`, the barcode is shop-internal: it is sent all the same, but the product is created without it, with name, brand, shape and size as local edits (no size for a line with `grams`). A line that is done already is refused with `line_done`.
 
 An `add` event can also mark a line, as adding without a barcode does:
 

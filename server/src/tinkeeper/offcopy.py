@@ -20,6 +20,7 @@ from itertools import batched
 from threading import Event, Lock, Thread
 from typing import Any
 
+from tinkeeper.barcodes import is_shop_internal
 from tinkeeper.clock import now
 from tinkeeper.config import Settings
 
@@ -105,13 +106,18 @@ def find(settings: Settings, codes: Iterable[str]) -> dict[str, dict[str, Any]]:
     return found
 
 
-def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[str, Any]]:
+def search(
+    settings: Settings, words: Sequence[str], limit: int, weighed: bool = False
+) -> list[dict[str, Any]]:
     """Products whose brand or name has words that start with these, best first, for the lines of
     receipts. The words are folded like ``receipts.fold`` does, which matches the index.
 
     Words of one letter are left out: they match too much, and slowly. If no product has all the
     others, the last ones are left out one by one: receipts add sizes and varieties at the end.
     Products without a name are not found. Empty without a complete copy.
+
+    Barcodes of one shop come last, as they cannot be stored, but first for ``weighed`` food, whose
+    labels have them. There is one for each weight somebody scanned, so each name comes only once.
     """
     words = [word for word in words if len(word) > 1 and '"' not in word]
     with _reading(settings) as db:
@@ -127,12 +133,26 @@ def search(settings: Settings, words: Sequence[str], limit: int) -> list[dict[st
                     SELECT rowid, rank FROM names WHERE names MATCH ? ORDER BY rank
                     LIMIT {_SEARCHED}
                 ) AS found JOIN products ON products.id = found.rowid
-                WHERE {_NAME} IS NOT NULL ORDER BY rank LIMIT ?""",
-                (query, limit),
+                WHERE {_NAME} IS NOT NULL ORDER BY rank""",
+                (query,),
             ).fetchall()
             if rows:
-                return [dict(row) for row in rows]
+                usable = [dict(row) for row in rows if not is_shop_internal(row["code"])]
+                of_shops: dict[frozenset[str], dict[str, Any]] = {}
+                for row in rows:
+                    if is_shop_internal(row["code"]):
+                        of_shops.setdefault(_words_of(row), dict(row))
+                # Labels of weighed food have 13 digits. Shops print shorter ones on packages.
+                loose = [row for row in of_shops.values() if len(row["code"]) == 13]
+                others = [row for row in of_shops.values() if len(row["code"]) != 13]
+                found = loose + usable + others if weighed else usable + loose + others
+                return found[:limit]
     return []
+
+
+def _words_of(row: sqlite3.Row) -> frozenset[str]:
+    """The same for "Chiquita" with "Banane" and for "Banane Chiquita" without a brand."""
+    return frozenset(f"{row['brands'] or ''} {row['name']}".casefold().split())
 
 
 _NAME = "coalesce(products.name, names->>'de', names->>'fr', names->>'en')"

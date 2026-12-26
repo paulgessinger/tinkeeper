@@ -426,6 +426,29 @@ def test_search_for_receipts(settings: Settings, upstream: Upstream) -> None:
     assert codes("maer") == []
 
 
+def test_search_with_barcodes_of_one_shop(settings: Settings, upstream: Upstream) -> None:
+    """Last, as they cannot be stored, but first for weighed food. Each name only once."""
+    bunches = ["2230191002240", "2032440001949"]
+    upstream.export = [
+        record(bunches[0], "Banane Chiquita", brands="Chiquita"),
+        record(bunches[1], "Banane", brands="Chiquita"),
+        record(UNKNOWN, "Banane Chiquita", brands="Chiquita"),
+        record("00126007", "Bananenchips Chiquita"),
+    ]
+    upstream.update(settings)
+
+    def codes(limit: int, weighed: bool) -> list[str]:
+        found = offcopy.search(settings, ["banane", "chiquita"], limit, weighed)
+        return [row["code"] for row in found]
+
+    packaged, loose, package_of_shop = codes(4, weighed=False)
+    assert packaged == UNKNOWN
+    assert loose in bunches
+    assert package_of_shop == "00126007"
+    assert codes(4, weighed=True) == [loose, UNKNOWN, package_of_shop]
+    assert codes(1, weighed=False) == [UNKNOWN]
+
+
 def test_search_in_a_copy_without_index(settings: Settings, upstream: Upstream) -> None:
     upstream.update(settings)
     with closing(sqlite3.connect(settings.openfoodfacts_path)) as db:

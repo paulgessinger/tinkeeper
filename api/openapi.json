@@ -1991,13 +1991,19 @@
                 "type": "null"
               }
             ]
+          },
+          "without_barcode": {
+            "type": "boolean",
+            "title": "Without Barcode",
+            "description": "The barcode only means something in one shop, so the product is created without it"
           }
         },
         "type": "object",
         "required": [
           "code",
           "info",
-          "suggested_parent"
+          "suggested_parent",
+          "without_barcode"
         ],
         "title": "FoundProduct",
         "description": "A product of Open Food Facts that the household does not have yet."
@@ -3700,7 +3706,7 @@
           "count"
         ],
         "title": "ReceiptPutInLine",
-        "description": "An existing product, or with ``code`` a new one from Open Food Facts, created with this\nid in ``parent_id``, as sorting out a scan would."
+        "description": "An existing product, or with ``code`` a new one from Open Food Facts, created with this\nid in ``parent_id``, as sorting out a scan would. A barcode of one shop is not stored."
       },
       "ReceiptSummary": {
         "properties": {

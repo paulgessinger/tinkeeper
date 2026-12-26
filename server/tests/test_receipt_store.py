@@ -1,5 +1,6 @@
 """Receipts through the API. The receipts are made up, in the layout of REWE."""
 
+from collections.abc import Iterable
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import ColumnElement, Connection, func, select
 from test_events import fail, send, undo
 
-from tinkeeper import receipt_marks
+from tinkeeper import offcopy, receipt_marks
 from tinkeeper.db import transaction
 from tinkeeper.demo import HOUSEHOLD_ID, PANTRY, demo_id
 from tinkeeper.errors import TinkeeperError
@@ -230,6 +231,47 @@ def test_a_new_product_from_open_food_facts(client: TestClient, db: Connection) 
     assert product["parent"]["id"] == str(OIL_PARENT)
     # Sent again, the product is not created twice.
     assert put_in(client, detail["id"], request).status_code == 200
+
+
+def test_a_new_product_without_the_barcode_of_a_shop(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Weighed food: everything from Open Food Facts but the barcode, and the weight printed."""
+    code = "2230191002240"
+    row = {"code": code, "name": "Olive oil", "brands": "Chiquita", "quantity": "1 kg"}
+    record = {"product_name": "Olive oil", "brands": "Chiquita", "quantity": "1 kg"}
+
+    def search(settings: object, words: object, limit: int, weighed: bool) -> list[dict[str, Any]]:
+        return [row] if weighed else []
+
+    def find(settings: object, codes: Iterable[str]) -> dict[str, dict[str, Any]]:
+        return {it: record for it in codes if it == code}
+
+    monkeypatch.setattr(offcopy, "search", search)
+    monkeypatch.setattr(offcopy, "find", find)
+    detail = read(client, receipt(line("BANANE CHIQUITA", 246, grams=1236, unit_price=199)))
+    [candidate] = detail["lines"][0]["candidates"]
+    found = candidate["found"]
+    assert (found["code"], found["without_barcode"]) == (code, True)
+    assert (found["info"]["name"], found["info"]["size"]) == ("Olive oil", None)
+    assert found["suggested_parent"]["id"] == str(OIL_PARENT)
+
+    new_id = uuid4()
+    request = put_line(
+        detail["lines"][0]["id"], new_id, 1, code=code, parent_id=str(OIL_PARENT), weight=1236
+    )
+    response = put_in(client, detail["id"], request)
+    assert response.status_code == 200, response.text
+    assert put_in(client, detail["id"], request).status_code == 200
+    shelf = client.get(f"/api/v1/parents/{OIL_PARENT}").json()["products"]
+    [product] = [it for it in shelf if it["id"] == str(new_id)]
+    assert product["barcodes"] == []
+    assert (product["info"]["name"], product["info"]["brand"]) == ("Olive oil", "Chiquita")
+    assert [(lot["count"], lot["weight"]) for lot in product["lots"]] == [(1, 1236)]
+    # The next receipt finds it by the text of the line.
+    again = read(client, receipt(line("BANANE CHIQUITA", 199, grams=1000), number="8"))["lines"][0]
+    assert again["level"] == "sure"
+    assert again["candidates"][0]["product"]["id"] == str(new_id)
 
 
 def test_a_new_product_needs_its_parent() -> None:

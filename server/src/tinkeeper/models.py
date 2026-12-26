@@ -672,6 +672,10 @@ class FoundProduct(Response):
     code: str
     info: ProductInfo
     suggested_parent: ParentRef | None
+    without_barcode: bool = Field(
+        description="The barcode only means something in one shop, so the product is created "
+        "without it"
+    )
 
 
 class ReceiptCandidate(Response):
@@ -723,7 +727,7 @@ class ReceiptSummary(Response):
 
 class ReceiptPutInLine(Request):
     """An existing product, or with ``code`` a new one from Open Food Facts, created with this
-    id in ``parent_id``, as sorting out a scan would."""
+    id in ``parent_id``, as sorting out a scan would. A barcode of one shop is not stored."""
 
     line_id: UUID
     event_id: UUID

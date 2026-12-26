@@ -6718,6 +6718,24 @@
         }
       }
     },
+    "receipt_put_in_without_barcode" : {
+      "comment" : "Button on one line, for a new product whose barcode cannot be stored.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$(count)lld ohne Barcode einräumen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Put in %1$(count)lld without a barcode"
+          }
+        }
+      }
+    },
     "receipt_reading" : {
       "comment" : "VoiceOver, while the text of the photo is recognized.",
       "extractionState" : "manual",
@@ -7039,6 +7057,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$(weight)@ kg × %2$(price)@/kg"
+          }
+        }
+      }
+    },
+    "receipt_without_barcode" : {
+      "comment" : "Under a suggestion that is new for the household, and whose barcode cannot be stored.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Food Facts, ohne Barcode"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Food Facts, without a barcode"
           }
         }
       }
