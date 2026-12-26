@@ -146,6 +146,10 @@ pub struct AddToInbox {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ResolveInbox {
     pub item_id: Uuid,
+    /// What the barcode stood for then, as somebody can change that meanwhile. If it is missing,
+    /// what it stands for now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items_per_scan: Option<i64>,
     #[serde(flatten)]
     pub lot: LotRef,
     #[serde(flatten)]

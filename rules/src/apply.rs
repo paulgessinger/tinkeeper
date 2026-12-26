@@ -667,7 +667,11 @@ impl Run<'_, '_> {
         else {
             return Err(Refusal::invalid("The product does not have this barcode"));
         };
-        let count = item.scans * barcode.items_per_scan;
+        let items_per_scan = match resolve.items_per_scan {
+            Some(of_then) => checked_count(of_then)?,
+            None => barcode.items_per_scan,
+        };
+        let count = item.scans * items_per_scan;
         self.add(lot, count, &resolve.bought)?;
         item.event_id = Some(self.command.id);
         self.it.put(Row::Inbox(item));

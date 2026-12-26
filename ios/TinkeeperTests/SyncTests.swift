@@ -400,6 +400,23 @@ struct SyncTests {
 
     // MARK: Locations
 
+    @Test func aBarcodeStandsForAnotherNumberMeanwhile() async throws {
+        let one = server.phone("one", at: file), two = server.phone("two")
+        let code = "4000000002741"
+        let eggs = try await addProduct("Eggs", code: code, to: one)
+        _ = try await one.addBarcode(Barcode(code: code, itemsPerScan: 6), to: eggs.id)
+        let scan = try await one.addToInbox(InboxCreate(id: UUID(), code: code, scans: 2))
+        try await one.sync()
+        try await two.sync()
+        _ = try await one.addBarcode(Barcode(code: code, itemsPerScan: 1), to: eggs.id)
+        try await one.sync()
+        _ = try await two.resolveInboxItem(
+            scan.id, InboxResolve(eventId: UUID(), productId: eggs.id, locationId: server.pantry))
+        #expect(try await count(on: two) == 12)
+        try await two.sync()
+        #expect(try await (count(on: two), server.count()) == (12, 12))
+    }
+
     @Test func locationsAreChangedWithoutAConnection() async throws {
         let api = server.phone(at: file)
         _ = try await api.stock()

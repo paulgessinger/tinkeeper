@@ -194,6 +194,7 @@ The owner decided on 24 December 2026: what can be resolved without asking is, a
 | Both undo the same change | The second undo does nothing |
 | One undoes what they put in, the other has taken some of it | As when taking out |
 | Both sort out the same scan | It is put in once. Listed if they chose different products |
+| One sorts out a scan, the other changes how many items its barcode stands for | As many are put in as the phone showed. The new number counts for later scans |
 | One gives a name or barcode that somebody else has used meanwhile for something else | Listed |
 
 **One thing becomes another.** The server stores that the id X now stands for Y, sends this to the phones, and both use it for all later commands. For X, only changes of stock count, and barcodes that nobody had. Editing or deleting it does nothing, so that an old "delete" of mine never removes something of the others.

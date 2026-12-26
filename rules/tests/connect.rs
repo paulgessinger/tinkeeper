@@ -177,6 +177,32 @@ fn eggs_that_were_counted_in_another_way() {
     assert!(server.products[&id(11)].deleted_at.is_some());
 }
 
+/// Somebody changes a barcode on the server before the scan is sorted out there.
+#[test]
+fn a_barcode_keeps_its_number() {
+    let mut phone = Phone::default();
+    phone.must(json!({"type": "create_location", "location_id": id(1), "name": "Fridge"}));
+    phone.must(json!({"type": "add_to_inbox", "item_id": id(12), "code": BARCODES[0],
+        "scans": 2}));
+    phone.must(json!({"type": "create_parent", "parent_id": id(10), "name": "Milk",
+        "default_location_id": id(1)}));
+    phone.must(json!({"type": "create_product", "product_id": id(11), "parent_id": id(10),
+        "barcode": {"code": BARCODES[0], "items_per_scan": 6}}));
+    phone.must(json!({"type": "resolve_inbox", "item_id": id(12), "product_id": id(11),
+        "location_id": id(1)}));
+
+    let mut server = server(&["Fridge"]);
+    let prepared = all(&phone, &server, &Places::from([(id(1), id(500))]));
+    let (last, before) = prepared.commands.split_last().unwrap();
+    upload(&mut server, before);
+    let change = json!({"id": id(900), "made_at": time(100_000), "content": {
+        "type": "set_barcode", "product_id": id(11), "code": BARCODES[0], "items_per_scan": 1}});
+    server.apply(&[Command::read(&change.to_string()).unwrap()], &sender(100_000)).unwrap();
+    upload(&mut server, std::slice::from_ref(last));
+    assert_eq!(phone.home.differences(&server, &BTreeSet::new()), []);
+    assert_eq!(server.product(id(11)).unwrap().count, 12);
+}
+
 #[test]
 fn two_places_become_one() {
     let mut phone = Phone::default();

@@ -824,6 +824,38 @@ fn both_sort_out_the_same_scan() {
 }
 
 #[test]
+fn a_barcode_that_stands_for_another_number_meanwhile() {
+    let mut server = Server::new();
+    let (first, second) = (Uuid::from_u128(81), Uuid::from_u128(82));
+    let set_barcode = |items_per_scan: i64| {
+        json!({
+            "type": "set_barcode", "product_id": BASMATI, "code": CODE,
+            "items_per_scan": items_per_scan,
+        })
+    };
+    server.done(server.phone(ANNA), set_barcode(6));
+    for item in [first, second] {
+        let scan = json!({"type": "add_to_inbox", "item_id": item, "code": CODE, "scans": 2});
+        server.done(server.phone(ANNA), scan);
+    }
+    let (anna, ben) = (server.phone(ANNA), server.phone(BEN));
+    server.done(anna, set_barcode(1));
+    let resolve = |item: Uuid, items_per_scan: Option<i64>| {
+        json!({
+            "type": "resolve_inbox", "item_id": item, "items_per_scan": items_per_scan,
+            "product_id": BASMATI, "location_id": PANTRY,
+        })
+    };
+    server.refused(ben, resolve(first, Some(0)), Code::InvalidRequest);
+    // Ben's phone has shown twelve.
+    server.done(ben, resolve(first, Some(6)));
+    assert_eq!(server.total(BASMATI), 12);
+    // An older version of the app does not say so.
+    server.done(ben, resolve(second, None));
+    assert_eq!(server.total(BASMATI), 14);
+}
+
+#[test]
 fn a_barcode_that_was_removed_meanwhile() {
     let mut server = Server::new();
     let item = Uuid::from_u128(81);
