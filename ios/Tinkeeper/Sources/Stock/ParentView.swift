@@ -593,7 +593,10 @@ private struct LotRow: View {
                         Button(.lotChangeLeft, systemImage: "gauge.with.dots.needle.33percent", action: onLeft)
                     }
                     if isDivisible { Button(.lotDiscardSome, systemImage: "trash") { onPart(.discard) } }
-                    Button(.stockDiscardOne, systemImage: "trash") { onDiscard(1) }
+                    // "One" could be one egg.
+                    let one: LocalizedStringResource =
+                        !isDivisible ? .stockDiscardOne : lot.left == nil ? .discardWhole : .discardRest
+                    Button(one, systemImage: "trash") { onDiscard(1) }
                     if lot.count > 1 {
                         Button(.stockDiscardAll(count: lot.count), systemImage: "trash") { onDiscard(lot.count) }
                     }

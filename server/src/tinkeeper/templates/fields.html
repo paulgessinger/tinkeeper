@@ -75,7 +75,7 @@
 <label class="check"><input type="checkbox" name="asks_for_expiry" value="true"{% if draft.asks_for_expiry %} checked{% endif %}> Ask for expiry dates</label>
 <label class="check"><input type="checkbox" name="asks_for_weight" value="true"{% if draft.asks_for_weight %} checked{% endif %}> Ask for weight</label>
 <label class="check"><input type="checkbox" name="asks_for_amount" value="true"{% if draft.asks_for_amount %} checked{% endif %} aria-describedby="amount-hint"> Ask how much is taken out</label>
-<p class="hint" id="amount-hint">For what is used up bit by bit, such as eggs or flour.</p>
+<p class="hint" id="amount-hint">For what is used up bit by bit, such as eggs or flour. The product needs a size for it.</p>
 {% endmacro %}
 
 {# A product's own details. `choices` comes from presentation.shape_choices.
@@ -94,6 +94,7 @@
   <input class="short" type="number" id="size" name="size" value="{{ draft.size }}" min="0" step="any" inputmode="decimal">
   {{ units(draft.size_unit, "size_unit", "Unit of the size", amounts) }}
 </div>
+{% if draft.shape == "tray" and draft.size_unit != "pieces" %}<p class="hint">Enter the number of eggs in pieces instead, to take them out one by one.</p>{% endif %}
 {{ source(says, "size") }}
 {{ shapes_of(draft, choices) }}
 {{ source(says, "shape") }}

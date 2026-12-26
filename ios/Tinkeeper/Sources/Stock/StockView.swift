@@ -212,7 +212,7 @@ struct StockView: View {
                 PageNoticeView(notice: notice) { await refresh() }
             }
             if isHomeList {
-                if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon) }
+                if !stock.useSoon.isEmpty { UseSoonShelf(lots: stock.useSoon, onRemove: remove) }
                 if let count = model.syncing?.state.refused.count, count > 0 {
                     waiting(.stockRefused(count: count), icon: "exclamationmark.triangle") { isShowingRefused = true }
                 }
@@ -289,8 +289,18 @@ struct StockView: View {
 
     /// One item. Asks which if there is a choice, and how much of it, as everywhere.
     private func remove(_ parent: ParentSummary, by removal: Removal) {
-        withDetail(of: parent) { detail in
-            switch TakeQuestion.start(removal, in: detail) {
+        remove(parent.id, by: removal) { _ in nil }
+    }
+
+    private func remove(_ expiring: ExpiringLot, by removal: Removal) {
+        remove(expiring.parent.id, by: removal) { detail in
+            detail.products.lazy.flatMap(\.lots).first { $0.id == expiring.lotId }
+        }
+    }
+
+    private func remove(_ parentId: UUID, by removal: Removal, of lot: @escaping (ParentDetail) -> Lot?) {
+        withDetail(of: parentId) { detail in
+            switch TakeQuestion.start(removal, of: lot(detail), in: detail) {
             case let .take(lot): changes.perform(removal.one(of: lot))
             case let .ask(new): question = .take(new)
             case .nothingLeft:
@@ -301,17 +311,17 @@ struct StockView: View {
     }
 
     private func putIn(_ parent: ParentSummary) {
-        withDetail(of: parent) { question = .putIn($0) }
+        withDetail(of: parent.id) { question = .putIn($0) }
     }
 
     /// The list does not know the lots.
-    private func withDetail(of parent: ParentSummary, _ act: @escaping (ParentDetail) -> Void) {
+    private func withDetail(of parentId: UUID, _ act: @escaping (ParentDetail) -> Void) {
         guard !isAsking, !changes.isSending else { return }
         isAsking = true
         Task {
             defer { isAsking = false }
             do {
-                act(try await api.parent(parent.id))
+                act(try await api.parent(parentId))
             } catch {
                 if let message = model.report(error) { changes.fail(message) }
             }
@@ -513,6 +523,7 @@ struct StockRow: View {
 /// What to use first, with its date hanging from the shelf.
 private struct UseSoonShelf: View {
     let lots: [ExpiringLot]
+    let onRemove: (ExpiringLot, Removal) -> Void
     @Environment(StockChanges.self) private var changes
 
     @ScaledMetric(relativeTo: .subheadline) private var itemWidth: CGFloat = 123
@@ -543,12 +554,8 @@ private struct UseSoonShelf: View {
     }
 
     @ViewBuilder private func actions(_ lot: ExpiringLot) -> some View {
-        Button(.stockTakeOneOut, systemImage: "minus") {
-            changes.perform(.use(id: UUID(), lotId: lot.id, count: 1))
-        }
-        Button(.stockDiscardOne, systemImage: "trash") {
-            changes.perform(.discard(id: UUID(), lotId: lot.id, count: 1))
-        }
+        Button(.stockTakeOneOut, systemImage: "minus") { onRemove(lot, .takeOut) }
+        Button(.stockDiscardOne, systemImage: "trash") { onRemove(lot, .discard) }
         if lot.count > 1 {
             Button(.stockDiscardAll(count: lot.count), systemImage: "trash") {
                 changes.perform(.discard(id: UUID(), lotId: lot.id, count: lot.count))

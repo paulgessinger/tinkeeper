@@ -136,7 +136,7 @@ Two eggs out of a box, 200 g out of a bag of cherries, half a kilo of flour: one
 - **"Change what's left…"** in the menu says what somebody has counted, for when nobody wrote down what was taken. It can also make an item full again.
 - **Something that is opened already** can be put in as such.
 - **Scanning** asks as well, once for each scan, and each gets a line of its own. A barcode that stands for several items (a pack of 6 cans) takes out whole items and does not ask.
-- **Without a known size** there are no parts, until somebody adds the size or says what is left.
+- **Without a known size** there are no parts, until somebody adds the size or says what is left. Eggs often have only a weight in Open Food Facts, so the form asks for their number in pieces if the shape is a tray.
 
 | | |
 |---|---|

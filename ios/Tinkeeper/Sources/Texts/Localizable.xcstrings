@@ -159,6 +159,24 @@
         }
       }
     },
+    "add_opened_all" : {
+      "comment" : "Below what is still in it, if more than one is put in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das gilt für alle %1$(count)lld Artikel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This goes for all %1$(count)lld items."
+          }
+        }
+      }
+    },
     "add_search_hint" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3887,6 +3905,24 @@
         }
       }
     },
+    "field_size_eggs" : {
+      "comment" : "Below the size of a box of eggs, if it is a weight or empty.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib stattdessen die Anzahl der Eier in Stück an, um sie einzeln zu entnehmen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the number of eggs in pieces instead, to take them out one by one."
+          }
+        }
+      }
+    },
     "field_unit" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4906,13 +4942,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für alles, was du nach und nach aufbrauchst, zum Beispiel Eier oder Mehl."
+            "value" : "Für alles, was du nach und nach aufbrauchst, zum Beispiel Eier oder Mehl. Das Produkt braucht dafür eine Größe."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "For what you use up bit by bit, such as eggs or flour."
+            "value" : "For what you use up bit by bit, such as eggs or flour. The product needs a size for it."
           }
         }
       }

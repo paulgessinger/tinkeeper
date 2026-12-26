@@ -112,17 +112,6 @@ struct AddStockPage: View {
             } footer: {
                 if !asksForWeight { notCounted }
             }
-            if let full = product?.info.size?.part, full.value > 1 {
-                Section {
-                    Toggle(.addOpened, isOn: $isOpened.animation())
-                    if isOpened, let draft = Binding($left) {
-                        PartRow(title: .leftStillInIt, draft: draft, startsTyping: true)
-                    }
-                } footer: {
-                    if isOpened, let left, left.isInvalid { PartProblem(draft: left) }
-                }
-                .onChange(of: full, initial: true) { left = PartDraft(of: full) }
-            }
             if asksForWeight {
                 Section {
                     WeightRow(weight: $weight)
@@ -145,6 +134,21 @@ struct AddStockPage: View {
                         Text(.addChooseDate)
                     }
                 }
+            }
+            if let full = product?.info.size?.part, full.value > 1 {
+                Section {
+                    Toggle(.addOpened, isOn: $isOpened.animation())
+                    if isOpened, let draft = Binding($left) {
+                        PartRow(title: .leftStillInIt, draft: draft, startsTyping: true)
+                    }
+                } footer: {
+                    if isOpened, let left, left.isInvalid {
+                        PartProblem(draft: left)
+                    } else if isOpened, count > 1 {
+                        Text(.addOpenedAll(count: count))
+                    }
+                }
+                .onChange(of: full, initial: true) { left = PartDraft(of: full) }
             }
         }
     }

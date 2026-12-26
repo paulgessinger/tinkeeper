@@ -105,7 +105,9 @@ private struct TakeAmountPage: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .background(Theme.fill, in: .rect(cornerRadius: 16))
-                    Text(hint)
+                    // Keeps its height, so that the buttons stay where they are.
+                    (hint.map { Text($0) } ?? Text(verbatim: " "))
+                        .accessibilityHidden(hint == nil)
                         .font(.subheadline)
                         .foregroundStyle(draft.isInvalid ? Theme.attention : Theme.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -143,9 +145,10 @@ private struct TakeAmountPage: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var hint: LocalizedStringResource {
+    /// Nil while nothing was typed.
+    private var hint: LocalizedStringResource? {
         if let problem = draft.problem { return problem }
-        guard let part = draft.part else { return .takeInIt(amount: StockText.part(held)) }
+        guard let part = draft.part else { return nil }
         return part == held
             ? .takeNothingLeft : .takeLeftThen(left: StockText.part(Part(value: held.value - part.value, unit: held.unit)))
     }

@@ -50,6 +50,8 @@ nonisolated struct ProductDetails: Equatable {
     }
     /// Nil leaves it to the id of the product.
     var look: PackageLook?
+    /// A tray holds eggs, which often have a weight as their size. They could not be taken out one by one with it.
+    var wantsPieces: Bool { shape == .tray && unit != .pieces }
 
     init(_ info: ProductInfo? = nil) {
         name = info?.name ?? ""
