@@ -58,7 +58,7 @@ A **lot** is named by what makes it unique, in `lot`: `product_id`, `location_id
 | `correct` | `lot`, `delta` | The difference to what was expected, never the new count |
 | `undo` | `event_id` | |
 | `add_to_inbox` | `item_id`, `code`, `scans`, `location_id`, `expires_on` | |
-| `resolve_inbox` | `item_id`, lot, `price`, `receipt_line_id` | Puts in `scans` × `items_per_scan`. The product needs the barcode, so `create_product` or `set_barcode` come first |
+| `resolve_inbox` | `item_id`, lot, `items_per_scan`, `price`, `receipt_line_id` | Puts in `scans` × `items_per_scan`, which is what the barcode stood for on the phone. Without it, what it stands for when this arrives. The product needs the barcode, so `create_product` or `set_barcode` come first |
 | `discard_inbox` | `item_id` | |
 | `create_location`, `rename_location` | `location_id`, `name` | |
 | `delete_location` | `location_id` | Only if it was never used, and not the last one |

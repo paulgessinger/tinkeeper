@@ -231,9 +231,10 @@ pub fn prepare(
 
     let mut trial = trying(done);
     for command in queue {
-        if let Some(content) = with_locations(&command.content, &mut |id| place(id)) {
+        if let Some(mut content) = with_locations(&command.content, &mut |id| place(id)) {
             trial.keep_names(command);
             trial.keep_size(command);
+            trial.keep_items_per_scan(&mut content);
             trial.add(Command { content, ..command.clone() });
         }
     }
@@ -361,6 +362,23 @@ impl Trial<'_> {
             let edits = checked(ProductInfo { size: mine, ..ProductInfo::default() });
             self.edit(command.id, command.made_at, id, edits);
         }
+    }
+
+    /// Older versions of the app did not write down what a barcode stood for. Somebody else can
+    /// change that on the server before this arrives there.
+    fn keep_items_per_scan(&self, content: &mut Content) {
+        let Content::ResolveInbox(resolve) = content else { return };
+        if resolve.items_per_scan.is_some() {
+            return;
+        }
+        let id = self.home.current(Thing::Product, resolve.lot.product_id);
+        let (Some(item), Some(product)) =
+            (self.home.inbox.get(&resolve.item_id), self.home.live_product(id))
+        else {
+            return;
+        };
+        let barcode = product.barcodes.iter().find(|barcode| barcode.code == item.code);
+        resolve.items_per_scan = barcode.map(|barcode| barcode.items_per_scan);
     }
 
     /// What the phone knows about its products and the server would not. It becomes a local edit,
