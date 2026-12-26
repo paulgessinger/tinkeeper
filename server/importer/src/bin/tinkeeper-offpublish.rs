@@ -136,6 +136,13 @@ fn run(options: &Options) -> Res<()> {
     let needed = needed.ok_or("Open Food Facts does not have all changes since its export.")?;
     if needed.is_empty() && !is_complete {
         println!("There are no new changes.");
+        // Only the lists, as what they say about themselves can be different now.
+        fs::write(options.folder.join("blobs").join(files::empty_hash()), EMPTY_CONFIG)?;
+        for ((area, _), published) in AREAS.iter().zip(before) {
+            if let Some(published) = published {
+                work.write_list(options, area, &published)?;
+            }
+        }
         return Ok(());
     }
     for file in needed {
@@ -156,9 +163,7 @@ fn run(options: &Options) -> Res<()> {
         };
         let files = area.make(&mut work, before, is_complete)?;
         let published = Published { covered, complete, contents: CONTENTS, ..files };
-        let manifest = published.manifest(area.name, &work.date(options.now)?);
-        let path = options.folder.join(format!("{}.json", tag(area.name)));
-        fs::write(path, serde_json::to_vec_pretty(&manifest)?)?;
+        work.write_list(options, area.name, &published)?;
     }
     drop(work);
     fs::remove_file(options.folder.join("work.sqlite3"))?;
@@ -184,6 +189,12 @@ impl Work {
             ) WITHOUT ROWID;",
         )?;
         Ok(Work(db))
+    }
+
+    fn write_list(&self, options: &Options, area: &str, published: &Published) -> Res<()> {
+        let manifest = published.manifest(area, &self.date(options.now)?);
+        let path = options.folder.join(format!("{}.json", tag(area)));
+        Ok(fs::write(path, serde_json::to_vec_pretty(&manifest)?)?)
     }
 
     fn date(&self, time: i64) -> Res<String> {

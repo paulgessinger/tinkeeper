@@ -78,4 +78,6 @@ The names and values are those of Open Food Facts, except for `code`, `deleted` 
 - **More data that not everybody needs**, such as nutrition, gets files with a media type of its own in the same list. Older versions ignore them.
 - **A change that older versions cannot read** needs new tags, `world-v2` and so on. Keep publishing the old ones until nobody needs them.
 
-The files are under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), like the data of Open Food Facts that they are made from.
+## Licence
+
+The files are a part of the database of [Open Food Facts](https://openfoodfacts.org), changed as described above and republished by this project. They are available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), their contents under the [Database Contents License](https://opendatacommons.org/licenses/dbcl/1-0/). Whoever passes them on has to say so, too. The list of each area has the notice in its annotations, as there is no place for it in the files.

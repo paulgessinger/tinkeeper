@@ -130,10 +130,12 @@ def test_only_changes_after_that(upstream: Upstream, nights: Nights) -> None:
     # Nothing is different for these, so there is no new file.
     assert len(files(upstream, "world")) == len(files(upstream, "ch")) == 1
 
-    # Nothing new at all
+    # Nothing new at all: the lists are written again, with the same files.
+    before = {area: files(upstream, area) for area in ("world", "de", "ch")}
     upstream.now += DAY
     assert "no new changes" in upstream.publish(nights.folder / "again")
-    assert not list((nights.folder / "again").glob("*.json"))
+    assert len(list((nights.folder / "again" / "blobs").iterdir())) == 1
+    assert before == {area: files(upstream, area) for area in before}
 
 
 def test_all_products_are_read_again_after_a_month(upstream: Upstream, nights: Nights) -> None:

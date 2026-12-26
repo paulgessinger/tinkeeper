@@ -182,8 +182,9 @@ impl Published {
                 ("org.opencontainers.image.title", format!("Food products ({area})")),
                 (
                     "org.opencontainers.image.description",
-                    "Made from Open Food Facts, https://openfoodfacts.org, under the Open Database \
-                     License."
+                    "A part of the Open Food Facts database (https://openfoodfacts.org), republished \
+                     by Tinkeeper. Available under the Open Database License, not under the MIT \
+                     licence of the program: https://opendatacommons.org/licenses/odbl/1-0/"
                         .to_owned(),
                 ),
                 ("org.opencontainers.image.licenses", "ODbL-1.0".to_owned()),
