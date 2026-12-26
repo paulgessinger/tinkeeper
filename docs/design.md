@@ -226,14 +226,14 @@ The server keeps its own copy of all products worldwide, in a separate SQLite fi
 
 It is filled from **product files** that a workflow of this repository makes from Open Food Facts every night and publishes on ghcr.io (decided on 25 December 2026). `plans/product-data.md` has the reasons, the decisions and the measurements, `../api/products.md` the format. They have only what `ProductInfo` needs, with the names in all languages. Nutrition and others can be added to them later.
 
-Measured on 25 December 2026 with files made from the copy of before: 0.83 GB for the 4.4 million products with a name, without pictures. It will be a little more with the real files, which also have the names in other languages. Records that Open Food Facts marks as something other than food are left out.
+Measured on 26 December 2026: 0.90 GB for 4.7 million products, without pictures. Records that Open Food Facts marks as something other than food are left out.
 
 **The import is a program of its own, in Rust** (`server/importer`; decided on 23 December 2026). It needs nothing from the server, only the files, and is much faster and smaller than the same import in Python was. In Docker on a Mac (arm64), with the limit of 512 MB and the files served from the same machine, the first import took 24 s and 17 MB of memory.
 
 With page cache, the container uses everything up to its limit, but gives it back when it is needed.
 
 - **Records in use** are also kept in the main database, shared by all households, so that the stock keeps its names and sizes while the copy is missing or being rebuilt. They are refreshed from the copy after each update. The copy has fewer fields than the API, so what only the API said is kept. Local edits still take priority.
-- **First import**: starts by itself when the server first runs, in the background. It loads 70 to 100 MB. Until it finishes, lookups go to the API. If the connection breaks, the download goes on where it stopped. The indexes are built at the end, because keeping them up to date takes most of the time, so a copy is not used before its first import is complete. A repeated full import updates the existing file in batches: it does not need space for a second copy, and the server can read it meanwhile. For development, the files can be kept in a folder that several servers share (`TINKEEPER_OPENFOODFACTS_DOWNLOADS`).
+- **First import**: starts by itself when the server first runs, in the background. It loads about 80 MB. Until it finishes, lookups go to the API. If the connection breaks, the download goes on where it stopped. The indexes are built at the end, because keeping them up to date takes most of the time, so a copy is not used before its first import is complete. A repeated full import updates the existing file in batches: it does not need space for a second copy, and the server can read it meanwhile. For development, the files can be kept in a folder that several servers share (`TINKEEPER_OPENFOODFACTS_DOWNLOADS`).
 - **Names**: the one in the main language of the package. The copy has it, so the API is not asked for it any more.
 - **Updates**: only the differences since the version that the copy has. After more than 90 days it loads everything again.
 - **Without the product files**: if they are more than three days old, the importer goes on with the daily changes of Open Food Facts itself. If they cannot be loaded five times in a row, it does without them, and reads the complete export (14 GB, as a stream) if the copy is empty or older than the changes that Open Food Facts keeps, about two weeks.
@@ -245,7 +245,7 @@ With page cache, the container uses everything up to its limit, but gives it bac
 
 The API allows 15 product lookups per minute per IP address, which all households share. One household gets at most 10 of them. Until there is a copy, products over the limit wait in the inbox. One search request can also ask for several barcodes at once (tried with three), but search is limited to 10 requests per minute and sometimes refused anonymous requests.
 
-**The iPhone app without a server** can keep the products of some countries in the same way, about 8 MB to load and 47 MB on the phone for Germany. It looks there first, and asks the API only for what it does not find.
+**The iPhone app without a server** can keep the products of some countries in the same way, about 9 MB to load and 50 MB on the phone for Germany. It looks there first, and asks the API only for what it does not find.
 
 The web pages and the apps credit Open Food Facts and name its licence (ODbL). So do the product files.
 
@@ -719,7 +719,7 @@ Short and plain like the English texts, and "du". ß is used, as in Germany. Ter
 - **Changing locations in the Android app**, for everyone as on the iPhone: a page in the settings to add, rename and delete them.
 - **Working without a connection in the Android app**, with the rules and syncing as on the iPhone. See "Connection".
 - **Scanning in the Android app**, with sorting out unknown products and reading expiry dates. The swipes to discard, changing the expiry date, moving a product to another parent product, the explanation of parent products, the values of Open Food Facts below edited fields, the menu under "Use soon", the shared fields for editing, adding without a barcode, weights and pieces, reading labels, the list of all products, deleting, choosing the colour of a package, photos of unknown products and adding products to Open Food Facts are also only in the iPhone app so far. Without the new values in its models, `set_weight` and `pieces`, it cannot read a history or stock that has them. On hold by the owner.
-- **Product files** made from Open Food Facts every night: built for the server and the iPhone app, but not published yet. See `plans/product-data.md`.
+- **Product files** made from Open Food Facts every night: built for the server and the iPhone app, and published since 26 December 2026. They have to be tried on a real iPhone. See `plans/product-data.md`.
 
 ### Requested
 

@@ -1,6 +1,6 @@
 # Plan: product files made from Open Food Facts
 
-Status: built on 25 December 2026, for the server and the iPhone app. **Nothing is published yet**, see "The first publication". The owner decided what is listed under "Decided"; everything else is proposed. The format is described in `../../api/products.md`.
+Status: built on 25 December 2026, for the server and the iPhone app. The files are published since 26 December 2026. The owner decided what is listed under "Decided"; everything else is proposed. The format is described in `../../api/products.md`.
 
 ## Why
 
@@ -90,17 +90,20 @@ On 24 and 25 December 2026, on a Mac (arm64).
 | Germany on an iPhone, in the simulator, debug build | 7 s, 47 MB on the phone |
 | `tinkeeper-offpublish` with the first 600 MB of the export and two daily changes | 18 s, 195 MB of memory |
 
-The two files above were made from the server's old copy: only products with a name, and with one name each. **The real ones will be larger**, as they also have the names in other languages and the products without a name, about 8% more. The first 120,361 lines of the real export gave a file of 2.4 MB, 20 bytes for each product instead of 16. If the rest is like that, the file for the world has about 95 MB.
+The two files above were made from the server's old copy, before the first publication: only products with a name, and with one name each.
 
-**Estimated, not measured**: reading all products takes about 7 minutes of computing plus the download of 14.3 GB. GitHub ends a job after 6 hours, ours ends after 5½, which is enough from 0.8 MB/s on.
+**The first publication**, on 26 December 2026, was made by GitHub from the complete export:
 
-## The first publication
+| | Measured |
+|---|---|
+| The whole job | 14 minutes, of which 12 for reading 14 GB and writing the files |
+| World, 4,745,136 products | 78.8 MB |
+| Germany, Austria, Switzerland, France | 9.0, 0.6, 2.5 and 22.3 MB |
+| First import from ghcr.io, on a Mac, not in Docker | 34 s with the download, 34 MB of memory |
+| The copy | 0.90 GB |
+| Update with nothing new | 0.7 s |
 
-1. On GitHub, start "Product files" by hand with "Ignore what is published". Without that it fails, because ghcr.io does not say whether a package is missing or private.
-2. The package is private at first. Make it public in its settings on GitHub. Until then, no server or phone can read it, and servers go on with the export of 14 GB after five attempts.
-3. Release servers and apps that use it only after that.
-
-The schedule begins as soon as the workflow is on `main`. Until step 1 is done, it fails every night.
+It was started by hand with "Ignore what is published", which is only needed the first time: without it the workflow fails, because ghcr.io does not say whether a package is missing or private. The package was public right away.
 
 ## What can go wrong
 
@@ -110,8 +113,7 @@ The schedule begins as soon as the workflow is on `main`. Until step 1 is done, 
 
 ## Not tried yet
 
-- The workflow on GitHub, and reading the complete export of 14 GB.
-- Loading from ghcr.io itself. The steps were tried with a local registry, and the redirect with another public package there.
+- The nightly run, with differences, on GitHub. It was tried with a local registry.
 - A real iPhone.
 
 ## Put off
