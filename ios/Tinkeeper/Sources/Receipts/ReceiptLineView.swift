@@ -367,7 +367,7 @@ private struct ReceiptLineView: View {
         if let product = candidate.product {
             isDone = await model.putIn(line, product: product, location: location, count: count)
         } else if let found = candidate.found, let parent {
-            if parent == newParent, await !model.createParent(parent, at: location) { return }
+            if parent == newParent, await !model.createParent(parent, for: found.info, at: location) { return }
             isDone = await model.putIn(line, new: found, in: parent.id, location: location, count: count)
         }
         if isDone {

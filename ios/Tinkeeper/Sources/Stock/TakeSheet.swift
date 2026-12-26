@@ -49,7 +49,7 @@ struct TakeSheet: View {
     var body: some View {
         NavigationStack(path: $chosen) {
             Group {
-                if let lot = question.lot { amount(of: lot) } else { chooser }
+                if let lot = question.lot, question.asksHowMuch(of: lot) { amount(of: lot) } else { chooser }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -73,6 +73,7 @@ struct TakeSheet: View {
     @ViewBuilder private func amount(of lot: Lot) -> some View {
         if let product = question.product(of: lot), let held = lot.held(in: product) {
             TakeAmountPage(removal: question.removal, product: product, lot: lot, held: held) { onTake(lot, $0) }
+                .id(held)
         }
     }
 }
@@ -114,7 +115,8 @@ private struct TakeAmountPage: View {
                         .padding(.horizontal, 16)
                 }
                 VStack(spacing: 10) {
-                    Button { if let part = draft.part { onTake(part) } } label: {
+                    // All of what was full is the whole package, also for the history.
+                    Button { if let part = draft.part { onTake(part == held && lot.left == nil ? nil : part) } } label: {
                         Text(title).lineLimit(2).minimumScaleFactor(0.8)
                     }
                     .buttonStyle(PillStyle(kind: .tint, height: 52, isWide: true))
@@ -126,6 +128,7 @@ private struct TakeAmountPage: View {
             .padding(20)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
         .navigationTitle(.takeHowMuch)
         .navigationBarTitleDisplayMode(.inline)

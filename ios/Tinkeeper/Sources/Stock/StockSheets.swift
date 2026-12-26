@@ -59,7 +59,14 @@ struct AddStockPage: View {
         return detail.parent.asksForWeight || readWeight != nil
     }
 
+    /// What one of them holds when it is full. Nil if nobody knows, or if nothing can be taken out of it.
+    private var full: Part? {
+        let weighed = asksForWeight ? weight.grams.map { Part(value: $0, unit: .gram) } : nil
+        return (weighed ?? product?.info.size?.part).flatMap { $0.value > 1 ? $0 : nil }
+    }
+
     private var request: EventRequest? {
+        let isOpened = isOpened && full != nil
         guard let productId, !hasDate || date != nil, !asksForWeight || !weight.isInvalid,
               !isOpened || left?.part != nil else { return nil }
         return .add(
@@ -106,6 +113,10 @@ struct AddStockPage: View {
             } header: {
                 if detail.products.count > 1 { Text(.product) }
             }
+            .onChange(of: productId) {
+                isOpened = false
+                left?.text = ""
+            }
             Section {
                 CountField(title: .fieldCount, count: $count, range: 1...10_000)
                 LocationPicker(title: .fieldLocation, locations: locations, selection: $locationId)
@@ -135,7 +146,7 @@ struct AddStockPage: View {
                     }
                 }
             }
-            if let full = product?.info.size?.part, full.value > 1 {
+            if let full {
                 Section {
                     Toggle(.addOpened, isOn: $isOpened.animation())
                     if isOpened, let draft = Binding($left) {
@@ -148,7 +159,10 @@ struct AddStockPage: View {
                         Text(.addOpenedAll(count: count))
                     }
                 }
-                .onChange(of: full, initial: true) { left = PartDraft(of: full) }
+                .onChange(of: full, initial: true) {
+                    // While the weight is typed, what is left stays.
+                    if left?.most.unit == full.unit { left?.most = full } else { left = PartDraft(of: full) }
+                }
             }
         }
     }
@@ -360,6 +374,7 @@ struct LotLeftSheet: View {
 
     @State private var id = UUID()
     @State private var count = 1
+    @State private var isOpened = true
     @State private var left: PartDraft
 
     /// Nil if nobody knows what it holds.
@@ -368,13 +383,14 @@ struct LotLeftSheet: View {
         self.lot = lot
         self.name = name
         full = lot.full(in: product)
-        let most = full.flatMap { $0.unit == held.unit && $0.value >= held.value ? $0 : nil } ?? held
-        _left = State(initialValue: PartDraft(of: most, value: held.value))
+        // The size of the product may have been changed since, even to another unit.
+        let isKnown = full.map { $0.unit == held.unit && $0.value >= held.value } ?? true
+        _left = State(initialValue: PartDraft(of: full ?? held, value: isKnown ? held.value : nil))
     }
 
     private var request: EventRequest? {
-        guard let part = left.part else { return nil }
-        let new = part == full ? nil : part
+        guard !isOpened || left.part != nil else { return nil }
+        let new = isOpened && left.part != full ? left.part : nil
         return new == lot.left ? nil : .setLeft(id: id, lotId: lot.id, left: new, count: count)
     }
 
@@ -386,13 +402,15 @@ struct LotLeftSheet: View {
                 }
             }
             Section {
-                PartRow(title: .leftStillInIt, draft: $left, startsTyping: true)
+                if lot.left != nil { Toggle(.leftIsOpened, isOn: $isOpened.animation()) }
+                if isOpened { PartRow(title: .leftStillInIt, draft: $left, startsTyping: true) }
             } header: {
                 if lot.count == 1 { Text(name) }
             } footer: {
                 VStack(alignment: .leading, spacing: 4) {
-                    PartProblem(draft: left)
-                    Text(.leftHint)
+                    if isOpened { PartProblem(draft: left) }
+                    if let full { Text(.leftFullHolds(amount: StockText.part(full))) }
+                    if isOpened { Text(.leftHint) }
                 }
             }
         }

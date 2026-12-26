@@ -335,6 +335,7 @@ struct ScannerView: View {
     private var choosing: Binding<ScanRow?> {
         Binding {
             let isFree = sorting == nil && adding == nil && editsExpiryOf == nil && editsWeightOf == nil && openedParent == nil
+                && photographed == nil
             return isFree ? session.rowChoosingLot : nil
         } set: { new in
             // Closed without an answer. After an answer the row is no longer choosing.
@@ -346,6 +347,7 @@ struct ScannerView: View {
         Group {
             if let question = session.question(for: row) {
                 TakeSheet(question: question, locations: session.locations) { session.choose($0, amount: $1, for: row) }
+                    .id(row.id)
             }
         }
         .presentationDetents([.medium, .large])

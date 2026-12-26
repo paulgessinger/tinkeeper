@@ -86,8 +86,8 @@ import Testing
         let model = ReceiptModel(api: api, kept: kept)
         let parent = ParentRef(id: UUID(), name: "Passata")
         let pantry = UUID()
-        #expect(await model.createParent(parent, at: pantry))
-        #expect(await model.createParent(parent, at: pantry))
+        #expect(await model.createParent(parent, for: ProductInfo(), at: pantry))
+        #expect(await model.createParent(parent, for: ProductInfo(), at: pantry))
         #expect(api.parentRequests.map(\.defaultLocationId) == [pantry])
     }
 

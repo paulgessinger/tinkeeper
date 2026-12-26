@@ -35,6 +35,12 @@ struct PartTests {
         #expect(flour.part == Part(value: 250, unit: .gram))
         flour.unit = flour.units.first { $0.factor == 1000 }!
         #expect(flour.part == nil && flour.isInvalid, "250 kg are not in it")
+        func problem() -> String? { flour.problem.map { String(localized: $0) } }
+        #expect(problem() == "There is not more than 1 kg in it.")
+        flour.text = "20000"
+        #expect(problem() == "There is not more than 1 kg in it.")
+        flour.text = "0"
+        #expect(problem() == "Enter an amount of at least 1 g.")
         flour.text = "0.25"
         #expect(flour.part == Part(value: 250, unit: .gram))
     }
@@ -184,11 +190,11 @@ struct PartTests {
         await session.idle()
         #expect(row.phase == .counting && row.isUpToDate && !row.canAddMore)
         #expect(ScanText.part(of: row) == ["Taken out 2 pieces", "4 pieces left"])
-        #expect(api.lots[0].left == Part(value: 4, unit: .pieces))
+        #expect(api.lots.filter { $0.count > 0 }.map(\.left) == [Part(value: 4, unit: .pieces)])
 
         session.changeCount(of: row, by: -1)
         await session.idle()
-        #expect(row.isUpToDate && api.lots[0].left == nil)
+        #expect(row.isUpToDate && api.lots.filter { $0.count > 0 }.map(\.left) == [nil])
     }
 
     @Test func wholePackage() async throws {
@@ -211,7 +217,48 @@ struct PartTests {
             await session.idle()
         }
         #expect(session.rows.map(\.part?.value) == [3, 2])
-        #expect(api.lots[0].left == Part(value: 1, unit: .pieces))
+        #expect(api.lots.filter { $0.count > 0 }.map(\.left?.value) == [1])
+    }
+
+    /// The next question waits for the answer to the change before, as the box is another lot after it.
+    @Test func questionsWaitForEachOther() async throws {
+        let eggs = api.addProduct("Eggs", code: "1", asksForAmount: true, size: box, lots: [(api.pantry, nil, 1)])
+        let session = await scan("1", times: 3)
+        let first = try #require(session.rowChoosingLot)
+        session.choose(try #require(session.question(for: first)?.lot), amount: Part(value: 5, unit: .pieces), for: first)
+        #expect(session.rowChoosingLot == nil)
+        await session.idle()
+        // The last egg is all of it, so there is nothing to ask. Then there is none.
+        #expect(session.rowChoosingLot == nil && api.count(of: eggs) == 0)
+        #expect(session.rows.map(\.phase) == [.notInStock, .counting, .counting])
+        #expect(session.rows.allSatisfy { $0.failure == nil })
+    }
+
+    @Test func closingTheQuestionBringsScansTogether() async throws {
+        api.addProduct("Eggs", code: "1", asksForAmount: true, size: box, lots: [(api.pantry, nil, 1)])
+        let session = await scan("1", times: 2, mode: .ask)
+        session.choose(.takeOut, for: session.rows[0])
+        await session.idle()
+        #expect(session.rows.count == 2)
+        session.cancelLotChoice(for: try #require(session.rowChoosingLot))
+        #expect(session.rows.map(\.phase) == [.asking] && session.rows[0].scans == 2)
+    }
+
+    /// Counting down puts back an item with what was in it.
+    @Test func putsBackWhatWasOpened() async throws {
+        let row = ScanRow(code: "1", mode: .takeOut)
+        row.product = api.addProduct("Eggs", code: "1", size: box)
+        row.phase = .counting
+        let lot = Lot(
+            id: UUID(), productId: UUID(), locationId: api.pantry.id, left: Part(value: 4, unit: .pieces), count: 0)
+        row.lot = lot
+        row.stored = [.init(id: UUID(), delta: 2, lotId: lot.id)]
+        row.target.count = 1
+        guard case let .event(.add(_, _, _, _, _, left, 1, _), _) = row.nextStep() else {
+            Issue.record("Nothing is put back")
+            return
+        }
+        #expect(left == lot.left)
     }
 
     @Test func doesNotAskWithoutTheSetting() async {

@@ -167,7 +167,8 @@ nonisolated enum StockText {
             return [String(localized: text(for: amount, of: event)), left].compactMap(\.self).joined(separator: ", ")
         }
         if let left = event.left {
-            return [String(localized: text(for: event)), String(localized: .eventWithLeft(left: part(left)))]
+            return [String(localized: text(for: event)), String(localized: abs(event.delta) > 1
+                ? .eventWithLeftEach(left: part(left)) : .eventWithLeft(left: part(left)))]
                 .joined(separator: ", ")
         }
         return [String(localized: text(for: event)), event.weight.map { weight($0, count: abs(event.delta)) }]

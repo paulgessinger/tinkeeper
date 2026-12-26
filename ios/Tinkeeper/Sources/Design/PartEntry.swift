@@ -2,8 +2,8 @@ import SwiftUI
 
 /// A part of one item as typed, at most what is in it.
 nonisolated struct PartDraft: Equatable {
-    /// What is in it.
-    let most: Part
+    /// What is in it, at most.
+    var most: Part
     var text: String
     var unit: SizeUnit
 
@@ -16,11 +16,12 @@ nonisolated struct PartDraft: Equatable {
 
     var units: [SizeUnit] { SizeUnit.allCases.filter { $0.base == most.unit } }
 
+    /// Also more than there is.
     private var typed: Int? {
         if unit.factor == 1, text.contains(where: { ",.".contains($0) }) { return nil }
         guard let amount = AmountField.parse(text) else { return nil }
         let value = amount * unit.factor, whole = value.rounded()
-        guard abs(value - whole) < 0.001, (1...10_000_000).contains(whole) else { return nil }
+        guard abs(value - whole) < 0.001, (1...1_000_000_000_000).contains(whole) else { return nil }
         return Int(whole)
     }
 
@@ -35,7 +36,9 @@ nonisolated struct PartDraft: Equatable {
 
     var problem: LocalizedStringResource? {
         guard isInvalid else { return nil }
-        return typed == nil ? .partInvalid : .partTooMuch(most: StockText.part(most))
+        if typed != nil { return .partTooMuch(most: StockText.part(most)) }
+        // "0.25 kg" is not a whole number, but right.
+        return unit.factor == 1 ? .partInvalid : .partTooLittle(least: StockText.part(Part(value: 1, unit: most.unit)))
     }
 
     /// For pieces, which are counted and not typed.
@@ -51,9 +54,12 @@ struct PartField: View {
     @Binding var draft: PartDraft
     var startsTyping = false
     @FocusState private var isTyping: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 8) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
             TextField(title, text: $draft.text, prompt: Text(verbatim: "0"))
                 .keyboardType(draft.most.unit == .pieces ? .numberPad : .decimalPad)
                 .foregroundStyle(draft.isInvalid ? Theme.attention : Theme.ink)

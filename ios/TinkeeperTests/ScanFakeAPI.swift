@@ -374,11 +374,18 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         let held = lots[index].held(in: productsById[lots[index].productId]!)!
         guard lots[index].count == 1, held.value >= amount.value else { throw rejected("not_enough_stock") }
         parts[event.id] = lots[index].left
-        if held == amount { lots[index].count = 0 } else {
-            lots[index].left = Part(value: held.value - amount.value, unit: held.unit)
+        lots[index].count = 0
+        guard held != amount else {
+            events[event.id] = (event, lotId, -1)
+            return result(event.id, lotId, replayed: false)
         }
-        events[event.id] = (event, lotId, held == amount ? -1 : 0)
-        return result(event.id, lotId, replayed: false, left: held == amount ? nil : lots[index].left)
+        // Another lot, as what is left is part of what makes it unique.
+        let old = lots[index], left = Part(value: held.value - amount.value, unit: held.unit)
+        lots.append(Lot(
+            id: UUID(), productId: old.productId, locationId: old.locationId, expiresOn: old.expiresOn, weight: old.weight,
+            left: left, count: 1))
+        events[event.id] = (event, lots[lots.count - 1].id, 0)
+        return result(event.id, lots[lots.count - 1].id, replayed: false, left: left, gone: old)
     }
 
     private func putBack(_ eventId: UUID, by event: EventRequest) throws -> EventResult {
@@ -390,13 +397,15 @@ final class FakeAPI: nonisolated TinkeeperAPI {
         return result(event.id, lots[index].id, replayed: false, left: lots[index].left)
     }
 
-    private func result(_ id: UUID, _ lotId: UUID, replayed: Bool, left: Part? = nil) -> EventResult {
+    private func result(_ id: UUID, _ lotId: UUID, replayed: Bool, left: Part? = nil, gone: Lot? = nil) -> EventResult {
         let lot = lots.first { $0.id == lotId }!, product = productsById[lot.productId]!
         return EventResult(
             event: StockEvent(
                 id: id, type: .add, productId: product.id, productName: product.displayName, parent: product.parent,
                 delta: events[id]?.delta ?? 0, left: left, userName: "A", createdAt: .now, undoes: nil, undoneBy: nil),
-            replayed: replayed, lots: [lot], parent: summary(product.parent.id))
+            replayed: replayed, lots: [gone.map { Lot(
+                id: $0.id, productId: $0.productId, locationId: $0.locationId, expiresOn: $0.expiresOn, count: 0) }, lot]
+                .compactMap(\.self), parent: summary(product.parent.id))
     }
 
     private func product(with code: String) -> Product? {

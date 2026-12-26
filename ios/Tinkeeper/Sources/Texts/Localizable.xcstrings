@@ -2957,7 +2957,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die letzten %1$(amount)@ %2$(product)@ weggeworfen"
+            "value" : "Rest weggeworfen: %1$(amount)@ %2$(product)@"
           }
         },
         "en" : {
@@ -3299,7 +3299,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die letzten %1$(amount)@ %2$(product)@ entnommen"
+            "value" : "Rest entnommen: %1$(amount)@ %2$(product)@"
           }
         },
         "en" : {
@@ -3378,6 +3378,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "with %1$(left)@ in it"
+          }
+        }
+      }
+    },
+    "event_with_left_each" : {
+      "comment" : "At the end of “Put in 2 Eggs”, about packages that were already opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mit je %1$(left)@ drin"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "with %1$(left)@ in each"
           }
         }
       }
@@ -4096,6 +4114,24 @@
         }
       }
     },
+    "left_full_holds" : {
+      "comment" : "Below the amount that is still in a package. The amount is “6 pieces” or “480 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voll sind es %1$(amount)@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A full one holds %1$(amount)@."
+          }
+        }
+      }
+    },
     "left_hint" : {
       "comment" : "Below the amount that is still in a package, which is at least 1.",
       "extractionState" : "manual",
@@ -4110,6 +4146,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "If nothing is left, take it out instead."
+          }
+        }
+      }
+    },
+    "left_is_opened" : {
+      "comment" : "Switch for a package. Without it, the package is full.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angebrochen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened"
           }
         }
       }
@@ -5758,6 +5812,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enter a whole number, at least 1."
+          }
+        }
+      }
+    },
+    "part_too_little" : {
+      "comment" : "Below an amount in kilograms or litres that is not one. The least is “1 g” or “1 ml”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib eine Menge ab %1$(least)@ ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an amount of at least %1$(least)@."
           }
         }
       }
@@ -7921,6 +7993,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "unknown product"
+          }
+        }
+      }
+    },
+    "refused_none_holds" : {
+      "comment" : "After “Choose another one”. The amount is “2 pieces” or “200 g”.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In keiner Packung zu Hause sind noch %1$(amount)@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No package at home has %1$(amount)@ left in it."
           }
         }
       }

@@ -251,10 +251,11 @@ final class ReceiptModel {
 
     /// A parent product named on a line's page, created once the line is put in, so that the location it is put
     /// in becomes its default, and nothing is left empty when the line is not. Once, also if putting in fails.
-    func createParent(_ parent: ParentRef, at location: UUID) async -> Bool {
+    func createParent(_ parent: ParentRef, for product: ProductInfo, at location: UUID) async -> Bool {
         guard !madeParents.contains(parent.id) else { return true }
         do {
-            _ = try await api.createParent(ParentCreate(id: parent.id, name: parent.name, defaultLocationId: location))
+            _ = try await api.createParent(ParentCreate(
+                id: parent.id, name: parent.name, defaultLocationId: location, asksForAmount: product.size?.unit == .pieces))
             madeParents.insert(parent.id)
             return true
         } catch {

@@ -294,7 +294,7 @@ final class ScanRow: Identifiable {
             return .event(
                 .add(
                     id: UUID(), productId: product.id, locationId: place.locationId, expiresOn: place.expiresOn,
-                    weight: place.weight, count: count, receipt: stored.isEmpty ? receiptMark : nil),
+                    weight: place.weight, left: direction == .takeOut ? lot?.left : nil, count: count, receipt: stored.isEmpty ? receiptMark : nil),
                 delta: difference)
         }
         let lotId = direction == .takeOut ? lot?.id : stored.last?.lotId

@@ -76,8 +76,15 @@ final class ScanSession {
     var itemCount: Int { rows.reduce(0) { $0 + $1.itemCount } }
     /// What is lost by leaving.
     var unsentRows: [ScanRow] { rows.filter(\.isUnsent) }
-    /// The next question about which item to take, or how much of it. The oldest comes first.
-    var rowChoosingLot: ScanRow? { rows.last { $0.phase == .choosingLot } }
+    /// The next question about which item to take, or how much of it. The oldest comes first,
+    /// but waits while something else of its product is being taken out: what is there is another lot after that.
+    var rowChoosingLot: ScanRow? {
+        rows.last { row in
+            row.phase == .choosingLot && !rows.contains {
+                $0.phase == .counting && $0.product?.id == row.product?.id && $0.failure == nil && !$0.isUpToDate
+            }
+        }
+    }
     /// The last scan, if a date the camera sees now belongs to it.
     var awaitsDate: Bool { datedNext?.canGetDate == true }
     /// What the camera should read for the last scan.
@@ -282,7 +289,8 @@ final class ScanSession {
     func question(for row: ScanRow) -> TakeQuestion? {
         guard let product = row.product else { return nil }
         // A barcode that stands for several items is about whole ones.
-        let asks = row.scannedItems == 1 && parents[product.parent.id]?.asksForAmount == true
+        let isSingle = row.leftover == nil && row.scannedItems == 1 && row.lookup?.itemsPerScan ?? 1 == 1
+        let asks = isSingle && parents[product.parent.id]?.asksForAmount == true
         return TakeQuestion(products: [product], asksForAmount: asks, lot: LotChooser.onlyChoice(in: [product]))
     }
 
@@ -298,6 +306,12 @@ final class ScanSession {
     func cancelLotChoice(for row: ScanRow) {
         guard row.phase == .choosingLot else { return }
         if row.mode == .ask, row.leftover == nil {
+            // Scans that were counted together before, see `separate`.
+            let others = rows.filter {
+                $0 !== row && $0.phase == .choosingLot && $0.code == row.code && $0.mode == .ask && $0.leftover == nil
+            }
+            row.scans += others.reduce(0) { $0 + $1.scans }
+            rows.removeAll { row in others.contains { $0 === row } }
             row.direction = nil
             row.phase = .asking
         } else {
@@ -925,12 +939,18 @@ final class ScanSession {
     /// Brings the other rows about the same products up to date.
     private func absorb(_ result: EventResult) {
         if parents[result.parent.id] != nil { parents[result.parent.id] = result.parent }
-        for row in rows {
+        // The oldest first, as each may have to be asked about again.
+        for row in rows.reversed() {
             if row.product?.parent.id == result.parent.id, row.total != nil { row.total = result.parent.count }
             for lot in result.lots where lot.productId == row.product?.id {
                 row.product?.lots.removeAll { $0.id == lot.id }
                 if lot.count > 0 { row.product?.lots.append(lot) }
                 if row.lot?.id == lot.id { row.lot = lot }
+            }
+            // There may be nothing to ask any more, or nothing left.
+            if row.phase == .choosingLot, result.lots.contains(where: { $0.productId == row.product?.id }) {
+                row.phase = .lookingUp
+                enqueue(row)
             }
         }
     }
