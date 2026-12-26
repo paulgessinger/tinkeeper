@@ -101,7 +101,7 @@ struct ReceiptFlow: View {
                 .font(.system(size: 56, weight: .light))
                 .foregroundStyle(Theme.tint)
                 .accessibilityHidden(true)
-            Text(.receiptTitle).font(.wide(.title2)).padding(.top, 16)
+            Text(.receiptTitle).font(.wide(.title2)).padding(.top, 16).accessibilityAddTraits(.isHeader)
             Text(.receiptHint)
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondary)
@@ -136,6 +136,7 @@ struct ReceiptFlow: View {
     private var openReceipts: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(.receiptOpenSection).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                .accessibilityAddTraits(.isHeader)
             ForEach(model.openReceipts.prefix(3)) { summary in
                 Button { Task { await model.open(summary) } } label: {
                     HStack(spacing: 12) {

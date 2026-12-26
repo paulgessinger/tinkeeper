@@ -24,6 +24,9 @@ struct ConnectView: View {
         .task { connecting.goOn() }
         // The system stops requests of an app that is not in front.
         .onChange(of: scenePhase) { if scenePhase == .active, connecting.problem != nil { connecting.goOn() } }
+        .onChange(of: connecting.problem) { _, problem in
+            if let problem { AccessibilityNotification.Announcement(problem).post() }
+        }
         .onDisappear { Task { await connecting.close() } }
         .confirmationDialog(.connectCancelQuestion, isPresented: $asksToCancel, titleVisibility: .visible) {
             Button(.connectCancel, role: .destructive, action: cancel)
@@ -68,6 +71,19 @@ struct ConnectView: View {
                 cancel: { asksToCancel = true }
             )
             .disabled(connecting.isBusy)
+        case .withoutHistory:
+            ConnectMessage(
+                icon: "clock.arrow.circlepath", title: .connectWithoutHistory, text: .connectWithoutHistoryHint
+            ) {
+                if let problem = connecting.problem {
+                    Text(problem).foregroundStyle(Theme.attention)
+                }
+                Button(.connectButton) { connecting.connectWithoutHistory() }
+                    .buttonStyle(PillStyle(kind: .tint, height: 50, isWide: true))
+                    .disabled(connecting.isBusy)
+                cancelButton
+                    .disabled(connecting.isBusy)
+            }
         case let .sending(progress):
             waiting(title: .connectSending) {
                 switch progress {
@@ -395,7 +411,7 @@ private struct ConnectSignIn: View {
                     HStack {
                         Text(.signinButton)
                         Spacer()
-                        if isSigningIn { ProgressView() }
+                        if isSigningIn { ProgressView().accessibilityHidden(true) }
                     }
                 }
                 .disabled(isSigningIn || address.trimmed.isEmpty)
@@ -407,6 +423,9 @@ private struct ConnectSignIn: View {
         }
         .onChange(of: connecting.server, initial: true) { _, server in
             if let server { address = ServerAddress.display(server) }
+        }
+        .onChange(of: problem) { _, problem in
+            if let problem { AccessibilityNotification.Announcement(problem).post() }
         }
     }
 

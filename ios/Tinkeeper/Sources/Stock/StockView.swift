@@ -134,7 +134,7 @@ struct StockView: View {
         .overlay(alignment: .top) {
             if isSearching, isHome {
                 SearchBar(prompt: .stockSearchPrompt, text: $query) {
-                    withAnimation {
+                    withAnimation(reducesMotion ? nil : .default) {
                         isSearching = false
                         query = ""
                     }
@@ -145,7 +145,7 @@ struct StockView: View {
         // Hidden from here and not by the page itself: then the bar would only come back, without an animation,
         // once the page has gone.
         .showsTabBar(isHome)
-        .animation(.default, value: isHome)
+        .animation(reducesMotion ? nil : .default, value: isHome)
         .onChange(of: path) { isLeavingPage = false }
         .onChange(of: changes.deletedParents) { path.removeAll { changes.deletedParents.contains($0.id) } }
     }
@@ -187,7 +187,9 @@ struct StockView: View {
         PageTitle(text: .stockTitle, isHidden: isSearching)
         if !isSearching {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(.stockSearch, systemImage: "magnifyingglass") { withAnimation { isSearching = true } }
+                Button(.stockSearch, systemImage: "magnifyingglass") {
+                    withAnimation(reducesMotion ? nil : .default) { isSearching = true }
+                }
                     .tint(Theme.ink)
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -470,6 +472,7 @@ struct StockRow: View {
     let width: CGFloat
 
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @ScaledMetric(relativeTo: .title) private var digitWidth: CGFloat = 23
 
     private var isStacked: Bool { textSize.isAccessibilitySize }
@@ -497,7 +500,7 @@ struct StockRow: View {
                     ShelfLineView(line: ShelfLine(parent: parent, width: packagesWidth))
                         .frame(maxWidth: isStacked ? .infinity : nil, alignment: .trailing)
                     Text("\(parent.count)")
-                        .contentTransition(.numericText(value: Double(parent.count)))
+                        .contentTransition(reducesMotion ? .identity : .numericText(value: Double(parent.count)))
                         .font(.wide(.title))
                         .monospacedDigit()
                         .foregroundStyle(Theme.ink)
@@ -635,6 +638,7 @@ struct PageNoticeView: View {
             .font(.footnote)
             .foregroundStyle(Theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
             Button(.commonRetry) { Task { await retry() } }
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.tint)

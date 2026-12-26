@@ -33,7 +33,11 @@ struct PhotoSheet: View {
         NavigationStack {
             VStack(spacing: 16) {
                 if let photo {
-                    PhotoView(photo: photo, fits: true).clipShape(.rect(cornerRadius: 16)).accessibilityLabel(.photoOfPackage)
+                    PhotoView(photo: photo, fits: true)
+                        .clipShape(.rect(cornerRadius: 16))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(.photoOfPackage)
+                        .accessibilityAddTraits(.isImage)
                 }
                 Text(.photoHint).font(.footnote).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
                 if let retake {

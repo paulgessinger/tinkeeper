@@ -13,6 +13,8 @@ final class Connecting: Identifiable {
         /// There is something in the household on the server already. If it `hasChanged`, the answer was for how it was
         /// before.
         case asking(MergePreview, hasChanged: Bool)
+        /// The household was imported, so only what is there now can go to the server.
+        case withoutHistory
         case sending(Progress)
         /// The server has answered everything, but does not have all of it.
         case incomplete(Shortfall)
@@ -82,6 +84,12 @@ final class Connecting: Identifiable {
         start { try await self.run(self.places, answer: (food, preview[food])) }
     }
 
+    /// Connects without taking the history along, after somebody has confirmed that.
+    func connectWithoutHistory() {
+        guard step == .withoutHistory else { return }
+        start { try await self.run(self.places, confirmsWithoutHistory: true) }
+    }
+
     /// Without what the server does not have, which somebody has seen.
     func finishAnyway() {
         guard case let .incomplete(shortfall) = step else { return }
@@ -109,7 +117,7 @@ final class Connecting: Identifiable {
 
     private func run(
         _ chosen: [UUID: UUID] = [:], answer: (food: Food, to: MergeOutcome)? = nil, accepted: Shortfall? = nil,
-        isAgain: Bool = false
+        confirmsWithoutHistory: Bool = false, isAgain: Bool = false
     ) async throws {
         guard let login else { return }
         if step == .signingIn { step = .loading }
@@ -121,7 +129,8 @@ final class Connecting: Identifiable {
         let beginning = try await phone.begin(at: login.server, with: home, renames: wasRefused && accepted == nil)
         if beginning != .resumes { try await other.withdraw(all: true) }
         model.unfinishedServer = login.server
-        let isMerging = try await phone.isMerging(), merges = isMerging || beginning == .merges
+        let hasHistory = try await phone.hasHistory()
+        let isMerging = try await phone.isMerging(), merges = isMerging || beginning == .merges || !hasHistory
         let toMatch = try await phone.placesToMatch(on: home, settled: other.settled(), merging: merges)
         let locations = try await other.stock().locations
         let (matched, new) = matched(toMatch, chosen, locations)
@@ -135,16 +144,23 @@ final class Connecting: Identifiable {
                 return step = .asking(preview, hasChanged: answer != nil)
             }
             unclear = Shortfall(unclear: answer.to)
+        } else if beginning == .starts, !hasHistory, !confirmsWithoutHistory {
+            places = chosen
+            return step = .withoutHistory
         }
         if !new.isEmpty {
             home = try await other.add(new)
             // Somebody else can have been faster with a name, or have deleted one again.
             if new.contains(where: { home.location(id: $0.id) == nil }) {
                 newPlaces = [:]
-                return try await run(chosen, answer: answer)
+                return try await run(chosen, answer: answer, confirmsWithoutHistory: confirmsWithoutHistory)
             }
         }
-        if beginning == .merges, let answer { try await phone.startMerging(answer.food, places: matched) }
+        if beginning == .merges, let answer {
+            try await phone.startMerging(answer.food, places: matched)
+        } else if beginning == .starts, !hasHistory {
+            try await phone.startMerging(.other, places: matched)
+        }
         guard let ending = try await send(matched, to: other, login, accepted) else {
             // A location that is new on this phone, or gone on the server
             return try await run(matched)

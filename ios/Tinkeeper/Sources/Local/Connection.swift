@@ -165,6 +165,8 @@ extension LocalAPI {
 
     func connection() throws -> Connection? { try openFile().connection() }
 
+    func hasHistory() throws -> Bool { try openFile().hasHistory() }
+
     /// What the server has decides how to go on. Needs its history. With `renames`, it has refused the commands before,
     /// and never forgets that.
     func begin(at server: URL, with home: Household, renames: Bool = false) throws -> Beginning {
@@ -177,7 +179,8 @@ extension LocalAPI {
         // Without any place in use, there is nothing here either. What came from here before and was deleted there
         // cannot come again under the same ids.
         let isEmpty = try home.isEmpty() && !home.hasAnyOf(commands: file.commands())
-        let starts = try isEmpty || places(on: home).isEmpty
+        let hasNothingHere = try file.hasHistory() ? places(on: home).isEmpty : open.home.isEmpty()
+        let starts = isEmpty || hasNothingHere
         // Nothing has arrived there, so everything can still be decided again.
         try file.startConnection(to: server, renaming: renames ? UUID() : before?.renaming)
         return starts ? .starts : .merges
@@ -189,6 +192,7 @@ extension LocalAPI {
             // Signing in can lead to another household.
             return !prepared.isEmpty && connection.places.values.contains { home.location(id: $0) != nil }
         }
+        guard try open.file.hasHistory() else { return false }
         guard try home.hasAnyOf(commands: prepared) else { return false }
         // It can have gone on without this phone for a long time, so only what is there now can be compared.
         return try !connection.wasStopped || open.home.isOriginOf(server: home, own: open.file.preparedEver())
@@ -218,8 +222,12 @@ extension LocalAPI {
     /// Of what is not prepared yet. Afterwards it is too late.
     func codesToLookUp() throws -> [String] {
         let open = try household(), new = try open.file.unprepared().commands
+        if try isMerging() || !hasHistory() {
+            guard try open.file.prepared().isEmpty || !new.isEmpty else { return [] }
+            return open.home.codesInUse()
+        }
         guard !new.isEmpty else { return [] }
-        return try isMerging() ? open.home.codesInUse() : open.home.codesToLookUp(queue: new)
+        return try open.home.codesToLookUp(queue: new)
     }
 
     /// Gives everything that was changed since the last time its final form, before any of it is sent. Returns all of
@@ -264,7 +272,8 @@ extension LocalAPI {
 
     /// What Open Food Facts has said about products of this household.
     func ownLookups() throws -> [OwnLookup] {
-        let open = try household(), codes = try Set(open.home.codesToLookUp(queue: open.file.commands()))
+        let open = try household()
+        let codes = try Set(open.home.codesToLookUp(queue: open.file.commands())).union(open.home.codesInUse())
         return try open.file.records().filter { $0.product != nil && codes.contains($0.code) }.map {
             try OwnLookup(
                 code: $0.code, row: openFoodFactsRow(code: $0.code, product: $0.product), askedAt: $0.askedAt)

@@ -249,10 +249,18 @@ final class ReceiptModel {
             count: count, weight: line.grams, expiresOn: nil)]))
     }
 
+    /// The parent product if adding a new product gives it two products, so its name may need broadening.
+    static func parentToRename(parentId: UUID, isNewParent: Bool, api: any TinkeeperAPI) async -> ParentSummary? {
+        guard !isNewParent else { return nil }
+        guard let before = try? await api.parent(parentId).parent, before.productCount == 1 else { return nil }
+        return before
+    }
+
     /// A parent product named on a line's page, created once the line is put in, so that the location it is put
     /// in becomes its default, and nothing is left empty when the line is not. Once, also if putting in fails.
     func createParent(_ parent: ParentRef, at location: UUID) async -> Bool {
         guard !madeParents.contains(parent.id) else { return true }
+        problem = nil
         do {
             _ = try await api.createParent(ParentCreate(id: parent.id, name: parent.name, defaultLocationId: location))
             madeParents.insert(parent.id)
@@ -289,13 +297,13 @@ final class ReceiptModel {
     private func sending(_ counts: [UUID: Int] = [:], _ request: () async throws -> ReceiptDetail) async -> Bool {
         guard !isSending else { return false }
         isSending = true
+        problem = nil
         defer { isSending = false }
         do {
             let detail = try await request()
             self.detail = detail
             keepScanned()
             try? collection().saveResult(detail, counts: counts)
-            problem = nil
             return true
         } catch {
             problem = error.localizedDescription

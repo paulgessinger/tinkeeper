@@ -106,6 +106,10 @@ targets:
       - path: ../rules/tests/commands.json
         type: file
         buildPhase: resources
+      # Shared test cases checked by every platform
+      - path: ../api/cases
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Tinkeeper
       - target: TinkeeperRules

@@ -20,6 +20,7 @@ struct ParentView: View {
         case expiry(Lot, String)
         case weight(Lot, String)
         case merge(ParentSummary)
+        case renameParent(ParentSummary)
 
         var id: String {
             switch self {
@@ -31,6 +32,7 @@ struct ParentView: View {
             case let .expiry(lot, _): "expiry \(lot.id)"
             case let .weight(lot, _): "weight \(lot.id)"
             case .merge: "merge"
+            case let .renameParent(parent): "renameParent \(parent.id)"
             }
         }
     }
@@ -38,6 +40,7 @@ struct ParentView: View {
     @Environment(AppModel.self) private var model
     @Environment(StockChanges.self) private var changes
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
     @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 64
     @State private var page = PageLoader<ParentDetail>()
     @State private var editor: Editor?
@@ -49,6 +52,7 @@ struct ParentView: View {
     @State private var merged: ParentSummary?
     /// To be opened once the sheet has gone.
     @State private var scansFor: ParentSummary?
+    @State private var renameAfterClose: ParentSummary?
     @State private var isSlow = false
     @State private var deletion = DeletionDialog()
 
@@ -99,18 +103,24 @@ struct ParentView: View {
             }
             // The tab bar appears in the same place.
             .opacity(isLeaving ? 0 : 1)
-            .animation(.default, value: isLeaving)
+            .animation(reducesMotion ? nil : .default, value: isLeaving)
         }
         .sheet(item: $editor) {
             if let scansFor { onScan(scansFor) }
             scansFor = nil
+            if let parent = renameAfterClose {
+                renameAfterClose = nil
+                editor = .renameParent(parent)
+                return
+            }
             guard let merged else { return }
             onMerged(merged)
             model.stockChanged()
         } content: { editor in
             switch editor {
             case let .parent(parent): ParentEditor(api: api, parent: parent, locations: locations)
-            case let .product(product): ProductEditor(api: api, product: product, parent: page.value?.parent)
+            case let .product(product):
+                ProductEditor(api: api, product: product, parent: page.value?.parent) { renameAfterClose = $0 }
             case let .add(detail):
                 AddSheet(api: api, start: .parent(detail), locations: locations, onScan: { scansFor = $0 })
             case let .correct(lot, name): CorrectCountSheet(lot: lot, name: name)
@@ -118,6 +128,7 @@ struct ParentView: View {
             case let .expiry(lot, name): LotExpirySheet(lot: lot, name: name)
             case let .weight(lot, name): LotWeightSheet(lot: lot, name: name)
             case let .merge(parent): MergeSheet(api: api, parent: parent) { merged = $0 }
+            case let .renameParent(parent): RenameParentSheet(api: api, parent: parent)
             }
         }
         // Sent only once the sheet has gone, so that an error can be shown.
@@ -323,7 +334,7 @@ struct ParentView: View {
                 : AnyLayout(HStackLayout(alignment: .bottom, spacing: 4))
             layout {
                 Text("\(parent.count)")
-                    .contentTransition(.numericText(value: Double(parent.count)))
+                    .contentTransition(reducesMotion ? .identity : .numericText(value: Double(parent.count)))
                     .font(.system(size: countSize, weight: .bold).width(.expanded))
                     .monospacedDigit()
                     .foregroundStyle(Theme.ink)
@@ -362,7 +373,8 @@ struct ParentView: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(product.count)").font(.wide(.title2)).monospacedDigit()
-                        .contentTransition(.numericText(value: Double(product.count)))
+                        .contentTransition(reducesMotion ? .identity : .numericText(value: Double(product.count)))
+                        .accessibilityLabel(.countAtHome(count: product.count))
                 }
                 .foregroundStyle(product.count == 0 ? Theme.secondary : Theme.ink)
                 .padding(.bottom, 8)
@@ -550,6 +562,7 @@ private struct LotRow: View {
 
     @Environment(StockChanges.self) private var changes
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     var body: some View {
         // Next to very large text, the button would leave too little room for a weight or a date.
@@ -618,7 +631,7 @@ private struct LotRow: View {
                 }
             }
             Spacer(minLength: 0)
-            Image(systemName: "ellipsis").font(.footnote).foregroundStyle(Theme.secondary)
+            Image(systemName: "ellipsis").font(.footnote).foregroundStyle(Theme.secondary).accessibilityHidden(true)
         }
         .font(.callout)
         .foregroundStyle(Theme.ink)
@@ -637,7 +650,7 @@ private struct LotRow: View {
 
     private var count: some View {
         Text("\(lot.count)")
-            .contentTransition(.numericText(value: Double(lot.count)))
+            .contentTransition(reducesMotion ? .identity : .numericText(value: Double(lot.count)))
             .fontWeight(.semibold)
             .monospacedDigit()
             .frame(minWidth: 18, alignment: .leading)

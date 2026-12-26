@@ -166,7 +166,7 @@ struct SortingSteps: View {
                 }
             }
         }
-        .animation(.snappy, value: model.current?.id)
+        .animation(reduceMotion ? nil : .snappy, value: model.current?.id)
         .task {
             await model.load()
             if model.phase == .ready, model.current == nil { onFinished() }

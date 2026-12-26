@@ -1,0 +1,36 @@
+{
+  "pick": [
+    {"product_id": "00000000-0000-0000-0000-000000000000", "shape": "tin", "look": null, "drawing": "tin", "palette": "amber"},
+    {"product_id": "00000000-0000-0000-0000-000000000000", "shape": "box", "look": null, "drawing": "flat-box", "palette": "forest"},
+    {"product_id": "00000000-0000-0000-0000-000000000000", "shape": "multipack", "look": null, "drawing": "multipack", "palette": "multipack-vanilla"},
+    {"product_id": "00000000-0000-0000-0000-000000000000", "shape": "other", "look": null, "drawing": "other", "palette": "sage"},
+    {"product_id": "00000000-0000-0000-0000-000000000000", "shape": "tray", "look": null, "drawing": "tray", "palette": "dark-eggs"},
+    {"product_id": "6f1c2a9e-3b47-4d58-8e21-9a0b7c5d4e3f", "shape": "tin", "look": null, "drawing": "tin", "palette": "amber"},
+    {"product_id": "6f1c2a9e-3b47-4d58-8e21-9a0b7c5d4e3f", "shape": "box", "look": null, "drawing": "tall-box", "palette": "ochre"},
+    {"product_id": "6f1c2a9e-3b47-4d58-8e21-9a0b7c5d4e3f", "shape": "multipack", "look": null, "drawing": "multipack", "palette": "multipack-peach"},
+    {"product_id": "6f1c2a9e-3b47-4d58-8e21-9a0b7c5d4e3f", "shape": "other", "look": null, "drawing": "other", "palette": "clay"},
+    {"product_id": "c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", "shape": "tin", "look": null, "drawing": "tin", "palette": "teal"},
+    {"product_id": "c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", "shape": "box", "look": null, "drawing": "tall-box", "palette": "pasta"},
+    {"product_id": "c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", "shape": "multipack", "look": null, "drawing": "multipack", "palette": "multipack-strawberry"},
+    {"product_id": "c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", "shape": "other", "look": null, "drawing": "other", "palette": "kraft"},
+    {"product_id": "c0a8f1d2-77e4-4b1a-9c3d-5e6f708192a3", "shape": "box", "look": {"drawing": "flat-box", "palette": "ice"}, "drawing": "flat-box", "palette": "ice"},
+    {"product_id": "00000000-0000-0000-0000-000000000000", "shape": "tin", "look": {"drawing": "tin", "palette": "navy"}, "drawing": "tin", "palette": "navy"},
+    {"product_id": "00000000-0000-0000-0000-000000000000", "shape": "tin", "look": {"drawing": "tin", "palette": "neon"}, "drawing": "tin", "palette": "amber"},
+    {"product_id": "00000000-0000-0000-0000-000000000000", "shape": "box", "look": {"drawing": "unknown", "palette": "ice"}, "drawing": "flat-box", "palette": "forest"}
+  ],
+  "fits": [
+    {"shape": "tin", "look": {"drawing": "tin", "palette": "navy"}, "expected": true},
+    {"shape": "box", "look": {"drawing": "flat-box", "palette": "ice"}, "expected": true},
+    {"shape": "box", "look": {"drawing": "tall-box", "palette": "pasta"}, "expected": true},
+    {"shape": null, "look": {"drawing": "other", "palette": "kraft"}, "expected": true},
+    {"shape": "other", "look": {"drawing": "other", "palette": "kraft"}, "expected": true},
+    {"shape": "box", "look": {"drawing": "tall-box", "palette": "ice"}, "expected": false},
+    {"shape": "box", "look": {"drawing": "tin", "palette": "navy"}, "expected": false},
+    {"shape": "box", "look": {"drawing": "box", "palette": "ice"}, "expected": false},
+    {"shape": "box", "look": {"drawing": "?", "palette": "?"}, "expected": false},
+    {"shape": "tin", "look": {"drawing": "flat-box", "palette": "ice"}, "expected": false},
+    {"shape": "tin", "look": {"drawing": "tin", "palette": "ice"}, "expected": false},
+    {"shape": "tin", "look": {"drawing": "tin", "palette": "neon"}, "expected": false},
+    {"shape": null, "look": {"drawing": "tin", "palette": "navy"}, "expected": false}
+  ]
+}

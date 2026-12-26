@@ -14,7 +14,22 @@ struct ReceiptScanSheet: View {
             VStack(spacing: 16) {
                 ZStack {
                     Theme.fill
-                    if camera.state != .missing, camera.state != .denied {
+                    if camera.state == .denied {
+                        VStack(spacing: 10) {
+                            Text(.scanNoCamera).font(.headline).multilineTextAlignment(.center)
+                            if let settings = URL(string: UIApplication.openSettingsURLString) {
+                                Link(destination: settings) {
+                                    Text(.scanOpenSettings)
+                                        .font(.headline)
+                                        .foregroundStyle(Theme.tint)
+                                        .frame(minHeight: 44)
+                                        .contentShape(.rect)
+                                }
+                            }
+                        }
+                        .foregroundStyle(Theme.ink)
+                        .padding(.horizontal, 16)
+                    } else if camera.state != .missing {
                         CameraPreview(camera: camera).accessibilityHidden(true)
                     } else {
                         Image(systemName: "barcode.viewfinder")
@@ -32,7 +47,12 @@ struct ReceiptScanSheet: View {
                         .frame(minHeight: 44)
                         .background(Theme.fill, in: .capsule)
                     Button(.scanBarcodeSend) {
-                        if let code = ScannedCode.typed(typed) { send(code) } else { isWrong = true }
+                        if let code = ScannedCode.typed(typed) {
+                            send(code)
+                        } else {
+                            isWrong = true
+                            AccessibilityNotification.Announcement(String(localized: .scanBarcodeWrong)).post()
+                        }
                     }
                         .buttonStyle(PillStyle(kind: .tint, height: 44))
                         .disabled(typed.isEmpty)
